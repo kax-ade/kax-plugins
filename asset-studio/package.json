@@ -1,0 +1,28 @@
+{
+  "name": "@cadre/asset-studio-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.tsx"
+  },
+  "files": [
+    "manifest.json",
+    "service.mjs",
+    "storage.mjs"
+  ],
+  "scripts": {
+    "test": "node --test storage.test.mjs"
+  },
+  "dependencies": {
+    "dsh-game-asset-studio": "file:vendor/dsh-game-asset-studio-0.2.1.tgz"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0"
+  }
+}

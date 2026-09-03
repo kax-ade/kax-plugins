@@ -1,0 +1,14 @@
+{
+  "name": "@cadre/desktop-pet-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./contract": "./contract.ts"
+  },
+  "files": [
+    "manifest.json",
+    "sprites.webp"
+  ]
+}

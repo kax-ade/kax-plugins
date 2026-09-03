@@ -1,0 +1,87 @@
+{
+  "id": "asset-studio",
+  "name": "Asset Studio",
+  "version": "0.2.0",
+  "description": "FluxSprite game asset studio, hosted as an isolated CADRE plugin.",
+  "permissions": [
+    "network",
+    "storage"
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "asset-studio.editor",
+      "title": "Asset Studio",
+      "entry": "asset-studio.html"
+    },
+    {
+      "kind": "service",
+      "id": "asset-studio.service",
+      "name": "Asset Studio Service"
+    }
+  ],
+  "settings": [
+    {
+      "key": "provider",
+      "kind": "select",
+      "label": "Image provider",
+      "labels": {
+        "zh-CN": "图片模型来源"
+      },
+      "description": "Where generations are sent. The built-in placeholder needs no key and draws the same sprite every time.",
+      "descriptions": {
+        "zh-CN": "生成请求发往哪里。内置占位模式无需密钥，每次都返回同一张示例精灵图。"
+      },
+      "options": [
+        {
+          "value": "openai-compatible",
+          "label": "OpenAI-compatible image API",
+          "labels": {
+            "zh-CN": "OpenAI 兼容图片接口"
+          }
+        },
+        {
+          "value": "deterministic",
+          "label": "Built-in placeholder (offline)",
+          "labels": {
+            "zh-CN": "内置占位（离线）"
+          }
+        }
+      ]
+    },
+    {
+      "key": "baseUrl",
+      "kind": "text",
+      "label": "API base URL",
+      "labels": {
+        "zh-CN": "接口地址"
+      },
+      "placeholder": "https://api.openai.com/v1",
+      "description": "Leave empty for the provider's default.",
+      "descriptions": {
+        "zh-CN": "留空则使用该服务的默认地址。"
+      }
+    },
+    {
+      "key": "model",
+      "kind": "text",
+      "label": "Model",
+      "labels": {
+        "zh-CN": "模型"
+      },
+      "placeholder": "gpt-image-1"
+    },
+    {
+      "key": "apiKey",
+      "kind": "secret",
+      "label": "API key",
+      "labels": {
+        "zh-CN": "API 密钥"
+      },
+      "description": "Stored on this machine only, and never shown again.",
+      "descriptions": {
+        "zh-CN": "只保存在这台机器上，保存后不再显示。"
+      }
+    }
+  ]
+}

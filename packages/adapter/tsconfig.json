@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  // `types: []` and `lib` with `DOM`, not `@types/node`: what is left of this package runs in a
-  // browser page. Typing it against Node would let a `node:` import back in unnoticed; `DOM` is
-  // here only for `console`, which both hosts have.
-  "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": [], "lib": ["ES2022", "DOM"] },
-  "include": ["src"]
-}

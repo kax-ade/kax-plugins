@@ -1,9 +1,0 @@
-{
-  "id": "warm-refined",
-  "name": "Warm Refined",
-  "author": "cadre",
-  "radius": "0.8rem",
-  "density": "comfortable",
-  "light": { "bg": "#fbf9f6", "surface": "#f3efe8", "fg": "#241f1a", "muted": "#776b5f", "border": "#90897f", "accent": "#b75e35", "accentFg": "#ffffff", "ok": "#007d4a", "warn": "#936303", "err": "#c0362c" },
-  "dark": { "bg": "#15120f", "surface": "#1f1a15", "fg": "#f1ece4", "muted": "#9b9081", "border": "#6b665f", "accent": "#b75e35", "accentFg": "#ffffff", "ok": "#3ecb8a", "warn": "#e0a84a", "err": "#ef6a5e" }
-}
