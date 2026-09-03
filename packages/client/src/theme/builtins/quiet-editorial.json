@@ -1,9 +1,0 @@
-{
-  "id": "quiet-editorial",
-  "name": "Quiet Editorial",
-  "author": "cadre",
-  "radius": "0.7rem",
-  "density": "comfortable",
-  "light": { "bg": "#ffffff", "surface": "#f7f7f8", "fg": "#17171c", "muted": "#70707c", "border": "#8f8f94", "accent": "#5b5bd6", "accentFg": "#ffffff", "ok": "#007d4a", "warn": "#936303", "err": "#c0362c" },
-  "dark": { "bg": "#0e0e12", "surface": "#16161c", "fg": "#ededf3", "muted": "#8a8a97", "border": "#63636d", "accent": "#5c68e9", "accentFg": "#ffffff", "ok": "#3ecb8a", "warn": "#e0a84a", "err": "#ef6a5e" }
-}

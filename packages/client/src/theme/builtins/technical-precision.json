@@ -1,9 +1,0 @@
-{
-  "id": "technical-precision",
-  "name": "Technical Precision",
-  "author": "cadre",
-  "radius": "0.375rem",
-  "density": "compact",
-  "light": { "bg": "#ffffff", "surface": "#f7f7f8", "fg": "#17171c", "muted": "#70707c", "border": "#8f8f94", "accent": "#4c67fb", "accentFg": "#ffffff", "ok": "#007d4a", "warn": "#936303", "err": "#c0362c" },
-  "dark": { "bg": "#0a0c11", "surface": "#12141b", "fg": "#ededf3", "muted": "#8a8a97", "border": "#5d6270", "accent": "#4c67fb", "accentFg": "#ffffff", "ok": "#3ecb8a", "warn": "#e0a84a", "err": "#ef6a5e" }
-}

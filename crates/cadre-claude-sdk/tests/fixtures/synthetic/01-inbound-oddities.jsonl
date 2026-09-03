@@ -1,8 +1,0 @@
-<< {"type":"keep_alive"}
-<< {"type":"control_request","request_id":"hook-1","request":{"subtype":"hook_callback","callback_id":"hook_0","input":{"hook_event_name":"PreToolUse"},"tool_use_id":"toolu_synthetic1"}}
-<< {"type":"control_request","request_id":"mcp-1","request":{"subtype":"mcp_message","server_name":"nope","message":{"jsonrpc":"2.0","method":"tools/list","id":1}}}
-<< {"type":"control_response","response":{"subtype":"error","request_id":"sm-old","error":"Unsupported control request subtype: set_model"}}
-<< {"type":"assistant","message":{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"x"}}]},"parent_tool_use_id":null}
-<< {"type":"some_future_message_type","payload":{"anything":true}}
-<< {"type":"control_cancel_request","request_id":"never-seen"}
-<< {"no_type_field":true}

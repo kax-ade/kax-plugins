@@ -1,0 +1,42 @@
+{
+  "id": "zero-theme",
+  "name": "Gear Zero Theme",
+  "version": "0.1.0",
+  "description": "The Gear Zero look: paper and ink, one blue, hard offset shadows on every raised surface. Recommends Space Grotesk and Space Mono, which CADRE bundles; CJK text falls back to the system font.",
+  "permissions": [],
+  "contributions": [
+    {
+      "kind": "theme",
+      "id": "zero-theme.zero",
+      "name": "Gear Zero",
+      "radius": "12px",
+      "density": "comfortable",
+      "light": {
+        "bg": "#f0eee9",
+        "surface": "#ffffff",
+        "fg": "#1a1a1a",
+        "muted": "#6a6a6a",
+        "border": "#1a1a1a",
+        "accent": "#2368c4",
+        "accentFg": "#ffffff",
+        "ok": "#1e7b48",
+        "warn": "#8a6400",
+        "err": "#b8323d"
+      },
+      "dark": {
+        "bg": "#1a1a1a",
+        "surface": "#262626",
+        "fg": "#f0eee9",
+        "muted": "#a3a3a3",
+        "border": "#e5e2da",
+        "accent": "#5b9cf0",
+        "accentFg": "#1a1a1a",
+        "ok": "#4fc07f",
+        "warn": "#e6b422",
+        "err": "#ff7b86"
+      },
+      "fonts": { "display": "Space Grotesk", "body": "Space Grotesk", "mono": "Space Mono" },
+      "surface": { "borderWidth": "2px", "popShadow": "4px" }
+    }
+  ]
+}

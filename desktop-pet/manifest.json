@@ -1,0 +1,15 @@
+{
+  "id": "desktop-pet",
+  "name": "Desktop Pet",
+  "version": "0.1.0",
+  "description": "A small companion that floats over the workbench and mirrors what the active session's agent is doing.",
+  "permissions": [],
+  "contributions": [
+    {
+      "kind": "widget",
+      "id": "desktop-pet.widget",
+      "title": "Desktop Pet",
+      "entry": "desktop-pet.html"
+    }
+  ]
+}

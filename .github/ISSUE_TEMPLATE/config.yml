@@ -1,8 +1,0 @@
-blank_issues_enabled: true
-contact_links:
-  - name: Architecture and phased build plan
-    url: https://github.com/AlayaCapybara/gear-cadre/blob/main/DESIGN.md
-    about: Read DESIGN.md before proposing architectural change — most decisions, and the gaps we deliberately deferred, are already recorded there.
-  - name: Contributor guide
-    url: https://github.com/AlayaCapybara/gear-cadre/blob/main/CONTRIBUTING.md
-    about: Commit conventions, project board conventions, and the review loop.
