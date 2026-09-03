@@ -14,6 +14,19 @@ export const DESKTOP_PET_WIDGET_CONTRIBUTION = "desktop-pet.widget";
 export const PET_STATE = "pet.state";
 export const PET_MOVE = "pet.move";
 export const PET_HIDE = "pet.hide";
+export const PET_EXTENT = "pet.extent";
+
+/**
+ * How tall the pet is right now, in CSS pixels: the stage, plus the speech bubble while one is up.
+ *
+ * Sent so the host can size its box to what is actually drawn. The frame is opaque to the page's
+ * hit-testing -- a click anywhere in its box lands in the frame, drawn or not -- so a box the size
+ * of the *largest* possible pet would swallow clicks on the transcript above the sprite whenever no
+ * bubble is showing, which is most of the time.
+ */
+export interface PetExtent {
+  height: number;
+}
 
 /** What the agent behind the active session is doing, as far as the pet cares. */
 export type PetMood = "sleeping" | "idle" | "working" | "thinking" | "waiting" | "error";

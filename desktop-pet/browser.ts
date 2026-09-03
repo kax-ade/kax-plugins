@@ -9,8 +9,8 @@
  */
 /// <reference path="./assets.d.ts" />
 import {
-  CELL_H, CELL_W, PET_HIDE, PET_MOVE, PET_STATE, POSE, SHEET_COLUMNS, SHEET_ROWS,
-  type PetMood, type PetMove, type PetState, type Pose,
+  CELL_H, CELL_W, PET_EXTENT, PET_HIDE, PET_MOVE, PET_STATE, POSE, SHEET_COLUMNS, SHEET_ROWS,
+  type PetExtent, type PetMood, type PetMove, type PetState, type Pose,
 } from "./contract.js";
 import sheetUrl from "./sprites.webp";
 
@@ -158,6 +158,8 @@ class Pet {
   private hideButton!: HTMLButtonElement;
   private mood: PetMood | undefined;
   private text = "";
+  /** The last height told to the host, so a render that changed nothing sends nothing. */
+  private reportedHeight = 0;
   private doneText = "";
   private pose: Pose = POSE.stand;
   private override: { pose: Pose; text: string; until: number } | undefined;
@@ -207,6 +209,9 @@ class Pet {
   async start(): Promise<void> {
     await this.bridge.connect();
     if (this.disposed) return;
+    // The first `pet.state` may show a bubble, which `render` reports; this covers a first answer
+    // that shows none, so the host learns the stage height either way.
+    this.reportExtent();
     await this.poll();
     if (this.disposed) return;
     this.pollTimer = setInterval(() => { void this.poll(); }, POLL_MS);
@@ -284,6 +289,7 @@ class Pet {
     const text = active ? active.text : this.text;
     this.bubble.textContent = text;
     this.bubble.hidden = text.length === 0;
+    this.reportExtent();
     const scene = SCENES[this.mood ?? "idle"];
     this.sprite.className = `sprite ${active ? "still" : scene.motion}`;
     // One expiry timer, re-armed for whichever override is current, so a burst of renders cannot
@@ -292,6 +298,20 @@ class Pet {
     this.overrideTimer = active
       ? setTimeout(() => { this.overrideTimer = undefined; if (!this.disposed) this.render(); }, Math.max(0, active.until - now) + 10)
       : undefined;
+  }
+
+  /**
+   * Tell the host how tall the pet is drawn right now -- see `PetExtent`. Measured, not computed
+   * from the text, because the bubble wraps. Best-effort: a host that does not answer (an older
+   * client) leaves the box at its full height, which is where it was before this existed.
+   */
+  private reportExtent(): void {
+    const height = Math.ceil(this.widget.getBoundingClientRect().height);
+    if (height === 0 || height === this.reportedHeight) return;
+    const extent: PetExtent = { height };
+    // Remembered only once the host took it: a call that failed (no port yet, a host that does not
+    // know the method) leaves the next render free to try again with the same height.
+    void this.bridge.call(PET_EXTENT, extent).then(() => { this.reportedHeight = height; }, () => undefined);
   }
 
   private show(pose: Pose): void {
