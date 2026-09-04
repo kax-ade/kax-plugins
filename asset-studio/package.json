@@ -15,6 +15,7 @@
     "test": "node --test storage.test.mjs"
   },
   "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*",
     "dsh-game-asset-studio": "file:vendor/dsh-game-asset-studio-0.2.1.tgz"
   },
   "peerDependencies": {

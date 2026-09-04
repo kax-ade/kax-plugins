@@ -1,0 +1,50 @@
+{
+  "id": "godot-ui-design",
+  "name": "Godot Design",
+  "version": "0.5.0",
+  "description": "Turns the session's Godot 4 project into a visual asset library and an editable screen-design canvas, then hands the agent a strict implementation contract. Project scripts are never executed and source scenes are never edited.",
+  "permissions": [
+    "storage"
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "godot-ui-design.editor",
+      "title": "Godot Design",
+      "entry": "godot-ui-design.html"
+    },
+    {
+      "kind": "service",
+      "id": "godot-ui-design.service",
+      "name": "Godot Design Service"
+    }
+  ],
+  "settings": [
+    {
+      "key": "godotPath",
+      "kind": "text",
+      "label": "Godot executable",
+      "labels": {
+        "zh-CN": "Godot 可执行文件"
+      },
+      "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot",
+      "description": "Absolute path to a Godot 4 binary or .app bundle. Leave empty to use `godot` on PATH or a common install location.",
+      "descriptions": {
+        "zh-CN": "Godot 4 可执行文件或 .app 的绝对路径。留空则使用 PATH 上的 godot 或常见安装位置。"
+      }
+    },
+    {
+      "key": "renderTimeoutMs",
+      "kind": "text",
+      "label": "Render timeout (ms)",
+      "labels": {
+        "zh-CN": "渲染超时（毫秒）"
+      },
+      "placeholder": "30000",
+      "description": "How long one scene render may take before it is abandoned.",
+      "descriptions": {
+        "zh-CN": "单次场景渲染最多等待多久。"
+      }
+    }
+  ]
+}

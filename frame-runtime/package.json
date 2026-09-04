@@ -1,0 +1,10 @@
+{
+  "name": "@cadre/plugin-frame-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What every sandboxed plugin frame needs from CADRE: the MessagePort bridge to the host, and the frame's own prompt/confirm dialogs.",
+  "exports": {
+    ".": "./index.ts"
+  }
+}

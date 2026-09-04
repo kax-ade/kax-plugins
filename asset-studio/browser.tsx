@@ -7,6 +7,7 @@ import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as JsxRuntime from "react/jsx-runtime";
 import { createRoot, type Root } from "react-dom/client";
+import { CadreBridge, installDialogs } from "@cadre/plugin-frame-runtime";
 
 export type {
   AnimationSpec,
@@ -16,109 +17,13 @@ export type {
   AssetVersion,
 } from "dsh-game-asset-studio/core";
 
-const CHUNK_BYTES = 256 * 1024;
-/** Slightly above the daemon's own 120 s service timeout, so its answer wins the race. */
-const CALL_TIMEOUT_MS = 130_000;
-
-type Identity = {
-  pluginId: string; contributionId: string; instanceId: string;
-  machineId: string; sessionId: string;
-};
-type Init = Identity & { type: "cadre-plugin-bridge.init" };
-type Reply = Identity & {
-  type: "cadre-plugin-bridge.result" | "cadre-plugin-bridge.error" | "cadre-plugin-bridge.blob.ack";
-  nonce: string; result?: unknown; message?: string; blobId?: string; seq?: number;
-};
-type Pending = { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
-
-/** `crypto.randomUUID` exists only in secure contexts, and WebKit does not grant one to an opaque
- *  loopback frame; `getRandomValues` is available everywhere. */
-function randomId(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-class CadreBridge {
-  private port?: MessagePort;
-  private identity?: Identity;
-  private readonly waiting = new Map<string, Pending>();
-
-  /** Wait for the host's init message; only the parent may hand over the port. */
-  async connect(): Promise<void> {
-    if (this.port) return;
-    await new Promise<void>((resolve) => {
-      const receive = (event: MessageEvent<unknown>) => {
-        if (event.source !== window.parent) return;
-        const value = event.data as Partial<Init> | null;
-        if (!value || value.type !== "cadre-plugin-bridge.init" || event.ports.length !== 1) return;
-        const fields = [value.pluginId, value.contributionId, value.instanceId, value.machineId, value.sessionId];
-        if (!fields.every((field) => typeof field === "string" && field.length > 0)) return;
-        window.removeEventListener("message", receive);
-        this.identity = value as Init;
-        this.port = event.ports[0];
-        this.port.onmessage = (reply) => this.receive(reply.data);
-        this.port.start();
-        resolve();
-      };
-      window.addEventListener("message", receive);
-    });
-  }
-
-  get sessionId(): string { return this.identity?.sessionId ?? "cadre-session"; }
-
-  private post(message: Record<string, unknown>, transfer: Transferable[] = []): Promise<unknown> {
-    if (!this.port || !this.identity) return Promise.reject(new Error("CADRE plugin bridge is unavailable."));
-    const nonce = randomId();
-    const promise = new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiting.delete(nonce);
-        reject(new Error("Asset Studio call timed out."));
-      }, CALL_TIMEOUT_MS);
-      this.waiting.set(nonce, { resolve, reject, timer });
-    });
-    this.port.postMessage({ nonce, ts: Date.now(), ...this.identity, ...message }, transfer);
-    return promise;
-  }
-
-  call(method: string, params: unknown = {}): Promise<unknown> {
-    return this.post({ type: "cadre-plugin-bridge.call", method, params });
-  }
-
-  /** Stage the image over the bridge in 256 KiB chunks, then ask the host to import it. */
-  async upload(projectId: string, fileName: string, dataBase64: string): Promise<unknown> {
-    const binary = Uint8Array.from(atob(dataBase64), (char) => char.charCodeAt(0));
-    const blobId = randomId();
-    for (let offset = 0, seq = 0; offset < binary.byteLength; offset += CHUNK_BYTES, seq += 1) {
-      const bytes = binary.slice(offset, Math.min(offset + CHUNK_BYTES, binary.byteLength));
-      await this.post({
-        type: "cadre-plugin-bridge.blob", blobId, seq,
-        final: offset + bytes.byteLength === binary.byteLength, chunk: bytes.buffer,
-      }, [bytes.buffer]);
-    }
-    return this.call("upload", { projectId, fileName, blobId });
-  }
-
-  dispose(): void {
-    this.port?.close();
-    this.port = undefined;
-    for (const pending of this.waiting.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error("Asset Studio closed."));
-    }
-    this.waiting.clear();
-  }
-
-  private receive(raw: unknown): void {
-    const reply = raw as Partial<Reply> | null;
-    if (!reply || typeof reply.nonce !== "string") return;
-    const pending = this.waiting.get(reply.nonce);
-    if (!pending) return;
-    this.waiting.delete(reply.nonce);
-    clearTimeout(pending.timer);
-    if (reply.type === "cadre-plugin-bridge.error") pending.reject(new Error(reply.message ?? "Plugin call failed."));
-    else pending.resolve(reply.result ?? reply);
-  }
+/**
+ * Stage the image over the bridge in 256 KiB chunks, then ask the host to import it.
+ */
+async function upload(bridge: CadreBridge, projectId: string, fileName: string, dataBase64: string): Promise<unknown> {
+  const binary = Uint8Array.from(atob(dataBase64), (char) => char.charCodeAt(0));
+  const blobId = await bridge.stageBlob(binary);
+  return bridge.call("upload", { projectId, fileName, blobId });
 }
 
 type SnapshotStore<T> = {
@@ -190,7 +95,7 @@ function remoteFacade(bridge: CadreBridge) {
     "export", "exportPack", "downloadToken"];
   const assetStudio: Record<string, (...args: any[]) => Promise<unknown>> = {};
   for (const method of methods) assetStudio[method] = (_session: string, request?: unknown) => invoke(method, request);
-  assetStudio.upload = (_session: string, request: any) => bridge.upload(request.projectId, request.fileName, request.dataBase64);
+  assetStudio.upload = (_session: string, request: any) => upload(bridge, request.projectId, request.fileName, request.dataBase64);
   const revokeAll = () => { for (const url of urls) URL.revokeObjectURL(url); urls.clear(); previews.clear(); };
   return { assetStudio, revokeAll };
 }
@@ -204,76 +109,6 @@ function remoteFacade(bridge: CadreBridge) {
  */
 const REGISTER_TIMEOUT_MS = 10_000;
 
-/**
- * The frame's own `prompt`/`confirm`, which the patched upstream client awaits in place of the
- * window's (`scripts/plugin-frame-upstream.mjs` says why the window's are dead here). Plain DOM,
- * no React: it must exist before the upstream script evaluates, and it must not depend on the
- * studio having mounted. Labels follow the message's script, since the studio's language state is
- * its own.
- */
-type Dialogs = {
-  prompt(message: string, defaultValue?: string): Promise<string | null>;
-  confirm(message: string): Promise<boolean>;
-};
-function installDialogs(): Dialogs {
-  function open<T>(message: string, withInput: string | undefined, settle: (ok: boolean, value: string) => T): Promise<T> {
-    return new Promise<T>((resolve) => {
-      const zh = /[\u3400-\u9fff]/.test(message);
-      const overlay = document.createElement("div");
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-modal", "true");
-      overlay.setAttribute("data-testid", "cadre-frame-dialog");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(15,15,20,.45);font:14px system-ui,sans-serif";
-      // A plain block, not a `<form>`: a sandboxed frame without `allow-forms` swallows form
-      // submission before any `submit` handler runs, so Enter and OK are wired by hand.
-      const box = document.createElement("div");
-      box.style.cssText = "min-width:280px;max-width:min(420px,90vw);background:#fff;color:#1a1a1f;border-radius:12px;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px";
-      const text = document.createElement("p");
-      text.textContent = message;
-      text.style.cssText = "margin:0;white-space:pre-wrap;line-height:1.45";
-      box.append(text);
-      let input: HTMLInputElement | undefined;
-      if (withInput !== undefined) {
-        input = document.createElement("input");
-        input.type = "text";
-        input.value = withInput;
-        input.setAttribute("aria-label", message);
-        input.style.cssText = "font:inherit;padding:8px 10px;border:1px solid #c9c9d2;border-radius:8px;outline-offset:2px";
-        box.append(input);
-      }
-      const row = document.createElement("div");
-      row.style.cssText = "display:flex;justify-content:flex-end;gap:8px";
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.textContent = zh ? "取消" : "Cancel";
-      cancel.style.cssText = "font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #c9c9d2;background:#fff;cursor:pointer";
-      const ok = document.createElement("button");
-      ok.type = "button";
-      ok.textContent = zh ? "确定" : "OK";
-      ok.style.cssText = "font:inherit;padding:7px 14px;border-radius:8px;border:0;background:#6b5ce7;color:#fff;cursor:pointer";
-      row.append(cancel, ok);
-      box.append(row);
-      overlay.append(box);
-      const finish = (accepted: boolean) => {
-        overlay.remove();
-        resolve(settle(accepted, input?.value ?? ""));
-      };
-      ok.addEventListener("click", () => finish(true));
-      cancel.addEventListener("click", () => finish(false));
-      overlay.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") { event.preventDefault(); finish(false); }
-        if (event.key === "Enter" && event.target === input) { event.preventDefault(); finish(true); }
-      });
-      document.body.append(overlay);
-      (input ?? ok).focus();
-      input?.select();
-    });
-  }
-  return {
-    prompt: (message, defaultValue = "") => open(message, defaultValue, (accepted, value) => (accepted ? value : null)),
-    confirm: (message) => open(message, undefined, (accepted) => accepted),
-  };
-}
 (window as any).__cadreDialogs = installDialogs();
 const registered = new Promise<LoaderModule>((resolve) => {
   (window as any).__ModuleLoader__ = {
@@ -285,7 +120,7 @@ const registered = new Promise<LoaderModule>((resolve) => {
 });
 
 export async function mountAssetStudio(element: HTMLElement): Promise<() => void> {
-  const bridge = new CadreBridge();
+  const bridge = new CadreBridge({ label: "Asset Studio" });
   await bridge.connect();
   const { assetStudio, revokeAll } = remoteFacade(bridge);
   const loaded = await Promise.race([

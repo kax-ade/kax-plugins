@@ -1,0 +1,65 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://sentinel.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://parts/badge.tscn" id="2_badge"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.055, 0.075, 0.125, 1)
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 28.0
+offset_right = 330.0
+offset_bottom = 64.0
+theme_override_colors/font_color = Color(0.72, 0.86, 1, 1)
+theme_override_font_sizes/font_size = 26
+text = "GODOT DESIGN FIXTURE"
+
+[node name="Cards" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 92.0
+offset_right = 600.0
+offset_bottom = 250.0
+theme_override_constants/separation = 18
+
+[node name="Primary" type="ColorRect" parent="Cards"]
+custom_minimum_size = Vector2(170, 140)
+layout_mode = 2
+color = Color(0.13, 0.38, 0.78, 1)
+
+[node name="Secondary" type="ColorRect" parent="Cards"]
+custom_minimum_size = Vector2(170, 140)
+layout_mode = 2
+color = Color(0.43, 0.22, 0.72, 1)
+
+[node name="Badge" parent="." instance=ExtResource("2_badge")]
+layout_mode = 0
+offset_left = 466.0
+offset_top = 28.0
+offset_right = 598.0
+offset_bottom = 68.0
+
+[node name="World" type="Node2D" parent="."]
+position = Vector2(332, 292)
+rotation = -0.08
+
+[node name="Marker" type="Polygon2D" parent="World"]
+polygon = PackedVector2Array(-32, 18, 0, -28, 32, 18)
+color = Color(0.94, 0.58, 0.18, 1)

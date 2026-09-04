@@ -1,0 +1,29 @@
+{
+  "name": "@cadre/godot-ui-design-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.tsx",
+    "./contract": "./contract.ts"
+  },
+  "files": [
+    "manifest.json",
+    "service.mjs"
+  ],
+  "scripts": {
+    "test": "node --test service.test.mjs"
+  },
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*",
+    "dsh-godot-ui-design": "file:vendor/dsh-godot-ui-design-0.5.0.tgz"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0"
+  }
+}
