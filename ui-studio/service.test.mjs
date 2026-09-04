@@ -51,7 +51,7 @@ let workspace;
 let service;
 
 before(async () => {
-  workspace = await mkdtemp(join(tmpdir(), "cadre-godot-service-"));
+  workspace = await mkdtemp(join(tmpdir(), "cadre-ui-studio-service-"));
   await cp(join(here, "test-fixtures", "godot-project"), join(workspace, "game"), { recursive: true });
   service = startService();
 });
@@ -64,7 +64,7 @@ after(async () => {
 test("status answers the plugin version whether or not Godot is installed", async () => {
   const reply = await service.call("status", workspace, false);
   assert.equal(reply.ok.value.ok, true, JSON.stringify(reply));
-  assert.equal(reply.ok.value.value.pluginVersion, "0.5.1");
+  assert.equal(reply.ok.value.value.pluginVersion, "0.6.0");
   assert.equal(typeof reply.ok.value.value.available, "boolean");
 });
 
@@ -109,7 +109,7 @@ test("a write with the daemon's write bit lands under the project's design direc
   const reply = await service.call("design.createBlank", workspace, true, { projectId, name: "Pause Menu", viewport: { width: 640, height: 360 } });
   assert.equal(reply.ok.value.ok, true, JSON.stringify(reply));
   assert.equal(reply.ok.value.value.design.name, "Pause Menu");
-  const layouts = await readdir(join(workspace, "game", ".dsh-godot-design", "layouts"));
+  const layouts = await readdir(join(workspace, "game", ".ui-studio", "layouts"));
   assert.ok(layouts.length >= 1, "a layout record was written");
   const listed = await service.call("layout.list", workspace, false, { projectId });
   assert.deepEqual(listed.ok.value.value.layouts.map((layout) => layout.name), ["Pause Menu"]);

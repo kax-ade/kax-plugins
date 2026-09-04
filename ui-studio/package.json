@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/godot-ui-design-plugin",
+  "name": "@cadre/ui-studio-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "dsh-godot-ui-design": "file:vendor/dsh-godot-ui-design-0.5.1.tgz"
+    "ui-studio": "file:vendor/ui-studio-0.6.0.tgz"
   },
   "peerDependencies": {
     "react": "^18.3.0",

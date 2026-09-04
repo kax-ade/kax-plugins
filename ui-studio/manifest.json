@@ -1,7 +1,7 @@
 {
-  "id": "godot-ui-design",
+  "id": "ui-studio",
   "name": "UI Studio",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Turns the session's Godot 4 project into a visual asset library and an editable screen-design canvas, then hands the agent a strict implementation contract. Project scripts are never executed and source scenes are never edited.",
   "permissions": [
     "storage"
@@ -9,13 +9,13 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "godot-ui-design.editor",
+      "id": "ui-studio.editor",
       "title": "UI Studio",
-      "entry": "godot-ui-design.html"
+      "entry": "ui-studio.html"
     },
     {
       "kind": "service",
-      "id": "godot-ui-design.service",
+      "id": "ui-studio.service",
       "name": "UI Studio Service"
     }
   ],

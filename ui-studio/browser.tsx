@@ -1,5 +1,5 @@
 /**
- * The iframe half of the UI Studio plugin: loads the upstream `dsh-godot-ui-design` client
+ * The iframe half of the UI Studio plugin: loads the upstream `ui-studio` client
  * bundle unchanged and gives it the small DSH client runtime it expects -- a module loader, React,
  * a `connection.rpc.call`, a session scope with a conversation -- with every remote call mapped
  * onto CADRE's MessagePort bridge.
@@ -14,11 +14,11 @@ import * as JsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { CadreBridge, installDialogs } from "@cadre/plugin-frame-runtime";
 import {
-  GODOT_UI_DESIGN_HOST_SEND_AGENT,
-  GODOT_UI_DESIGN_INLINE_PARAMS_BYTES,
-  GODOT_UI_DESIGN_MAX_PAYLOAD_BYTES,
-  type GodotUiDesignCallParams,
-  type GodotUiDesignEnvelope,
+  UI_STUDIO_HOST_SEND_AGENT,
+  UI_STUDIO_INLINE_PARAMS_BYTES,
+  UI_STUDIO_MAX_PAYLOAD_BYTES,
+  type UiStudioCallParams,
+  type UiStudioEnvelope,
 } from "./contract.js";
 
 export type {
@@ -28,7 +28,7 @@ export type {
   ProjectSummary,
   RpcResult,
   SceneSummary,
-} from "dsh-godot-ui-design";
+} from "ui-studio";
 
 /** The upstream `RpcResult<unknown>`, restated so this file does not depend on the package's types at runtime. */
 type RpcResult =
@@ -44,7 +44,7 @@ type ViewSlot = {
 const REGISTER_TIMEOUT_MS = 10_000;
 
 /**
- * The upstream client (`dsh-godot-ui-design/client`) is a side-effect script: it calls
+ * The upstream client (`ui-studio/client`) is a side-effect script: it calls
  * `window.__ModuleLoader__.load({ factory })` as it runs. It is shipped as a *second* inline module
  * script after this one (`vite.plugin.config.ts` appends it verbatim), so the loader has to exist
  * synchronously at import time -- not behind an `await`, and not through a dynamic `import()`,
@@ -67,7 +67,7 @@ function failure(code: string, message: string, pluginCode: string, extra: Recor
 
 /** The daemon's envelope, as the upstream client's `RpcResult`. `value` is that result untouched. */
 function toRpcResult(envelope: unknown): RpcResult {
-  const reply = envelope as Partial<GodotUiDesignEnvelope> | null;
+  const reply = envelope as Partial<UiStudioEnvelope> | null;
   if (reply && reply.ok === true) {
     const value = reply.value as Partial<RpcResult> | null;
     if (value && typeof value.ok === "boolean") return value as RpcResult;
@@ -94,10 +94,10 @@ async function rpc(bridge: CadreBridge, endpoint: string, payload: Record<string
   if (signal?.aborted) return cancelled();
   try {
     const encoded = new TextEncoder().encode(JSON.stringify(payload));
-    if (encoded.byteLength > GODOT_UI_DESIGN_MAX_PAYLOAD_BYTES) {
-      return failure("bad-request", `This request is ${Math.ceil(encoded.byteLength / 1024 / 1024)} MiB; the host carries at most ${GODOT_UI_DESIGN_MAX_PAYLOAD_BYTES / 1024 / 1024} MiB per call.`, "REQUEST_TOO_LARGE");
+    if (encoded.byteLength > UI_STUDIO_MAX_PAYLOAD_BYTES) {
+      return failure("bad-request", `This request is ${Math.ceil(encoded.byteLength / 1024 / 1024)} MiB; the host carries at most ${UI_STUDIO_MAX_PAYLOAD_BYTES / 1024 / 1024} MiB per call.`, "REQUEST_TOO_LARGE");
     }
-    const params: GodotUiDesignCallParams = encoded.byteLength > GODOT_UI_DESIGN_INLINE_PARAMS_BYTES
+    const params: UiStudioCallParams = encoded.byteLength > UI_STUDIO_INLINE_PARAMS_BYTES
       ? { blobId: await bridge.stageBlob(encoded) }
       : { payload };
     // Staging took time; an abort that landed meanwhile would otherwise wait out the whole call.
@@ -116,7 +116,7 @@ async function rpc(bridge: CadreBridge, endpoint: string, payload: Record<string
   }
 }
 
-export async function mountGodotDesign(element: HTMLElement): Promise<() => void> {
+export async function mountUiStudio(element: HTMLElement): Promise<() => void> {
   const bridge = new CadreBridge({ label: "UI Studio" });
   await bridge.connect();
   const client = await Promise.race([
@@ -136,7 +136,7 @@ export async function mountGodotDesign(element: HTMLElement): Promise<() => void
   // `submit` returns nothing, so a refusal (an observer, a closed session) has nowhere to surface
   // but the frame's console; it is reported there rather than dropped.
   const sendAgent = async (text: string): Promise<void> => {
-    const answer = (await bridge.call(GODOT_UI_DESIGN_HOST_SEND_AGENT, { text })) as { sent?: unknown } | null;
+    const answer = (await bridge.call(UI_STUDIO_HOST_SEND_AGENT, { text })) as { sent?: unknown } | null;
     if (answer?.sent !== true) throw new Error("The host did not send the task to the session.");
   };
   const conversation = {

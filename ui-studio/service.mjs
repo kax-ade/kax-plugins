@@ -2,7 +2,7 @@
  * The Node half of the UI Studio plugin: one long-lived child the daemon drives over a
  * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`, the
  * same `cadre_plugin_ipc` frame Asset Studio's service speaks). It hosts the versioned upstream
- * package (`dsh-godot-ui-design`) the way DSH would -- by calling its `apply()` with a context --
+ * package (`ui-studio`) the way DSH would -- by calling its `apply()` with a context --
  * and forwards each request to the RPC handler that `apply()` registers.
  *
  * The daemon has already authorised every request: it hands over the session's workspace and a
@@ -14,7 +14,7 @@
  * stdout is the protocol, so anything else goes to stderr.
  */
 import { randomUUID } from "node:crypto";
-import { apply } from "dsh-godot-ui-design";
+import { apply } from "ui-studio";
 
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_BLOB = 24 * 1024 * 1024;
@@ -30,7 +30,7 @@ export const ENDPOINTS = new Set([
 ]);
 
 /**
- * The endpoints that write into the project's `.dsh-godot-design/`. The daemon authorises these
+ * The endpoints that write into the project's `.ui-studio/`. The daemon authorises these
  * for a writing role only and says so in `can_write`; this is the service refusing to do what that
  * bit did not allow, whatever the browser asked. A copy of `contract.ts`'s set.
  */
@@ -71,7 +71,7 @@ const ctx = {
   },
 };
 
-/** What the Plugin Store wrote (`<state_dir>/godot-ui-design.json`, strings), as the upstream `Config`. */
+/** What the Plugin Store wrote (`<state_dir>/ui-studio.json`, strings), as the upstream `Config`. */
 export function pluginConfig(raw) {
   const source = raw && typeof raw === "object" ? raw : {};
   const config = {};
@@ -143,7 +143,7 @@ async function handleFrame(request) {
   } catch (error) {
     // A failure the upstream handler did not turn into an `RpcResult` itself -- its own `errorResult`
     // catches everything inside the handler, so this is the service's own plumbing failing.
-    process.stderr.write(`godot-ui-design: ${error?.stack ?? error}\n`);
+    process.stderr.write(`ui-studio: ${error?.stack ?? error}\n`);
     writeFrame({
       id: request.id,
       err: { code: "INTERNAL_ERROR", message: error instanceof Error ? error.message : String(error), recoverable: false },
