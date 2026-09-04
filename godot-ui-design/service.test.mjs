@@ -64,7 +64,7 @@ after(async () => {
 test("status answers the plugin version whether or not Godot is installed", async () => {
   const reply = await service.call("status", workspace, false);
   assert.equal(reply.ok.value.ok, true, JSON.stringify(reply));
-  assert.equal(reply.ok.value.value.pluginVersion, "0.5.0");
+  assert.equal(reply.ok.value.value.pluginVersion, "0.5.1");
   assert.equal(typeof reply.ok.value.value.available, "boolean");
 });
 
@@ -72,7 +72,7 @@ test("project.discover finds the fixture project under the daemon's workspace", 
   const reply = await service.call("project.discover", workspace, false);
   assert.equal(reply.ok.value.ok, true, JSON.stringify(reply));
   const names = reply.ok.value.value.projects.map((project) => project.name);
-  assert.deepEqual(names, ["Godot Design Fixture"]);
+  assert.deepEqual(names, ["UI Studio Fixture"]);
 });
 
 test("a browser-supplied workspaceId or sessionId does not choose the directory", async () => {

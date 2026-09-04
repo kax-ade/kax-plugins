@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "dsh-godot-ui-design": "file:vendor/dsh-godot-ui-design-0.5.0.tgz"
+    "dsh-godot-ui-design": "file:vendor/dsh-godot-ui-design-0.5.1.tgz"
   },
   "peerDependencies": {
     "react": "^18.3.0",

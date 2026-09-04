@@ -1,5 +1,5 @@
 /**
- * The iframe half of the Godot Design plugin: loads the upstream `dsh-godot-ui-design` client
+ * The iframe half of the UI Studio plugin: loads the upstream `dsh-godot-ui-design` client
  * bundle unchanged and gives it the small DSH client runtime it expects -- a module loader, React,
  * a `connection.rpc.call`, a session scope with a conversation -- with every remote call mapped
  * onto CADRE's MessagePort bridge.
@@ -71,12 +71,12 @@ function toRpcResult(envelope: unknown): RpcResult {
   if (reply && reply.ok === true) {
     const value = reply.value as Partial<RpcResult> | null;
     if (value && typeof value.ok === "boolean") return value as RpcResult;
-    return failure("internal", "The Godot Design service answered with something unexpected.", "INTERNAL_ERROR");
+    return failure("internal", "The UI Studio service answered with something unexpected.", "INTERNAL_ERROR");
   }
   if (reply && reply.ok === false && reply.error && typeof reply.error.message === "string") {
     return failure("internal", reply.error.message, reply.error.code, reply.error.denial ? { denial: reply.error.denial } : {});
   }
-  return failure("internal", "The Godot Design host answered with something unexpected.", "INTERNAL_ERROR");
+  return failure("internal", "The UI Studio host answered with something unexpected.", "INTERNAL_ERROR");
 }
 
 /**
@@ -117,11 +117,11 @@ async function rpc(bridge: CadreBridge, endpoint: string, payload: Record<string
 }
 
 export async function mountGodotDesign(element: HTMLElement): Promise<() => void> {
-  const bridge = new CadreBridge({ label: "Godot Design" });
+  const bridge = new CadreBridge({ label: "UI Studio" });
   await bridge.connect();
   const client = await Promise.race([
     registered,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Godot Design bundle did not register.")), REGISTER_TIMEOUT_MS)),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("UI Studio bundle did not register.")), REGISTER_TIMEOUT_MS)),
   ]);
 
   let view: ViewSlot | undefined;
@@ -145,7 +145,7 @@ export async function mountGodotDesign(element: HTMLElement): Promise<() => void
         let draft = "";
         return {
           setDraft: (text: string) => { draft = text; },
-          submit: () => { sendAgent(draft).catch((error: unknown) => console.error("Godot Design: send to agent failed:", error)); },
+          submit: () => { sendAgent(draft).catch((error: unknown) => console.error("UI Studio: send to agent failed:", error)); },
         };
       },
     },
@@ -167,7 +167,7 @@ export async function mountGodotDesign(element: HTMLElement): Promise<() => void
     workspaces: { connectWorkspace: async () => bridge.sessionId },
   };
   client.apply(context);
-  if (!view) throw new Error("The Godot Design client registered no conversation view.");
+  if (!view) throw new Error("The UI Studio client registered no conversation view.");
 
   const props = view.inject(bridge.sessionId);
   const root = createRoot(element);

@@ -1,5 +1,5 @@
 /**
- * The Godot Design plugin's contract with the CADRE client -- the part the daemon's router
+ * The UI Studio plugin's contract with the CADRE client -- the part the daemon's router
  * (`crates/cadred/src/godot_ui_design.rs`), the host-side bridge
  * (`packages/client/src/plugins/godotUiDesignBridge.ts`) and the frame (`browser.tsx`) all agree on.
  *

@@ -1,5 +1,5 @@
 /**
- * The Node half of the Godot Design plugin: one long-lived child the daemon drives over a
+ * The Node half of the UI Studio plugin: one long-lived child the daemon drives over a
  * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`, the
  * same `cadre_plugin_ipc` frame Asset Studio's service speaks). It hosts the versioned upstream
  * package (`dsh-godot-ui-design`) the way DSH would -- by calling its `apply()` with a context --
@@ -108,13 +108,13 @@ function record(value) {
 async function dispatch(request) {
   const { op, workspace, can_write: canWrite } = request;
   const body = record(request.body);
-  if (!ENDPOINTS.has(op)) return rpcError("bad-request", `Unknown Godot design endpoint: ${op}`, "ENDPOINT_NOT_FOUND");
+  if (!ENDPOINTS.has(op)) return rpcError("bad-request", `Unknown UI Studio endpoint: ${op}`, "ENDPOINT_NOT_FOUND");
   if (typeof workspace !== "string" || !workspace) return rpcError("bad-request", "The daemon named no workspace for this call.", "PROJECT_SCOPE_REQUIRED");
   if (WRITE_ENDPOINTS.has(op) && canWrite !== true) {
     return rpcError("bad-request", "Your role on this machine is read-only, and this action writes into the project.", "FORBIDDEN");
   }
   await ensureApplied(pluginConfig(body.config));
-  if (!handler) return rpcError("internal", "The Godot Design plugin registered no RPC handler.", "INTERNAL_ERROR");
+  if (!handler) return rpcError("internal", "The UI Studio plugin registered no RPC handler.", "INTERNAL_ERROR");
   // The browser's own scope fields are dropped, not merged: a payload naming another session or
   // workspace must not pick the directory this call reads.
   const { sessionId: _session, workspaceId: _workspace, ...payload } = record(body.params);
