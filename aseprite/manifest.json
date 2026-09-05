@@ -1,0 +1,10 @@
+{
+  "id": "aseprite",
+  "name": "Pixel Studio",
+  "version": "0.3.1",
+  "description": "An Aseprite-compatible pixel art and animation editor: draw, layer, animate, export, and ask the session's agent about a selected region. Includes the editable Moonlit Courier example and local draft recovery.",
+  "permissions": ["storage"],
+  "contributions": [
+    { "kind": "editor", "id": "aseprite.editor", "title": "Pixel Studio", "entry": "aseprite.html" }
+  ]
+}

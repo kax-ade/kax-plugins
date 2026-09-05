@@ -51,6 +51,13 @@ export class CadreBridge {
   private readonly waiting = new Map<string, Pending>();
   private readonly label: string;
   private readonly callTimeoutMs: number;
+  private readonly endDocument = () => {
+    if (!this.port || !this.identityValue) return;
+    // This terminal marker follows all snapshots on the same port, even when the host's event
+    // loop is busy reparenting our iframe. It needs no reply from the document being destroyed.
+    this.port.postMessage({ ...this.identityValue, type: "cadre-plugin-bridge.call", method: "cadre-plugin-bridge.end",
+      nonce: randomId(), ts: Date.now() });
+  };
 
   constructor(options: BridgeOptions) {
     this.label = options.label;
@@ -72,6 +79,7 @@ export class CadreBridge {
         this.port = event.ports[0];
         this.port.onmessage = (reply) => this.receive(reply.data);
         this.port.start();
+        window.addEventListener("pagehide", this.endDocument, { once: true });
         resolve();
       };
       window.addEventListener("message", receive);
@@ -99,6 +107,16 @@ export class CadreBridge {
     return this.post({ type: "cadre-plugin-bridge.call", method, params });
   }
 
+  /** Hand a complete snapshot to an opted-in host method in this event, without chunk round trips. */
+  callBinary(method: string, bytes: Uint8Array, params: unknown = {}): Promise<unknown> {
+    if (!bytes.byteLength || bytes.byteLength > 32 * 1024 * 1024) {
+      return Promise.reject(new Error("Plugin snapshots must contain between 1 byte and 32 MiB."));
+    }
+    // Own only this view's bytes: transferring a subarray's backing buffer would expose its neighbours.
+    const owned = new Uint8Array(bytes).buffer;
+    return this.post({ type: "cadre-plugin-bridge.call", method, params, bytes: owned }, [owned]);
+  }
+
   /**
    * Stage `bytes` in the host over the bridge, {@link BRIDGE_CHUNK_BYTES} at a time, and return the
    * id a later call names them by. The host holds a staged blob for one call only.
@@ -116,6 +134,7 @@ export class CadreBridge {
   }
 
   dispose(): void {
+    window.removeEventListener("pagehide", this.endDocument);
     this.port?.close();
     this.port = undefined;
     for (const pending of this.waiting.values()) {
