@@ -1,0 +1,419 @@
+diff --git a/README.md b/README.md
+index 9afac17..6e04215 100644
+--- a/README.md
++++ b/README.md
+@@ -6,6 +6,19 @@
+ 渲染 GLB/GLTF 游戏美术资源，带贴图纹理、环境光照、轨道控制、材质通道检查，直接在模型回答里交互预览。
+ Render GLB/GLTF game-art assets inside chat with PBR textures, environment lighting, orbit controls, and material-channel inspection — fully interactive.
+
++### Cadre animation preview / 动画预览
++
++The local `0.1.0-cadre.1` build plays the first non-empty embedded GLB/glTF/FBX animation
++on a loop at 1×. Its playback bar offers pause/resume, clip selection, and
++0.25× / 0.5× / 1× / 1.5× / 2× speed. Switching clips restarts the selected clip
++while preserving pause and speed; loading another model starts fresh. Static models
++have no playback bar. Animated models keep a still camera by default; an explicit
++`autoRotate` option overrides that choice.
++
++本地版本默认循环播放模型中的首段有效动画，支持播放/暂停、片段切换和五档速度。
++切换片段保留暂停状态及速度，重新加载模型恢复首段自动播放。动画模型默认固定视角，
++仍可使用鼠标旋转、平移和缩放；静态模型继续自动环绕。
++
+ > 🔌 生态 / Ecosystem：仓库已挂 `#dsh` · `#dsh-plugin` · `#pbr` · `#gltf` topic，欢迎社区收录。
+ > The repo carries the `#dsh` · `#dsh-plugin` · `#pbr` · `#gltf` topics — community welcome.
+
+@@ -120,6 +133,7 @@ The plugin injects a system-prompt guide automatically. The model calls the `pbr
+ - `lib/client.js` — 浏览器半边：DOM 观察 `pbr3d` 围栏 → 按需加载 three 资产 → PBR 渲染 / browser half: DOM-watches `pbr3d` fences → lazy-loads the three assets → renders PBR
+ - `src/three-entry.js` + `scripts/build.mjs` — three.js 引擎打包（esbuild）/ three.js engine bundling via esbuild
+ - `lib/assets/env/*.hdr` — 内置 HDR 环境图（CC0, Poly Haven 1K，RGBE 格式）/ built-in HDR environments (CC0, Poly Haven 1K, RGBE)
++- `pbr-render/assets/*` — package export for sandboxed host adapters that transport the bundled renderer and HDR bytes themselves
+ - `test-model.glb` / `test-tex.glb` — 演示模型（单色 + 全套贴图）/ demo models (solid-color + full texture set)
+
+ ---
+@@ -134,4 +148,4 @@ The plugin injects a system-prompt guide automatically. The model calls the `pbr
+
+ ## License
+
+-MIT
+\ No newline at end of file
++MIT
+diff --git a/lib/client.js b/lib/client.js
+index 3a84520..73568b8 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -90,10 +90,8 @@ window.__ModuleLoader__.load({
+
+     /**
+      * Compute the renderer size from the container (falls back gracefully).
+-     * In normal chat flow the width is capped at 960px so a wide viewport
+-     * does not stretch the preview; when the viewer is fullscreen (native
+-     * Fullscreen API or the fixed-overlay fallback) the cap is lifted and the
+-     * renderer fills the actual viewport.
++     * Use the host's actual dimensions: editor panes can be tall or narrow, and
++     * stretching a fixed-ratio drawing buffer distorts both the model and its animation.
+      */
+     function sizeOf(container) {
+       const fullscreen =
+@@ -105,8 +103,8 @@ window.__ModuleLoader__.load({
+         const height = Math.max(240, container.clientHeight || window.innerHeight || Math.round(width * 0.58));
+         return { width, height };
+       }
+-      const width = Math.max(280, Math.min(960, container.clientWidth || 480));
+-      const height = Math.max(240, Math.round(width * 0.58));
++      const width = Math.max(1, container.clientWidth || 480);
++      const height = Math.max(1, container.clientHeight || Math.round(width * 0.58));
+       return { width, height };
+     }
+
+@@ -117,8 +115,9 @@ window.__ModuleLoader__.load({
+       const center = box.getCenter(new THREE.Vector3());
+       const size = box.getSize(new THREE.Vector3());
+       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+-      const dist = maxDim * 2.6;
+-      camera.position.set(center.x + dist * 0.7, center.y + dist * 0.55, center.z + dist);
++      const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1));
++      const dist = Math.max(size.length() * 0.5, 0.001) / Math.sin(halfFov) * 1.12;
++      camera.position.copy(new THREE.Vector3(0.7, 0.55, 1).normalize().multiplyScalar(dist).add(center));
+       camera.near = Math.max(0.001, maxDim / 1000);
+       camera.far = maxDim * 50;
+       camera.updateProjectionMatrix();
+@@ -132,11 +131,22 @@ window.__ModuleLoader__.load({
+      * (baseColor/normal/roughness/metallic/AO/emissive), and wireframe.
+      */
+     async function buildViewer(container, spec) {
++      container._pbrCleanup?.();
++      let disposed = false;
++      const cleanupTasks = [];
++      const cleanup = () => {
++        if (disposed) return;
++        disposed = true;
++        for (const task of cleanupTasks.reverse()) task();
++      };
++      container._pbrCleanup = cleanup;
+       const { THREE, GLTFLoader, FBXLoader, OrbitControls, RoomEnvironment, RGBELoader } = await loadThree();
++      if (disposed) return;
+       const { width, height } = sizeOf(container);
+
+       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+-      renderer.setSize(width, height);
++      cleanupTasks.push(() => { renderer.setAnimationLoop(null); renderer.dispose(); });
++      renderer.setSize(width, height, false);
+       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+       renderer.toneMapping = THREE.ACESFilmicToneMapping;
+       renderer.toneMappingExposure = typeof spec.exposure === "number" ? spec.exposure : 1.0;
+@@ -153,9 +163,10 @@ window.__ModuleLoader__.load({
+       camera.position.set(2.5, 1.8, 3);
+
+       const controls = new OrbitControls(camera, renderer.domElement);
++      cleanupTasks.push(() => controls.dispose());
+       controls.enableDamping = true;
+       controls.dampingFactor = 0.08;
+-      controls.autoRotate = spec.autoRotate !== false;
++      controls.autoRotate = false;
+       controls.autoRotateSpeed = 2.2;
+       controls.minDistance = 0.05;
+
+@@ -167,6 +178,7 @@ window.__ModuleLoader__.load({
+       // re-convert new equirectangular HDRs on every env switch; it is
+       // disposed in cleanup, together with the current env maps.
+       const pmrem = new THREE.PMREMGenerator(renderer);
++      cleanupTasks.push(() => pmrem.dispose());
+       const backgroundBase = new THREE.Color(spec.background || "#14161c");
+       scene.background = backgroundBase;
+
+@@ -187,6 +199,13 @@ window.__ModuleLoader__.load({
+        */
+       const hdrCache = new Map();
+       const hdrPending = new Map();
++      cleanupTasks.push(() => {
++        ++envToken;
++        if (envMap) envMap.dispose();
++        if (envBackgroundTex) envBackgroundTex.dispose();
++        for (const tex of hdrCache.values()) tex.dispose();
++        hdrCache.clear();
++      });
+       async function loadEnvTexture(envId) {
+         const key = ENV_PRESETS[envId];
+         if (!key) return null;
+@@ -197,6 +216,10 @@ window.__ModuleLoader__.load({
+         hdrPending.set(key, promise);
+         try {
+           const tex = await promise;
++          if (disposed) {
++            tex.dispose();
++            throw new Error("PBR viewer disposed");
++          }
+           hdrCache.set(key, tex);
+           return tex;
+         } finally {
+@@ -269,28 +292,47 @@ window.__ModuleLoader__.load({
+       const url = modelUrlFor(spec.model);
+       const isFbx = /\.fbx$/i.test(spec.model);
+       let root;
++      let clips;
++      const originalMaterials = new Set();
++      const releaseModel = () => {
++        const textures = new Set();
++        root.traverse((object) => {
++          object.geometry?.dispose();
++          for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
++            if (material) originalMaterials.add(material);
++          }
++        });
++        for (const material of originalMaterials) {
++          for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
++          material.dispose();
++        }
++        for (const texture of textures) texture.dispose();
++      };
+       try {
+         if (isFbx) {
+           const fbx = await new FBXLoader().loadAsync(url);
+           root = fbx;
++          clips = fbx.animations;
+           scene.add(root);
+         } else {
+           const gltf = await new GLTFLoader().loadAsync(url);
+           root = gltf.scene;
++          clips = gltf.animations;
+           scene.add(root);
+         }
+       } catch (error) {
++        if (disposed) return;
+         container.innerHTML =
+           `<div style="padding:16px;color:#f87171;font:12px/1.6 system-ui,monospace;">` +
+           `⚠️ pbr3d 模型加载失败：${String(error?.message ?? error)}<br>模型：${spec.model}</div>`;
+-        // Release the environment resources we may have started.
+-        pmrem.dispose();
+-        if (envMap) envMap.dispose();
+-        if (envBackgroundTex) envBackgroundTex.dispose();
+-        for (const tex of hdrCache.values()) tex.dispose();
+-        hdrCache.clear();
++        cleanup();
++        return;
++      }
++      if (disposed) {
++        releaseModel();
+         return;
+       }
++      cleanupTasks.push(releaseModel);
+
+       // ---- PBR material normalization ----
+       // Generated FBX files (e.g. tripo3d) often ship Phong/Lambert materials
+@@ -347,6 +389,92 @@ window.__ModuleLoader__.load({
+
+       frameScene(THREE, camera, controls, root);
+
++      // A model's clips are independent of orbit controls. Keep animated subjects framed;
++      // an explicit autoRotate option still wins, and static models retain their turntable.
++      clips = (clips ?? []).filter((clip) => Number.isFinite(clip.duration) && clip.duration > 0 && clip.tracks.length > 0);
++      container.dataset.pbrAnimated = String(clips.length > 0);
++      controls.autoRotate = spec.autoRotate ?? clips.length === 0;
++      const mixer = clips.length ? new THREE.AnimationMixer(root) : null;
++      if (mixer) cleanupTasks.push(() => { mixer.stopAllAction(); mixer.uncacheRoot(root); });
++      let action = null;
++      let animationBar = null;
++      let animationTime = null;
++      let previousFrameTime;
++      const syncAnimationTime = () => {
++        if (!animationTime || !action) return;
++        animationTime.dataset.time = action.time.toFixed(3);
++        animationTime.textContent = `${action.time.toFixed(1)} / ${action.getClip().duration.toFixed(1)} s`;
++      };
++      if (mixer) {
++        animationBar = document.createElement("div");
++        animationBar.className = "pbr-render-animation";
++        animationBar.setAttribute("role", "group");
++        animationBar.setAttribute("aria-label", "Animation playback");
++        animationBar.style.cssText =
++          "position:absolute;bottom:34px;left:50%;transform:translateX(-50%);display:flex;gap:8px;" +
++          "flex-wrap:wrap;align-items:center;justify-content:center;width:max-content;max-width:calc(100% - 24px);" +
++          "box-sizing:border-box;z-index:5;padding:8px 10px;border-radius:10px;color:#e7eaf2;" +
++          "font:12px/1.4 system-ui,sans-serif;background:rgba(10,12,16,0.88);border:1px solid rgba(255,255,255,.16);";
++        const controlStyle =
++          "font:inherit;min-height:30px;border:1px solid rgba(255,255,255,.18);border-radius:6px;" +
++          "padding:3px 8px;color:#e7eaf2;background:#252c3b;cursor:pointer;max-width:100%;";
++        const play = document.createElement("button");
++        play.type = "button";
++        play.style.cssText = controlStyle;
++        const syncPlay = () => {
++          play.textContent = action.paused ? "▶ 播放" : "Ⅱ 暂停";
++          play.setAttribute("aria-label", action.paused ? "Play animation" : "Pause animation");
++        };
++        play.addEventListener("click", () => {
++          action.paused = !action.paused;
++          previousFrameTime = undefined;
++          syncPlay();
++        });
++        const clipSelect = document.createElement("select");
++        clipSelect.setAttribute("aria-label", "Animation clip");
++        clipSelect.style.cssText = controlStyle + "max-width:200px;min-width:0;";
++        clips.forEach((clip, index) => {
++          const option = document.createElement("option");
++          option.value = String(index);
++          option.textContent = clip.name || `动画 ${index + 1}`;
++          clipSelect.appendChild(option);
++        });
++        clipSelect.addEventListener("change", () => {
++          const paused = action.paused;
++          mixer.stopAllAction();
++          action = mixer.clipAction(clips[Number(clipSelect.value)]).reset().play();
++          action.paused = paused;
++          mixer.update(0);
++          previousFrameTime = undefined;
++          syncPlay();
++          syncAnimationTime();
++        });
++        const speed = document.createElement("select");
++        speed.setAttribute("aria-label", "Playback speed");
++        speed.style.cssText = controlStyle;
++        for (const value of [0.25, 0.5, 1, 1.5, 2]) {
++          const option = document.createElement("option");
++          option.value = String(value);
++          option.textContent = `${value}×`;
++          speed.appendChild(option);
++        }
++        speed.value = "1";
++        speed.addEventListener("change", () => {
++          mixer.timeScale = Number(speed.value);
++          previousFrameTime = undefined;
++        });
++        animationTime = document.createElement("output");
++        animationTime.setAttribute("aria-label", "Animation time");
++        animationTime.style.cssText = "font-variant-numeric:tabular-nums;color:#aeb9cf;white-space:nowrap;";
++        // Three's default LoopRepeat plays one selected clip continuously.
++        action = mixer.clipAction(clips[0]).play();
++        mixer.update(0);
++        syncPlay();
++        syncAnimationTime();
++        animationBar.append(play, clipSelect, speed, animationTime);
++        container.appendChild(animationBar);
++      }
++
+       // ---- material mode switching ----
+       // Collect every mesh and its ORIGINAL materials once; modes swap
+       // material slot → map or wireframe, and pbr restores the originals.
+@@ -355,6 +483,7 @@ window.__ModuleLoader__.load({
+       root.traverse((obj) => {
+         if (obj.isMesh && obj.material) {
+           const originals = Array.isArray(obj.material) ? obj.material.slice() : [obj.material];
++          for (const material of originals) originalMaterials.add(material);
+           meshes.push({ mesh: obj, originals });
+         }
+       });
+@@ -391,9 +520,16 @@ window.__ModuleLoader__.load({
+           uniforms: { tMap: { value: tex } },
+           vertexShader: `
+             varying vec2 vUv;
++            #include <common>
++            #include <morphtarget_pars_vertex>
++            #include <skinning_pars_vertex>
+             void main() {
+               vUv = uv;
+-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
++              #include <skinbase_vertex>
++              #include <begin_vertex>
++              #include <morphtarget_vertex>
++              #include <skinning_vertex>
++              #include <project_vertex>
+             }`,
+           fragmentShader: `
+             uniform sampler2D tMap;
+@@ -527,7 +663,24 @@ window.__ModuleLoader__.load({
+         envButtons.set(option.id, btn);
+         envBar.appendChild(btn);
+       }
+-      container.appendChild(envBar);
++      if (animationBar) {
++        // Stack controls by their measured content height when a narrow editor wraps them.
++        const footer = document.createElement("div");
++        footer.className = "pbr-render-footer";
++        footer.style.cssText =
++          "position:absolute;bottom:34px;left:50%;transform:translateX(-50%);z-index:5;" +
++          "display:flex;flex-direction:column;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);";
++        for (const panel of [envBar, animationBar]) {
++          panel.style.position = "static";
++          panel.style.transform = "none";
++          panel.style.maxWidth = "100%";
++          panel.style.boxSizing = "border-box";
++        }
++        footer.append(envBar, animationBar);
++        container.appendChild(footer);
++      } else {
++        container.appendChild(envBar);
++      }
+
+       // ---- fullscreen toggle (top-right) ----
+       // Browser Fullscreen API with a fixed-overlay fallback (iOS Safari
+@@ -615,7 +768,14 @@ window.__ModuleLoader__.load({
+         console.warn(`pbr-render: initial env failed: ${error?.message ?? error}`)
+       );
+
+-      const animate = () => {
++      const animate = (time) => {
++        // Do not jump ahead after a background tab resumes or a control changes playback.
++        const delta = previousFrameTime === undefined ? 0 : Math.min(Math.max((time - previousFrameTime) / 1000, 0), 0.1);
++        previousFrameTime = time;
++        if (mixer) {
++          mixer.update(delta);
++          syncAnimationTime();
++        }
+         controls.update();
+         renderer.render(scene, camera);
+       };
+@@ -624,11 +784,15 @@ window.__ModuleLoader__.load({
+       // Resize handling.
+       const onResize = () => {
+         const s = sizeOf(container);
+-        renderer.setSize(s.width, s.height);
++        renderer.setSize(s.width, s.height, false);
+         camera.aspect = s.width / s.height;
+         camera.updateProjectionMatrix();
++        frameScene(THREE, camera, controls, root);
+       };
+       window.addEventListener("resize", onResize);
++      const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
++      resizeObserver?.observe(container);
++      cleanupTasks.push(() => { resizeObserver?.disconnect(); window.removeEventListener("resize", onResize); fsCleanup(); });
+
+       // Label caption.
+       if (spec.label) {
+@@ -640,19 +804,6 @@ window.__ModuleLoader__.load({
+         container.appendChild(caption);
+       }
+
+-      const cleanup = () => {
+-        window.removeEventListener("resize", onResize);
+-        if (typeof fsCleanup === "function") fsCleanup();
+-        renderer.setAnimationLoop(null);
+-        controls.dispose();
+-        renderer.dispose();
+-        pmrem.dispose();
+-        if (envMap) envMap.dispose();
+-        if (envBackgroundTex) envBackgroundTex.dispose();
+-        for (const tex of hdrCache.values()) tex.dispose();
+-        hdrCache.clear();
+-      };
+-      container._pbrCleanup = cleanup;
+     }
+
+     // ---- DOM watcher ----
+diff --git a/package.json b/package.json
+index 0f28674..56d928f 100644
+--- a/package.json
++++ b/package.json
+@@ -1,12 +1,13 @@
+ {
+   "name": "pbr-render",
+   "description": "PBR model preview for DeepSeek Harness: render GLB/GLTF game art with physically-based materials, textures, environment lighting, and orbit controls — fence language `pbr3d` + `pbr_render` tool.",
+-  "version": "0.1.0",
++  "version": "0.1.0-cadre.1",
+   "type": "module",
+   "main": "lib/index.js",
+   "exports": {
+     ".": "./lib/index.js",
+     "./client": "./lib/client.js",
++    "./assets/*": "./lib/assets/*",
+     "./package.json": "./package.json"
+   },
+   "files": [

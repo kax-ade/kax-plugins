@@ -1,0 +1,18 @@
+{
+  "name": "@cadre/3d-previewer-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./contract": "./contract.ts",
+    "./assets": "./assets.ts"
+  },
+  "files": [
+    "manifest.json"
+  ],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*",
+    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.1.tgz"
+  }
+}

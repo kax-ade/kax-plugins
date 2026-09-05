@@ -1,0 +1,421 @@
+/**
+ * CADRE's sandboxed frame around the upstream `pbr-render/client` renderer.
+ *
+ * The upstream client is appended to this frame at build time and exposes its existing
+ * `renderFence` entry through `window.__ModuleLoader__`. Its three.js bundle is appended beside it.
+ * Models, sibling textures and HDR environments cannot be fetched by an opaque `srcdoc` origin, so
+ * this adapter intercepts only the synthetic URLs it mints and answers them with bytes transferred
+ * over CADRE's MessagePort bridge. Everything else is refused.
+ */
+import { CadreBridge, randomId } from "@cadre/plugin-frame-runtime";
+import {
+  MAX_MODEL_RESOURCES,
+  MAX_MODEL_TOTAL_BYTES,
+  PBR_ASSET,
+  PBR_LIST,
+  PBR_READ,
+  PBR_READ_RESOURCE,
+  PBR_RENDERED,
+  collectGltfExternalUris,
+  gltfJsonOf,
+  isViewerRefusal,
+  requiredUnsupportedExtensions,
+  type PbrEnvironment,
+  type ViewerFile,
+  type ViewerList,
+  type ViewerReadPayload,
+  type ViewerRendered,
+  type ViewerStrings,
+} from "./contract.js";
+
+type PbrSpec = {
+  model: string;
+  autoRotate?: boolean;
+  background?: string;
+  env?: PbrEnvironment;
+  envBackground?: boolean;
+  exposure?: number;
+  label?: string;
+};
+
+type PbrClient = {
+  renderFence(container: HTMLElement, spec: PbrSpec): Promise<void>;
+};
+
+type ModuleDefinition = {
+  id: string;
+  factory(require: (id: string) => never): PbrClient;
+};
+
+declare global {
+  interface Window {
+    __ModuleLoader__: { load(definition: ModuleDefinition): void };
+  }
+  interface HTMLElement {
+    _pbrCleanup?: () => void;
+  }
+}
+
+let resolveClient!: (client: PbrClient) => void;
+const pbrClient = new Promise<PbrClient>((resolve) => { resolveClient = resolve; });
+
+// Installed synchronously, before the build-appended upstream module executes.
+window.__ModuleLoader__ = {
+  load(definition): void {
+    if (definition.id !== "pbr-render") return;
+    resolveClient(definition.factory((id) => { throw new Error(`pbr-render requested unavailable module ${id}`); }));
+  },
+};
+
+const CALL_TIMEOUT_MS = 90_000;
+const SYNTHETIC_ROOT = "/__cadre_pbr/";
+
+/**
+ * Three uses ImageBitmapLoader (and therefore our fetch override) on modern engines, but falls back
+ * to `<img src>` on older WebKit. Turn only synthetic model-resource image assignments into blob
+ * URLs created inside this opaque frame, leaving every other image assignment untouched.
+ */
+function installImageSourceBridge(fetchResource: typeof fetch): () => void {
+  const prototype = HTMLImageElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, "src");
+  if (original?.set === undefined) return () => undefined;
+  const set = function setBridgedImageSource(this: HTMLImageElement, value: string): void {
+    const raw = String(value);
+    let synthetic = false;
+    try {
+      const base = raw.startsWith("/") ? "https://cadre.invalid" : location.href;
+      synthetic = new URL(raw, base).pathname.startsWith(SYNTHETIC_ROOT);
+    } catch {
+      original.set!.call(this, raw);
+      return;
+    }
+    if (!synthetic) {
+      original.set!.call(this, raw);
+      return;
+    }
+    void fetchResource(raw).then(async (answer) => {
+      const objectUrl = URL.createObjectURL(await answer.blob());
+      const release = () => URL.revokeObjectURL(objectUrl);
+      this.addEventListener("load", release, { once: true });
+      this.addEventListener("error", release, { once: true });
+      original.set!.call(this, objectUrl);
+    }).catch(() => this.dispatchEvent(new Event("error")));
+  };
+  Object.defineProperty(prototype, "src", { ...original, set });
+  return () => {
+    if (Object.getOwnPropertyDescriptor(prototype, "src")?.set === set) {
+      Object.defineProperty(prototype, "src", original);
+    }
+  };
+}
+
+const DEFAULT_STRINGS: ViewerStrings = {
+  title: "PBR models",
+  empty: "No .glb, .gltf or .fbx files in this workspace.",
+  refresh: "Refresh",
+  loading: "Loading…",
+  truncated: "The scan stopped early; some files may be missing.",
+  tooLarge: "This model is larger than the viewer will load.",
+  unsupported: "This model needs a decoder the viewer does not ship",
+};
+
+const STYLE = `
+:root { color-scheme: light dark; }
+html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+.pbr-shell { display:flex; width:100%; height:100%; color:#1d1d1f; background:#f5f5f7;
+  font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; user-select:none; }
+.pbr-shell.dark { color:#f2f2f5; background:#16161a; }
+.pbr-side { width:200px; flex:none; display:flex; flex-direction:column; min-width:0;
+  border-right:1px solid rgba(0,0,0,.12); background:#fbfbfc; }
+.dark .pbr-side { border-color:rgba(255,255,255,.12); background:#1e1e23; }
+.pbr-head { display:flex; align-items:center; justify-content:space-between; padding:8px 10px; font-weight:600; }
+.pbr-head button { font:inherit; padding:3px 9px; border-radius:6px; border:1px solid rgba(0,0,0,.18);
+  background:transparent; color:inherit; cursor:pointer; }
+.dark .pbr-head button { border-color:rgba(255,255,255,.22); }
+.pbr-list { flex:1; overflow:auto; margin:0; padding:0 6px 8px; list-style:none; }
+.pbr-list li { padding:5px 8px; border-radius:6px; cursor:pointer; overflow-wrap:anywhere; }
+.pbr-list li:hover { background:rgba(0,0,0,.06); }
+.dark .pbr-list li:hover { background:rgba(255,255,255,.08); }
+.pbr-list li[aria-selected="true"] { background:#2368c4; color:#fff; }
+.pbr-list .kind { float:right; margin-left:6px; font-size:10px; opacity:.7; text-transform:uppercase; }
+.pbr-note { padding:8px 12px; opacity:.72; }
+.pbr-stage { position:relative; flex:1; min-width:0; min-height:240px; overflow:hidden; }
+.pbr-stage .pbr-render-modes button, .pbr-stage .pbr-render-envs button { padding:3px 5px !important; }
+.pbr-stage .pbr-render-envs { top:auto !important; bottom:30px; max-width:calc(100% - 16px) !important; gap:2px !important; }
+.pbr-stage .pbr-render-envs > span { display:none; }
+.pbr-status { position:absolute; left:12px; bottom:12px; z-index:20; max-width:calc(100% - 24px);
+  padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.92); color:#1d1d1f;
+  box-shadow:0 2px 8px rgba(0,0,0,.15); overflow-wrap:anywhere; }
+.dark .pbr-status { background:rgba(40,40,46,.94); color:#f2f2f5; }
+.pbr-status.error { color:#b8323d; }
+.dark .pbr-status.error { color:#ff7b86; }
+`;
+
+function isReadPayload(value: unknown): value is ViewerReadPayload {
+  return typeof value === "object" && value !== null && (value as { bytes?: unknown }).bytes instanceof ArrayBuffer;
+}
+
+function response(bytes: Uint8Array, contentType: string): Response {
+  return new Response(bytes.slice().buffer, { status: 200, headers: { "content-type": contentType } });
+}
+
+function contentType(path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".gltf")) return "model/gltf+json";
+  if (lower.endsWith(".glb")) return "model/gltf-binary";
+  if (lower.endsWith(".hdr")) return "image/vnd.radiance";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".avif")) return "image/avif";
+  if (lower.endsWith(".ktx2")) return "image/ktx2";
+  return "application/octet-stream";
+}
+
+type ActiveModel = {
+  token: string;
+  file: ViewerFile;
+  modelPath: string;
+  modelBytes: Uint8Array;
+  resources: Map<string, string>;
+  cache: Map<string, Uint8Array>;
+  totalBytes: number;
+};
+
+class Viewer {
+  private readonly bridge = new CadreBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
+  private readonly root: HTMLDivElement;
+  private readonly list: HTMLUListElement;
+  private readonly note: HTMLDivElement;
+  private readonly refresh: HTMLButtonElement;
+  private readonly stage: HTMLElement;
+  private readonly status: HTMLDivElement;
+  private readonly title: HTMLSpanElement;
+  private readonly nativeFetch = globalThis.fetch.bind(globalThis);
+  private readonly installedFetch: typeof fetch;
+  private readonly restoreImageSource: () => void;
+  private strings = DEFAULT_STRINGS;
+  private files: ViewerFile[] = [];
+  private selected?: ViewerFile;
+  private active?: ActiveModel;
+  private readonly assets = new Map<PbrEnvironment, Uint8Array>();
+  private loadCounter = 0;
+  private disposed = false;
+
+  constructor(host: HTMLElement) {
+    const style = document.createElement("style");
+    style.textContent = STYLE;
+    document.head.appendChild(style);
+    this.installedFetch = (input, init) => this.fetch(input, init);
+    globalThis.fetch = this.installedFetch;
+    this.restoreImageSource = installImageSourceBridge(this.installedFetch);
+
+    this.root = document.createElement("div");
+    this.root.className = "pbr-shell";
+    this.root.dataset.testid = "3d-previewer";
+    const side = document.createElement("aside");
+    side.className = "pbr-side";
+    const head = document.createElement("div");
+    head.className = "pbr-head";
+    this.title = document.createElement("span");
+    this.refresh = document.createElement("button");
+    this.refresh.type = "button";
+    this.refresh.addEventListener("click", () => { void this.reload(); });
+    head.append(this.title, this.refresh);
+    this.list = document.createElement("ul");
+    this.list.className = "pbr-list";
+    this.list.setAttribute("role", "listbox");
+    this.note = document.createElement("div");
+    this.note.className = "pbr-note";
+    this.note.hidden = true;
+    side.append(head, this.list, this.note);
+
+    this.stage = document.createElement("main");
+    this.stage.className = "pbr-stage";
+    this.status = document.createElement("div");
+    this.status.className = "pbr-status";
+    this.status.hidden = true;
+    this.stage.append(this.status);
+    this.root.append(side, this.stage);
+    host.append(this.root);
+    this.applyStrings();
+  }
+
+  async start(): Promise<void> {
+    await this.bridge.connect();
+    if (!this.disposed) await this.reload();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.loadCounter += 1;
+    this.stage._pbrCleanup?.();
+    this.bridge.dispose();
+    this.restoreImageSource();
+    if (globalThis.fetch === this.installedFetch) globalThis.fetch = this.nativeFetch;
+  }
+
+  private async reload(): Promise<void> {
+    this.refresh.disabled = true;
+    try {
+      const answer = await this.bridge.call(PBR_LIST);
+      if (this.disposed) return;
+      if (isViewerRefusal(answer)) throw new Error(answer.error);
+      const list = answer as ViewerList;
+      this.strings = { ...DEFAULT_STRINGS, ...list.strings };
+      this.root.classList.toggle("dark", list.dark === true);
+      this.files = Array.isArray(list.files) ? list.files : [];
+      this.applyStrings();
+      this.renderList();
+      this.note.hidden = !(list.truncated || this.files.length === 0);
+      this.note.textContent = this.files.length === 0 ? this.strings.empty : this.strings.truncated;
+      this.root.dataset.pbrFiles = String(this.files.length);
+      const next = this.selected && this.files.find((file) => file.relative === this.selected!.relative) || this.files[0];
+      if (next) await this.select(next);
+      else this.clearStage();
+    } catch (error) {
+      if (!this.disposed) this.fail(error);
+    } finally {
+      this.refresh.disabled = false;
+    }
+  }
+
+  private renderList(): void {
+    this.list.replaceChildren();
+    for (const file of this.files) {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(this.selected?.relative === file.relative));
+      item.dataset.path = file.relative;
+      const kind = document.createElement("span");
+      kind.className = "kind";
+      kind.textContent = file.kind;
+      item.append(document.createTextNode(file.relative), kind);
+      item.addEventListener("click", () => { void this.select(file); });
+      this.list.append(item);
+    }
+  }
+
+  private markSelected(): void {
+    for (const item of this.list.children) {
+      item.setAttribute("aria-selected", String((item as HTMLElement).dataset.path === this.selected?.relative));
+    }
+  }
+
+  private async select(file: ViewerFile): Promise<void> {
+    this.selected = file;
+    this.markSelected();
+    const ticket = ++this.loadCounter;
+    delete this.root.dataset.pbrModel;
+    delete this.root.dataset.pbrError;
+    this.showStatus(`${this.strings.loading} ${file.relative}`, false);
+    try {
+      const answer = await this.bridge.call(PBR_READ, { path: file.relative });
+      if (isViewerRefusal(answer)) throw new Error(answer.error);
+      if (!isReadPayload(answer)) throw new Error("the host answered a model read with no bytes");
+      if (this.disposed || ticket !== this.loadCounter) return;
+      const modelBytes = new Uint8Array(answer.bytes);
+      const token = randomId();
+      const name = file.relative.split("/").at(-1) ?? `model.${file.kind}`;
+      const modelPath = `${SYNTHETIC_ROOT}${token}/${encodeURIComponent(name)}`;
+      const resources = new Map<string, string>();
+      if (file.kind !== "fbx") {
+        const document = gltfJsonOf(modelBytes);
+        const unsupported = requiredUnsupportedExtensions(document);
+        if (unsupported.length > 0) throw new Error(`${this.strings.unsupported}: ${unsupported.join(", ")}`);
+        const uris = collectGltfExternalUris(document);
+        if (uris.length > MAX_MODEL_RESOURCES) throw new Error(`this model references too many files (${uris.length})`);
+        for (const uri of uris) resources.set(new URL(uri, `https://cadre.invalid${modelPath}`).pathname, uri);
+      }
+      this.active = { token, file, modelPath, modelBytes, resources, cache: new Map(), totalBytes: modelBytes.byteLength };
+      this.clearStage();
+      const client = await pbrClient;
+      if (this.disposed || ticket !== this.loadCounter) return;
+      await client.renderFence(this.stage, {
+        model: modelPath,
+        env: "studio",
+        exposure: 1,
+        label: file.relative,
+      });
+      if (this.disposed || ticket !== this.loadCounter) return;
+      if (!this.stage.querySelector("canvas")) throw new Error("PBRRender could not draw this model");
+      this.status.hidden = true;
+      this.root.dataset.pbrReady = "1";
+      this.root.dataset.pbrModel = file.relative;
+      this.report({ model: file.relative, ok: true });
+    } catch (error) {
+      if (this.disposed || ticket !== this.loadCounter) return;
+      this.fail(error);
+      this.report({ model: file.relative, ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private clearStage(): void {
+    this.stage._pbrCleanup?.();
+    this.stage._pbrCleanup = undefined;
+    this.stage.replaceChildren(this.status);
+  }
+
+  private async fetch(input: RequestInfo | URL, _init?: RequestInit): Promise<Response> {
+    const raw = input instanceof Request ? input.url : String(input);
+    const url = new URL(raw, raw.startsWith("/") ? "https://cadre.invalid" : location.href);
+    const env = /^\/plugins\/pbr-render\/assets\/env\/(studio|sunset|outdoor|sunrise|night)\.hdr$/.exec(url.pathname)?.[1] as PbrEnvironment | undefined;
+    if (env) {
+      let bytes = this.assets.get(env);
+      if (!bytes) {
+        const answer = await this.bridge.call(PBR_ASSET, { name: env });
+        if (!isReadPayload(answer)) throw new Error(`PBRRender could not load the ${env} environment`);
+        bytes = new Uint8Array(answer.bytes);
+        this.assets.set(env, bytes);
+      }
+      return response(bytes, "image/vnd.radiance");
+    }
+    const active = this.active;
+    if (!active || !url.pathname.startsWith(`${SYNTHETIC_ROOT}${active.token}/`)) {
+      throw new TypeError(`PBRRender refused fetch outside its byte bridge: ${url.pathname}`);
+    }
+    if (url.pathname === active.modelPath) return response(active.modelBytes, contentType(active.file.relative));
+    const prefix = `${SYNTHETIC_ROOT}${active.token}/`;
+    const uri = active.resources.get(url.pathname) ?? decodeURIComponent(url.pathname.slice(prefix.length));
+    let bytes = active.cache.get(uri);
+    if (!bytes) {
+      const answer = await this.bridge.call(PBR_READ_RESOURCE, { model: active.file.relative, uri });
+      if (isViewerRefusal(answer)) throw new Error(answer.error);
+      if (!isReadPayload(answer)) throw new Error("the host answered a resource read with no bytes");
+      bytes = new Uint8Array(answer.bytes);
+      active.totalBytes += bytes.byteLength;
+      if (active.totalBytes > MAX_MODEL_TOTAL_BYTES) throw new Error(this.strings.tooLarge);
+      active.cache.set(uri, bytes);
+      this.root.dataset.pbrResources = String(active.cache.size);
+    }
+    return response(bytes, contentType(uri));
+  }
+
+  private applyStrings(): void {
+    this.title.textContent = this.strings.title;
+    this.refresh.textContent = this.strings.refresh;
+  }
+
+  private showStatus(text: string, error: boolean): void {
+    this.status.textContent = text;
+    this.status.classList.toggle("error", error);
+    this.status.hidden = false;
+  }
+
+  private fail(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.root.dataset.pbrError = message;
+    this.showStatus(message, true);
+  }
+
+  private report(report: ViewerRendered): void {
+    void this.bridge.call(PBR_RENDERED, report).catch(() => undefined);
+  }
+}
+
+/** Mount the upstream PBR viewer and its CADRE byte bridge. */
+export function mountThreeDPreviewer(root: HTMLElement): () => void {
+  const viewer = new Viewer(root);
+  void viewer.start();
+  return () => viewer.dispose();
+}
