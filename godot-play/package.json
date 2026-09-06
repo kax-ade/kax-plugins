@@ -1,0 +1,21 @@
+{
+  "name": "@cadre/godot-play-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Play local Godot games in Cadre's native desktop workbench.",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./contract": "./contract.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test view.test.mjs"
+  },
+  "files": ["manifest.json", "contract.ts", "browser.ts", "view.ts", "browser.css", "README.md"],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}
