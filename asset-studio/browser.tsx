@@ -154,7 +154,7 @@ export async function mountAssetStudio(element: HTMLElement): Promise<() => void
     },
   };
   const disposeUpstream = await loaded.apply(context);
-  open?.(bridge.sessionId);
+  open?.(bridge.viewId);
   return () => {
     void disposeUpstream();
     for (const dispose of effects.reverse()) void dispose();

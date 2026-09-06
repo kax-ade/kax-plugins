@@ -18,7 +18,7 @@ export const BRIDGE_CHUNK_BYTES = 256 * 1024;
 
 export type BridgeIdentity = {
   pluginId: string; contributionId: string; instanceId: string;
-  machineId: string; sessionId: string;
+  machineId: string; sessionId?: string; workspacePath?: string; contextId?: string;
 };
 type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init" };
 type Reply = BridgeIdentity & {
@@ -72,8 +72,12 @@ export class CadreBridge {
         if (event.source !== window.parent) return;
         const value = event.data as Partial<Init> | null;
         if (!value || value.type !== "cadre-plugin-bridge.init" || event.ports.length !== 1) return;
-        const fields = [value.pluginId, value.contributionId, value.instanceId, value.machineId, value.sessionId];
+        const fields = [value.pluginId, value.contributionId, value.instanceId, value.machineId];
         if (!fields.every((field) => typeof field === "string" && field.length > 0)) return;
+        const session = typeof value.sessionId === "string" && value.sessionId.length > 0 && value.workspacePath === undefined;
+        const project = value.sessionId === undefined && typeof value.workspacePath === "string" && value.workspacePath.trim().length > 0
+          && typeof value.contextId === "string" && value.contextId.length > 0;
+        if (!session && !project) return;
         window.removeEventListener("message", receive);
         this.identityValue = value as Init;
         this.port = event.ports[0];
@@ -86,7 +90,8 @@ export class CadreBridge {
     });
   }
 
-  get sessionId(): string { return this.identityValue?.sessionId ?? "cadre-session"; }
+  get sessionId(): string | undefined { return this.identityValue?.sessionId; }
+  get viewId(): string { return this.identityValue?.sessionId ?? this.identityValue?.instanceId ?? "cadre-view"; }
   get identity(): BridgeIdentity | undefined { return this.identityValue; }
 
   private post(message: Record<string, unknown>, transfer: Transferable[] = []): Promise<unknown> {

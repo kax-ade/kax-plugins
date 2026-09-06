@@ -164,16 +164,16 @@ export async function mountUiStudio(element: HTMLElement): Promise<() => void> {
       scope: () => ({ get: (name: string) => (name === "conversation" ? conversation : undefined) }),
       open: () => {},
     },
-    workspaces: { connectWorkspace: async () => bridge.sessionId },
+    workspaces: { connectWorkspace: async () => bridge.viewId },
   };
   client.apply(context);
   if (!view) throw new Error("The UI Studio client registered no conversation view.");
 
-  const props = view.inject(bridge.sessionId);
+  const props = view.inject(bridge.viewId);
   const root = createRoot(element);
   root.render(React.createElement(view.Component, {
     ...props,
-    sessionId: bridge.sessionId,
+    sessionId: bridge.viewId,
     // DSH injects the composer's state here; a CADRE tab has no composer of its own, and the only
     // thing the view does with it is refuse to overwrite a non-empty draft.
     useInput: (selector: (state: { draft: string; imageIds: string[] }) => unknown) => selector({ draft: "", imageIds: [] }),
