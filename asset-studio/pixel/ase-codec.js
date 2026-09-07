@@ -42,7 +42,7 @@ export const MAX_FRAME_PIXELS = 32 * 1024 * 1024
 /** Shared import, export and editing limit, including empty animation frames. */
 export function validateSpriteDimensions(width, height, frames) {
   if (![width, height, frames].every(Number.isInteger) || width < 1 || height < 1 || width > 4096 || height > 4096 || frames < 1 || frames > 256 || width * height * frames > MAX_FRAME_PIXELS) {
-    throw new ASEError('sprite exceeds editor limits: 4096 px, 256 frames, 16 million frame pixels')
+    throw new ASEError('sprite exceeds editor limits: 4096 px, 256 frames, 32 million frame pixels')
   }
 }
 

@@ -29,3 +29,26 @@ test('real service imports, revisions and saves PNG; readonly and mismatched-for
  const forged={...params,expectedFingerprint:updated.fingerprint,stagedPath:await stage(Buffer.from('not a PNG'),'forged')};assert.ok((await call('resource.save',forged)).head.err);assert.deepEqual(await readFile(join(workspace,'hero.png')),output);
 });
 test('multipart staging reconstructs complete bytes and removes consumed segments',async t=>{const {call,stage}=await setup(t);const parts=await Promise.all([stage(Buffer.from('one'),'one'),stage(Buffer.from('two'),'two')]);const result=(await call('transfer.assemble',{parts})).head.ok.value;assert.equal((await readFile(result.stagedPath)).toString(),'onetwo');for(const path of parts)await assert.rejects(readFile(path),{code:'ENOENT'});});
+
+test('real conversion/download/save uses a scoped token, preserves SVG source and saves complete GIF animation', async t => {
+ const { workspace, call, stage } = await setup(t);
+ const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><rect width="16" height="8" fill="red"/></svg>');
+ await writeFile(join(workspace, 'icon.svg'), svg);
+ const facts = (await call('resource.inspect', { path: 'icon.svg' }, false)).head.ok.value;
+ assert.equal(facts.copyRequired, true);
+ const converted = (await call('resource.download', { path: 'icon.svg', fingerprint: facts.fingerprint, rendition: 'document', size: { width: 32, height: 16 } }, false)).head.ok.value;
+ const doc = (await call('readDownload', { target: converted.target, offset: 0, length: converted.byteLength }, false)).bytes;
+ assert.equal(doc.readUInt16LE(8), 32); assert.deepEqual(await readFile(join(workspace, 'icon.svg')), svg);
+ assert.equal((await call('resource.download', { path: 'icon.svg', fingerprint: 'old', rendition: 'document' })).head.err.code, 'CONFLICT');
+ const preview = (await call('resource.download', { path: 'icon.svg', fingerprint: facts.fingerprint, rendition: 'preview' }, false)).head.ok.value;
+ assert.equal(preview.mime, 'image/png');
+ const animation = newSprite(8, 8, 2, 120); drawBrush(animation, 0, 0, 0, 0, {r:255,g:0,b:0,a:255},1); drawBrush(animation,1,0,1,1,{r:0,g:255,b:0,a:255},1);
+ const revision = (await call('document.save', { path: 'animation.gif', stagedPath: await stage(serializeAseprite(animation),'animated-doc') })).head.ok.value;
+ const exported = (await call('document.download', { path: 'animation.gif', revisionId: revision.id, format: 'image/gif' })).head.ok.value;
+ const gif = (await call('readDownload', { target: exported.target, offset: 0, length: exported.byteLength })).bytes;
+ const output = { path: 'animation.gif', revisionId: revision.id, expectedFingerprint: null, stagedPath: await stage(gif, 'animated-gif') };
+ assert.equal((await call('resource.save', output, false)).head.err.code, 'FORBIDDEN');
+ assert.equal((await call('resource.save', output)).head.ok.value.saved, true);
+ const result = await sharp(await readFile(join(workspace, 'animation.gif')), { animated: true }).metadata();
+ assert.equal(result.pages, 2); assert.deepEqual(result.delay, [120,120]);
+});

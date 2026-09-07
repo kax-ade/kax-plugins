@@ -2,10 +2,10 @@ import { parseAseprite } from './pixel/ase-codec.js';
 /** Workspace files and editable revisions. Paths are always relative to the authorised workspace. */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, readFile, readdir, realpath, stat, mkdir, writeFile, rename, unlink, link } from 'node:fs/promises';
+import { open, readFile, readdir, opendir, realpath, stat, mkdir, writeFile, rename, unlink, link } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, dirname, extname, sep, basename } from 'node:path';
 export const DOCUMENT_LIMIT = 160 * 1024 * 1024;
-const formats = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ase': 'application/octet-stream', '.aseprite': 'application/octet-stream' };
+export const formats = { '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ase': 'application/octet-stream', '.aseprite': 'application/octet-stream' };
 const skip = new Set(['node_modules', 'target', 'dist', 'build']);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = (code, message) => { throw Object.assign(new Error(message), { code, recoverable: true }); };
@@ -37,32 +37,65 @@ async function directory(workspace, suffix) {
   }
   return current;
 }
-async function boundedRead(path) {
+export async function boundedRead(path) {
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try { const info = await file.stat(); if (!info.isFile() || info.size > DOCUMENT_LIMIT || !info.size) fail('TOO_LARGE', 'The resource is empty or exceeds 160 MiB.');
     const bytes = await file.readFile(); if (bytes.length > DOCUMENT_LIMIT) fail('TOO_LARGE', 'The resource exceeds 160 MiB.'); return bytes;
   } finally { await file.close(); }
 }
-export async function listResources(workspace) {
-  const root = await realpath(workspace), queue = [{ path: root, relative: '', depth: 0 }], files = []; let seen = 0, truncated = false;
-  while (queue.length && seen <= 5000) {
-    const dir = queue.shift(); let entries;
-    try { entries = await readdir(dir.path, { withFileTypes: true }); } catch (error) { if (!dir.depth) throw error; truncated = true; continue; }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      if (++seen > 5000) { truncated = true; break; }
-      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
-      const name = dir.relative ? `${dir.relative}/${entry.name}` : entry.name, path = resolve(dir.path, entry.name);
-      if (entry.isDirectory()) { if (skip.has(entry.name.toLowerCase())) continue; if (dir.depth < 5) queue.push({ path, relative: name, depth: dir.depth + 1 }); else truncated = true; }
-      else if (entry.isFile() && formats[extname(name).toLowerCase()]) {
-        try { const info = await stat(path); files.push({ path: name, size: info.size, mtime: info.mtimeMs, mime: formats[extname(name).toLowerCase()] }); } catch { truncated = true; }
-      }
+// A cursor owns an incremental iterator, not an eagerly collected project-wide file list.
+const scans = new Map();
+async function* scanDirectory(root, name = '') {
+  let dir;
+  try {
+    const path = name ? await workspacePath(root, name) : root;
+    dir = await opendir(path);
+  } catch (error) {
+    if (!name) throw error;
+    yield { warning: { path: name, code: error.code ?? 'READ_FAILED' } }; return;
+  }
+  for await (const entry of dir) {
+    yield null; // Budget every entry, including unrelated and ignored files.
+    if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+    const path = name ? `${name}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (!skip.has(entry.name.toLowerCase())) yield* scanDirectory(root, path);
+    } else if (entry.isFile() && formats[extname(path).toLowerCase()]) {
+      try {
+        const info = await stat(await workspacePath(root, path));
+        yield { file: { path, size: info.size, mtime: info.mtimeMs, mime: formats[extname(path).toLowerCase()] } };
+      } catch (error) { yield { warning: { path, code: error.code ?? 'READ_FAILED' } }; }
     }
   }
-  files.sort((a, b) => a.path.localeCompare(b.path));
-  if (files.length > 300) { files.length = 300; truncated = true; }
-  while (Buffer.byteLength(JSON.stringify(files)) > 44000) { files.pop(); truncated = true; }
-  return { workspace: root, files, truncated };
+}
+export async function listResources(workspace, params = {}) {
+  const root = await realpath(workspace), query = params.query ?? '', format = params.format ?? 'all';
+  if (typeof query !== 'string' || query.length > 1024 || !['all', 'png', 'jpeg', 'webp', 'gif', 'ase', 'svg', 'bmp', 'tiff', 'avif'].includes(format)) fail('INVALID_SCAN', 'Invalid resource search.');
+  for (const [key, scan] of scans) if (scan.expires < Date.now()) { scans.delete(key); await scan.iterator.return(); }
+  let scan;
+  if (params.cursor != null) {
+    scan = scans.get(params.cursor);
+    if (!scan || scan.root !== root || scan.query !== query || scan.format !== format) fail('SCAN_EXPIRED', 'This scan expired. Refresh resources to start again.');
+    scans.delete(params.cursor); // A continuation is consumed once; concurrent calls cannot duplicate a page.
+  } else {
+    if (scans.size >= 32) { const [key, old] = scans.entries().next().value; scans.delete(key); await old.iterator.return(); }
+    scan = { root, query, format, iterator: scanDirectory(root), scanned: 0 };
+  }
+  const files = [], warnings = []; let done = false, bytes = 0;
+  try {
+    for (let count = 0; count < 1000 && files.length < 100 && bytes < 28000; count++) {
+      const next = await scan.iterator.next();
+      if (next.done) { done = true; break; }
+      if (!next.value) { scan.scanned++; continue; }
+      if (next.value.warning) { warnings.push(next.value.warning); bytes += JSON.stringify(next.value).length * 3; continue; }
+      const file = next.value.file;
+      if (!file.path.toLowerCase().includes(query.toLowerCase()) || (format !== 'all' && file.mime !== (format === 'ase' ? 'application/octet-stream' : format === 'svg' ? 'image/svg+xml' : `image/${format}`))) continue;
+      files.push(file); bytes += Buffer.byteLength(JSON.stringify(file));
+    }
+  } catch (error) { await scan.iterator.return(); throw error; }
+  const cursor = done ? null : randomUUID();
+  if (cursor) { scan.expires = Date.now() + 120000; scans.set(cursor, scan); }
+  return { workspace: root, files, cursor, scanning: !done, scanned: scan.scanned, warnings, truncated: false };
 }
 export async function resourceState(workspace, name) {
   const path = await workspacePath(workspace, name);
@@ -137,7 +170,7 @@ export async function documentDownload(workspace, target) {
 }
 export async function saveResource(workspace, params, validateImage) {
   const target = await workspacePath(workspace, params.path, true), mime = formats[extname(target).toLowerCase()];
-  if (!mime || mime === 'image/gif') fail('UNSUPPORTED', 'Choose PNG, JPEG, static WebP or Aseprite for saving.');
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/octet-stream'].includes(mime)) fail('UNSUPPORTED', 'Choose PNG, JPEG, WebP, GIF or Aseprite for saving.');
   return serial(target, async () => {
     const staged = await readStaged(workspace, params.stagedPath); let temporary;
     try {

@@ -1,12 +1,12 @@
 import { newSprite, compositeFrame } from './editor.js';
 import { parseAseprite, serializeAseprite } from './ase-codec.js';
-export async function imagePixels(bytes, mime = 'image/png', maxSide = 4096) {
+export async function imagePixels(bytes, mime = 'image/png', maxSide = 4096, size) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
   try {
     const image = new Image(); image.src = url; await image.decode();
     if (!image.width || !image.height || image.width > maxSide || image.height > maxSide) throw new Error(`This image exceeds ${maxSide} pixels. Open a smaller copy to edit it.`);
-    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
-    const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+    const canvas = document.createElement('canvas'); canvas.width = size?.width ?? image.width; canvas.height = size?.height ?? image.height;
+    const context = canvas.getContext('2d'); context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   } finally { URL.revokeObjectURL(url); }
 }

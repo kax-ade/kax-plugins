@@ -32,3 +32,28 @@ test('history metadata failure leaves the source bytes unchanged', { skip: proce
   try { await assert.rejects(saveResource(root, { path, revisionId: revision.id, stagedPath, expectedFingerprint: state.fingerprint })); assert.deepEqual(await readFile(join(root, path)), original); }
   finally { await chmod(directory, 0o755); }
 });
+
+test('pagination finds resources beyond 300 entries and six directories; search runs over the whole scan', async t => {
+  const root = await fixture(t), deep = 'a/b/c/d/e/f/g'; await mkdir(join(root, deep), { recursive: true });
+  await Promise.all(Array.from({ length: 320 }, (_, i) => writeFile(join(root, `sprite-${i}.png`), 'png')));
+  await writeFile(join(root, deep, 'last.svg'), '<svg/>');
+  const files = []; let cursor;
+  do { const page = await listResources(root, { cursor }); files.push(...page.files); cursor = page.cursor; } while (cursor);
+  assert.equal(files.length, 321); assert.equal(new Set(files.map(f => f.path)).size, 321);
+  const matches = []; cursor = undefined;
+  do { const page = await listResources(root, { cursor, query: 'last', format: 'svg' }); matches.push(...page.files); cursor = page.cursor; } while (cursor);
+  assert.deepEqual(matches.map(f => f.path), [`${deep}/last.svg`]);
+});
+
+test('scan cursors are bound to workspace and filters, and resume past 5000 non-image entries', async t => {
+  const root = await fixture(t), other = await fixture(t);
+  await mkdir(join(root, 'noise'));
+  await Promise.all(Array.from({length: 5200}, (_, i) => writeFile(join(root, 'noise', `${i}.txt`), 'x')));
+  await writeFile(join(root, 'match.svg'), '<svg/>');
+  let page = await listResources(root, { query: 'match' }), count = page.files.length;
+  assert.ok(page.cursor);
+  await assert.rejects(listResources(other, { cursor: page.cursor, query: 'match' }), { code: 'SCAN_EXPIRED' });
+  await assert.rejects(listResources(root, { cursor: page.cursor, query: 'different' }), { code: 'SCAN_EXPIRED' });
+  while (page.cursor) { page = await listResources(root, { cursor: page.cursor, query: 'match' }); count += page.files.length; }
+  assert.equal(count, 1); assert.ok(page.scanned > 5000);
+});

@@ -1,4 +1,5 @@
-import { cleanupStaged, historyPage, assembleStaged, listResources, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
+import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
+import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over a
  * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`). It
@@ -278,16 +279,51 @@ async function recordExport(repo, projectId, sourceVersionId, format) {
     createdAt: time, startedAt: time, finishedAt: time }); });
 }
 
+const renditions = new Map();
+let renditionBytes = 0;
+function cacheRendition(workspace, bytes, mime, filename) {
+  if (bytes.length > 160 * 1024 * 1024) throw new AssetStudioError('TOO_LARGE', 'Converted resource exceeds the transfer limit.');
+  for (const [key, entry] of renditions) {
+    if (entry.expires < Date.now() || renditionBytes + bytes.length > 192 * 1024 * 1024) {
+      renditions.delete(key); renditionBytes -= entry.bytes.length;
+    }
+  }
+  const id = randomUUID(); renditions.set(id, { workspace, bytes, expires: Date.now() + 120000 }); renditionBytes += bytes.length;
+  return { target: { kind: 'rendition', id }, filename, mime, byteLength: bytes.length };
+}
+
 async function dispatch(request, blob) {
   const { op, workspace } = request;
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
   const params = body.params ?? {};
   if (["resource.save", "document.save", "transfer.assemble"].includes(op)) requireWrite(request);
   if (op === "transfer.assemble") return [await assembleStaged(workspace, params.parts)];
-  if (op === "resource.list") { if (request.can_write) await cleanupStaged(workspace); return [{ ...await listResources(workspace), canWrite: Boolean(request.can_write) }]; }
+  if (op === "resource.list") { if (request.can_write) await cleanupStaged(workspace); return [{ ...await listResources(workspace, params), canWrite: Boolean(request.can_write) }]; }
+  if (op === 'resource.inspect') {
+    const state = await resourceState(workspace, params.path);
+    try { return [{ ...state, ...await inspectImage(await boundedRead(await workspacePath(workspace, params.path)), state.mime) }]; }
+    catch (error) { return [{ ...state, editable: false, previewable: false, reason: error.message, code: error.code ?? 'UNSUPPORTED' }]; }
+  }
   if (op === "resource.state") return [await resourceState(workspace, params.path)];
+  if (op === 'resource.download' && params.rendition) {
+    const state = await resourceState(workspace, params.path);
+    if (state.fingerprint !== params.fingerprint) throw new AssetStudioError('CONFLICT', 'The source changed. Reload it before converting.');
+    const bytes = await boundedRead(await resourceDownload(workspace, { path: params.path, fingerprint: state.fingerprint }));
+    if (sha256(bytes) !== state.fingerprint) throw new AssetStudioError('CONFLICT', 'The source changed during conversion. Retry.');
+    if (params.rendition === 'preview') {
+      const preview = await previewImage(bytes, state.mime);
+      return [cacheRendition(workspace, preview.bytes, preview.mime, cleanName(params.path))];
+    }
+    if (params.rendition !== 'document') throw new AssetStudioError('INVALID_RENDITION', 'Unknown resource rendition.');
+    return [cacheRendition(workspace, await decodeDocument(bytes, state.mime, params.size), 'application/octet-stream', cleanName(params.path) + '.aseprite')];
+  }
   if (op === "resource.download") return [await resourceFacts(workspace, params)];
   if (op === "document.history") return [await historyPage(workspace, params)];
+  if (op === 'document.download' && params.format) {
+    const facts = await documentFacts(workspace, { ...params, preview: false });
+    const bytes = await boundedRead(await documentDownload(workspace, facts.target));
+    return [cacheRendition(workspace, await encodeDocument(bytes, params.format, params.background), params.format, cleanName(params.path))];
+  }
   if (op === "document.download") return [await documentFacts(workspace, params)];
   if (op === "document.save") return [await saveDocument(workspace, params, async document => {
     const [{ default: sharp }, { compositeFrame }] = await Promise.all([import('sharp'), import('./pixel/editor.js')]);
@@ -296,10 +332,17 @@ async function dispatch(request, blob) {
   })];
   if (op === "resource.save") return [await saveResource(workspace, params, async (bytes, mime) => {
     const sharp = (await import("sharp")).default;
-    const info = await sharp(bytes, { limitInputPixels: 4096 * 4096 }).metadata();
-    if (`image/${info.format}` !== mime || (info.pages ?? 1) > 1 || !info.width || !info.height || info.width > 4096 || info.height > 4096) throw new AssetStudioError("INVALID_IMAGE", "The bytes do not match the selected static image format.");
-    await sharp(bytes).raw().toBuffer();
+    const info = await sharp(bytes, { animated: true, limitInputPixels: 32 * 1024 * 1024 }).metadata();
+    if (`image/${info.format}` !== mime || !info.width || !info.height || info.width > 4096 || (info.pageHeight ?? info.height) > 4096 || (info.pages ?? 1) > 256 || info.width * info.height > 32 * 1024 * 1024) throw new AssetStudioError("INVALID_IMAGE", "The bytes do not match the selected static image format.");
+    await sharp(bytes, { animated: true, limitInputPixels: 32 * 1024 * 1024 }).raw().toBuffer();
   })];
+  if (op === 'readDownload' && (params.target ?? params).kind === 'rendition') {
+    const entry = renditions.get((params.target ?? params).id);
+    if (!entry || entry.workspace !== workspace || entry.expires < Date.now()) throw new AssetStudioError('DOWNLOAD_EXPIRED', 'The preview expired. Open the resource again.');
+    const offset = params.offset ?? 0, length = params.length ?? 4 * 1024 * 1024;
+    if (![offset, length].every(Number.isSafeInteger) || offset < 0 || length < 0) throw new AssetStudioError('DOWNLOAD_INVALID', 'Invalid download range.');
+    return [null, entry.bytes.subarray(offset, offset + Math.min(length, 4 * 1024 * 1024))];
+  }
   const repo = await repository(workspace);
   const writes = new Set(["createProject", "renameProject", "archiveProject", "saveCanvas", "import", "importPath",
     "accept", "createAsset", "editAsset", "startOperation", "cancelOperation", "export", "exportPack"]);
