@@ -8,6 +8,7 @@ export class SyncView {
   private state?: State;
   private disposed = false;
   private active = false;
+  private changesPending = false;
   private project = ".";
   private root: HTMLElement;
   private bridge: Bridge;
@@ -102,7 +103,16 @@ export class SyncView {
   private poll() {
     if (this.disposed) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => { void this.call("task.poll").catch(error => this.notice(String(error))).finally(() => this.poll()); }, 1500);
+    this.timer = setTimeout(() => {
+      const wasActive = this.active, previousHead = this.state?.head;
+      void this.call("task.poll").then(async result => {
+        this.changesPending ||= wasActive || previousHead !== result.state?.head;
+        if (!result.active && this.changesPending) {
+          this.files(await this.call("project.inspect"));
+          this.changesPending = false;
+        }
+      }).catch(error => this.notice(String(error))).finally(() => this.poll());
+    }, 1500);
   }
   private pollAuth() {
     if (this.disposed) return;

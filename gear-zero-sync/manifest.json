@@ -5,8 +5,8 @@
   "description": "打包 Godot 和网页游戏，上传私有试玩，与 Gear Zero 双向同步源码，并独立发布到 Arcade。macOS 本机。",
   "permissions": ["storage"],
   "contributions": [
-    {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "gear-zero-sync.html"},
-    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service"}
+    {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "gear-zero-sync.html", "scope": {"min": "project", "max": "project"}},
+    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon"}
   ],
   "settings": [
     {"key": "server", "kind": "select", "label": "Gear Zero environment", "options": [

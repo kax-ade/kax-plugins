@@ -4,23 +4,25 @@ import { JSDOM } from "jsdom";
 import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
-async function setup(t, overrides = {}) {
+async function setup(t, overrides = {}, inspectFailures = 0) {
   const dom = new JSDOM("<!doctype html><body></body>");
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },
     server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [], ...overrides };
   const calls = [];
   const bridge = { async connect() {}, dispose() {}, async call(method, params) {
     calls.push({ method, params });
+    if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
     if (method === "status") return { ok: true, value: { server: state.server, connected: true } };
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];
-    return { ok: true, value: { state: structuredClone(state), files: [{ path: "<script>file</script>", size: 10 }], active: false } };
+    return { ok: true, value: { state: structuredClone(state), files: [{ path: "<script>file</script>", size: 10 }], active: false,
+      ...(method === "project.inspect" ? { localChanges: state.phase === "ready" ? 0 : 1, cloudChanged: false } : {}) } };
   } };
   const view = new SyncView(dom.window.document.body, bridge);
   t.after(() => { view.dispose(); dom.window.close(); });
   await view.start();
-  return { document: dom.window.document, calls };
+  return { document: dom.window.document, calls, state };
 }
 
 test("upload remains separate from publishing and displays the staging destination", async t => {
@@ -46,4 +48,23 @@ test("text conflict choices preserve user text and prevent upload until resolved
   assert.deepEqual(calls.at(-1).params, { project: ".", path: "src/game.js", choice: "manual", content: "resolved text" });
   assert.equal(document.querySelectorAll(".conflict").length, 0);
   assert.equal(document.querySelector("#resume").disabled, false);
+});
+
+test("completed sync refreshes the local and cloud change summary", async t => {
+  const { document, calls, state } = await setup(t);
+  assert.match(document.querySelector("#changes").textContent, /本地 1 个文件/);
+  document.querySelector("#upload").click(); await tick();
+  state.phase = "ready"; state.head = "synced-commit";
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  assert.match(document.querySelector("#changes").textContent, /本地 0 个文件/);
+  assert.equal(calls.filter(call => call.method === "project.inspect").length, 2);
+});
+
+test("retries a failed change refresh on the next poll", async t => {
+  const { document, calls, state } = await setup(t, {}, 1);
+  document.querySelector("#upload").click(); await tick();
+  state.phase = "ready"; state.head = "synced-commit";
+  await new Promise(resolve => setTimeout(resolve, 3200));
+  assert.match(document.querySelector("#changes").textContent, /本地 0 个文件/);
+  assert.equal(calls.filter(call => call.method === "project.inspect").length, 3);
 });
