@@ -1,6 +1,6 @@
 {
   "id": "3d-previewer",
-  "name": "3d-previewer",
+  "name": "3D asset studio",
   "version": "0.1.0",
   "description": "Inspect GLB, glTF and FBX assets with upstream PBRRender: material channels, HDR environments, orbit controls and fullscreen.",
   "permissions": [],
@@ -8,7 +8,7 @@
     {
       "kind": "editor",
       "id": "3d-previewer.editor",
-      "title": "3d-previewer",
+      "title": "3D asset studio",
       "entry": "3d-previewer.html"
     }
   ]
