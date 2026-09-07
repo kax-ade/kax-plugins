@@ -9,14 +9,17 @@
   "files": [
     "manifest.json",
     "service.mjs",
-    "storage.mjs"
+    "storage.mjs",
+    "workspace.mjs",
+    "pixel/ase-codec.js", "pixel/editor.js", "pixel/LICENSE"
   ],
   "scripts": {
-    "test": "node --test storage.test.mjs"
+    "test": "node --test storage.test.mjs workspace.test.mjs pixel.test.mjs service.test.mjs"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "dsh-game-asset-studio": "file:vendor/dsh-game-asset-studio-0.2.1.tgz"
+    "dsh-game-asset-studio": "file:vendor/dsh-game-asset-studio-0.2.1-cadre.8.tgz",
+    "sharp": "^0.35.3"
   },
   "peerDependencies": {
     "react": "^18.3.0",

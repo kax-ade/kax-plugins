@@ -1,5 +1,6 @@
+import { cleanupStaged, historyPage, assembleStaged, listResources, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
 /**
- * The Node half of the Asset Studio plugin: one long-lived child the daemon drives over a
+ * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over a
  * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`). It
  * calls the versioned upstream package's `core` directly; the daemon has already authorised every
  * request and hands over the workspace, a write bit and, for provider calls, the credential.
@@ -49,7 +50,7 @@ const cleanName = (value) => value.replace(/[\r\n"\\/]/g, "-").replace(/[^\p{L}\
 function studioError(error) {
   return error instanceof AssetStudioError
     ? { code: error.code, message: error.message, recoverable: error.recoverable }
-    : { code: "INTERNAL_ERROR", message: error instanceof Error ? error.message : String(error), recoverable: false };
+    : { code: error?.code ?? "INTERNAL_ERROR", message: error instanceof Error ? error.message : String(error), recoverable: false };
 }
 
 // One repository per workspace, opened once. Opening moves a store an earlier build left under
@@ -259,7 +260,7 @@ async function repairInterrupted(repo, project) {
   return repo.mutate(project.id, (next) => {
     for (const operation of next.operations) if (stale.has(operation.id) && ["queued", "running"].includes(operation.status)) {
       operation.status = "interrupted"; operation.finishedAt = now();
-      operation.error = { code: "HOST_RESTARTED", message: "Asset Studio restarted before this operation finished.", recoverable: true };
+      operation.error = { code: "HOST_RESTARTED", message: "2D Asset Studio restarted before this operation finished.", recoverable: true };
     }
   });
 }
@@ -280,7 +281,26 @@ async function recordExport(repo, projectId, sourceVersionId, format) {
 async function dispatch(request, blob) {
   const { op, workspace } = request;
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
-  const params = body.params ?? {}; const repo = await repository(workspace);
+  const params = body.params ?? {};
+  if (["resource.save", "document.save", "transfer.assemble"].includes(op)) requireWrite(request);
+  if (op === "transfer.assemble") return [await assembleStaged(workspace, params.parts)];
+  if (op === "resource.list") { if (request.can_write) await cleanupStaged(workspace); return [{ ...await listResources(workspace), canWrite: Boolean(request.can_write) }]; }
+  if (op === "resource.state") return [await resourceState(workspace, params.path)];
+  if (op === "resource.download") return [await resourceFacts(workspace, params)];
+  if (op === "document.history") return [await historyPage(workspace, params)];
+  if (op === "document.download") return [await documentFacts(workspace, params)];
+  if (op === "document.save") return [await saveDocument(workspace, params, async document => {
+    const [{ default: sharp }, { compositeFrame }] = await Promise.all([import('sharp'), import('./pixel/editor.js')]);
+    const pixels = compositeFrame(document, 0, new Uint8ClampedArray(document.width * document.height * 4));
+    return sharp(Buffer.from(pixels.buffer), { raw: { width: document.width, height: document.height, channels: 4 } }).resize(256, 256, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  })];
+  if (op === "resource.save") return [await saveResource(workspace, params, async (bytes, mime) => {
+    const sharp = (await import("sharp")).default;
+    const info = await sharp(bytes, { limitInputPixels: 4096 * 4096 }).metadata();
+    if (`image/${info.format}` !== mime || (info.pages ?? 1) > 1 || !info.width || !info.height || info.width > 4096 || info.height > 4096) throw new AssetStudioError("INVALID_IMAGE", "The bytes do not match the selected static image format.");
+    await sharp(bytes).raw().toBuffer();
+  })];
+  const repo = await repository(workspace);
   const writes = new Set(["createProject", "renameProject", "archiveProject", "saveCanvas", "import", "importPath",
     "accept", "createAsset", "editAsset", "startOperation", "cancelOperation", "export", "exportPack"]);
   if (writes.has(op)) requireWrite(request);
@@ -360,6 +380,8 @@ async function dispatch(request, blob) {
   if (op === "readDownload") {
     const target = params.target ?? params; let path;
     if (target.kind === "version") { const project = await repo.get(target.projectId); path = repo.versionPath(project, target.versionId); }
+    else if (target.kind === "workspace") path = await resourceDownload(workspace, target);
+    else if (target.kind === "document") path = await documentDownload(workspace, target);
     else if (target.kind === "export") path = repo.exportPath(target.projectId, target.key, target.extension);
     else throw new AssetStudioError("DOWNLOAD_INVALID", "Download is unavailable.", true);
     const file = await open(await realpath(path), "r");
@@ -374,7 +396,7 @@ async function dispatch(request, blob) {
     }
     finally { await file.close(); }
   }
-  throw new AssetStudioError("UNKNOWN_METHOD", `Asset Studio does not implement ${op}.`);
+  throw new AssetStudioError("UNKNOWN_METHOD", `2D Asset Studio does not implement ${op}.`);
 }
 
 async function handleFrame(request, blob) {
