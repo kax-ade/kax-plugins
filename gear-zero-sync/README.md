@@ -12,17 +12,12 @@ Vite 项目需将 `base` 配置为 `'./'`，确保导出资源使用相对路径
 
 任务、共同版本和凭据分别保存在 daemon state directory 与现有 secret store。写回时的真实文件备份保存在项目 `.gear-zero/sync-recovery/`，此目录不上传；处理中断时使用“恢复中断的本地写回”。不改动用户的 Git index、branch 或 remote。上传后的源码仍为私有，只有“发布到 Arcade”更新公开游戏。
 
-## 当前验收边界
+## 运行与验收
 
-代码已获准合并并部署到 staging。服务端授权、导入和指定提交源码读取已部署；Host 的 npm 临时目录权限修复已合并，等待 Runtime 2.26 部署。完整验收仍在进行，不能将下述部分通过报告为首版全量交付。
+服务端授权、导入与源码读取位于 Gear Zero [PR #910](https://github.com/AlayaGear/gear-zero/pull/910) 及后续修复；导入项目接续构建需要 `sourceBuildProtocolVersion: 1`。npm/pnpm 云端构建使用 Runtime **2.26 或更新版本**，其中 [PR #917](https://github.com/AlayaGear/gear-zero/pull/917) 修复了受限 Host 上临时目录的访问与清理权限。
 
-实际 staging 已验证：
+先在 Staging 登录并使用项目副本确认源码清单、构建方式与产物目录，再上传。每次验收包含：私有试玩、云端 AI 修改并构建、拉回、保留本地修改后再上传，以及单独发布。已有 Git 项目应比较 branch、HEAD、remote、index 与排除文件；无 Git 项目走相同的文件同步流程。
 
-- Godot Bus Jam、npm/Vite 和静态 HTML 首次上传、私有试玩及独立公开发布；Bus Jam 真实加载 WASM/PCK，Vite 的 Three.js 场景可交互，静态游戏在手机尺寸可玩。
-- 静态 HTML 完成云端 AI 构建、拉回、冲突解决、再上传和发布。文本手动合并、二进制选择、删除冲突、取消不写回，以及合并期间本地继续编辑后的拒绝写回均通过。
-- Vite 的云端源码已拉回并再次上传，已有 Git 分支、HEAD、remote、暂存区、未暂存笔记与排除的凭据测试文件保持原样；云端试玩构建因 Host 权限问题失败，须在 Runtime 2.26 重试。
-- Bus Jam 上传中重启专用 daemon 后继续同一个任务，没有重复创建游戏或版本。测试使用独立副本，不修改原始项目。
-- 指定历史提交下载及哈希校验、重复请求、上传中哈希不符、路径穿越、敏感文件和超限文件拒绝、活动云端 Build 拒绝上传、非成员访问拒绝与设备撤销均通过。已有公开版本在后续私有上传后保持不变。
-- 最新真实插件面板在上传完成后将本地变化数从 1 自动刷新为 0；沙盒 iframe 的 1280px 和 720px 渲染检查通过。
+还应验证文本、二进制和删除冲突，取消及同步期间的本地编辑，活动云端 Build，daemon 重启续传、重复请求、权限、路径和文件哈希。分别检查 Godot 的 WASM/PCK 与 Web 相对资源在桌面和手机尺寸的实际加载及交互。
 
-剩余主链路是 Runtime 2.26 的 Vite 云端可玩构建，以及 Bus Jam 云端构建后的拉回与再上传。尚未在共享 staging 上主动重启后端或注入 Git 更新后数据库崩溃；这些恢复情形由本地后端回归覆盖，不能称为真实 staging 故障演练。Production 晋级未获授权，也不属于此次验收。
+实际测试证据与部署状态见 [Cadre PR #633](https://github.com/AlayaGear/gear-cadre/pull/633)。完整本地检查、CI、真实 Staging 试玩与故障演练分别记录；本地模拟崩溃恢复通过不表示在共享 Staging 中重启过后端。Production 晋级遵循 Gear Zero 的人工流程，不属于插件上传或 Staging 验收步骤。
