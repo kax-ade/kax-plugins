@@ -4,6 +4,10 @@
   "version": "0.1.0",
   "description": "The Gear Zero look: paper and ink, one blue, hard offset shadows on every raised surface. Recommends Space Grotesk and Space Mono, which CADRE bundles; CJK text falls back to the system font.",
   "permissions": [],
+  "icon": {
+    "glyph": "theme",
+    "tone": "slate"
+  },
   "contributions": [
     {
       "kind": "theme",
@@ -35,8 +39,15 @@
         "warn": "#e6b422",
         "err": "#ff7b86"
       },
-      "fonts": { "display": "Space Grotesk", "body": "Space Grotesk", "mono": "Space Mono" },
-      "surface": { "borderWidth": "2px", "popShadow": "4px" }
+      "fonts": {
+        "display": "Space Grotesk",
+        "body": "Space Grotesk",
+        "mono": "Space Mono"
+      },
+      "surface": {
+        "borderWidth": "2px",
+        "popShadow": "4px"
+      }
     }
   ]
 }

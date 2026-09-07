@@ -6,6 +6,10 @@
   "permissions": [
     "storage"
   ],
+  "icon": {
+    "glyph": "interface",
+    "tone": "sky"
+  },
   "contributions": [
     {
       "kind": "editor",

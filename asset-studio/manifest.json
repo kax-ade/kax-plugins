@@ -8,6 +8,10 @@
     "storage",
     "downloads"
   ],
+  "icon": {
+    "glyph": "canvas",
+    "tone": "violet"
+  },
   "contributions": [
     {
       "kind": "editor",
