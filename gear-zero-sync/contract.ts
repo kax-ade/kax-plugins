@@ -4,7 +4,7 @@ export const METHODS = ["status", "auth.start", "auth.poll", "auth.logout", "pro
 export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: string };
 export type State = {
   projectId: string; build: Build; title: string; configured: boolean; server: string; phase: string;
-  head?: string; binding?: { gameId: string; roomPath: string; versionId?: string; pageUrl?: string };
+  operation?: string | null; head?: string; binding?: { gameId: string; roomPath: string; versionId?: string; pageUrl?: string };
   error?: string; log: string[]; conflicts: string[]; serverJob?: string;
 };
-export type Reply = { state?: State; files?: { path: string; size: number }[]; active?: boolean; [key: string]: unknown };
+export type Reply = { state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };
