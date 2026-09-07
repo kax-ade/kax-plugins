@@ -11,12 +11,20 @@
       "kind": "editor",
       "id": "ui-studio.editor",
       "title": "UI Studio",
-      "entry": "ui-studio.html"
+      "entry": "ui-studio.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
     },
     {
       "kind": "service",
       "id": "ui-studio.service",
-      "name": "UI Studio Service"
+      "name": "UI Studio Service",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
     }
   ],
   "settings": [

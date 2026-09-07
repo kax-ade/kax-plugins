@@ -6,5 +6,8 @@
   "description": "What every sandboxed plugin frame needs from CADRE: the MessagePort bridge to the host, and the frame's own prompt/confirm dialogs.",
   "exports": {
     ".": "./index.ts"
+  },
+  "dependencies": {
+    "@cadre/protocol": "workspace:*"
   }
 }

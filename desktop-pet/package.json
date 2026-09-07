@@ -7,6 +7,9 @@
     "./browser": "./browser.ts",
     "./contract": "./contract.ts"
   },
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
   "files": [
     "manifest.json",
     "sprites.webp"

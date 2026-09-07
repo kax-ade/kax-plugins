@@ -13,12 +13,18 @@
  * graph in with it.
  */
 
+import { pluginLevelOf, type PluginScopeLevel } from "@cadre/protocol/plugin-anchors";
+
 /** The largest chunk one `cadre-plugin-bridge.blob` frame carries -- `PLUGIN_BRIDGE_MAX_BLOB_CHUNK_BYTES`. */
 export const BRIDGE_CHUNK_BYTES = 256 * 1024;
 
+/**
+ * Who this frame is, as the host told it: the plugin and contribution, this open instance, and the
+ * anchors of the scope chain it is bound to. `machineId` is absent for an `app`-level frame.
+ */
 export type BridgeIdentity = {
   pluginId: string; contributionId: string; instanceId: string;
-  machineId: string; sessionId?: string; workspacePath?: string; contextId?: string;
+  machineId?: string; sessionId?: string; workspacePath?: string; contextId?: string;
 };
 type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init" };
 type Reply = BridgeIdentity & {
@@ -72,12 +78,12 @@ export class CadreBridge {
         if (event.source !== window.parent) return;
         const value = event.data as Partial<Init> | null;
         if (!value || value.type !== "cadre-plugin-bridge.init" || event.ports.length !== 1) return;
-        const fields = [value.pluginId, value.contributionId, value.instanceId, value.machineId];
+        const fields = [value.pluginId, value.contributionId, value.instanceId];
         if (!fields.every((field) => typeof field === "string" && field.length > 0)) return;
-        const session = typeof value.sessionId === "string" && value.sessionId.length > 0 && value.workspacePath === undefined;
-        const project = value.sessionId === undefined && typeof value.workspacePath === "string" && value.workspacePath.trim().length > 0
-          && typeof value.contextId === "string" && value.contextId.length > 0;
-        if (!session && !project) return;
+        // The one rule for the anchors, shared with the host: a well-formed chain at any level. The
+        // connection id is not an anchor, so it is checked here: absent, or a non-empty string.
+        if (pluginLevelOf(value) === undefined) return;
+        if (value.contextId !== undefined && (typeof value.contextId !== "string" || value.contextId.length === 0)) return;
         window.removeEventListener("message", receive);
         this.identityValue = value as Init;
         this.port = event.ports[0];
@@ -91,6 +97,12 @@ export class CadreBridge {
   }
 
   get sessionId(): string | undefined { return this.identityValue?.sessionId; }
+  /**
+   * Where this frame is bound: `app`, `machine`, `project` or `session`. A `project..session`
+   * plugin branches on this to offer what only a chat can do (send to the agent), rather than
+   * sniffing `sessionId`. `app` before `connect` resolves, as an unbound frame.
+   */
+  get level(): PluginScopeLevel { return pluginLevelOf(this.identityValue ?? {}) ?? "app"; }
   get viewId(): string { return this.identityValue?.sessionId ?? this.identityValue?.instanceId ?? "cadre-view"; }
   get identity(): BridgeIdentity | undefined { return this.identityValue; }
 

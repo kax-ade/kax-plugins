@@ -1,0 +1,63 @@
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -174,0 +175 @@
++      let rotate;
+@@ -415,0 +417 @@
++        if (rotate) rotate.checked = false;
+@@ -417,0 +420,47 @@
++      };
++      // One detached renderer for asset thumbnails. Clone materials once, share immutable
++      // geometry/textures, and never touch the interactive camera, visibility, or channels.
++      const thumbnailMaterials = new Map();
++      const thumbnailSources = selectable.filter(object => nodePath(object) !== null).map(object => {
++        const cloneMaterial = material => {
++          if (!thumbnailMaterials.has(material)) thumbnailMaterials.set(material, material.clone());
++          return thumbnailMaterials.get(material);
++        };
++        return { object, path: nodePath(object), material: Array.isArray(object.material) ? object.material.map(cloneMaterial) : cloneMaterial(object.material) };
++      });
++      let thumbnailRenderer, thumbnailEnvironment, thumbnailPmrem;
++      cleanupTasks.push(() => {
++        delete container._pbrThumbnail;
++        thumbnailEnvironment?.dispose(); thumbnailPmrem?.dispose();
++        thumbnailRenderer?.dispose(); thumbnailRenderer?.forceContextLoss();
++        for (const material of thumbnailMaterials.values()) material.dispose();
++      });
++      container._pbrThumbnail = paths => {
++        if (disposed) throw new Error("Viewer closed");
++        if (!thumbnailRenderer) {
++          thumbnailRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
++          thumbnailRenderer.setSize(192, 144, false);
++          thumbnailRenderer.setPixelRatio(1);
++          thumbnailRenderer.outputColorSpace = THREE.SRGBColorSpace;
++          thumbnailRenderer.toneMapping = THREE.ACESFilmicToneMapping;
++          thumbnailPmrem = new THREE.PMREMGenerator(thumbnailRenderer);
++          const room = new RoomEnvironment();
++          try { thumbnailEnvironment = thumbnailPmrem.fromScene(room, 0.04); } finally { room.dispose(); }
++        }
++        const thumbScene = new THREE.Scene();
++        thumbScene.background = new THREE.Color("#20242c");
++        thumbScene.environment = thumbnailEnvironment.texture;
++        const group = new THREE.Group(); thumbScene.add(group);
++        root.updateMatrixWorld(true);
++        for (const source of thumbnailSources) {
++          if (!paths.some(p => p === "." || source.path === p || source.path.startsWith(p + "/") || source.path.startsWith(p + "#"))) continue;
++          const mesh = new THREE.Mesh(source.object.geometry, source.material);
++          mesh.matrixAutoUpdate = false; mesh.matrix.copy(source.object.matrixWorld); group.add(mesh);
++        }
++        if (!group.children.length) throw new Error("No visible geometry in this asset");
++        group.updateMatrixWorld(true);
++        const thumbCamera = new THREE.PerspectiveCamera(45, 192 / 144, 0.01, 1000);
++        const target = new THREE.Vector3();
++        frameScene(THREE, thumbCamera, {target, update: () => thumbCamera.lookAt(target)}, group);
++        thumbnailRenderer.render(thumbScene, thumbCamera);
++        return thumbnailRenderer.domElement.toDataURL("image/png");
+@@ -746 +795 @@
+-      resetView.addEventListener("click", () => frameScene(THREE, camera, controls, root));
++      resetView.addEventListener("click", () => frameScene(THREE, camera, controls, selectionBounds.isEmpty() ? root : selectionBounds));
+@@ -748 +797 @@
+-      const rotate = document.createElement("input");
++      rotate = document.createElement("input");
+@@ -911 +960 @@
+-        frameScene(THREE, camera, controls, root);
++        frameScene(THREE, camera, controls, selectionBounds.isEmpty() ? root : selectionBounds);
