@@ -24,7 +24,7 @@ Packaged service discovery honors explicit `CADRE_PLUGIN_ROOT`, then resolves pl
 
 The daemon atomically moves old `aseprite` enablement to `asset-studio`. The old plugin package, production manifest, registration and shipped frame are removed. Legacy draft recovery copies the editable document into 2D Studio and retains the original database. An older draft without connection provenance requires choosing the recovery connection explicitly.
 
-The legacy browser adapter and manifest now exist only as fixtures under `packages/client/src/test-support` and `src/scenarios/fixtures`; development E2E tests continue exercising the same vendored drawing engine. `CADRE_PLUGIN_TEST_FRAMES=1` builds this fixture. Production bundles and their CSP exclude it.
+The legacy browser adapter, its manifest fixture and the test-only frame build (`CADRE_PLUGIN_TEST_FRAMES`) are gone; only the draft store (`src/plugins/asepriteDrafts.ts`) remains, for the migration above. E2E tests exercise the same vendored drawing engine through 2D Studio.
 
 `pixel/` derives from the local `dsh-aseprite` 0.3.1-cadre.9 source, with its MIT license retained. The service core is pinned to `dsh-game-asset-studio` 0.2.1-cadre.8. Only the required core update and editor code were brought over; unrelated 3D worktree edits were not imported.
 

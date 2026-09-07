@@ -1,0 +1,22 @@
+{
+  "id": "gear-zero-sync",
+  "name": "Gear Zero Sync",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "打包 Godot 和网页游戏，上传私有试玩，与 Gear Zero 双向同步源码，并独立发布到 Arcade。macOS 本机。",
+  "permissions": ["storage"],
+  "contributions": [
+    {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "frame/gear-zero-sync.editor.html", "scope": {"min": "project", "max": "project"}},
+    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon"}
+  ],
+  "settings": [
+    {"key": "server", "kind": "select", "label": "Gear Zero environment", "options": [
+      {"value": "https://zero-staging.alayalab.ai", "label": "Staging"},
+      {"value": "https://zero.alayalab.ai", "label": "Production"},
+      {"value": "http://127.0.0.1:8082", "label": "Local development"}
+    ]},
+    {"key": "godotPath", "kind": "text", "label": "Godot executable", "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot"}
+  ]
+}

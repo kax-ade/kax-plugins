@@ -15,12 +15,20 @@
       "kind": "editor",
       "id": "ui-studio.editor",
       "title": "UI Studio",
-      "entry": "frame/ui-studio.editor.html"
+      "entry": "frame/ui-studio.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
     },
     {
       "kind": "service",
       "id": "ui-studio.service",
       "name": "UI Studio Service",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
       "runtime": "node",
       "entry": "service/service.mjs",
       "methods": [

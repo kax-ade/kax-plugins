@@ -6,13 +6,14 @@
   "exports": {
     "./browser": "./browser.ts",
     "./contract": "./contract.ts",
-    "./assets": "./assets.ts"
+    "./assets": "./assets.ts",
+    "./scene-contract": "./scene-contract.ts"
   },
   "files": [
     "manifest.json"
   ],
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.1.tgz"
+    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz"
   }
 }

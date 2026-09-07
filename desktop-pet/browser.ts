@@ -13,6 +13,7 @@ import {
   type PetExtent, type PetMood, type PetMove, type PetState, type Pose,
 } from "./contract.js";
 import sheetUrl from "./sprites.webp";
+import { CadreBridge } from "@cadre/plugin-frame-runtime";
 
 /** 264x256 source cells shown at 165x160 CSS px -- integers on both axes, so the art stays crisp. */
 const SCALE = 0.625;
@@ -25,79 +26,6 @@ const DONE_MS = 5000;
 const POKE_MS = 1800;
 const POKE_WINDOW_MS = 4000;
 const CROSS_POKES = 4;
-
-type Identity = { pluginId: string; contributionId: string; instanceId: string; machineId: string; sessionId: string };
-type Init = Identity & { type: "cadre-plugin-bridge.init" };
-type Reply = { type: string; nonce: string; result?: unknown; message?: string };
-type Pending = { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
-
-function randomId(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** The frame side of the bridge: wait for the host's init, then request/reply over the port. */
-class CadreBridge {
-  private port?: MessagePort;
-  private identity?: Identity;
-  private readonly waiting = new Map<string, Pending>();
-
-  connect(): Promise<void> {
-    return new Promise((resolve) => {
-      const receive = (event: MessageEvent<unknown>) => {
-        if (event.source !== window.parent) return;
-        const value = event.data as Partial<Init> | null;
-        if (!value || value.type !== "cadre-plugin-bridge.init" || event.ports.length !== 1) return;
-        const fields = [value.pluginId, value.contributionId, value.instanceId, value.machineId, value.sessionId];
-        if (!fields.every((field) => typeof field === "string" && field.length > 0)) return;
-        window.removeEventListener("message", receive);
-        // Only the five identity fields: the init's own `type` must not ride along into every call.
-        const { pluginId, contributionId, instanceId, machineId, sessionId } = value as Init;
-        this.identity = { pluginId, contributionId, instanceId, machineId, sessionId };
-        this.port = event.ports[0];
-        this.port.onmessage = (reply) => this.receive(reply.data);
-        this.port.start();
-        resolve();
-      };
-      window.addEventListener("message", receive);
-    });
-  }
-
-  call(method: string, params: unknown = {}): Promise<unknown> {
-    if (!this.port || !this.identity) return Promise.reject(new Error("CADRE plugin bridge is unavailable."));
-    const nonce = randomId();
-    const promise = new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiting.delete(nonce);
-        reject(new Error("Desktop Pet call timed out."));
-      }, CALL_TIMEOUT_MS);
-      this.waiting.set(nonce, { resolve, reject, timer });
-    });
-    this.port.postMessage({ ...this.identity, type: "cadre-plugin-bridge.call", nonce, ts: Date.now(), method, params });
-    return promise;
-  }
-
-  dispose(): void {
-    this.port?.close();
-    this.port = undefined;
-    for (const pending of this.waiting.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error("Desktop Pet closed."));
-    }
-    this.waiting.clear();
-  }
-
-  private receive(raw: unknown): void {
-    const reply = raw as Partial<Reply> | null;
-    if (!reply || typeof reply.nonce !== "string") return;
-    const pending = this.waiting.get(reply.nonce);
-    if (!pending) return;
-    this.waiting.delete(reply.nonce);
-    clearTimeout(pending.timer);
-    if (reply.type === "cadre-plugin-bridge.error") pending.reject(new Error(reply.message ?? "Plugin call failed."));
-    else pending.resolve(reply.result);
-  }
-}
 
 type Motion = "bob" | "type" | "hop" | "breathe" | "still";
 interface Scene { poses: readonly Pose[]; dwell: readonly [number, number]; motion: Motion }
@@ -150,7 +78,9 @@ function pick<T>(items: readonly T[], not?: T): T {
 
 /** The pet: one DOM tree, one poll loop, one pose scheduler, and the drag/poke/hide gestures. */
 class Pet {
-  private readonly bridge = new CadreBridge();
+  // The shared frame runtime: it accepts the app-level identity this widget is mounted with (no
+  // machine, no session -- the pet follows the active chat through `pet.state`).
+  private readonly bridge = new CadreBridge({ label: "Desktop Pet", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly widget: HTMLDivElement;
   private readonly bubble: HTMLDivElement;
   private readonly stage: HTMLDivElement;

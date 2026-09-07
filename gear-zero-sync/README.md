@@ -1,0 +1,23 @@
+# Gear Zero Sync
+
+macOS 本机 Gear Cadre 插件。首次确认项目目录、源码清单和构建配置后，支持一键上传私有游戏、拉取云端源码、解决冲突及独立发布到 Arcade。
+
+默认服务器是 **Staging**。本功能的端到端验收只允许在 Staging 使用专用测试账号和测试游戏；不得运行 Production 晋级或修改生产游戏。
+
+构建类型：Godot 4.7 官方编辑器（需对应 Web templates 及 Web preset）、npm/Vite（package-lock.json）、pnpm/Vite（pnpm-lock.yaml）、静态 HTML。构建依赖在临时副本中按锁文件安装。源码历史、缓存、凭据、符号链接、submodule 和 Git LFS 不同步。
+
+Vite 项目需将 `base` 配置为 `'./'`，确保导出资源使用相对路径。服务端会拒绝入口引用的 `/assets/...` 绝对路径及清单中缺失的资源；插件不会自动修改原项目配置。
+
+实现分工：本目录持有界面与契约；gear-cadre 的 `cadred::gear_zero_sync` 持有权限、快照、Git 三方合并、任务和凭据；gear-zero 的 `/desktop` API 持有设备授权和可恢复导入。
+
+任务、共同版本和凭据分别保存在 daemon state directory 与现有 secret store。写回时的真实文件备份保存在项目 `.gear-zero/sync-recovery/`，此目录不上传；处理中断时使用“恢复中断的本地写回”。不改动用户的 Git index、branch 或 remote。上传后的源码仍为私有，只有“发布到 Arcade”更新公开游戏。
+
+## 运行与验收
+
+服务端授权、导入与源码读取位于 Gear Zero [PR #910](https://github.com/AlayaGear/gear-zero/pull/910) 及后续修复；导入项目接续构建需要 `sourceBuildProtocolVersion: 1`。npm/pnpm 云端构建使用 Runtime **2.26 或更新版本**，其中 [PR #917](https://github.com/AlayaGear/gear-zero/pull/917) 修复了受限 Host 上临时目录的访问与清理权限。
+
+先在 Staging 登录并使用项目副本确认源码清单、构建方式与产物目录，再上传。每次验收包含：私有试玩、云端 AI 修改并构建、拉回、保留本地修改后再上传，以及单独发布。已有 Git 项目应比较 branch、HEAD、remote、index 与排除文件；无 Git 项目走相同的文件同步流程。
+
+还应验证文本、二进制和删除冲突，取消及同步期间的本地编辑，活动云端 Build，daemon 重启续传、重复请求、权限、路径和文件哈希。分别检查 Godot 的 WASM/PCK 与 Web 相对资源在桌面和手机尺寸的实际加载及交互。
+
+实际测试证据与部署状态见 [Cadre PR #633](https://github.com/AlayaGear/gear-cadre/pull/633)。完整本地检查、CI、真实 Staging 试玩与故障演练分别记录；本地模拟崩溃恢复通过不表示在共享 Staging 中重启过后端。Production 晋级遵循 Gear Zero 的人工流程，不属于插件上传或 Staging 验收步骤。

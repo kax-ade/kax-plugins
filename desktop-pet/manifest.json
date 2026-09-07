@@ -13,7 +13,11 @@
       "kind": "widget",
       "id": "desktop-pet.widget",
       "title": "Desktop Pet",
-      "entry": "frame/desktop-pet.widget.html"
+      "entry": "frame/desktop-pet.widget.html",
+      "scope": {
+        "min": "app",
+        "max": "app"
+      }
     }
   ]
 }

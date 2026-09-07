@@ -9,20 +9,29 @@
   "description": "Browse, draw, layer and animate workspace images, create AI candidates, review versions, and save 2D assets safely.",
   "permissions": [
     "network",
-    "storage"
+    "storage",
+    "downloads"
   ],
   "contributions": [
     {
       "kind": "editor",
       "id": "asset-studio.editor",
       "title": "2D Asset Studio",
-      "entry": "frame/asset-studio.editor.html"
+      "entry": "frame/asset-studio.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
     },
     {
       "kind": "service",
       "id": "asset-studio.service",
       "name": "2D Asset Studio Service",
-      "runtime": "native",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "runtime": "daemon",
       "entry": "service/service.mjs"
     }
   ],
@@ -32,25 +41,25 @@
       "kind": "select",
       "label": "Image provider",
       "labels": {
-        "zh-CN": "\u56fe\u7247\u6a21\u578b\u6765\u6e90"
+        "zh-CN": "图片模型来源"
       },
       "description": "Where generations are sent. The built-in placeholder needs no key and draws the same sprite every time.",
       "descriptions": {
-        "zh-CN": "\u751f\u6210\u8bf7\u6c42\u53d1\u5f80\u54ea\u91cc\u3002\u5185\u7f6e\u5360\u4f4d\u6a21\u5f0f\u65e0\u9700\u5bc6\u94a5\uff0c\u6bcf\u6b21\u90fd\u8fd4\u56de\u540c\u4e00\u5f20\u793a\u4f8b\u7cbe\u7075\u56fe\u3002"
+        "zh-CN": "生成请求发往哪里。内置占位模式无需密钥，每次都返回同一张示例精灵图。"
       },
       "options": [
         {
           "value": "openai-compatible",
           "label": "OpenAI-compatible image API",
           "labels": {
-            "zh-CN": "OpenAI \u517c\u5bb9\u56fe\u7247\u63a5\u53e3"
+            "zh-CN": "OpenAI 兼容图片接口"
           }
         },
         {
           "value": "deterministic",
           "label": "Built-in placeholder (offline)",
           "labels": {
-            "zh-CN": "\u5185\u7f6e\u5360\u4f4d\uff08\u79bb\u7ebf\uff09"
+            "zh-CN": "内置占位（离线）"
           }
         }
       ]
@@ -60,12 +69,12 @@
       "kind": "text",
       "label": "API base URL",
       "labels": {
-        "zh-CN": "\u63a5\u53e3\u5730\u5740"
+        "zh-CN": "接口地址"
       },
       "placeholder": "https://api.openai.com/v1",
       "description": "Leave empty for the provider's default.",
       "descriptions": {
-        "zh-CN": "\u7559\u7a7a\u5219\u4f7f\u7528\u8be5\u670d\u52a1\u7684\u9ed8\u8ba4\u5730\u5740\u3002"
+        "zh-CN": "留空则使用该服务的默认地址。"
       }
     },
     {
@@ -73,7 +82,7 @@
       "kind": "text",
       "label": "Model",
       "labels": {
-        "zh-CN": "\u6a21\u578b"
+        "zh-CN": "模型"
       },
       "placeholder": "gpt-image-1"
     },
@@ -82,11 +91,11 @@
       "kind": "secret",
       "label": "API key",
       "labels": {
-        "zh-CN": "API \u5bc6\u94a5"
+        "zh-CN": "API 密钥"
       },
       "description": "Stored on this machine only, and never shown again.",
       "descriptions": {
-        "zh-CN": "\u53ea\u4fdd\u5b58\u5728\u8fd9\u53f0\u673a\u5668\u4e0a\uff0c\u4fdd\u5b58\u540e\u4e0d\u518d\u663e\u793a\u3002"
+        "zh-CN": "只保存在这台机器上，保存后不再显示。"
       }
     }
   ]
