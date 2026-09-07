@@ -3,20 +3,45 @@
   "name": "Godot Play",
   "version": "0.1.0",
   "description": "Run and play a local Godot 4 game inside Cadre. Select a project or scene, restart quickly, and inspect the game's output.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "contributions": [
-    {"kind": "editor", "id": "godot-play.editor", "title": "Godot Play", "entry": "godot-play.html"},
-    {"kind": "service", "id": "godot-play.service", "name": "Godot Play Service"}
+    {
+      "kind": "editor",
+      "id": "godot-play.editor",
+      "title": "Godot Play",
+      "entry": "godot-play.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "frame": "native"
+    },
+    {
+      "kind": "service",
+      "id": "godot-play.service",
+      "name": "Godot Play Service",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "runtime": "daemon"
+    }
   ],
   "settings": [
     {
       "key": "godotPath",
       "kind": "text",
       "label": "Godot executable",
-      "labels": {"zh-CN": "Godot 可执行文件"},
+      "labels": {
+        "zh-CN": "Godot 可执行文件"
+      },
       "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot",
       "description": "Official Godot 4.7 editor for macOS. Leave empty to find Godot on PATH or in its standard install location.",
-      "descriptions": {"zh-CN": "需要 macOS 版 Godot 4.7 官方编辑器。留空则查找 PATH 或标准安装位置。"}
+      "descriptions": {
+        "zh-CN": "需要 macOS 版 Godot 4.7 官方编辑器。留空则查找 PATH 或标准安装位置。"
+      }
     }
   ]
 }

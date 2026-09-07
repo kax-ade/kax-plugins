@@ -9,12 +9,20 @@
       "kind": "editor",
       "id": "3d-previewer.editor",
       "title": "3D Asset Studio",
-      "entry": "3d-previewer.html"
+      "entry": "3d-previewer.html",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      }
     },
     {
       "kind": "service",
       "id": "3d-previewer.service",
-      "name": "Godot scene assets"
+      "name": "Godot scene assets",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      }
     }
   ]
 }
