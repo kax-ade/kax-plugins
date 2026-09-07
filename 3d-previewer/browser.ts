@@ -7,6 +7,7 @@
  * this adapter intercepts only the synthetic URLs it mints and answers them with bytes transferred
  * over CADRE's MessagePort bridge. Everything else is refused.
  */
+import { SceneBrowser } from "./scene-browser.js";
 import { CadreBridge, randomId } from "@cadre/plugin-frame-runtime";
 import {
   MAX_MODEL_RESOURCES,
@@ -36,6 +37,7 @@ type PbrSpec = {
   envBackground?: boolean;
   exposure?: number;
   label?: string;
+  locale?: string;
 };
 
 type PbrClient = {
@@ -120,6 +122,21 @@ const DEFAULT_STRINGS: ViewerStrings = {
 };
 
 const STYLE = `
+[hidden] { display:none !important; }
+.pbr-side { width:280px !important; overflow:auto; }
+.scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
+.scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }
+.scene-assets input, .scene-assets select, .scene-assets textarea { box-sizing:border-box; width:100%; min-width:0; font:inherit; padding:6px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; }
+.scene-assets button, .scene-actions button { color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; padding:5px 8px; cursor:pointer; }
+.scene-assets button:disabled { opacity:.45; cursor:default; }
+.scene-nodes { min-height:130px; max-height:40vh; overflow:auto; }
+.scene-node { display:flex; align-items:center; gap:6px; padding:3px 0; cursor:pointer; }
+.scene-node input { width:16px; flex-shrink:0; }
+.scene-node span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scene-details { font-size:11px; max-height:100px; overflow:auto; overflow-wrap:anywhere; opacity:.8; }
+.scene-assets [role=status], .scene-assets small { font-size:11px; overflow-wrap:anywhere; }
+@media(max-width:640px) { .pbr-side {width:220px!important} }
+
 :root { color-scheme: light dark; }
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 .pbr-shell { display:flex; width:100%; height:100%; color:#1d1d1f; background:#f5f5f7;
@@ -183,6 +200,7 @@ type ActiveModel = {
 };
 
 class Viewer {
+  private readonly sceneBrowser: SceneBrowser;
   private readonly bridge = new CadreBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly root: HTMLDivElement;
   private readonly list: HTMLUListElement;
@@ -220,7 +238,7 @@ class Viewer {
     this.title = document.createElement("span");
     this.refresh = document.createElement("button");
     this.refresh.type = "button";
-    this.refresh.addEventListener("click", () => { void this.reload(); });
+    this.refresh.addEventListener("click", () => { void (this.sceneBrowser.host.hidden ? this.reload() : this.sceneBrowser.reload()); });
     head.append(this.title, this.refresh);
     this.list = document.createElement("ul");
     this.list.className = "pbr-list";
@@ -236,6 +254,13 @@ class Viewer {
     this.status.className = "pbr-status";
     this.status.hidden = true;
     this.stage.append(this.status);
+    this.sceneBrowser = new SceneBrowser(this.bridge, this.stage, file => this.select(file));
+    const modes = document.createElement("div"); modes.className = "scene-actions";
+    const models = document.createElement("button"); models.textContent = "模型文件";
+    const scenes = document.createElement("button"); scenes.textContent = "Godot 场景";
+    models.addEventListener("click", () => { this.loadCounter++; this.clearStage(); this.sceneBrowser.deactivate(); this.list.hidden = false; void this.reload(); });
+    scenes.addEventListener("click", () => { this.loadCounter++; this.clearStage(); this.list.hidden = true; void this.sceneBrowser.activate(); });
+    modes.append(models, scenes); side.insertBefore(modes, this.list); side.append(this.sceneBrowser.host);
     this.root.append(side, this.stage);
     host.append(this.root);
     this.applyStrings();
@@ -250,6 +275,7 @@ class Viewer {
     this.disposed = true;
     this.loadCounter += 1;
     this.stage._pbrCleanup?.();
+    this.sceneBrowser.deactivate();
     this.bridge.dispose();
     this.restoreImageSource();
     if (globalThis.fetch === this.installedFetch) globalThis.fetch = this.nativeFetch;
@@ -259,7 +285,7 @@ class Viewer {
     this.refresh.disabled = true;
     try {
       const answer = await this.bridge.call(PBR_LIST);
-      if (this.disposed) return;
+      if (this.disposed || !this.sceneBrowser.host.hidden) return;
       if (isViewerRefusal(answer)) throw new Error(answer.error);
       const list = answer as ViewerList;
       this.strings = { ...DEFAULT_STRINGS, ...list.strings };
@@ -334,6 +360,7 @@ class Viewer {
       await client.renderFence(this.stage, {
         model: modelPath,
         env: "studio",
+        locale: "zh-CN",
         exposure: 1,
         label: file.relative,
       });
@@ -356,9 +383,10 @@ class Viewer {
     this.stage.replaceChildren(this.status);
   }
 
-  private async fetch(input: RequestInfo | URL, _init?: RequestInit): Promise<Response> {
+  private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const raw = input instanceof Request ? input.url : String(input);
     const url = new URL(raw, raw.startsWith("/") ? "https://cadre.invalid" : location.href);
+    if (url.protocol === "blob:" || url.protocol === "data:") return this.nativeFetch(input, init);
     const env = /^\/plugins\/pbr-render\/assets\/env\/(studio|sunset|outdoor|sunrise|night)\.hdr$/.exec(url.pathname)?.[1] as PbrEnvironment | undefined;
     if (env) {
       let bytes = this.assets.get(env);

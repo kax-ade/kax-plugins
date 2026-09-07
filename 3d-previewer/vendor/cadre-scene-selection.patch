@@ -1,0 +1,60 @@
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -112,7 +112,7 @@
+ 
+     /** Fit the camera to the model's bounding box. */
+     function frameScene(THREE, camera, controls, scene) {
+-      const box = new THREE.Box3().setFromObject(scene);
++      const box = scene.isBox3 ? scene : new THREE.Box3().setFromObject(scene);
+       if (box.isEmpty()) return;
+       const center = box.getCenter(new THREE.Vector3());
+       const size = box.getSize(new THREE.Vector3());
+@@ -387,6 +387,48 @@
+         }
+       });
+ 
++      // Scene asset selection uses exported node provenance; material channels remain untouched.
++      const selectable = [];
++      root.traverse(object => { if (object.isMesh) selectable.push(object); });
++      const nodePath = object => {
++        for (let node = object; node; node = node.parent) {
++          if (typeof node.userData?.cadre_node_path === "string") return node.userData.cadre_node_path;
++          if (/^CadreNode_(?:[0-9a-f]{2})+$/.test(node.name)) return new TextDecoder().decode(Uint8Array.from(node.name.slice(10).match(/../g), hex => parseInt(hex, 16)));
++        }
++        return null;
++      };
++      const selectionBounds = new THREE.Box3();
++      const selectionOutline = new THREE.Box3Helper(selectionBounds, 0x60a5fa);
++      selectionOutline.visible = false;
++      scene.add(selectionOutline);
++      cleanupTasks.push(() => { selectionOutline.geometry.dispose(); selectionOutline.material.dispose(); scene.remove(selectionOutline); delete container._pbrSelect; });
++      container._pbrSelect = (paths, isolate) => {
++        selectionBounds.makeEmpty();
++        root.updateMatrixWorld(true);
++        for (const object of selectable) {
++          const path = nodePath(object);
++          const selected = path !== null && paths.some(p => p === "." || path === p || path.startsWith(p + "/") || path.startsWith(p + "#"));
++          object.visible = !isolate || paths.length === 0 || selected;
++          if (selected) selectionBounds.expandByObject(object);
++        }
++        selectionOutline.visible = !selectionBounds.isEmpty();
++        controls.autoRotate = false;
++        if (!selectionBounds.isEmpty()) frameScene(THREE, camera, controls, selectionBounds);
++        else frameScene(THREE, camera, controls, root);
++      };
++      const raycaster = new THREE.Raycaster();
++      let pointerStart;
++      const pointerDown = event => { pointerStart = [event.clientX, event.clientY]; };
++      const pointerUp = event => {
++        if (!pointerStart || Math.hypot(event.clientX - pointerStart[0], event.clientY - pointerStart[1]) > 5) return;
++        const rect = renderer.domElement.getBoundingClientRect();
++        raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2), camera);
++        const hit = raycaster.intersectObjects(selectable.filter(object => object.visible), false).find(hit => nodePath(hit.object));
++        if (hit) container.dispatchEvent(new CustomEvent("pbr-object-select", {detail:{path:nodePath(hit.object), additive:event.metaKey || event.ctrlKey || event.shiftKey}}));
++      };
++      renderer.domElement.addEventListener("pointerdown", pointerDown);
++      renderer.domElement.addEventListener("pointerup", pointerUp);
++      cleanupTasks.push(() => { renderer.domElement.removeEventListener("pointerdown", pointerDown); renderer.domElement.removeEventListener("pointerup", pointerUp); });
+       frameScene(THREE, camera, controls, root);
+       const bounds = new THREE.Box3().setFromObject(root);
+       if (!bounds.isEmpty()) {

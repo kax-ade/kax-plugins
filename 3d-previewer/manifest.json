@@ -10,6 +10,11 @@
       "id": "3d-previewer.editor",
       "title": "3D Asset Studio",
       "entry": "3d-previewer.html"
+    },
+    {
+      "kind": "service",
+      "id": "3d-previewer.service",
+      "name": "Godot scene assets"
     }
   ]
 }
