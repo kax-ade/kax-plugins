@@ -1,0 +1,115 @@
+import type { Reply, State } from "./contract.js";
+
+type Bridge = { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
+const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
+export class SyncView {
+  private timer?: ReturnType<typeof setTimeout>;
+  private authTimer?: ReturnType<typeof setTimeout>;
+  private state?: State;
+  private disposed = false;
+  private active = false;
+  private project = ".";
+  private root: HTMLElement;
+  private bridge: Bridge;
+  constructor(root: HTMLElement, bridge: Bridge) { this.root = root; this.bridge = bridge; }
+  private el<T extends HTMLElement>(id: string): T { return this.root.querySelector(`#${id}`)!; }
+  private notice(message: string) { this.el("notice").textContent = message; }
+  private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
+    const envelope = await this.bridge.call(method, { project: this.project, ...params }) as { ok: boolean; value?: Reply; error?: { message: string } };
+    if (!envelope.ok) throw new Error(envelope.error?.message ?? "插件请求失败");
+    const result = envelope.value ?? {};
+    if (result.state) this.render(result.state, result.active ?? this.active);
+    return result;
+  }
+  private async action(run: () => Promise<unknown>) {
+    try { this.notice(""); await run(); } catch (error) { this.notice(error instanceof Error ? error.message : String(error)); }
+  }
+  async start() {
+    this.root.innerHTML = `<main>
+      <header><div class="mark">↥</div><div><p class="eyebrow">GEAR ZERO</p><h1>带着游戏，继续创作</h1><p class="muted">本地与云端源码同步 · 私有试玩 · 独立公开发布</p></div></header>
+      <section class="account"><div><strong id="environment">正在连接插件…</strong><p id="account" class="muted">尚未连接账号</p></div><button id="connect">连接 Gear Zero</button><button id="logout" class="quiet">退出</button></section>
+      <p id="device-code" role="status"></p>
+      <section><details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="inspect">检查项目</button></div>
+      <div class="grid"><label>游戏名称<input id="title" maxlength="40" /></label><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>
+      <details><summary id="file-summary">检查后查看上传清单</summary><ul id="files"></ul></details>
+      <p class="muted">源码不含 Git 历史、依赖缓存和凭据文件。构建在临时副本中执行。</p><button id="configure">确认清单和配置</button></details></section>
+      <section><h2>02 <span>同步与预览</span></h2><div class="toolbar"><button id="upload" class="primary">一键打包上传</button><button id="pull">拉取云端修改</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
+      <div class="status"><span id="phase">准备同步</span><span id="version" class="muted"></span></div><p id="changes" class="muted"></p><p id="notice" role="alert" aria-live="polite"></p><div id="conflicts"></div>
+      <details open><summary>任务日志</summary><pre id="log" aria-live="polite"></pre></details><div class="toolbar"><button id="room">打开私有房间</button><button id="recover" class="quiet">恢复中断的本地写回</button></div></section>
+      <section><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
+      <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
+    const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
+    on("connect", async () => { const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
+    on("logout", async () => { await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
+    on("inspect", async () => { this.project = this.el<HTMLInputElement>("project").value.trim() || "."; const data = await this.call("project.inspect"); this.files(data); });
+    on("configure", async () => {
+      const result = await this.call("project.configure", { title: this.el<HTMLInputElement>("title").value,
+        build: { kind: this.el<HTMLSelectElement>("kind").value, outputDir: this.el<HTMLInputElement>("output").value } });
+      this.files(result); this.notice("配置已保存。上传会将清单内的源码和试玩放入私有游戏。");
+    });
+    for (const [id, action] of [["upload", "upload"], ["pull", "pull"], ["resume", "resume"]]) on(id, async () => { await this.call("task.start", { action }); this.active = true; if (this.state) this.render(this.state, true); this.poll(); });
+    on("cancel", async () => { await this.call("task.cancel"); this.active = false; });
+    on("room", () => this.call("open.room")); on("play", () => this.call("open.play"));
+    on("recover", () => this.call("recover"));
+    on("publish", async () => { await this.call("publish"); this.notice("已发布到当前环境的 Arcade。"); });
+    on("unbind", async () => { await this.call("project.unbind"); this.notice("本地绑定已解除，云端游戏保留。"); });
+    await this.bridge.connect();
+    await this.action(async () => {
+      const status = await this.call("status");
+      this.el("environment").textContent = String(status.server);
+      this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
+      this.el("publish").textContent = String(status.server).includes("staging") ? "发布到 Staging Arcade" : "发布到当前环境 Arcade";
+      this.files(await this.call("project.inspect"));
+    });
+    this.poll();
+  }
+  private files(result: Reply) {
+    if (!result.files) return;
+    if (typeof result.localChanges === "number") this.el("changes").textContent = `本地 ${result.localChanges} 个文件有变化 · ${result.cloudChanged ? "云端有新修改，上传前将合并" : "云端与共同版本一致"}`;
+    this.el("file-summary").textContent = `${result.files.length} 个源码文件 · ${(result.files.reduce((n, f) => n + f.size, 0) / 1024 / 1024).toFixed(1)} MiB`;
+    const list = this.el("files"); list.replaceChildren();
+    for (const file of result.files) { const li = this.root.ownerDocument.createElement("li"); li.textContent = `${file.path}  ·  ${(file.size / 1024).toFixed(1)} KiB`; list.append(li); }
+  }
+  private render(state: State, active: boolean) {
+    const changed = this.state?.projectId !== state.projectId;
+    this.state = state; this.active = active;
+    if (changed) { this.el<HTMLInputElement>("title").value = state.title; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
+    this.el("phase").textContent = phases[state.phase] ?? state.phase;
+    this.el("version").textContent = state.head ? `版本 ${state.head.slice(0, 9)}` : "尚未上传";
+    this.el("log").textContent = state.log.join("\n");
+    if (state.error) this.notice(state.error);
+    for (const id of ["configure", "inspect", "upload", "pull", "resume", "unbind", "publish"]) this.el<HTMLButtonElement>(id).disabled = active;
+    this.el<HTMLButtonElement>("upload").disabled ||= !state.configured || state.conflicts.length > 0;
+    this.el<HTMLButtonElement>("pull").disabled ||= !state.binding;
+    this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle", "cancelled"].includes(state.phase) || state.conflicts.length > 0;
+    this.el<HTMLButtonElement>("publish").disabled ||= !state.binding?.versionId;
+    this.el<HTMLButtonElement>("room").disabled = !state.binding;
+    this.el<HTMLButtonElement>("play").disabled = !state.binding?.pageUrl;
+    const container = this.el("conflicts");
+    if (container.dataset.paths === JSON.stringify(state.conflicts)) return;
+    container.dataset.paths = JSON.stringify(state.conflicts); container.replaceChildren();
+    for (const path of state.conflicts) {
+      const box = this.root.ownerDocument.createElement("div"); box.className = "conflict";
+      const title = this.root.ownerDocument.createElement("strong"); title.textContent = path; box.append(title);
+      const editor = this.root.ownerDocument.createElement("textarea"); editor.setAttribute("aria-label", `解决 ${path}`); editor.placeholder = "查看文本差异后可在此编辑；二进制文件请选择本地或云端。";
+      const diff = this.root.ownerDocument.createElement("pre");
+      const button = (label: string, run: () => Promise<unknown>) => { const b = this.root.ownerDocument.createElement("button"); b.textContent = label; b.onclick = () => void this.action(run); box.append(b); };
+      button("查看差异", async () => { const data = await this.call("conflict.read", { path }); diff.textContent = `本地：\n${data.local ?? "二进制或已删除"}\n\n云端：\n${data.cloud ?? "二进制或已删除"}`; editor.value = String(data.merged ?? ""); });
+      for (const [label, choice] of [["保留本地", "local"], ["使用云端", "cloud"], ["删除文件", "delete"], ["保存编辑", "manual"]]) button(label, () => this.call("conflict.resolve", { path, choice, ...(choice === "manual" ? { content: editor.value } : {}) }));
+      box.append(diff, editor); container.append(box);
+    }
+  }
+  private poll() {
+    if (this.disposed) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { void this.call("task.poll").catch(error => this.notice(String(error))).finally(() => this.poll()); }, 1500);
+  }
+  private pollAuth() {
+    if (this.disposed) return;
+    this.authTimer = setTimeout(() => { void this.call("auth.poll").then(data => {
+      if (data.status === "pending") this.pollAuth();
+      else { this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接，可以上传。"; }
+    }).catch(error => this.notice(String(error))); }, 3000);
+  }
+  dispose() { this.disposed = true; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
+}
