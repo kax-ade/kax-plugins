@@ -6,6 +6,8 @@ macOS 本机 Gear Cadre 插件。首次确认项目目录、源码清单和构�
 
 构建类型：Godot 4.7 官方编辑器（需对应 Web templates 及 Web preset）、npm/Vite（package-lock.json）、pnpm/Vite（pnpm-lock.yaml）、静态 HTML。构建依赖在临时副本中按锁文件安装。源码历史、缓存、凭据、符号链接、submodule 和 Git LFS 不同步。
 
+Vite 项目需将 `base` 配置为 `'./'`，确保导出资源使用相对路径。服务端会拒绝入口引用的 `/assets/...` 绝对路径及清单中缺失的资源；插件不会自动修改原项目配置。
+
 实现分工：本目录持有界面与契约；gear-cadre 的 `cadred::gear_zero_sync` 持有权限、快照、Git 三方合并、任务和凭据；gear-zero 的 `/desktop` API 持有设备授权和可恢复导入。
 
 任务、共同版本和凭据分别保存在 daemon state directory 与现有 secret store。写回时的真实文件备份保存在项目 `.gear-zero/sync-recovery/`，此目录不上传；处理中断时使用“恢复中断的本地写回”。不改动用户的 Git index、branch 或 remote。上传后的源码仍为私有，只有“发布到 Arcade”更新公开游戏。
