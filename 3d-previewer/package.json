@@ -14,6 +14,6 @@
   ],
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.7.tgz"
+    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz"
   }
 }

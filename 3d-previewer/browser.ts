@@ -124,18 +124,46 @@ const DEFAULT_STRINGS: ViewerStrings = {
 const STYLE = `
 [hidden] { display:none !important; }
 .pbr-side { width:280px !important; overflow:auto; }
+.pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
 .scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }
 .scene-assets input, .scene-assets select, .scene-assets textarea { box-sizing:border-box; width:100%; min-width:0; font:inherit; padding:6px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; }
 .scene-assets button, .scene-actions button { color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; padding:5px 8px; cursor:pointer; }
 .scene-assets button:disabled { opacity:.45; cursor:default; }
-.scene-nodes { min-height:130px; max-height:40vh; overflow:auto; }
+.scene-nodes { flex:1; min-height:180px; overflow:auto; }
 .scene-node { display:flex; align-items:center; gap:6px; padding:3px 0; cursor:pointer; }
 .scene-node input { width:16px; flex-shrink:0; }
 .scene-node span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.scene-details { font-size:11px; max-height:100px; overflow:auto; overflow-wrap:anywhere; opacity:.8; }
+.scene-details { font-size:11px; max-height:220px; overflow:auto; overflow-wrap:anywhere; opacity:.8; }
 .scene-assets [role=status], .scene-assets small { font-size:11px; overflow-wrap:anywhere; }
+
+.scene-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:max-content; align-content:start; gap:8px; padding:2px; }
+.scene-card { border:1px solid #8884; border-radius:8px; overflow:hidden; min-width:0; background:#88808a08; }
+.scene-card:has([aria-pressed=true]) { border-color:#4c94eb; box-shadow:inset 0 0 0 1px #4c94eb; }
+.scene-assets .scene-thumbnail { width:100%; aspect-ratio:4/3; display:block; padding:0; border:0; border-radius:0; background:#20242c; color:#c9d2df; font-size:11px; }
+.scene-thumbnail img { display:block; width:100%; height:100%; object-fit:contain; }
+.scene-assets .scene-card-select { width:100%; border:0; border-radius:0; text-align:left; font:inherit; font-weight:600; overflow-wrap:anywhere; padding:6px 8px 2px; }
+.scene-card small { display:block; padding:0 8px 7px; opacity:.65; }
+.scene-assets button:focus-visible, .scene-assets summary:focus-visible { outline:2px solid #4c94eb; outline-offset:-2px; }
+.scene-inspector { border-top:1px solid #8884; padding-top:7px; }
+.scene-inspector summary, .scene-note summary { cursor:pointer; padding:3px; }
+.scene-inspector > :not(summary) { margin-top:6px; }
+.scene-details details button { display:block; width:100%; text-align:left; }
+.scene-request { display:flex; flex-direction:column; gap:6px; }
+.scene-request textarea { min-height:60px; max-height:150px; resize:vertical; }
+.scene-note { font-size:11px; opacity:.75; }
 @media(max-width:640px) { .pbr-side {width:220px!important} }
+@media(max-width:760px) { .pbr-side:has(.scene-assets:not([hidden])) {width:240px!important} }
+@media(max-width:520px) {
+  .pbr-shell:has(.scene-assets:not([hidden])) {flex-direction:column;}
+  .pbr-side:has(.scene-assets:not([hidden])) {width:100%!important; max-height:50%; flex:0 1 50%; border-bottom:1px solid #8884;}
+  .pbr-side:has(.scene-assets:not([hidden])) .pbr-head > span, .scene-assets > strong {display:none;}
+  .pbr-side:has(.scene-assets:not([hidden])) .pbr-head {padding:2px 8px;}
+  .scene-assets .scene-thumbnail {aspect-ratio:16/9;}
+  .scene-cards {grid-template-columns:repeat(2,minmax(0,1fr)); min-height:150px;}
+  .pbr-shell:has(.scene-assets:not([hidden])) .pbr-stage {min-height:320px;}
+}
+
 
 :root { color-scheme: light dark; }
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
@@ -254,7 +282,7 @@ class Viewer {
     this.status.className = "pbr-status";
     this.status.hidden = true;
     this.stage.append(this.status);
-    this.sceneBrowser = new SceneBrowser(this.bridge, this.stage, file => this.select(file));
+    this.sceneBrowser = new SceneBrowser(this.bridge, this.stage, file => this.select(file), () => { this.loadCounter++; this.active = undefined; this.clearStage(); });
     const modes = document.createElement("div"); modes.className = "scene-actions";
     const models = document.createElement("button"); models.textContent = "模型文件";
     const scenes = document.createElement("button"); scenes.textContent = "Godot 场景";
@@ -328,18 +356,19 @@ class Viewer {
     }
   }
 
-  private async select(file: ViewerFile): Promise<void> {
+  private async select(file: ViewerFile): Promise<boolean> {
     this.selected = file;
     this.markSelected();
     const ticket = ++this.loadCounter;
     delete this.root.dataset.pbrModel;
     delete this.root.dataset.pbrError;
+    this.clearStage();
     this.showStatus(`${this.strings.loading} ${file.relative}`, false);
     try {
       const answer = await this.bridge.call(PBR_READ, { path: file.relative });
       if (isViewerRefusal(answer)) throw new Error(answer.error);
       if (!isReadPayload(answer)) throw new Error("the host answered a model read with no bytes");
-      if (this.disposed || ticket !== this.loadCounter) return;
+      if (this.disposed || ticket !== this.loadCounter) return false;
       const modelBytes = new Uint8Array(answer.bytes);
       const token = randomId();
       const name = file.relative.split("/").at(-1) ?? `model.${file.kind}`;
@@ -356,7 +385,7 @@ class Viewer {
       this.active = { token, file, modelPath, modelBytes, resources, cache: new Map(), totalBytes: modelBytes.byteLength };
       this.clearStage();
       const client = await pbrClient;
-      if (this.disposed || ticket !== this.loadCounter) return;
+      if (this.disposed || ticket !== this.loadCounter) return false;
       await client.renderFence(this.stage, {
         model: modelPath,
         env: "studio",
@@ -364,16 +393,19 @@ class Viewer {
         exposure: 1,
         label: file.relative,
       });
-      if (this.disposed || ticket !== this.loadCounter) return;
+      if (this.disposed || ticket !== this.loadCounter) return false;
       if (!this.stage.querySelector("canvas")) throw new Error("PBRRender could not draw this model");
       this.status.hidden = true;
       this.root.dataset.pbrReady = "1";
       this.root.dataset.pbrModel = file.relative;
       this.report({ model: file.relative, ok: true });
+      return true;
     } catch (error) {
-      if (this.disposed || ticket !== this.loadCounter) return;
+      if (this.disposed || ticket !== this.loadCounter) return false;
+      this.clearStage();
       this.fail(error);
       this.report({ model: file.relative, ok: false, error: error instanceof Error ? error.message : String(error) });
+      return false;
     }
   }
 
