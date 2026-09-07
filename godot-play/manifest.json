@@ -2,11 +2,13 @@
   "id": "godot-play",
   "name": "Godot Play",
   "version": "0.1.0",
+  "engines": {"cadre": ">=0.2.0"},
+  "icon": "icon.svg",
   "description": "Run and play a local Godot 4 game inside Cadre. Select a project or scene, restart quickly, and inspect the game's output.",
   "permissions": ["storage"],
   "contributions": [
-    {"kind": "editor", "id": "godot-play.editor", "title": "Godot Play", "entry": "godot-play.html"},
-    {"kind": "service", "id": "godot-play.service", "name": "Godot Play Service"}
+    {"kind": "editor", "id": "godot-play.editor", "title": "Godot Play", "entry": "frame/godot-play.editor.html"},
+    {"kind": "service", "id": "godot-play.service", "name": "Godot Play Service", "runtime": "native"}
   ],
   "settings": [
     {

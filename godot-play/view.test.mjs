@@ -197,7 +197,7 @@ test('manifest contributions and write gate match the public contract', async ()
   const manifest = JSON.parse(await readFile(new URL('./manifest.json', import.meta.url), 'utf8'));
   assert.equal(manifest.id, GODOT_PLAY_PLUGIN_ID);
   assert.deepEqual(manifest.contributions.map(value => value.id), [GODOT_PLAY_EDITOR_CONTRIBUTION, GODOT_PLAY_SERVICE_CONTRIBUTION]);
-  assert.equal(manifest.contributions[0].entry, 'godot-play.html');
+  assert.equal(manifest.contributions[0].entry, 'frame/godot-play.editor.html');
   assert.deepEqual([...GODOT_PLAY_WRITE_METHODS], ['run.start', 'run.stop', 'run.poll']);
   for (const method of GODOT_PLAY_WRITE_METHODS) assert.ok(GODOT_PLAY_METHODS.includes(method));
 });

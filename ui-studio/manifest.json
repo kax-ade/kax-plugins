@@ -2,6 +2,10 @@
   "id": "ui-studio",
   "name": "UI Studio",
   "version": "0.6.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "icon": "icon.svg",
   "description": "Turns the session's Godot 4 project into a visual asset library and an editable screen-design canvas, then hands the agent a strict implementation contract. Project scripts are never executed and source scenes are never edited.",
   "permissions": [
     "storage"
@@ -11,12 +15,43 @@
       "kind": "editor",
       "id": "ui-studio.editor",
       "title": "UI Studio",
-      "entry": "ui-studio.html"
+      "entry": "frame/ui-studio.editor.html"
     },
     {
       "kind": "service",
       "id": "ui-studio.service",
-      "name": "UI Studio Service"
+      "name": "UI Studio Service",
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        {"name": "status", "access": "read"},
+        {"name": "project.discover", "access": "read"},
+        {"name": "scene.list", "access": "read"},
+        {"name": "scene.open", "access": "read"},
+        {"name": "scene.preview", "access": "read"},
+        {"name": "layout.list", "access": "read"},
+        {"name": "layout.open", "access": "read"},
+        {"name": "layout.head", "access": "read"},
+        {"name": "layout.copy", "access": "write"},
+        {"name": "layout.copyLocal", "access": "write"},
+        {"name": "layout.save", "access": "write"},
+        {"name": "layout.rebaseScene", "access": "write"},
+        {"name": "layout.importScene", "access": "write"},
+        {"name": "asset.list", "access": "read"},
+        {"name": "asset.thumbnail", "access": "read"},
+        {"name": "design.suggest", "access": "read"},
+        {"name": "design.create", "access": "write"},
+        {"name": "design.createBlank", "access": "write"},
+        {"name": "design.open", "access": "read"},
+        {"name": "design.save", "access": "write"},
+        {"name": "design.preview", "access": "read"},
+        {"name": "design.lint", "access": "read"},
+        {"name": "design.export", "access": "write"},
+        {"name": "design.verify", "access": "read"},
+        {"name": "context.list", "access": "read"},
+        {"name": "context.save", "access": "write"},
+        {"name": "draft.save", "access": "write"}
+      ]
     }
   ],
   "settings": [

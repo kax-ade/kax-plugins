@@ -2,6 +2,10 @@
   "id": "desktop-pet",
   "name": "Desktop Pet",
   "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "icon": "icon.svg",
   "description": "A small companion that floats over the workbench and mirrors what the active session's agent is doing.",
   "permissions": [],
   "contributions": [
@@ -9,7 +13,7 @@
       "kind": "widget",
       "id": "desktop-pet.widget",
       "title": "Desktop Pet",
-      "entry": "desktop-pet.html"
+      "entry": "frame/desktop-pet.widget.html"
     }
   ]
 }

@@ -2,6 +2,10 @@
   "id": "asset-studio",
   "name": "2D Asset Studio",
   "version": "0.3.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "icon": "icon.svg",
   "description": "Browse, draw, layer and animate workspace images, create AI candidates, review versions, and save 2D assets safely.",
   "permissions": [
     "network",
@@ -12,12 +16,14 @@
       "kind": "editor",
       "id": "asset-studio.editor",
       "title": "2D Asset Studio",
-      "entry": "asset-studio.html"
+      "entry": "frame/asset-studio.editor.html"
     },
     {
       "kind": "service",
       "id": "asset-studio.service",
-      "name": "2D Asset Studio Service"
+      "name": "2D Asset Studio Service",
+      "runtime": "native",
+      "entry": "service/service.mjs"
     }
   ],
   "settings": [
