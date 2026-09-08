@@ -45,6 +45,12 @@ test("a long upload with recent file progress is not described as stalled", asyn
   assert.doesNotMatch(document.querySelector("#progress-hint").textContent, /尚未收到新的进度/);
 });
 
+test("cancel remains available until the server accepts completion", async t => {
+  const { document } = await setup(t, { phase: "finalizing", serverStatus: "uploading", serverJob: "job", head: "old-base" });
+  assert.equal(document.querySelector("#cancel").hidden, false);
+  assert.match(document.querySelector("#version").textContent, /上次同步版本/);
+});
+
 test("cloud ready with unfinished local writeback is not reported as complete", async t => {
   const { document } = await setup(t, { phase: "interrupted", serverStatus: "ready", localApplyStatus: "pending",
     binding: { gameId: "game", roomPath: "/coop/game", versionId: "new-version", head: "new-cloud-head" },

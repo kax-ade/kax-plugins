@@ -355,12 +355,13 @@ export class SyncView {
     this.el("phase").textContent = pendingLocal ? "私有版本已就绪 · 本地同步待完成"
       : cloudReady ? "私有试玩已就绪" : finalizing ? "云端处理中" : phases[s.phase] ?? s.phase;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
-    this.el("version").textContent = head ? `${busy && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
+    this.el("version").textContent = head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
       : uploaded ? "文件已上传" : "尚未上传";
     this.el("progress-card").hidden = !busy;
     this.el("open-result").hidden = !cloudReady;
     this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
-    this.el("cancel").hidden = finalizing || pendingLocal || s.serverStatus === "ready";
+    this.el("cancel").hidden = pendingLocal || ["queued", "committing", "recovering", "ready"].includes(s.serverStatus ?? "")
+      || (finalizing && !s.serverStatus);
     for (const id of ["upload", "pull"]) this.el(id).hidden = this.active || finalizing || pendingLocal;
     this.el("resume").hidden = this.active || ["idle", "ready"].includes(s.phase);
     this.el("changes").hidden = this.active || busy;
