@@ -5,11 +5,14 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "icon": "icon.svg",
   "description": "Run and play a local Godot 4 game inside Cadre. Select a project or scene, restart quickly, and inspect the game's output.",
   "permissions": [
     "storage"
   ],
+  "icon": {
+    "glyph": "play",
+    "tone": "rose"
+  },
   "contributions": [
     {
       "kind": "editor",

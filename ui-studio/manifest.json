@@ -5,11 +5,14 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "icon": "icon.svg",
   "description": "Turns the session's Godot 4 project into a visual asset library and an editable screen-design canvas, then hands the agent a strict implementation contract. Project scripts are never executed and source scenes are never edited.",
   "permissions": [
     "storage"
   ],
+  "icon": {
+    "glyph": "interface",
+    "tone": "sky"
+  },
   "contributions": [
     {
       "kind": "editor",

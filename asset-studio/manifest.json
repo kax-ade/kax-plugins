@@ -5,13 +5,16 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "icon": "icon.svg",
   "description": "Browse, draw, layer and animate workspace images, create AI candidates, review versions, and save 2D assets safely.",
   "permissions": [
     "network",
     "storage",
     "downloads"
   ],
+  "icon": {
+    "glyph": "canvas",
+    "tone": "violet"
+  },
   "contributions": [
     {
       "kind": "editor",

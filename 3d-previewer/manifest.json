@@ -5,9 +5,12 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "icon": "icon.svg",
   "description": "Inspect GLB, glTF and FBX assets with upstream PBRRender: material channels, HDR environments, orbit controls and fullscreen.",
   "permissions": [],
+  "icon": {
+    "glyph": "volume",
+    "tone": "emerald"
+  },
   "contributions": [
     {
       "kind": "editor",

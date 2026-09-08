@@ -5,9 +5,12 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "icon": "icon.svg",
   "description": "A small companion that floats over the workbench and mirrors what the active session's agent is doing.",
   "permissions": [],
+  "icon": {
+    "glyph": "companion",
+    "tone": "amber"
+  },
   "contributions": [
     {
       "kind": "widget",
