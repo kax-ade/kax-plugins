@@ -1,6 +1,7 @@
 /**
- * The UI Studio plugin's contract with the CADRE client -- the part the daemon's router
- * (`crates/cadred/src/ui_studio.rs`), the host-side bridge
+ * The UI Studio plugin's contract with the CADRE client -- the part the manifest's service
+ * declaration (`manifest.json`, enforced by the daemon's generic Node router,
+ * `crates/cadred/src/plugins/node_service.rs`), the host-side bridge
  * (`packages/client/src/plugins/uiStudioBridge.ts`) and the frame (`browser.tsx`) all agree on.
  *
  * Not in `@cadre/protocol` on purpose: `plugin.call`'s `params` and `result` are opaque there, and a
@@ -12,7 +13,8 @@
  *
  * The upstream package (`ui-studio`) speaks DSH's RPC dialect: one channel
  * (`/ui-studio`) and an `endpoint` string per operation. CADRE's `plugin.call` has a `method`
- * per call, so the endpoint *is* the method -- the daemon's allowlist is this list, verbatim.
+ * per call, so the endpoint *is* the method -- the daemon's allowlist is this list, verbatim, as
+ * the `methods[].name` entries of `manifest.json`'s service contribution.
  */
 
 export const UI_STUDIO_PLUGIN_ID = "ui-studio";
@@ -56,10 +58,11 @@ export type UiStudioMethod = (typeof UI_STUDIO_METHODS)[number];
  * draft, an exported contract, a context preference. Everything else reads the project, renders it
  * in a temporary sanitised mirror, or lists what is already there.
  *
- * Copied by hand in the daemon (`WRITE_METHODS` in `ui_studio.rs`, which is the enforcement)
- * and in the service (`service.mjs`, which refuses a write the daemon's role check did not allow).
- * This copy gates the host-side bridge so an observer's click is refused with a clear message
- * before a round trip.
+ * The enforcement is the manifest: each of these is `"access": "write"` in `manifest.json`'s
+ * service `methods`, and the daemon's generic Node router refuses a write for a read-only role
+ * before the service sees it. `service.mjs` refuses again on its own `can_write` bit. This copy
+ * gates the host-side bridge so an observer's click is refused with a clear message before a round
+ * trip; `packages/client/src/plugins/uiStudioBridge.test.ts` holds it equal to the manifest.
  */
 export const UI_STUDIO_WRITE_METHODS: ReadonlySet<UiStudioMethod> = new Set<UiStudioMethod>([
   "layout.copy",
