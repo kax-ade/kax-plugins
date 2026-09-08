@@ -2,6 +2,8 @@
 
 macOS 本机 Gear Cadre 插件。首次确认项目目录、源码清单和构建配置后，支持一键上传私有游戏、拉取云端源码、解决冲突及独立发布到 Arcade。
 
+项目目录旁的“浏览目录…”可逐层打开工作区内的文件夹、返回上一级或根目录。点击“选择此目录”后自动检查项目，取消保留原选择；同步进行中不能切换目录。也可继续手动输入相对路径。
+
 默认服务器是 **Staging**。本功能的端到端验收只允许在 Staging 使用专用测试账号和测试游戏；不得运行 Production 晋级或修改生产游戏。
 
 构建类型：Godot 4.7 官方编辑器（需对应 Web templates 及 Web preset）、npm/Vite（package-lock.json）、pnpm/Vite（pnpm-lock.yaml）、静态 HTML。构建依赖在临时副本中按锁文件安装。源码历史、缓存、凭据、符号链接、submodule 和 Git LFS 不同步。

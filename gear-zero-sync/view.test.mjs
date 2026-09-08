@@ -17,13 +17,17 @@ test("official names and description are editable and sent with presentation", a
   assert.equal(calls.at(-1).params.presentation.localizedTitles.en, "Pond & Plate");
   assert.equal(calls.at(-1).params.presentation.title, "鱼塘小馆");
 });
-async function setup(t, overrides = {}, inspectFailures = 0) {
+async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined) {
   const dom = new JSDOM("<!doctype html><body></body>");
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },
     server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [], ...overrides };
   const calls = [];
   const bridge = { async connect() {}, dispose() {}, async call(method, params) {
     calls.push({ method, params });
+    const custom = respond(method, params);
+    if (custom !== undefined) return await custom;
+    if (method === "project.directories") return { ok: true, value: { path: params.path,
+      directories: ({ ".": ["games", "empty"], games: ["鱼塘 小馆"], "games/鱼塘 小馆": [], empty: [] })[params.path] ?? [] } };
     if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
     if (method === "status") return { ok: true, value: { server: state.server, connected: true } };
     if (method === "task.start") return { ok: true, value: { started: true } };
@@ -80,4 +84,108 @@ test("retries a failed change refresh on the next poll", async t => {
   await new Promise(resolve => setTimeout(resolve, 3200));
   assert.match(document.querySelector("#changes").textContent, /本地 0 个文件/);
   assert.equal(calls.filter(call => call.method === "project.inspect").length, 3);
+});
+
+
+test("directory browser navigates, cancels without changes, and inspects the confirmed folder", async t => {
+  const { document, calls } = await setup(t);
+  const click = async id => { document.querySelector(`#${id}`).click(); await tick(); };
+  const open = async name => { [...document.querySelectorAll("#directory-list button")].find(b => b.textContent.includes(name)).click(); await tick(); };
+  await click("browse");
+  assert.equal(document.querySelector("#directory-up").disabled, true);
+  await open("games");
+  await open("鱼塘 小馆");
+  assert.match(document.querySelector("#directory-status").textContent, /没有子目录/);
+  await click("directory-cancel");
+  assert.equal(document.querySelector("#project").value, ".");
+  assert.equal(calls.filter(c => c.method === "project.inspect").length, 1);
+  await click("browse");
+  await open("games");
+  await click("directory-up");
+  assert.equal(document.querySelector("#directory-path").textContent, "工作区根目录");
+  await open("games");
+  await open("鱼塘 小馆");
+  await click("directory-select");
+  assert.equal(document.querySelector("#project").value, "games/鱼塘 小馆");
+  assert.equal(calls.at(-1).method, "project.inspect");
+  assert.equal(calls.at(-1).params.project, "games/鱼塘 小馆");
+  assert.equal(document.querySelector("#directory-picker").hidden, true);
+});
+
+test("failed listing cannot select the previous folder and remains cancellable", async t => {
+  const { document } = await setup(t, {}, 0, (method, params) => method === "project.directories" && params.path === "games"
+    ? { ok: false, error: { message: "目录无法读取" } } : undefined);
+  document.querySelector("#browse").click(); await tick();
+  document.querySelector("#directory-list button").click(); await tick();
+  assert.match(document.querySelector("#directory-status").textContent, /目录无法读取/);
+  assert.equal(document.querySelector("#directory-select").disabled, true);
+  document.querySelector("#directory-cancel").click();
+  assert.equal(document.querySelector("#project").value, ".");
+});
+
+test("failed local project validation preserves the previous target and configuration", async t => {
+  const { document, calls } = await setup(t, {}, 0, (method, params) => method === "task.poll" && params.project === "empty"
+    ? { ok: false, error: { message: "项目无法检查" } } : undefined);
+  document.querySelector("#project").value = "empty";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#project").value, ".");
+  document.querySelector("#configure").click(); await tick();
+  assert.equal(calls.at(-1).params.project, ".");
+});
+
+
+test("late directory responses cannot reopen a cancelled picker", async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const { document } = await setup(t, {}, 0, method => method === "project.directories" ? pending : undefined);
+  document.querySelector("#browse").click(); await tick();
+  assert.equal(document.querySelector("#directory-select").disabled, true);
+  document.querySelector("#directory-cancel").click();
+  finish({ ok: true, value: { directories: ["late"] } }); await tick();
+  assert.equal(document.querySelector("#directory-picker").hidden, true);
+  assert.equal(document.querySelectorAll("#directory-list button").length, 0);
+});
+
+test("project switching locks actions until the selected project's state has arrived", async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const { document, state } = await setup(t, {}, 0, (method, params) => method === "task.poll" && params.project === "games" ? pending : undefined);
+  document.querySelector("#project").value = "games";
+  document.querySelector("#inspect").click(); await tick();
+  for (const id of ["project", "browse", "inspect", "upload", "configure"]) assert.equal(document.querySelector(`#${id}`).disabled, true, id);
+  state.projectId = "games"; state.configured = false;
+  finish({ ok: true, value: { state } }); await tick();
+  assert.equal(document.querySelector("#project").value, "games");
+  assert.equal(document.querySelector("#browse").disabled, false);
+  assert.equal(document.querySelector("#upload").disabled, true);
+});
+
+
+test("a cloud inspection failure keeps the selected local project accessible for unbinding", async t => {
+  const { document, calls, state } = await setup(t, {}, 0, (method, params) => method === "project.inspect" && params.project === "games"
+    ? { ok: false, error: { message: "云端游戏不存在" } } : undefined);
+  state.projectId = "games"; state.title = "Selected game";
+  document.querySelector("#project").value = "games";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#project").value, "games");
+  assert.equal(document.querySelector("#title").value, "Selected game");
+  assert.match(document.querySelector("#notice").textContent, /云端游戏不存在/);
+  assert.equal(document.querySelectorAll("#files li").length, 0);
+  document.querySelector("#unbind").click(); await tick();
+  assert.equal(calls.at(-1).params.project, "games");
+});
+
+
+test("inspection fills newly detected presentation after selecting a legacy project", async t => {
+  let selected;
+  const { document, state } = await setup(t, {}, 0, (method, params) => {
+    if (params.project !== "games") return undefined;
+    if (method === "task.poll") return { ok: true, value: { state: selected } };
+    if (method === "project.inspect") return { ok: true, value: { state: { ...selected, title: "Detected", presentation: { title: "Detected", description: "New description", language: "en", localizedTitles: {} } } } };
+  });
+  selected = { ...state, projectId: "legacy", title: "Old title", presentation: undefined };
+  document.querySelector("#project").value = "games";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#title").value, "Detected");
+  assert.equal(document.querySelector("#description").value, "New description");
 });

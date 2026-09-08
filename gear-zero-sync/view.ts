@@ -10,16 +10,20 @@ export class SyncView {
   private active = false;
   private changesPending = false;
   private project = ".";
+  private selecting = false;
+  private directory = ".";
+  private directoryRequest = 0;
   private root: HTMLElement;
   private bridge: Bridge;
   constructor(root: HTMLElement, bridge: Bridge) { this.root = root; this.bridge = bridge; }
   private el<T extends HTMLElement>(id: string): T { return this.root.querySelector(`#${id}`)!; }
   private notice(message: string) { this.el("notice").textContent = message; }
   private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
-    const envelope = await this.bridge.call(method, { project: this.project, ...params }) as { ok: boolean; value?: Reply; error?: { message: string } };
+    const project = params.project ?? this.project;
+    const envelope = await this.bridge.call(method, { project, ...params }) as { ok: boolean; value?: Reply; error?: { message: string } };
     if (!envelope.ok) throw new Error(envelope.error?.message ?? "插件请求失败");
     const result = envelope.value ?? {};
-    if (result.state) this.render(result.state, result.active ?? this.active);
+    if (!this.disposed && !this.selecting && project === this.project && result.state) this.render(result.state, result.active ?? this.active);
     return result;
   }
   private async action(run: () => Promise<unknown>) {
@@ -30,7 +34,12 @@ export class SyncView {
       <header><div class="mark">↥</div><div><p class="eyebrow">GEAR ZERO</p><h1>带着游戏，继续创作</h1><p class="muted">本地与云端源码同步 · 私有试玩 · 独立公开发布</p></div></header>
       <section class="account"><div><strong id="environment">正在连接插件…</strong><p id="account" class="muted">尚未连接账号</p></div><button id="connect">连接 Gear Zero</button><button id="logout" class="quiet">退出</button></section>
       <p id="device-code" role="status"></p>
-      <section><details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="inspect">检查项目</button></div>
+      <section><details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="browse" aria-expanded="false" aria-controls="directory-picker">浏览目录…</button><button id="inspect">检查项目</button></div>
+      <div id="directory-picker" class="directory-picker" hidden role="group" aria-label="选择项目目录">
+        <div class="toolbar"><button id="directory-root" class="quiet">工作区根目录</button><button id="directory-up" class="quiet">上一级</button></div>
+        <p id="directory-path"></p><p id="directory-status" class="muted" role="status"></p><div id="directory-list"></div>
+        <div class="toolbar"><button id="directory-select" class="primary" disabled>选择此目录</button><button id="directory-cancel" class="quiet">取消</button></div>
+      </div>
       <div class="grid"><label>正式游戏名称<input id="title" maxlength="40" /></label><label>名称语言<select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="zh-Hant">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="es">Español</option></select></label><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>
       <label>玩法简介<textarea id="description" maxlength="2000" rows="3"></textarea></label><details><summary>已知本地化名称</summary><div id="localized" class="grid">${[["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"]].map(([code, label]) => `<label>${label}<input data-language="${code}" maxlength="40" /></label>`).join("")}</div></details><p class="muted">上传后，云端已手动修改的名称会保留。将自动拍摄实机画面用于封面，请先安装 Chrome。</p>
       <details><summary id="file-summary">检查后查看上传清单</summary><ul id="files"></ul></details>
@@ -43,7 +52,12 @@ export class SyncView {
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
     on("connect", async () => { const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
     on("logout", async () => { await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
-    on("inspect", async () => { this.project = this.el<HTMLInputElement>("project").value.trim() || "."; const data = await this.call("project.inspect"); this.files(data); });
+    on("inspect", () => this.inspect(this.el<HTMLInputElement>("project").value.trim() || "."));
+    on("browse", () => this.browse(this.project));
+    on("directory-root", () => this.browse("."));
+    on("directory-up", () => this.browse(this.directory.split("/").slice(0, -1).join("/") || "."));
+    on("directory-select", () => this.inspect(this.directory));
+    on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => {
       const result = await this.call("project.configure", { title: this.el<HTMLInputElement>("title").value,
         presentation: { title: this.el<HTMLInputElement>("title").value, language: this.el<HTMLSelectElement>("language").value, description: this.el<HTMLTextAreaElement>("description").value, localizedTitles: Object.fromEntries([...this.root.querySelectorAll<HTMLInputElement>("[data-language]")].filter(el => el.value.trim()).map(el => [el.dataset.language, el.value.trim()])) },
@@ -66,6 +80,77 @@ export class SyncView {
     });
     this.poll();
   }
+  private closeBrowser() {
+    ++this.directoryRequest;
+    this.el("directory-picker").hidden = true;
+    this.el("browse").setAttribute("aria-expanded", "false");
+    this.el("browse").focus();
+  }
+  private async browse(path: string) {
+    if (this.active || this.selecting) return;
+    const request = ++this.directoryRequest;
+    this.el("directory-picker").hidden = false;
+    this.el("browse").setAttribute("aria-expanded", "true");
+    this.el("directory-path").textContent = path === "." ? "工作区根目录" : path;
+    this.el("directory-status").textContent = "正在读取目录…";
+    this.el("directory-list").replaceChildren();
+    for (const id of ["directory-select", "directory-up", "directory-root"]) this.el<HTMLButtonElement>(id).disabled = true;
+    try {
+      const result = await this.call("project.directories", { path });
+      if (this.disposed || request !== this.directoryRequest) return;
+      if (!result.directories) throw new Error("无法浏览目录，请更新 Gear Cadre 后重试。");
+      this.directory = path;
+      this.el("directory-status").textContent = result.truncated ? "仅显示前 1000 个目录，可手动输入项目路径。" : result.directories.length ? "打开文件夹后，点击“选择此目录”。" : "没有子目录，可以选择当前目录。";
+      for (const name of result.directories) {
+        const button = this.root.ownerDocument.createElement("button");
+        button.textContent = `▸ ${name}`;
+        button.onclick = () => void this.browse(path === "." ? name : `${path}/${name}`);
+        this.el("directory-list").append(button);
+      }
+      this.el<HTMLButtonElement>("directory-select").disabled = false;
+      this.el<HTMLButtonElement>("directory-up").disabled = path === ".";
+      (this.el("directory-list").querySelector("button") ?? this.el("directory-select")).focus();
+    } catch (error) {
+      if (this.disposed || request !== this.directoryRequest) return;
+      this.el("directory-status").textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (!this.disposed && request === this.directoryRequest) this.el<HTMLButtonElement>("directory-root").disabled = false;
+    }
+  }
+  private async inspect(project: string) {
+    if (this.active || this.selecting) return;
+    this.closeBrowser();
+    this.selecting = true;
+    clearTimeout(this.timer);
+    if (this.state) this.render(this.state, this.active);
+    try {
+      const selected = await this.call("task.poll", { project });
+      if (this.disposed) return;
+      if (!selected.state) throw new Error("无法读取项目状态。");
+      this.project = project;
+      this.changesPending = false;
+      this.render(selected.state, selected.active ?? false);
+      this.el("files").replaceChildren();
+      this.el("file-summary").textContent = "正在检查项目…";
+      this.el("changes").textContent = "";
+      this.el<HTMLDetailsElement>("configuration").open = true;
+      if (this.active) return;
+      const result = await this.call("project.inspect");
+      if (this.disposed) return;
+      if (result.state) this.render(result.state, result.active ?? false, !selected.state.presentation && !!result.state.presentation);
+      this.files(result);
+    } catch (error) {
+      if (!this.disposed) this.el("file-summary").textContent = "检查项目后查看上传清单";
+      throw error;
+    } finally {
+      this.selecting = false;
+      if (!this.disposed) {
+        this.el<HTMLInputElement>("project").value = this.project;
+        if (this.state) this.render(this.state, this.active);
+        this.poll();
+      }
+    }
+  }
   private files(result: Reply) {
     if (!result.files) return;
     if (typeof result.localChanges === "number") this.el("changes").textContent = `本地 ${result.localChanges} 个文件有变化 · ${result.cloudChanged ? "云端有新修改，上传前将合并" : "云端与共同版本一致"}`;
@@ -73,15 +158,16 @@ export class SyncView {
     const list = this.el("files"); list.replaceChildren();
     for (const file of result.files) { const li = this.root.ownerDocument.createElement("li"); li.textContent = `${file.path}  ·  ${(file.size / 1024).toFixed(1)} KiB`; list.append(li); }
   }
-  private render(state: State, active: boolean) {
-    const changed = this.state?.projectId !== state.projectId;
+  private render(state: State, active: boolean, refreshConfig = false) {
+    const changed = refreshConfig || this.state?.projectId !== state.projectId;
     this.state = state; this.active = active;
     if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
     this.el("phase").textContent = phases[state.phase] ?? state.phase;
     this.el("version").textContent = state.head ? `版本 ${state.head.slice(0, 9)}` : "尚未上传";
     this.el("log").textContent = state.log.join("\n");
     if (state.error) this.notice(state.error);
-    for (const id of ["configure", "inspect", "upload", "pull", "resume", "unbind", "publish"]) this.el<HTMLButtonElement>(id).disabled = active;
+    if (active && !this.el("directory-picker").hidden) this.closeBrowser();
+    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "publish"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
     this.el<HTMLButtonElement>("upload").disabled ||= !state.configured || state.conflicts.length > 0;
     this.el<HTMLButtonElement>("pull").disabled ||= !state.binding;
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle", "cancelled"].includes(state.phase) || state.conflicts.length > 0;
@@ -106,14 +192,17 @@ export class SyncView {
     if (this.disposed) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      const wasActive = this.active, previousHead = this.state?.head;
+      const project = this.project, wasActive = this.active, previousHead = this.state?.head;
       void this.call("task.poll").then(async result => {
+        if (this.disposed || this.selecting || project !== this.project) return;
         this.changesPending ||= wasActive || previousHead !== result.state?.head;
         if (!result.active && this.changesPending) {
-          this.files(await this.call("project.inspect"));
+          const inspected = await this.call("project.inspect");
+          if (this.disposed || this.selecting || project !== this.project) return;
+          this.files(inspected);
           this.changesPending = false;
         }
-      }).catch(error => this.notice(String(error))).finally(() => this.poll());
+      }).catch(error => { if (!this.disposed && project === this.project) this.notice(String(error)); }).finally(() => { if (!this.selecting) this.poll(); });
     }, 1500);
   }
   private pollAuth() {
@@ -123,5 +212,5 @@ export class SyncView {
       else { this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接，可以上传。"; }
     }).catch(error => this.notice(String(error))); }, 3000);
   }
-  dispose() { this.disposed = true; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
+  dispose() { this.disposed = true; ++this.directoryRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
 }
