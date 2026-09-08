@@ -1,9 +1,9 @@
 /**
- * The Node half of the UI Studio plugin: one long-lived child the daemon drives over a
- * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`, the
- * same `cadre_plugin_ipc` frame Asset Studio's service speaks). It hosts the versioned upstream
- * package (`ui-studio`) the way DSH would -- by calling its `apply()` with a context --
- * and forwards each request to the RPC handler that `apply()` registers.
+ * The Node half of the UI Studio plugin: one long-lived child the daemon drives over the
+ * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
+ * crate, shared with Asset Studio's service). It hosts the versioned upstream package (`ui-studio`)
+ * the way DSH would -- by calling its `apply()` with a context -- and forwards each request to the
+ * RPC handler that `apply()` registers.
  *
  * The daemon has already authorised every request: it hands over the session's workspace and a
  * write bit, and this file trusts nothing the browser put in `params` about *where* to look. The
@@ -15,9 +15,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { apply } from "ui-studio";
-
-const MAX_JSON = 8 * 1024 * 1024;
-const MAX_BLOB = 24 * 1024 * 1024;
+import { serve } from "./cadre-ipc.mjs";
 
 /** Every endpoint the upstream `apply()` dispatches. A copy of `contract.ts`'s list. */
 export const ENDPOINTS = new Set([
@@ -127,44 +125,25 @@ async function dispatch(request) {
   }
 }
 
-function writeFrame(head, blob = Buffer.alloc(0)) {
-  const json = Buffer.from(JSON.stringify(head));
-  if (json.length > MAX_JSON || blob.length > MAX_BLOB) throw new Error("service reply exceeds IPC bounds");
-  const header = Buffer.allocUnsafe(8);
-  header.writeUInt32BE(json.length, 0);
-  header.writeUInt32BE(blob.length, 4);
-  process.stdout.write(Buffer.concat([header, json, blob]));
-}
-
-async function handleFrame(request) {
+/** One request as `serve` hands it over: the `RpcResult` is the reply's value, whatever it says. */
+async function answer(request) {
   try {
-    const value = await dispatch(request);
-    writeFrame({ id: request.id, ok: { value } });
+    return [await dispatch(request)];
   } catch (error) {
     // A failure the upstream handler did not turn into an `RpcResult` itself -- its own `errorResult`
-    // catches everything inside the handler, so this is the service's own plumbing failing.
+    // catches everything inside the handler, so this is the service's own plumbing failing. Logged
+    // in full here, and reported as the one code the plumbing has, whatever `code` the error carried.
     process.stderr.write(`ui-studio: ${error?.stack ?? error}\n`);
-    writeFrame({
-      id: request.id,
-      err: { code: "INTERNAL_ERROR", message: error instanceof Error ? error.message : String(error), recoverable: false },
-    });
+    const internal = new Error(error instanceof Error ? error.message : String(error));
+    internal.code = "INTERNAL_ERROR";
+    throw internal;
   }
 }
 
-let input = Buffer.alloc(0);
-process.stdin.on("data", (chunk) => {
-  input = Buffer.concat([input, chunk]);
-  while (input.length >= 8) {
-    const jsonLength = input.readUInt32BE(0);
-    const blobLength = input.readUInt32BE(4);
-    if (jsonLength > MAX_JSON || blobLength > MAX_BLOB) process.exit(2);
-    const frameLength = 8 + jsonLength + blobLength;
-    if (input.length < frameLength) return;
-    const request = JSON.parse(input.subarray(8, 8 + jsonLength).toString("utf8"));
-    input = input.subarray(frameLength);
-    void handleFrame(request);
-  }
-});
-// The daemon closing our stdin is the shutdown signal. `process.exit` runs the upstream's own exit
-// hook, which terminates its Godot worker and removes the temporary mirror synchronously.
-process.stdin.on("end", () => process.exit(0));
+// Every op goes to `dispatch`, which refuses an endpoint it does not have with the `RpcResult` the
+// browser half reads (`ENDPOINT_NOT_FOUND`) rather than the transport's `UNKNOWN_METHOD`; the
+// daemon's router has already refused anything outside the manifest's `methods` before this.
+// The daemon closing our stdin is the shutdown signal: `serve` calls `process.exit(0)`, which runs
+// the upstream's own exit hook -- it terminates its Godot worker and removes the temporary mirror
+// synchronously.
+serve(new Proxy({}, { get: (_, op) => (request) => answer({ ...request, op }) }));

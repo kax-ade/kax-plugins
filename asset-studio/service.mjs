@@ -1,11 +1,11 @@
 import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
 import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
 /**
- * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over a
- * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`). It
- * calls the versioned upstream package's `core` directly; the daemon has already authorised every
- * request and hands over the workspace, a write bit and, for provider calls, the credential.
- * stdout is the protocol, so anything else goes to stderr.
+ * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over the
+ * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
+ * crate). It calls the versioned upstream package's `core` directly; the daemon has already
+ * authorised every request and hands over the workspace, a write bit and, for provider calls, the
+ * credential. stdout is the protocol, so anything else goes to stderr.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { open, readFile, realpath, stat, unlink } from "node:fs/promises";
@@ -17,6 +17,7 @@ import {
   validateAnimationSpec, validateCreateSpec, validateEditSpec,
 } from "dsh-game-asset-studio/core";
 import { STORAGE_DIR, migrateLegacyStore } from "./storage.mjs";
+import { serve } from "./cadre-ipc.mjs";
 
 // Three helpers the upstream `core` entry point uses but does not export, transcribed from it.
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -35,13 +36,10 @@ async function fencedWorkspacePath(workspace, input) {
   return target;
 }
 
-const MAX_JSON = 8 * 1024 * 1024;
-const MAX_BLOB = 24 * 1024 * 1024;
 const repos = new Map();
 const controllers = new Map();
 const pending = [];
 let running = 0;
-let input = Buffer.alloc(0);
 
 const now = () => new Date().toISOString();
 const versionId = () => `ver-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
@@ -79,14 +77,6 @@ function provider(config, secret) {
     maxBytes: config.maxBytes ?? 20 * 1024 * 1024,
     getApiKey: async () => secret,
   });
-}
-
-function writeFrame(head, blob = Buffer.alloc(0)) {
-  const json = Buffer.from(JSON.stringify(head));
-  if (json.length > MAX_JSON || blob.length > MAX_BLOB) throw new Error("service reply exceeds IPC bounds");
-  const header = Buffer.allocUnsafe(8);
-  header.writeUInt32BE(json.length, 0); header.writeUInt32BE(blob.length, 4);
-  process.stdout.write(Buffer.concat([header, json, blob]));
 }
 
 function requireWrite(request) {
@@ -442,19 +432,8 @@ async function dispatch(request, blob) {
   throw new AssetStudioError("UNKNOWN_METHOD", `2D Asset Studio does not implement ${op}.`);
 }
 
-async function handleFrame(request, blob) {
-  try { const [value, responseBlob] = await dispatch(request, blob); writeFrame({ id: request.id, ok: { value } }, responseBlob); }
-  catch (error) { writeFrame({ id: request.id, err: studioError(error) }); }
-}
-
-process.stdin.on("data", (chunk) => {
-  input = Buffer.concat([input, chunk]);
-  while (input.length >= 8) {
-    const jsonLength = input.readUInt32BE(0); const blobLength = input.readUInt32BE(4);
-    if (jsonLength > MAX_JSON || blobLength > MAX_BLOB) process.exit(2);
-    const frameLength = 8 + jsonLength + blobLength; if (input.length < frameLength) return;
-    const request = JSON.parse(input.subarray(8, 8 + jsonLength).toString("utf8"));
-    const blob = input.subarray(8 + jsonLength, frameLength); input = input.subarray(frameLength);
-    void handleFrame(request, blob);
-  }
-});
+// `dispatch` is one function over every op (its branches share a preamble and depend on their
+// order), so `serve` gets a Proxy that routes any op to it. `dispatch` returns the `[value, blob?]`
+// tuple `serve` expects and throws `AssetStudioError`s, whose `code`/`recoverable` become the
+// reply's `err`; an op it does not know stays its own `UNKNOWN_METHOD` sentence above.
+serve(new Proxy({}, { get: (_, op) => (request, blob) => dispatch({ ...request, op }, blob) }));

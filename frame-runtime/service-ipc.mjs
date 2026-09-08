@@ -1,0 +1,81 @@
+// The JS half of `crates/cadre-plugin-ipc`: length-prefixed frames on stdin/stdout,
+//
+//   u32 BE json_len | u32 BE blob_len | json | blob
+//
+// with the transport's two bounds, which must match `MAX_JSON_BYTES` / `MAX_BLOB_BYTES` in that
+// crate byte for byte. A service imports `serve` and hands it its handlers; nothing here knows
+// what an op means (the crate header says why). stdout is the protocol, so a service logs to
+// stderr. The build copies this file beside every Node service as `cadre-ipc.mjs`.
+export const MAX_JSON = 8 * 1024 * 1024;
+export const MAX_BLOB = 24 * 1024 * 1024;
+
+/** One frame: `head` as JSON, `blob` as the bytes. Throws rather than writing an unreadable frame. */
+export function encodeFrame(head, blob = Buffer.alloc(0)) {
+  const json = Buffer.from(JSON.stringify(head));
+  if (json.length > MAX_JSON || blob.length > MAX_BLOB) throw new Error("frame exceeds IPC bounds");
+  const header = Buffer.allocUnsafe(8);
+  header.writeUInt32BE(json.length, 0);
+  header.writeUInt32BE(blob.length, 4);
+  return Buffer.concat([header, json, blob]);
+}
+
+/** The `ServiceError` shape from a thrown value: its `code` and `recoverable` when it carries them. */
+export function serviceError(error) {
+  return {
+    code: typeof error?.code === "string" ? error.code : "INTERNAL_ERROR",
+    message: error instanceof Error ? error.message : String(error),
+    recoverable: error?.recoverable === true,
+  };
+}
+
+/**
+ * Serve `handlers` (`{ [op]: async (request, blob) => value | [value] | [value, blob] }`) until
+ * stdin ends. An array is the tuple, so a value that is itself an array goes back as `[array]`.
+ * An op with no handler answers `UNKNOWN_METHOD`; a thrown error answers `err` with its `code`,
+ * `message` and `recoverable`; a handler that returns nothing answers `null` (the crate's
+ * `ServiceOk` needs an explicit value). `exit` runs with 0 when stdin ends and with 2 when a frame
+ * breaks the bounds -- a peer that sent one is not a peer whose next frame boundary is known.
+ */
+export function serve(handlers, { stdin = process.stdin, stdout = process.stdout, exit = (code) => process.exit(code) } = {}) {
+  const write = (head, blob) => stdout.write(encodeFrame(head, blob));
+  async function handle(request, blob) {
+    try {
+      // A plain object or a Proxy; either way `toString`/`constructor`/`__proto__` are not ops. The
+      // lookup is inside the boundary so a Proxy trap that throws answers `err` like any handler.
+      const handler = typeof request.op === "string" && !(request.op in Object.prototype) ? handlers[request.op] : undefined;
+      if (typeof handler !== "function") {
+        write({ id: request.id, err: { code: "UNKNOWN_METHOD", message: `no handler for ${request.op}`, recoverable: false } });
+        return;
+      }
+      const answer = await handler(request, blob);
+      // An array is always the tuple, `[value]` or `[value, blob]`; an answer that *is* an array
+      // arrives as `[array]`. Sniffing for a Buffer in slot 1 would read `[value]` as the value.
+      const [value, out] = Array.isArray(answer) ? answer : [answer];
+      if (out !== undefined && !Buffer.isBuffer(out)) throw new TypeError(`handler for ${request.op} returned a non-Buffer blob`);
+      write({ id: request.id, ok: { value: value === undefined ? null : value } }, out);
+    } catch (error) {
+      write({ id: request.id, err: serviceError(error) });
+    }
+  }
+  let input = Buffer.alloc(0);
+  // `process.exit` never returns, but an injected `exit` does: once it has run, nothing that
+  // follows on stdin is read and `end` does not call it a second time.
+  let stopped = false;
+  const stop = (code) => { stopped = true; input = Buffer.alloc(0); exit(code); };
+  stdin.on("data", (chunk) => {
+    if (stopped) return;
+    input = Buffer.concat([input, chunk]);
+    while (input.length >= 8) {
+      const jsonLength = input.readUInt32BE(0);
+      const blobLength = input.readUInt32BE(4);
+      if (jsonLength > MAX_JSON || blobLength > MAX_BLOB) { stop(2); return; }
+      const frameLength = 8 + jsonLength + blobLength;
+      if (input.length < frameLength) return;
+      const request = JSON.parse(input.subarray(8, 8 + jsonLength).toString("utf8"));
+      const blob = input.subarray(8 + jsonLength, frameLength);
+      input = input.subarray(frameLength);
+      void handle(request, blob);
+    }
+  });
+  stdin.on("end", () => { if (!stopped) stop(0); });
+}
