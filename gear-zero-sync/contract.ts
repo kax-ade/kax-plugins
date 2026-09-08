@@ -13,6 +13,7 @@ export type State = {
   action?: string; error?: string; log: string[]; conflicts: string[]; serverJob?: string;
   accountId?: string; progress?: CloudProgress | null; uploadProgress?: FileProgress | null;
   uploadUpdatedAt?: number | null;
+  queryFailures?: number; nextQueryAt?: number | null;
   serverStatus?: string | null; lastCheckedAt?: number | null; phaseStartedAt?: number | null;
   connectionError?: string | null; localApplyStatus?: "pending" | "applied" | "local_changes" | "recovery_required" | null;
   recoveryRequired?: boolean;
