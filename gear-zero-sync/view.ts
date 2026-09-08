@@ -1,4 +1,4 @@
-import type { Reply, State } from "./contract.js";
+import type { CloudGame, Reply, State } from "./contract.js";
 
 type Bridge = { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
 const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
@@ -13,6 +13,10 @@ export class SyncView {
   private selecting = false;
   private directory = ".";
   private directoryRequest = 0;
+  private directoryPurpose: "project" | "parent" = "project";
+  private cloudRequest = 0;
+  private games: CloudGame[] = [];
+  private cloudIdentity?: { server: string; accountId: string };
   private root: HTMLElement;
   private bridge: Bridge;
   constructor(root: HTMLElement, bridge: Bridge) { this.root = root; this.bridge = bridge; }
@@ -34,7 +38,17 @@ export class SyncView {
       <header><div class="mark">↥</div><div><p class="eyebrow">GEAR ZERO</p><h1>带着游戏，继续创作</h1><p class="muted">本地与云端源码同步 · 私有试玩 · 独立公开发布</p></div></header>
       <section class="account"><div><strong id="environment">正在连接插件…</strong><p id="account" class="muted">尚未连接账号</p></div><button id="connect">连接 Gear Zero</button><button id="logout" class="quiet">退出</button></section>
       <p id="device-code" role="status"></p>
-      <section><details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="browse" aria-expanded="false" aria-controls="directory-picker">浏览目录…</button><button id="inspect">检查项目</button></div>
+      <section><div class="toolbar"><button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">从 Gear Zero 下载</button></div>
+      <div id="cloud-picker" class="directory-picker" hidden>
+        <h2><span>选择云端游戏</span></h2><p class="muted">下载有编辑权限的游戏源码，在本地继续开发。</p>
+        <div class="row"><label>搜索游戏<input id="cloud-search" type="search" placeholder="输入游戏名称" /></label><button id="cloud-refresh">刷新列表</button></div>
+        <p id="cloud-status" class="muted" role="status"></p><label>云端游戏<select id="cloud-games" size="5" aria-label="云端游戏"></select></label>
+        <p id="cloud-detail" class="muted"></p>
+        <div class="row"><label>下载到工作区内的父目录<input id="cloud-parent" value="." /></label><button id="cloud-browse">选择父目录…</button></div>
+        <label>新目录名称<input id="cloud-name" maxlength="100" /></label>
+        <div class="toolbar"><button id="cloud-download" class="primary" disabled>下载并关联</button><button id="cloud-close" class="quiet">收起</button></div>
+      </div>
+      <details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="browse" aria-expanded="false" aria-controls="directory-picker">浏览目录…</button><button id="inspect">检查项目</button></div>
       <div id="directory-picker" class="directory-picker" hidden role="group" aria-label="选择项目目录">
         <div class="toolbar"><button id="directory-root" class="quiet">工作区根目录</button><button id="directory-up" class="quiet">上一级</button></div>
         <p id="directory-path"></p><p id="directory-status" class="muted" role="status"></p><div id="directory-list"></div>
@@ -50,13 +64,21 @@ export class SyncView {
       <section><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
       <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
-    on("connect", async () => { const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
-    on("logout", async () => { await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
+    this.el("cloud-picker").after(this.el("directory-picker"));
+    on("connect", async () => { this.clearGames("连接后刷新游戏列表。"); const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
+    on("logout", async () => { this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
+    on("cloud-open", async () => { this.el("cloud-picker").hidden = false; this.el("cloud-open").setAttribute("aria-expanded", "true"); await this.loadGames(); });
+    on("cloud-close", async () => { this.clearGames(""); this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false"); });
+    on("cloud-refresh", () => this.loadGames());
+    on("cloud-browse", async () => { this.directoryPurpose = "parent"; await this.browse(this.el<HTMLInputElement>("cloud-parent").value.trim() || "."); });
+    on("cloud-download", () => this.download());
+    this.el<HTMLInputElement>("cloud-search").oninput = () => this.renderGames();
+    this.el<HTMLSelectElement>("cloud-games").onchange = () => this.selectGame();
     on("inspect", () => this.inspect(this.el<HTMLInputElement>("project").value.trim() || "."));
-    on("browse", () => this.browse(this.project));
+    on("browse", async () => { this.directoryPurpose = "project"; await this.browse(this.project); });
     on("directory-root", () => this.browse("."));
     on("directory-up", () => this.browse(this.directory.split("/").slice(0, -1).join("/") || "."));
-    on("directory-select", () => this.inspect(this.directory));
+    on("directory-select", async () => { if (this.directoryPurpose === "parent") { this.el<HTMLInputElement>("cloud-parent").value = this.directory; this.closeBrowser(); } else await this.inspect(this.directory); });
     on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => {
       const result = await this.call("project.configure", { title: this.el<HTMLInputElement>("title").value,
@@ -80,11 +102,98 @@ export class SyncView {
     });
     this.poll();
   }
+  private clearGames(message: string) {
+    ++this.cloudRequest;
+    this.games = []; this.cloudIdentity = undefined;
+    this.el("cloud-games").replaceChildren(); this.el("cloud-detail").textContent = "";
+    this.el<HTMLButtonElement>("cloud-download").disabled = true;
+    this.el("cloud-status").textContent = message;
+  }
+  private async checkCloudIdentity() {
+    const identity = this.cloudIdentity, request = this.cloudRequest;
+    if (!identity) return;
+    try {
+      const status = await this.call("status");
+      if (request !== this.cloudRequest || this.disposed) return;
+      if (!status.connected || status.server !== identity.server || status.accountId !== identity.accountId) {
+        this.clearGames("账号或环境已变化，请刷新游戏列表。");
+        this.el("environment").textContent = String(status.server);
+        this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
+      }
+    } catch (error) { if (request === this.cloudRequest && !this.disposed) this.clearGames(String(error)); }
+  }
+  private async loadGames() {
+    if (this.active || this.selecting) return;
+    this.clearGames("正在加载当前账号的游戏…");
+    const request = this.cloudRequest;
+    try {
+      const result = await this.call("games.list");
+      if (this.disposed || request !== this.cloudRequest) return;
+      const status = await this.call("status");
+      if (this.disposed || request !== this.cloudRequest) return;
+      this.el("environment").textContent = String(status.server);
+      this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
+      if (!status.connected || !result.accountId || status.accountId !== result.accountId || status.server !== result.server) throw new Error("账号或环境已变化，请刷新游戏列表。");
+      if (!result.items || !result.server) throw new Error("当前服务器尚不支持游戏列表，请更新后重试。");
+      this.cloudIdentity = { server: result.server, accountId: result.accountId };
+      this.games = result.items;
+      this.renderGames();
+    } catch (error) {
+      if (!this.disposed && request === this.cloudRequest) this.clearGames(error instanceof Error ? error.message : String(error));
+    }
+  }
+  private renderGames() {
+    const search = this.el<HTMLInputElement>("cloud-search").value.trim().toLocaleLowerCase();
+    const games = this.games.filter(game => game.title.toLocaleLowerCase().includes(search));
+    const select = this.el<HTMLSelectElement>("cloud-games");
+    select.replaceChildren();
+    for (const game of games) {
+      const option = this.root.ownerDocument.createElement("option");
+      option.value = game.gameId;
+      option.textContent = `${game.title} · ${game.engine === "godot" ? "Godot" : "Web"}${game.busy ? " · 云端忙碌" : !game.hasSource ? " · 暂无源码" : ""}`;
+      select.append(option);
+    }
+    select.selectedIndex = -1;
+    this.el("cloud-status").textContent = games.length ? `${games.length} 个游戏 · 请选择要下载的游戏` : this.games.length ? "没有匹配的游戏。" : "当前环境没有可编辑的游戏。";
+    this.selectGame();
+  }
+  private selectGame(updateName = true) {
+    const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
+    this.el<HTMLButtonElement>("cloud-download").disabled = !game || !game.hasSource || game.busy || this.active || this.selecting || !this.cloudIdentity;
+    this.el("cloud-detail").textContent = game ? `更新于 ${new Date(game.updatedAt).toLocaleString()}${game.busy ? " · 等待云端任务结束后刷新。" : !game.hasSource ? " · 完成一次云端开发后再下载。" : " · 下载后仍关联此游戏。"}` : "";
+    if (game && updateName) this.el<HTMLInputElement>("cloud-name").value = `${game.title.normalize("NFKC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "game"}-${game.gameId.slice(-8)}`;
+  }
+  private async download() {
+    if (this.active || this.selecting || !this.cloudIdentity) return;
+    const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
+    if (!game || game.busy || !game.hasSource) return;
+    const name = this.el<HTMLInputElement>("cloud-name").value.trim();
+    if (!name || name === "." || name === ".." || /[\/\\]/.test(name)) throw new Error("请输入单个新目录名称。");
+    const parent = this.el<HTMLInputElement>("cloud-parent").value.trim() || ".";
+    const project = parent === "." ? name : `${parent}/${name}`;
+    this.selecting = true; clearTimeout(this.timer);
+    this.el<HTMLButtonElement>("cloud-download").disabled = true;
+    if (this.state) this.render(this.state, this.active);
+    try {
+      const result = await this.call("task.start", { action: "download", project, gameId: game.gameId, ...this.cloudIdentity });
+      if (this.disposed) return;
+      if (!result.state) throw new Error("无法读取下载任务，请刷新项目状态。");
+      this.project = project;
+      this.el<HTMLInputElement>("project").value = project;
+      this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false");
+      this.changesPending = true;
+      this.render(result.state, result.active ?? true, true);
+      this.notice("正在下载源码，完成后可在本地继续开发。");
+    } finally {
+      this.selecting = false;
+      if (!this.disposed) { if (this.state) this.render(this.state, this.active); this.selectGame(false); this.poll(); }
+    }
+  }
   private closeBrowser() {
     ++this.directoryRequest;
     this.el("directory-picker").hidden = true;
     this.el("browse").setAttribute("aria-expanded", "false");
-    this.el("browse").focus();
+    this.el(this.directoryPurpose === "parent" ? "cloud-browse" : "browse").focus();
   }
   private async browse(path: string) {
     if (this.active || this.selecting) return;
@@ -159,7 +268,8 @@ export class SyncView {
     for (const file of result.files) { const li = this.root.ownerDocument.createElement("li"); li.textContent = `${file.path}  ·  ${(file.size / 1024).toFixed(1)} KiB`; list.append(li); }
   }
   private render(state: State, active: boolean, refreshConfig = false) {
-    const changed = refreshConfig || this.state?.projectId !== state.projectId;
+    const changed = refreshConfig || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
+    if (this.cloudIdentity && state.server !== this.cloudIdentity.server) this.clearGames("环境已变化，请刷新游戏列表。");
     this.state = state; this.active = active;
     if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
     this.el("phase").textContent = phases[state.phase] ?? state.phase;
@@ -167,10 +277,13 @@ export class SyncView {
     this.el("log").textContent = state.log.join("\n");
     if (state.error) this.notice(state.error);
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
-    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "publish"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
+    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "publish", "cloud-open", "cloud-refresh", "cloud-games", "cloud-parent", "cloud-browse", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
+    this.el<HTMLButtonElement>("cloud-download").disabled = active || this.selecting || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
+    this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
+    this.el<HTMLButtonElement>("cancel").disabled = !active || this.selecting;
     this.el<HTMLButtonElement>("upload").disabled ||= !state.configured || state.conflicts.length > 0;
-    this.el<HTMLButtonElement>("pull").disabled ||= !state.binding;
-    this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle", "cancelled"].includes(state.phase) || state.conflicts.length > 0;
+    this.el<HTMLButtonElement>("pull").disabled ||= !state.binding || (state.action === "download" && !state.head);
+    this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
     this.el<HTMLButtonElement>("publish").disabled ||= !state.binding?.versionId;
     this.el<HTMLButtonElement>("room").disabled = !state.binding;
     this.el<HTMLButtonElement>("play").disabled = !state.binding?.pageUrl;
@@ -195,6 +308,8 @@ export class SyncView {
       const project = this.project, wasActive = this.active, previousHead = this.state?.head;
       void this.call("task.poll").then(async result => {
         if (this.disposed || this.selecting || project !== this.project) return;
+        await this.checkCloudIdentity();
+        if (this.disposed || this.selecting || project !== this.project) return;
         this.changesPending ||= wasActive || previousHead !== result.state?.head;
         if (!result.active && this.changesPending) {
           const inspected = await this.call("project.inspect");
@@ -209,8 +324,8 @@ export class SyncView {
     if (this.disposed) return;
     this.authTimer = setTimeout(() => { void this.call("auth.poll").then(data => {
       if (data.status === "pending") this.pollAuth();
-      else { this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接，可以上传。"; }
+      else { this.clearGames("账号已连接，请刷新游戏列表。"); this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接，可以上传。"; }
     }).catch(error => this.notice(String(error))); }, 3000);
   }
-  dispose() { this.disposed = true; ++this.directoryRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
+  dispose() { this.disposed = true; ++this.directoryRequest; ++this.cloudRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
 }

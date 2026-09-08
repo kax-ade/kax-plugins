@@ -3,5 +3,5 @@
   "exports": {"./browser": "./browser.ts", "./contract": "./contract.ts"},
   "dependencies": {"@cadre/plugin-frame-runtime": "workspace:*", "playwright-core": "1.62.1"},
   "devDependencies": {"jsdom": "^24.0.0"},
-  "scripts": {"test": "node --experimental-strip-types --test view.test.mjs service.test.mjs"}
+  "scripts": {"test": "node --experimental-strip-types --test view.test.mjs download.test.mjs service.test.mjs"}
 }

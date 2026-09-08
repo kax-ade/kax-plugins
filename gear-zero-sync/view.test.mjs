@@ -29,7 +29,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     if (method === "project.directories") return { ok: true, value: { path: params.path,
       directories: ({ ".": ["games", "empty"], games: ["鱼塘 小馆"], "games/鱼塘 小馆": [], empty: [] })[params.path] ?? [] } };
     if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
-    if (method === "status") return { ok: true, value: { server: state.server, connected: true } };
+    if (method === "status") return { ok: true, value: { server: state.server, connected: true, accountId: "owner" } };
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];
