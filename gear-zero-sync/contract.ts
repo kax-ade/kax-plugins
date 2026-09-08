@@ -7,7 +7,7 @@ export type State = {
   titleHint?: string;
   presentation?: { title: string; language: string; description: string; localizedTitles: Record<string, string> } | null;
   projectId: string; build: Build; title: string; configured: boolean; server: string; phase: string;
-  operation?: string | null; head?: string; binding?: { gameId: string; roomPath: string; versionId?: string; pageUrl?: string };
+  operation?: string | null; head?: string; binding?: { gameId: string; title?: string; roomPath: string; versionId?: string; pageUrl?: string };
   action?: string; error?: string; log: string[]; conflicts: string[]; serverJob?: string;
 };
 export type Reply = { items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };

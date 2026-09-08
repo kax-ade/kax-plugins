@@ -33,6 +33,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];
+    if (method === "project.unbind") state.binding = undefined;
     return { ok: true, value: { state: structuredClone(state), files: [{ path: "<script>file</script>", size: 10 }], active: false,
       ...(method === "project.inspect" ? { localChanges: state.phase === "ready" ? 0 : 1, cloudChanged: false } : {}) } };
   } };
@@ -41,6 +42,37 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
   await view.start();
   return { document: dom.window.document, calls, state };
 }
+
+test("binding card distinguishes cloud identity from local title and clears after unbinding", async t => {
+  const { document, state } = await setup(t, { title: "Local draft", binding: { gameId: "game_original", title: "<img src=x>云端原作", roomPath: "/coop/original" } });
+  assert.equal(document.querySelector("#binding-status").textContent, "已关联 Gear Zero 游戏");
+  assert.equal(document.querySelector("#binding-name").textContent, "<img src=x>云端原作");
+  assert.equal(document.querySelector("#binding-name img"), null);
+  assert.match(document.querySelector("#binding-detail").textContent, /game_original/);
+  document.querySelector("#title").value = "Different upload title";
+  document.querySelector("#configure").click(); await tick();
+  assert.equal(document.querySelector("#binding-name").textContent, "<img src=x>云端原作");
+  state.binding.title = "Cloud renamed";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#binding-name").textContent, "Cloud renamed");
+  document.querySelector("#unbind").click(); await tick();
+  assert.equal(document.querySelector("#binding-status").textContent, "未关联 Gear Zero 游戏");
+  assert.equal(document.querySelector("#binding-name").hidden, true);
+  assert.equal(document.querySelector("#room").disabled, true);
+  assert.doesNotMatch(document.querySelector("#binding-detail").textContent, /game_original/);
+});
+
+test("binding card marks unfinished downloads and old bindings without inventing a cloud name", async t => {
+  const { document, state } = await setup(t, { title: "Local draft", action: "download", phase: "interrupted", binding: { gameId: "game_pending", title: "下载目标", roomPath: "/coop/pending" } });
+  assert.match(document.querySelector("#binding-status").textContent, /下载未完成/);
+  assert.equal(document.querySelector("#binding-name").textContent, "下载目标");
+  state.head = "source-version"; state.phase = "ready";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#binding-status").textContent, "已关联 Gear Zero 游戏");
+  delete state.binding.title;
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#binding-name").textContent, "云端游戏名称待刷新");
+});
 
 test("upload remains separate from publishing and displays the staging destination", async t => {
   const { document, calls } = await setup(t);

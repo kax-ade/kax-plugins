@@ -38,6 +38,7 @@ export class SyncView {
       <header><div class="mark">↥</div><div><p class="eyebrow">GEAR ZERO</p><h1>带着游戏，继续创作</h1><p class="muted">本地与云端源码同步 · 私有试玩 · 独立公开发布</p></div></header>
       <section class="account"><div><strong id="environment">正在连接插件…</strong><p id="account" class="muted">尚未连接账号</p></div><button id="connect">连接 Gear Zero</button><button id="logout" class="quiet">退出</button></section>
       <p id="device-code" role="status"></p>
+      <section class="binding" aria-label="当前项目的云端关联"><p class="eyebrow">当前项目的云端关联</p><div class="binding-heading"><strong id="binding-status" role="status">正在读取关联状态…</strong><button id="room" disabled>打开云端游戏</button></div><p id="binding-name" hidden></p><p id="binding-detail" class="muted"></p></section>
       <section><div class="toolbar"><button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">从 Gear Zero 下载</button></div>
       <div id="cloud-picker" class="directory-picker" hidden>
         <h2><span>选择云端游戏</span></h2><p class="muted">下载有编辑权限的游戏源码，在本地继续开发。</p>
@@ -60,7 +61,7 @@ export class SyncView {
       <p class="muted">源码不含 Git 历史、依赖缓存和凭据文件。构建在临时副本中执行。</p><button id="configure">确认清单和配置</button></details></section>
       <section><h2>02 <span>同步与预览</span></h2><div class="toolbar"><button id="upload" class="primary">一键打包上传</button><button id="pull">拉取云端修改</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
       <div class="status"><span id="phase">准备同步</span><span id="version" class="muted"></span></div><p id="changes" class="muted"></p><p id="notice" role="alert" aria-live="polite"></p><div id="conflicts"></div>
-      <details open><summary>任务日志</summary><pre id="log" aria-live="polite"></pre></details><div class="toolbar"><button id="room">打开私有房间</button><button id="recover" class="quiet">恢复中断的本地写回</button></div></section>
+      <details open><summary>任务日志</summary><pre id="log" aria-live="polite"></pre></details><div class="toolbar"><button id="recover" class="quiet">恢复中断的本地写回</button></div></section>
       <section><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
       <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
@@ -271,6 +272,12 @@ export class SyncView {
     const changed = refreshConfig || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
     if (this.cloudIdentity && state.server !== this.cloudIdentity.server) this.clearGames("环境已变化，请刷新游戏列表。");
     this.state = state; this.active = active;
+    const binding = this.selecting ? undefined : state.binding;
+    const pendingDownload = state.action === "download" && !state.head;
+    this.el("binding-status").textContent = this.selecting ? "正在读取关联状态…" : binding ? pendingDownload ? "下载未完成 · 尚未完成关联" : "已关联 Gear Zero 游戏" : "未关联 Gear Zero 游戏";
+    this.el("binding-name").hidden = !binding;
+    this.el("binding-name").textContent = binding?.title || (binding ? "云端游戏名称待刷新" : "");
+    this.el("binding-detail").textContent = this.selecting ? "" : binding ? `游戏 ID：${binding.gameId} · 本地目录：${this.project}${pendingDownload ? " · 请继续下载，完成后即可同步。" : ""}` : `本地目录：${this.project} · 下载已有游戏，或首次上传以创建云端游戏。`;
     if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
     this.el("phase").textContent = phases[state.phase] ?? state.phase;
     this.el("version").textContent = state.head ? `版本 ${state.head.slice(0, 9)}` : "尚未上传";
@@ -285,7 +292,7 @@ export class SyncView {
     this.el<HTMLButtonElement>("pull").disabled ||= !state.binding || (state.action === "download" && !state.head);
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
     this.el<HTMLButtonElement>("publish").disabled ||= !state.binding?.versionId;
-    this.el<HTMLButtonElement>("room").disabled = !state.binding;
+    this.el<HTMLButtonElement>("room").disabled = !binding;
     this.el<HTMLButtonElement>("play").disabled = !state.binding?.pageUrl;
     const container = this.el("conflicts");
     if (container.dataset.paths === JSON.stringify(state.conflicts)) return;
