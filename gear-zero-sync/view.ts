@@ -1,7 +1,7 @@
 import type { Reply, State } from "./contract.js";
 
 type Bridge = { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
-const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
+const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
 export class SyncView {
   private timer?: ReturnType<typeof setTimeout>;
   private authTimer?: ReturnType<typeof setTimeout>;
@@ -31,7 +31,8 @@ export class SyncView {
       <section class="account"><div><strong id="environment">正在连接插件…</strong><p id="account" class="muted">尚未连接账号</p></div><button id="connect">连接 Gear Zero</button><button id="logout" class="quiet">退出</button></section>
       <p id="device-code" role="status"></p>
       <section><details id="configuration" open><summary class="config-title">01　选择项目与构建方式</summary><div class="row"><label>工作区内的项目目录<input id="project" value="." placeholder=". 或 games/my-game" /></label><button id="inspect">检查项目</button></div>
-      <div class="grid"><label>游戏名称<input id="title" maxlength="40" /></label><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>
+      <div class="grid"><label>正式游戏名称<input id="title" maxlength="40" /></label><label>名称语言<select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="zh-Hant">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="es">Español</option></select></label><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>
+      <label>玩法简介<textarea id="description" maxlength="2000" rows="3"></textarea></label><details><summary>已知本地化名称</summary><div id="localized" class="grid">${[["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"]].map(([code, label]) => `<label>${label}<input data-language="${code}" maxlength="40" /></label>`).join("")}</div></details><p class="muted">上传后，云端已手动修改的名称会保留。将自动拍摄实机画面用于封面，请先安装 Chrome。</p>
       <details><summary id="file-summary">检查后查看上传清单</summary><ul id="files"></ul></details>
       <p class="muted">源码不含 Git 历史、依赖缓存和凭据文件。构建在临时副本中执行。</p><button id="configure">确认清单和配置</button></details></section>
       <section><h2>02 <span>同步与预览</span></h2><div class="toolbar"><button id="upload" class="primary">一键打包上传</button><button id="pull">拉取云端修改</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
@@ -45,6 +46,7 @@ export class SyncView {
     on("inspect", async () => { this.project = this.el<HTMLInputElement>("project").value.trim() || "."; const data = await this.call("project.inspect"); this.files(data); });
     on("configure", async () => {
       const result = await this.call("project.configure", { title: this.el<HTMLInputElement>("title").value,
+        presentation: { title: this.el<HTMLInputElement>("title").value, language: this.el<HTMLSelectElement>("language").value, description: this.el<HTMLTextAreaElement>("description").value, localizedTitles: Object.fromEntries([...this.root.querySelectorAll<HTMLInputElement>("[data-language]")].filter(el => el.value.trim()).map(el => [el.dataset.language, el.value.trim()])) },
         build: { kind: this.el<HTMLSelectElement>("kind").value, outputDir: this.el<HTMLInputElement>("output").value } });
       this.files(result); this.notice("配置已保存。上传会将清单内的源码和试玩放入私有游戏。");
     });
@@ -74,7 +76,7 @@ export class SyncView {
   private render(state: State, active: boolean) {
     const changed = this.state?.projectId !== state.projectId;
     this.state = state; this.active = active;
-    if (changed) { this.el<HTMLInputElement>("title").value = state.title; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
+    if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
     this.el("phase").textContent = phases[state.phase] ?? state.phase;
     this.el("version").textContent = state.head ? `版本 ${state.head.slice(0, 9)}` : "尚未上传";
     this.el("log").textContent = state.log.join("\n");

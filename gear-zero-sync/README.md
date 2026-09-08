@@ -6,6 +6,12 @@ macOS 本机 Gear Cadre 插件。首次确认项目目录、源码清单和构�
 
 构建类型：Godot 4.7 官方编辑器（需对应 Web templates 及 Web preset）、npm/Vite（package-lock.json）、pnpm/Vite（pnpm-lock.yaml）、静态 HTML。构建依赖在临时副本中按锁文件安装。源码历史、缓存、凭据、符号链接、submodule 和 Git LFS 不同步。
 
+配置面板从 Godot `config/name`、网页 `<title>` 或项目说明读取正式名称，并展示可编辑的语言、玩法简介和已知本地化名称。目录名只作提示。首次创建使用这些名称；后续上传保留云端人工改名，导入版本保存自己的说明。
+
+本机隔离构建后，Rust daemon 启动独立 Chrome 实例及 Playwright 上下文，截取 1280×720 实机参考图，作为 `promo/screenshot.png` 上传。需要 macOS 已安装 Google Chrome，以及设置中可用的 Node.js 22 或更新版本。取消或超时会清理截图进程；截图失败仍能上传和试玩，但封面暂停生成。修好游戏加载或本机环境后重新上传即可补拍。截图过程不使用日常 Chrome 的用户配置。
+
+服务端需支持可选 `presentation` 和 `reference` 文件类型，才能接收新版上传；旧客户端仍可连接新版服务端。上传完成和发布成功分别在房间写入去重的系统提示，版本封面生成前使用该版本实机图。
+
 Vite 项目需将 `base` 配置为 `'./'`，确保导出资源使用相对路径。服务端会拒绝入口引用的 `/assets/...` 绝对路径及清单中缺失的资源；插件不会自动修改原项目配置。
 
 实现分工：本目录持有界面与契约；gear-cadre 的 `cadred::gear_zero_sync` 持有权限、快照、Git 三方合并、任务和凭据；gear-zero 的 `/desktop` API 持有设备授权和可恢复导入。

@@ -4,6 +4,19 @@ import { JSDOM } from "jsdom";
 import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+
+test("official names and description are editable and sent with presentation", async t => {
+  const { document, calls } = await setup(t, { configured: false, title: "pond-kitchen", presentation: {
+    title: "鱼塘小馆", language: "zh", description: "蘑菇屋边钓鱼、做菜。", localizedTitles: { en: "Pond & Plate", zh: "鱼塘小馆" },
+  } });
+  assert.equal(document.querySelector("#title").value, "鱼塘小馆");
+  assert.equal(document.querySelector('[data-language="en"]').value, "Pond & Plate");
+  document.querySelector("#description").value = "新的玩法简介";
+  document.querySelector("#configure").click(); await tick();
+  assert.equal(calls.at(-1).params.presentation.description, "新的玩法简介");
+  assert.equal(calls.at(-1).params.presentation.localizedTitles.en, "Pond & Plate");
+  assert.equal(calls.at(-1).params.presentation.title, "鱼塘小馆");
+});
 async function setup(t, overrides = {}, inspectFailures = 0) {
   const dom = new JSDOM("<!doctype html><body></body>");
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },

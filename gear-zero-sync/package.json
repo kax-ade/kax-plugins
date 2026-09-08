@@ -1,7 +1,7 @@
 {
   "name": "@cadre/gear-zero-sync-plugin", "version": "0.1.0", "private": true, "type": "module",
   "exports": {"./browser": "./browser.ts", "./contract": "./contract.ts"},
-  "dependencies": {"@cadre/plugin-frame-runtime": "workspace:*"},
+  "dependencies": {"@cadre/plugin-frame-runtime": "workspace:*", "playwright-core": "1.62.1"},
   "devDependencies": {"jsdom": "^24.0.0"},
-  "scripts": {"test": "node --experimental-strip-types --test view.test.mjs"}
+  "scripts": {"test": "node --experimental-strip-types --test view.test.mjs service.test.mjs"}
 }
