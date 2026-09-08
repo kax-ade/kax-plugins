@@ -9,7 +9,7 @@
   "permissions": ["storage"],
   "contributions": [
     {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "frame/gear-zero-sync.editor.html", "scope": {"min": "project", "max": "project"}},
-    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon"}
+    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon", "entry": "service/service.mjs"}
   ],
   "settings": [
     {"key": "server", "kind": "select", "label": "Gear Zero environment", "options": [
