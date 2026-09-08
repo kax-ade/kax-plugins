@@ -2,3 +2,4 @@
 
 .directory-picker{margin-top:14px;padding:14px;border:1px solid #45575c;border-radius:10px;background:#10191c}.directory-picker[hidden]{display:none}#directory-path{overflow-wrap:anywhere;font-weight:600}#directory-list{display:grid;gap:6px;max-height:240px;overflow:auto;margin:12px 0}#directory-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.row>label{min-width:0}
 .binding-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#binding-status{color:#bbecd6}#binding-name{font-size:18px;font-weight:650;margin:12px 0 4px}#binding-name,#binding-detail{overflow-wrap:anywhere}
+#localize{white-space:normal;max-width:100%;line-height:1.5}

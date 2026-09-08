@@ -5,6 +5,123 @@ import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+const chinese = { presentation: { title: "鱼塘小馆", language: "zh", description: "钓鱼、做菜。", localizedTitles: { en: "Old name", zh: "旧中文" } } };
+const translated = { zh: "鱼塘小馆", en: "Pond Kitchen", "zh-Hant": "魚塘小館", ja: "池の食堂", ko: "연못 식당", es: "Cocina del estanque" };
+
+test("generates from the official Chinese title and saves editable translations only on configure", async t => {
+  const { document, calls } = await setup(t, chinese, 0, method => method === "presentation.localize" ? { ok: true, value: { localizedTitles: translated } } : undefined);
+  const zh = document.querySelector('[data-language="zh"]');
+  assert.equal(zh.value, "鱼塘小馆");
+  assert.equal(zh.readOnly, true);
+  document.querySelector("#localize").click(); await tick();
+  assert.deepEqual(calls.find(c => c.method === "presentation.localize").params, { project: ".", title: "鱼塘小馆", description: "钓鱼、做菜。" });
+  for (const [language, title] of Object.entries(translated)) assert.equal(document.querySelector(`[data-language="${language}"]`).value, title);
+  assert.equal(calls.some(c => ["project.configure", "task.start", "publish"].includes(c.method)), false);
+  document.querySelector('[data-language="en"]').value = "My Kitchen";
+  document.querySelector("#configure").click(); await tick();
+  assert.equal(calls.find(c => c.method === "project.configure").params.presentation.localizedTitles.en, "My Kitchen");
+});
+
+test("generation locks editing and uploads and ignores repeat clicks", async t => {
+  let finish;
+  const { document, calls } = await setup(t, chinese, 0, method => method === "presentation.localize" ? new Promise(resolve => { finish = resolve; }) : undefined);
+  document.querySelector("#localize").click(); await tick();
+  for (const id of ["localize", "title", "language", "description", "configure", "upload"]) assert.equal(document.querySelector(`#${id}`).disabled, true, id);
+  assert.match(document.querySelector("#localize").textContent, /正在生成/);
+  document.querySelector("#localize").click(); await tick();
+  assert.equal(calls.filter(c => c.method === "presentation.localize").length, 1);
+  finish({ ok: true, value: { localizedTitles: translated } }); await tick();
+  assert.equal(document.querySelector("#title").disabled, false);
+  assert.equal(document.querySelector("#localize").disabled, false);
+});
+
+test("generation requires a nonempty Chinese official name and does not request while syncing", async t => {
+  const { document, calls } = await setup(t, chinese);
+  const title = document.querySelector("#title"), language = document.querySelector("#language");
+  title.value = " "; title.dispatchEvent(new document.defaultView.Event("input"));
+  assert.equal(document.querySelector("#localize").disabled, true);
+  title.value = "新游戏"; title.dispatchEvent(new document.defaultView.Event("input"));
+  assert.equal(document.querySelector('[data-language="zh"]').value, "新游戏");
+  language.value = "en"; language.dispatchEvent(new document.defaultView.Event("change"));
+  assert.equal(document.querySelector("#localize").disabled, true);
+  assert.equal(document.querySelector('[data-language="zh"]').readOnly, false);
+  language.value = "zh"; language.dispatchEvent(new document.defaultView.Event("change"));
+  document.querySelector("#upload").click(); await tick();
+  assert.equal(document.querySelector("#localize").disabled, true);
+  assert.equal(calls.some(c => c.method === "presentation.localize"), false);
+});
+
+test("failed or incomplete generation preserves every original translation", async t => {
+  for (const reply of [{ ok: false, error: { message: "生成超时，请重试。" } }, { ok: true, value: { localizedTitles: { en: "Partial" } } }, { ok: true, value: { localizedTitles: { ...translated, ja: "名".repeat(41) } } }]) {
+    const { document } = await setup(t, chinese, 0, method => method === "presentation.localize" ? reply : undefined);
+    const before = [...document.querySelectorAll("[data-language]")].map(el => el.value);
+    document.querySelector("#localize").click(); await tick();
+    assert.deepEqual([...document.querySelectorAll("[data-language]")].map(el => el.value), before);
+    assert.match(document.querySelector("#localize-status").textContent, /重试/);
+    assert.equal(document.querySelector("#localize").disabled, false);
+  }
+});
+
+test("logged-out generation asks to connect without contacting the naming endpoint", async t => {
+  const { document, calls } = await setup(t, chinese, 0, method => method === "status" ? { ok: true, value: { connected: false, server: "staging" } } : undefined);
+  document.querySelector("#localize").click(); await tick();
+  assert.match(document.querySelector("#localize-status").textContent, /连接 Gear Zero/);
+  assert.equal(calls.some(c => c.method === "presentation.localize"), false);
+});
+
+test("a response from an old project, account, or environment cannot replace names", async t => {
+  for (const change of ["project", "account", "server", "logout"]) {
+    let finish, accountId = "owner", server = "https://zero-staging.alayalab.ai";
+    const { document, state } = await setup(t, chinese, 0, method => {
+      if (method === "presentation.localize") return new Promise(resolve => { finish = resolve; });
+      if (method === "status") return { ok: true, value: { connected: true, accountId, server } };
+    });
+    document.querySelector("#localize").click(); await tick();
+    if (change === "account") accountId = "another";
+    if (change === "server") server = "https://zero.alayalab.ai";
+    if (change === "logout") document.querySelector("#logout").click();
+    if (change === "project") {
+      state.projectId = "another-project";
+      document.querySelector("#project").value = "games/another";
+      document.querySelector("#inspect").click();
+    }
+    await tick();
+    finish({ ok: true, value: { localizedTitles: translated } }); await tick();
+    assert.equal(document.querySelector('[data-language="en"]').value, "Old name", change);
+  }
+});
+
+test("an older final identity response cannot undo an account change observed by polling", async t => {
+  for (const oldReplyFirst of [true, false]) {
+    let generations = 0;
+    let accountId = "owner", holdStatus = false, release;
+    const server = "https://zero-staging.alayalab.ai";
+    const { document } = await setup(t, chinese, 0, method => {
+      if (method === "games.list") return { ok: true, value: { items: [], accountId, server } };
+      if (method === "presentation.localize") {
+        holdStatus = ++generations === 1;
+        return { ok: true, value: { localizedTitles: { ...translated, en: generations === 1 ? "First preview" : "New account preview" } } };
+      }
+      if (method === "status") {
+        const reply = { ok: true, value: { connected: true, accountId, server } };
+        if (holdStatus) { holdStatus = false; return new Promise(resolve => { release = () => resolve(reply); }); }
+        return reply;
+      }
+    });
+    document.querySelector("#cloud-open").click(); await tick();
+    document.querySelector("#localize").click(); await tick();
+    accountId = "another-owner";
+    await new Promise(resolve => setTimeout(resolve, 1650));
+    assert.match(document.querySelector("#localize-status").textContent, /账号或环境已变化/);
+    assert.equal(document.querySelector('[data-language="en"]').value, "Old name");
+    if (oldReplyFirst) { release(); await tick(); }
+    document.querySelector("#localize").click(); await tick();
+    if (!oldReplyFirst) { release(); await tick(); }
+    assert.equal(generations, 2);
+    assert.equal(document.querySelector('[data-language="en"]').value, "New account preview");
+  }
+});
+
 test("official names and description are editable and sent with presentation", async t => {
   const { document, calls } = await setup(t, { configured: false, title: "pond-kitchen", presentation: {
     title: "鱼塘小馆", language: "zh", description: "蘑菇屋边钓鱼、做菜。", localizedTitles: { en: "Pond & Plate", zh: "鱼塘小馆" },
