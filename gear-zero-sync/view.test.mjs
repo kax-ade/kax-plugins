@@ -5,6 +5,56 @@ import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+test("finalizing distinguishes completed upload, real cloud progress and last successful check", async t => {
+  const now = Date.now();
+  const { document } = await setup(t, { phase: "finalizing", phaseStartedAt: now - 83000,
+    lastCheckedAt: now - 3000, serverStatus: "committing",
+    uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 },
+    progress: { stage: "validating", completedFiles: 428, totalFiles: 692, completedBytes: 1000, totalBytes: 2000,
+      startedAt: new Date(now - 83000).toISOString(), stageStartedAt: new Date(now - 80000).toISOString(), updatedAt: new Date(now - 3000).toISOString() } });
+  assert.match(document.querySelector("#upload-summary").textContent, /692\/692/);
+  assert.match(document.querySelector("#progress-detail").textContent, /428\/692/);
+  assert.equal(document.querySelector("#sync-progress").value, 428);
+  assert.doesNotMatch(document.querySelector("#version").textContent, /尚未上传/);
+  assert.match(document.querySelector("#progress-timing").textContent, /查询成功/);
+  assert.equal(document.querySelector("#cancel").hidden, true);
+  assert.equal(document.querySelector("#recover").hidden, true);
+  assert.equal(document.querySelector("#task-log").open, false);
+});
+
+test("old server shows honest indeterminate progress and a slow task is not called failed", async t => {
+  const { document } = await setup(t, { phase: "finalizing", phaseStartedAt: Date.now() - 310000 });
+  assert.equal(document.querySelector("#sync-progress").hasAttribute("value"), false);
+  assert.match(document.querySelector("#progress-hint").textContent, /处理时间较长/);
+  assert.equal(document.querySelector("#diagnostics").hidden, false);
+  assert.doesNotMatch(document.querySelector("#phase").textContent, /失败/);
+});
+
+test("completed upload stays uploaded after a server validation failure", async t => {
+  const { document } = await setup(t, { phase: "interrupted", serverStatus: "failed", serverJob: "job",
+    uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 } });
+  assert.equal(document.querySelector("#version").textContent, "文件已上传");
+  assert.equal(document.querySelector("#upload").textContent, "重新上传");
+  assert.equal(document.querySelector("#upload").disabled, false);
+});
+
+test("a long upload with recent file progress is not described as stalled", async t => {
+  const { document } = await setup(t, { phase: "uploading", phaseStartedAt: Date.now() - 310000,
+    uploadUpdatedAt: Date.now() - 2000,
+    uploadProgress: { completedFiles: 428, totalFiles: 692, completedBytes: 1000, totalBytes: 2000 } });
+  assert.doesNotMatch(document.querySelector("#progress-hint").textContent, /尚未收到新的进度/);
+});
+
+test("cloud ready with unfinished local writeback is not reported as complete", async t => {
+  const { document } = await setup(t, { phase: "interrupted", serverStatus: "ready", localApplyStatus: "pending",
+    binding: { gameId: "game", roomPath: "/coop/game", versionId: "new-version", head: "new-cloud-head" },
+    head: "old-base", recoveryRequired: true });
+  assert.match(document.querySelector("#phase").textContent, /私有版本已就绪.*本地同步待完成/);
+  assert.match(document.querySelector("#version").textContent, /new-cloud/);
+  assert.equal(document.querySelector("#recover").hidden, false);
+  assert.equal(document.querySelector("#open-result").hidden, false);
+});
+
 test("official names and description are editable and sent with presentation", async t => {
   const { document, calls } = await setup(t, { configured: false, title: "pond-kitchen", presentation: {
     title: "鱼塘小馆", language: "zh", description: "蘑菇屋边钓鱼、做菜。", localizedTitles: { en: "Pond & Plate", zh: "鱼塘小馆" },

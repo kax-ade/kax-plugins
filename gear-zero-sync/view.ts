@@ -5,10 +5,12 @@ const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备
 export class SyncView {
   private timer?: ReturnType<typeof setTimeout>;
   private authTimer?: ReturnType<typeof setTimeout>;
+  private clockTimer?: ReturnType<typeof setInterval>;
   private state?: State;
   private disposed = false;
   private active = false;
   private changesPending = false;
+  private pollError = "";
   private project = ".";
   private selecting = false;
   private directory = ".";
@@ -60,8 +62,15 @@ export class SyncView {
       <details><summary id="file-summary">检查后查看上传清单</summary><ul id="files"></ul></details>
       <p class="muted">源码不含 Git 历史、依赖缓存和凭据文件。构建在临时副本中执行。</p><button id="configure">确认清单和配置</button></details></section>
       <section><h2>02 <span>同步与预览</span></h2><div class="toolbar"><button id="upload" class="primary">一键打包上传</button><button id="pull">拉取云端修改</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
-      <div class="status"><span id="phase">准备同步</span><span id="version" class="muted"></span></div><p id="changes" class="muted"></p><p id="notice" role="alert" aria-live="polite"></p><div id="conflicts"></div>
-      <details open><summary>任务日志</summary><pre id="log" aria-live="polite"></pre></details><div class="toolbar"><button id="recover" class="quiet">恢复中断的本地写回</button></div></section>
+      <div class="status"><span id="phase" role="status">准备同步</span><span id="version" class="muted"></span></div>
+      <div id="progress-card" hidden><ol class="sync-steps" aria-label="同步阶段">${["上传文件", "云端校验", "保存源码", "登记版本", "本地同步"].map(label => `<li>${label}</li>`).join("")}</ol>
+      <p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="当前阶段进度"></progress>
+      <p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
+      <div class="toolbar result-actions"><button id="open-result" class="primary" hidden>打开云端游戏</button></div>
+      <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><p id="notice" role="alert" aria-live="polite"></p><div id="conflicts"></div>
+      <details id="task-log"><summary>任务日志</summary><pre id="log"></pre></details>
+      <div class="toolbar"><button id="recover" class="quiet" hidden>恢复中断的本地写回</button><button id="diagnostics" class="quiet" hidden>查看诊断信息</button></div>
+      <pre id="diagnostic-info" tabindex="0" hidden></pre></section>
       <section><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
       <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
@@ -90,17 +99,33 @@ export class SyncView {
     for (const [id, action] of [["upload", "upload"], ["pull", "pull"], ["resume", "resume"]]) on(id, async () => { await this.call("task.start", { action }); this.active = true; if (this.state) this.render(this.state, true); this.poll(); });
     on("cancel", async () => { await this.call("task.cancel"); this.active = false; });
     on("room", () => this.call("open.room")); on("play", () => this.call("open.play"));
+    on("open-result", () => this.call("open.room"));
+    on("diagnostics", async () => {
+      const s = this.state;
+      this.el("diagnostic-info").hidden = false;
+      this.el("diagnostic-info").textContent = JSON.stringify({ project: this.project, server: s?.server,
+        operation: s?.operation, serverJob: s?.serverJob, phase: s?.phase, serverStatus: s?.serverStatus,
+        progress: s?.progress, lastCheckedAt: s?.lastCheckedAt, connectionError: s?.connectionError,
+        localApplyStatus: s?.localApplyStatus }, null, 2);
+      this.el("diagnostic-info").focus();
+    });
     on("recover", () => this.call("recover"));
     on("publish", async () => { await this.call("publish"); this.notice("已发布到当前环境的 Arcade。"); });
     on("unbind", async () => { await this.call("project.unbind"); this.notice("本地绑定已解除，云端游戏保留。"); });
     await this.bridge.connect();
     await this.action(async () => {
       const status = await this.call("status");
+      if (typeof status.selectedProject === "string") {
+        this.project = status.selectedProject;
+        this.el<HTMLInputElement>("project").value = this.project;
+      }
       this.el("environment").textContent = String(status.server);
       this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
       this.el("publish").textContent = String(status.server).includes("staging") ? "发布到 Staging Arcade" : "发布到当前环境 Arcade";
-      this.files(await this.call("project.inspect"));
+      const task = await this.call("task.poll");
+      if (!task.active) this.files(await this.call("project.inspect"));
     });
+    this.clockTimer = setInterval(() => this.renderProgress(), 1000);
     this.poll();
   }
   private clearGames(message: string) {
@@ -279,10 +304,8 @@ export class SyncView {
     this.el("binding-name").textContent = binding?.title || (binding ? "云端游戏名称待刷新" : "");
     this.el("binding-detail").textContent = this.selecting ? "" : binding ? `游戏 ID：${binding.gameId} · 本地目录：${this.project}${pendingDownload ? " · 请继续下载，完成后即可同步。" : ""}` : `本地目录：${this.project} · 下载已有游戏，或首次上传以创建云端游戏。`;
     if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
-    this.el("phase").textContent = phases[state.phase] ?? state.phase;
-    this.el("version").textContent = state.head ? `版本 ${state.head.slice(0, 9)}` : "尚未上传";
     this.el("log").textContent = state.log.join("\n");
-    if (state.error) this.notice(state.error);
+    this.el("task-error").textContent = state.error ?? "";
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
     for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "publish", "cloud-open", "cloud-refresh", "cloud-games", "cloud-parent", "cloud-browse", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
     this.el<HTMLButtonElement>("cloud-download").disabled = active || this.selecting || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
@@ -294,6 +317,14 @@ export class SyncView {
     this.el<HTMLButtonElement>("publish").disabled ||= !state.binding?.versionId;
     this.el<HTMLButtonElement>("room").disabled = !binding;
     this.el<HTMLButtonElement>("play").disabled = !state.binding?.pageUrl;
+    const failed = ["failed", "cancelled"].includes(state.serverStatus ?? "");
+    this.el<HTMLButtonElement>("upload").disabled ||= !!state.serverJob && !failed;
+    this.el("upload").textContent = failed ? "重新上传" : "一键打包上传";
+    this.el<HTMLButtonElement>("resume").disabled ||= failed || !!state.recoveryRequired;
+    this.el("resume").textContent = state.localApplyStatus === "pending" ? "完成本地同步" : "继续 / 重试";
+    this.el("recover").hidden = !state.recoveryRequired;
+    this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
+    this.renderProgress();
     const container = this.el("conflicts");
     if (container.dataset.paths === JSON.stringify(state.conflicts)) return;
     container.dataset.paths = JSON.stringify(state.conflicts); container.replaceChildren();
@@ -308,6 +339,56 @@ export class SyncView {
       box.append(diff, editor); container.append(box);
     }
   }
+  private renderProgress() {
+    const s = this.state;
+    if (!s || this.disposed) return;
+    const now = Date.now();
+    const labels: Record<string, string> = { queued: "等待云端处理", validating: "正在校验文件", saving_source: "正在保存源码", registering: "正在登记私有版本", recovering: "正在恢复云端提交", ready: "私有试玩已就绪" };
+    const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
+    const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
+    const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
+    const busy = s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
+    const upload = s.uploadProgress;
+    const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
+    const stage = s.progress?.stage;
+    const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? "云端处理中";
+    this.el("phase").textContent = pendingLocal ? "私有版本已就绪 · 本地同步待完成"
+      : cloudReady ? "私有试玩已就绪" : finalizing ? "云端处理中" : phases[s.phase] ?? s.phase;
+    const head = cloudReady ? s.binding?.head ?? s.head : s.head;
+    this.el("version").textContent = head ? `${busy && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
+      : uploaded ? "文件已上传" : "尚未上传";
+    this.el("progress-card").hidden = !busy;
+    this.el("open-result").hidden = !cloudReady;
+    this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
+    this.el("cancel").hidden = finalizing || pendingLocal || s.serverStatus === "ready";
+    for (const id of ["upload", "pull"]) this.el(id).hidden = this.active || finalizing || pendingLocal;
+    this.el("resume").hidden = this.active || ["idle", "ready"].includes(s.phase);
+    this.el("changes").hidden = this.active || busy;
+    this.el("connection-error").textContent = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
+    this.el("upload-summary").textContent = uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : "正在上传源码与试玩文件";
+    const count = s.phase === "uploading" ? upload : stage === "validating" ? s.progress : undefined;
+    this.el("progress-detail").textContent = `${pendingLocal ? "等待完成本地同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    const bar = this.el<HTMLProgressElement>("sync-progress");
+    if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
+    else bar.removeAttribute("value");
+    const started = s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
+    const updated = s.progress ? Date.parse(s.progress.updatedAt) : s.uploadUpdatedAt ?? s.phaseStartedAt;
+    const seconds = (stamp: number) => Math.max(0, Math.floor((now - stamp) / 1000));
+    const elapsed = started && Number.isFinite(started) ? seconds(started) : 0;
+    const stalled = updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
+    this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
+    this.el("progress-hint").textContent = s.connectionError || this.pollError ? "连接暂时中断，正在重试查询；云端任务可能仍在处理。"
+      : pendingLocal ? "云端试玩已可用。完成本地同步后，可继续下一次上传。"
+      : stalled ? "处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。"
+      : `${elapsed >= 60 ? "文件较多或云端处理较慢，请耐心等待。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`;
+    this.el("diagnostics").hidden = !stalled && !s.error && !s.connectionError && !this.pollError;
+    const current = pendingLocal || s.phase === "applying" ? 4 : s.phase === "uploading" ? 0 : stage === "saving_source" ? 2 : stage === "registering" ? 3 : 1;
+    this.root.querySelectorAll<HTMLElement>(".sync-steps li").forEach((el, i) => {
+      el.dataset.state = i < current ? "done" : i === current ? "current" : "pending";
+      if (i === current) el.setAttribute("aria-current", "step"); else el.removeAttribute("aria-current");
+    });
+    if (s.localApplyStatus === "local_changes") this.el("task-error").textContent = "私有版本已就绪；已保留你在等待期间的本地修改，下次同步将继续合并。";
+  }
   private poll() {
     if (this.disposed) return;
     clearTimeout(this.timer);
@@ -315,6 +396,10 @@ export class SyncView {
       const project = this.project, wasActive = this.active, previousHead = this.state?.head;
       void this.call("task.poll").then(async result => {
         if (this.disposed || this.selecting || project !== this.project) return;
+        this.pollError = "";
+        if (typeof result.focusProject === "string" && result.focusProject !== this.project && !result.active) {
+          await this.inspect(result.focusProject); return;
+        }
         await this.checkCloudIdentity();
         if (this.disposed || this.selecting || project !== this.project) return;
         this.changesPending ||= wasActive || previousHead !== result.state?.head;
@@ -324,7 +409,7 @@ export class SyncView {
           this.files(inspected);
           this.changesPending = false;
         }
-      }).catch(error => { if (!this.disposed && project === this.project) this.notice(String(error)); }).finally(() => { if (!this.selecting) this.poll(); });
+      }).catch(error => { if (!this.disposed && project === this.project) { this.pollError = String(error); this.renderProgress(); } }).finally(() => { if (!this.selecting) this.poll(); });
     }, 1500);
   }
   private pollAuth() {
@@ -334,5 +419,5 @@ export class SyncView {
       else { this.clearGames("账号已连接，请刷新游戏列表。"); this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接，可以上传。"; }
     }).catch(error => this.notice(String(error))); }, 3000);
   }
-  dispose() { this.disposed = true; ++this.directoryRequest; ++this.cloudRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); this.bridge.dispose(); }
+  dispose() { this.disposed = true; ++this.directoryRequest; ++this.cloudRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); clearInterval(this.clockTimer); this.bridge.dispose(); }
 }
