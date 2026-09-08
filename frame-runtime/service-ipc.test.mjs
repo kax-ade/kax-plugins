@@ -84,6 +84,27 @@ test("an oversize frame exits with status 2 and the bounds match cadre-plugin-ip
   });
 });
 
+test("a frame whose JSON is not a request object exits with status 2 like a frame over the bounds", async () => {
+  // A well-framed length prefix around bytes that are not a JSON object: a peer whose frames cannot
+  // be read is one whose next frame cannot be trusted either, and there is no `id` to answer to.
+  // Neither case may escape the `data` listener as an uncaught exception.
+  for (const body of ["{ not json", "null", "42", "\"text\""]) {
+    const stdin = new PassThrough(); const stdout = new PassThrough(); const chunks = [];
+    stdout.on("data", (c) => chunks.push(c));
+    const exits = [];
+    serve({ echo: async () => "late" }, { stdin, stdout, exit: (code) => { exits.push(code); } });
+    const json = Buffer.from(body);
+    const header = Buffer.alloc(8); header.writeUInt32BE(json.length, 0);
+    stdin.write(Buffer.concat([header, json]));
+    assert.deepEqual(exits, [2], body);
+    stdin.write(encodeFrame({ id: 9, op: "echo", workspace: "/w", can_write: false, body: {} }));
+    stdin.end();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(exits, [2], body);
+    assert.equal(chunks.length, 0, `${body}: nothing after the unreadable frame is answered`);
+  }
+});
+
 test("a handler lookup that throws is answered as an error, not an uncaught exception", async () => {
   const stdin = new PassThrough(); const stdout = new PassThrough(); const chunks = [];
   stdout.on("data", (c) => chunks.push(c));

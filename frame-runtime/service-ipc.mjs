@@ -34,7 +34,9 @@ export function serviceError(error) {
  * An op with no handler answers `UNKNOWN_METHOD`; a thrown error answers `err` with its `code`,
  * `message` and `recoverable`; a handler that returns nothing answers `null` (the crate's
  * `ServiceOk` needs an explicit value). `exit` runs with 0 when stdin ends and with 2 when a frame
- * breaks the bounds -- a peer that sent one is not a peer whose next frame boundary is known.
+ * breaks the bounds -- a peer that sent one is not a peer whose next frame boundary is known -- or
+ * when a frame's JSON is not a request object: there is no `id` to answer such a frame on, and a
+ * `SyntaxError` out of the `data` listener would be an uncaught exception rather than an exit.
  */
 export function serve(handlers, { stdin = process.stdin, stdout = process.stdout, exit = (code) => process.exit(code) } = {}) {
   const write = (head, blob) => stdout.write(encodeFrame(head, blob));
@@ -71,7 +73,15 @@ export function serve(handlers, { stdin = process.stdin, stdout = process.stdout
       if (jsonLength > MAX_JSON || blobLength > MAX_BLOB) { stop(2); return; }
       const frameLength = 8 + jsonLength + blobLength;
       if (input.length < frameLength) return;
-      const request = JSON.parse(input.subarray(8, 8 + jsonLength).toString("utf8"));
+      let request;
+      try {
+        request = JSON.parse(input.subarray(8, 8 + jsonLength).toString("utf8"));
+      } catch {
+        request = null;
+      }
+      // `null`, a number, a string: JSON, but not a request; `handle` would throw reading `.op`
+      // and then again reading `.id` in its own catch. Treated as the bounds case above.
+      if (typeof request !== "object" || request === null) { stop(2); return; }
       const blob = input.subarray(8 + jsonLength, frameLength);
       input = input.subarray(frameLength);
       void handle(request, blob);
