@@ -8,6 +8,17 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 const chinese = { presentation: { title: "鱼塘小馆", language: "zh", description: "钓鱼、做菜。", localizedTitles: { en: "Old name", zh: "旧中文" } } };
 const translated = { zh: "鱼塘小馆", en: "Pond Kitchen", "zh-Hant": "魚塘小館", ja: "池の食堂", ko: "연못 식당", es: "Cocina del estanque" };
 
+test("renders the entire source manifest from a binary JSON reply", async t => {
+  const files = Array.from({ length: 1000 }, (_, i) => ({ path: `artifacts/猫咪/${"a".repeat(80)}/${i}.png`, size: 1024 }));
+  const { document } = await setup(t, chinese, 0, method => method === "project.inspect"
+    ? { encoding: "json", bytes: new TextEncoder().encode(JSON.stringify({ ok: true, value: { files } })).buffer }
+    : undefined);
+  assert.match(document.querySelector("#file-summary").textContent, /1000 个源码文件/);
+  assert.equal(document.querySelectorAll("#files li").length, 1000);
+  assert.match(document.querySelector("#files li:last-child").textContent, /999\.png/);
+  assert.equal(document.querySelector("#notice").textContent, "");
+});
+
 test("generates from the official Chinese title and saves editable translations only on configure", async t => {
   const { document, calls } = await setup(t, chinese, 0, method => method === "presentation.localize" ? { ok: true, value: { localizedTitles: translated } } : undefined);
   const zh = document.querySelector('[data-language="zh"]');

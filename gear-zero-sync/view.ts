@@ -30,7 +30,10 @@ export class SyncView {
   private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
     const project = params.project ?? this.project;
     const statusRequest = method === "status" ? ++this.statusRequest : 0;
-    const envelope = await this.bridge.call(method, { project, ...params }) as { ok: boolean; value?: Reply; error?: { message: string } };
+    const response = await this.bridge.call(method, { project, ...params });
+    const binary = response as { encoding?: string; bytes?: ArrayBuffer };
+    const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
+      ? JSON.parse(new TextDecoder().decode(binary.bytes)) : response) as { ok: boolean; value?: Reply; error?: { message: string } };
     if (!envelope.ok) throw new Error(envelope.error?.message ?? "插件请求失败");
     const result = envelope.value ?? {};
     if (statusRequest > this.appliedStatusRequest && !this.disposed) {
