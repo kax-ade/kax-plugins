@@ -15,6 +15,7 @@ export type State = {
   uploadUpdatedAt?: number | null;
   queryFailures?: number; nextQueryAt?: number | null;
   serverStatus?: string | null; lastCheckedAt?: number | null; phaseStartedAt?: number | null;
+  sourceRequest?: { stage: "metadata" | "snapshot"; startedAt: number; elapsedMs: number | null; errorCode: string | null } | null;
   connectionError?: string | null; localApplyStatus?: "pending" | "applied" | "local_changes" | "recovery_required" | null;
   recoveryRequired?: boolean;
   scope?: { revision: string; rules: { files: Record<string, string> }; local: { files: Record<string, string> }; cloud: { files: Record<string, string> }; conflict: boolean; ruleConflicts: string[]; confirmed: boolean; excludedPaths: string[]; addedPaths: string[] } | null;

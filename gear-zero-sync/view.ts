@@ -149,7 +149,7 @@ export class SyncView {
       this.el("diagnostic-info").textContent = JSON.stringify({ project: this.project, server: s?.server,
         operation: s?.operation, serverJob: s?.serverJob, phase: s?.phase, serverStatus: s?.serverStatus,
         progress: s?.progress, lastCheckedAt: s?.lastCheckedAt, connectionError: s?.connectionError,
-        localApplyStatus: s?.localApplyStatus }, null, 2);
+        localApplyStatus: s?.localApplyStatus, sourceRequest: s?.sourceRequest }, null, 2);
       this.el("diagnostic-info").focus();
     });
     on("recover", () => this.call("recover"));
@@ -486,17 +486,18 @@ export class SyncView {
     const s = this.state;
     if (!s || this.disposed) return;
     const now = Date.now();
+    const preparingSource = this.active && !!s.sourceRequest && s.sourceRequest.elapsedMs == null;
     const labels: Record<string, string> = { queued: "等待云端处理", validating: "正在校验文件", saving_source: "正在保存源码", registering: "正在登记私有版本", recovering: "正在恢复云端提交", ready: "私有试玩已就绪" };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
     const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
-    const busy = s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
+    const busy = preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
     const stage = s.progress?.stage;
     const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? "云端处理中";
-    const phaseLabel = pendingLocal ? "私有版本已就绪 · 本地同步待完成"
+    const phaseLabel = preparingSource ? "正在准备云端源码" : pendingLocal ? "私有版本已就绪 · 本地同步待完成"
       : cloudReady ? "私有试玩已就绪" : paused ? "同步已中断 · 等待继续" : finalizing ? "云端处理中" : s.phase === "scope" ? "确认同步范围" : phases[s.phase] ?? s.phase;
     if (this.el("phase").textContent !== phaseLabel) this.el("phase").textContent = phaseLabel;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
@@ -512,25 +513,27 @@ export class SyncView {
     this.el("changes").hidden = this.active || busy || s.phase === "scope";
     const connectionLabel = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
     if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
-    this.el("upload-summary").textContent = uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : "正在上传源码与试玩文件";
-    const count = s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
-    this.el("progress-detail").textContent = `${pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    this.el("upload-summary").textContent = preparingSource ? (s.phase === "scope" ? "读取云端规则后更新同步范围" : s.action === "download" ? "读取云端源码后继续下载" : "读取云端源码后继续合并") : uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : "正在上传源码与试玩文件";
+    this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = preparingSource;
+    const count = preparingSource ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
+    this.el("progress-detail").textContent = `${preparingSource ? "正在准备云端源码" : pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
     bar.hidden = !count && (paused || (pendingLocal && !this.active));
     if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
     else bar.removeAttribute("value");
-    const started = s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
+    const started = preparingSource ? s.sourceRequest!.startedAt : s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
     const updated = s.progress ? Date.parse(s.progress.updatedAt) : s.uploadUpdatedAt ?? s.phaseStartedAt;
     const seconds = (stamp: number) => Math.max(0, Math.floor((now - stamp) / 1000));
     const elapsed = started && Number.isFinite(started) ? seconds(started) : 0;
     const stalled = updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
-    this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
+    this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${!preparingSource && s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
     this.el("progress-hint").textContent = s.connectionError || this.pollError ? "连接暂时中断，正在重试查询；云端任务可能仍在处理。"
+      : preparingSource ? `${elapsed >= 30 ? "云端准备较慢，仍在等待源码返回。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`
       : pendingLocal ? "云端试玩已可用。完成本地同步后，可继续下一次上传。"
       : paused ? "本机任务已暂停，请点击“继续 / 重试”恢复。"
       : stalled ? "处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。"
       : `${elapsed >= 60 ? "文件较多或云端处理较慢，请耐心等待。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`;
-    this.el("diagnostics").hidden = !stalled && !s.error && !s.connectionError && !this.pollError;
+    this.el("diagnostics").hidden = !(preparingSource && elapsed >= 30) && !stalled && !s.error && !s.connectionError && !this.pollError;
     const current = pendingLocal || s.phase === "applying" ? 4 : s.phase === "uploading" ? 0 : stage === "saving_source" ? 2 : stage === "registering" ? 3 : 1;
     this.root.querySelectorAll<HTMLElement>(".sync-steps li").forEach((el, i) => {
       el.dataset.state = i < current ? "done" : i === current ? "current" : "pending";

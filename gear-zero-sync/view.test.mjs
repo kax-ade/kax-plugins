@@ -5,6 +5,47 @@ import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+test("source preparation shows elapsed time without claiming files are uploaded", async t => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { document, view, state } = await setup(t, { phase: "downloading", action: "pull",
+    sourceRequest: { stage: "snapshot", startedAt: Date.now() - 35000, elapsedMs: null, errorCode: null } });
+  view.render(state, true);
+  assert.equal(document.querySelector("#progress-card").hidden, false);
+  assert.match(document.querySelector("#phase").textContent, /正在准备云端源码/);
+  assert.match(document.querySelector("#progress-timing").textContent, /已用时 0 分 35 秒/);
+  assert.match(document.querySelector("#progress-hint").textContent, /云端准备较慢/);
+  assert.equal(document.querySelector("#sync-progress").hasAttribute("value"), false);
+  assert.equal(document.querySelector(".sync-steps").hidden, true);
+  assert.equal(document.querySelector("#cancel").hidden, false);
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  assert.doesNotMatch(document.querySelector("#upload-summary").textContent, /正在上传|已上传/);
+});
+
+for (const phase of ["idle", "ready", "interrupted", "snapshot", "downloading", "scope"]) test(`metadata preparation is visible during ${phase}`, async t => {
+  const { document, view, state } = await setup(t, { phase, action: "download",
+    sourceRequest: { stage: "metadata", startedAt: Date.now(), elapsedMs: null, errorCode: null } });
+  view.render(state, true);
+  assert.equal(document.querySelector("#progress-card").hidden, false);
+  assert.match(document.querySelector("#phase").textContent, /正在准备云端源码/);
+  assert.equal(document.querySelector("#sync-progress").hasAttribute("value"), false);
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  assert.doesNotMatch(document.querySelector("#upload-summary").textContent, /合并/);
+});
+
+test("source timeout diagnostics preserve the request category and stop the activity", async t => {
+  const { document } = await setup(t, { phase: "interrupted", action: "upload",
+    error: "读取云端源码超过 120 秒，可继续重试。",
+    sourceRequest: { stage: "metadata", startedAt: Date.now() - 120000, elapsedMs: 120001, errorCode: "SOURCE_TIMEOUT" } });
+  assert.equal(document.querySelector("#progress-card").hidden, true);
+  assert.equal(document.querySelector("#resume").hidden, false);
+  document.querySelector("#diagnostics").click(); await tick();
+  const diagnostic = JSON.parse(document.querySelector("#diagnostic-info").textContent);
+  assert.equal(diagnostic.sourceRequest.stage, "metadata");
+  assert.equal(diagnostic.sourceRequest.elapsedMs, 120001);
+  assert.equal(diagnostic.sourceRequest.errorCode, "SOURCE_TIMEOUT");
+});
+
 test("scope review keeps migration explicit and confirms the displayed revision", async t => {
   const scope = { revision: "scope-one", rules: { files: { ".gitignore": "artifacts/\n" } }, local: { files: { ".gitignore": "artifacts/\n" } }, cloud: { files: {} }, conflict: false, ruleConflicts: [], confirmed: false, excludedPaths: ["artifacts/<img src=x>.webm"], addedPaths: ["assets/reentered.png"] };
   const { document, calls } = await setup(t, { phase: "scope", scope });
