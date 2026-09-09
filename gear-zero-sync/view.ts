@@ -9,6 +9,11 @@ export class SyncView {
   private state?: State;
   private disposed = false;
   private active = false;
+  private localizing = false;
+  private localizationRequest = 0;
+  private accountKey?: string;
+  private statusRequest = 0;
+  private appliedStatusRequest = 0;
   private changesPending = false;
   private pollError = "";
   private project = ".";
@@ -26,9 +31,19 @@ export class SyncView {
   private notice(message: string) { this.el("notice").textContent = message; }
   private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
     const project = params.project ?? this.project;
-    const envelope = await this.bridge.call(method, { project, ...params }) as { ok: boolean; value?: Reply; error?: { message: string } };
+    const statusRequest = method === "status" ? ++this.statusRequest : 0;
+    const response = await this.bridge.call(method, { project, ...params });
+    const binary = response as { encoding?: string; bytes?: ArrayBuffer };
+    const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
+      ? JSON.parse(new TextDecoder().decode(binary.bytes)) : response) as { ok: boolean; value?: Reply; error?: { message: string } };
     if (!envelope.ok) throw new Error(envelope.error?.message ?? "插件请求失败");
     const result = envelope.value ?? {};
+    if (statusRequest > this.appliedStatusRequest && !this.disposed) {
+      this.appliedStatusRequest = statusRequest;
+      const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
+      if (this.localizing && this.accountKey !== undefined && this.accountKey !== accountKey) this.invalidateLocalization(result.connected ? "账号或环境已变化，已丢弃生成请求，请重试。" : "请先连接 Gear Zero，再重试生成。");
+      this.accountKey = accountKey;
+    }
     if (!this.disposed && !this.selecting && project === this.project && result.state) this.render(result.state, result.active ?? this.active);
     return result;
   }
@@ -58,7 +73,7 @@ export class SyncView {
         <div class="toolbar"><button id="directory-select" class="primary" disabled>选择此目录</button><button id="directory-cancel" class="quiet">取消</button></div>
       </div>
       <div class="grid"><label>正式游戏名称<input id="title" maxlength="40" /></label><label>名称语言<select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="zh-Hant">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="es">Español</option></select></label><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>
-      <label>玩法简介<textarea id="description" maxlength="2000" rows="3"></textarea></label><details><summary>已知本地化名称</summary><div id="localized" class="grid">${[["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"]].map(([code, label]) => `<label>${label}<input data-language="${code}" maxlength="40" /></label>`).join("")}</div></details><p class="muted">上传后，云端已手动修改的名称会保留。将自动拍摄实机画面用于封面，请先安装 Chrome。</p>
+      <label>玩法简介<textarea id="description" maxlength="2000" rows="3"></textarea></label><details><summary>已知本地化名称</summary><p class="muted">名称语言选择简体中文后，可根据正式游戏名称重填其他五种语言。生成后可编辑，再确认配置保存。</p><div class="toolbar"><button id="localize" disabled>根据中文名生成其他语言</button></div><p id="localize-status" class="muted" role="status" aria-live="polite"></p><div id="localized" class="grid">${[["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"]].map(([code, label]) => `<label>${label}<input data-language="${code}" maxlength="40" /></label>`).join("")}</div></details><p class="muted">上传后，云端已手动修改的名称会保留。将自动拍摄实机画面用于封面，请先安装 Chrome。</p>
       <details><summary id="file-summary">检查后查看上传清单</summary><ul id="files"></ul></details>
       <p class="muted">源码不含 Git 历史、依赖缓存和凭据文件。构建在临时副本中执行。</p><button id="configure">确认清单和配置</button></details></section>
       <section><h2>02 <span>同步与预览</span></h2><div class="toolbar"><button id="upload" class="primary">一键打包上传</button><button id="pull">拉取云端修改</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
@@ -75,8 +90,11 @@ export class SyncView {
       <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
     this.el("cloud-picker").after(this.el("directory-picker"));
-    on("connect", async () => { this.clearGames("连接后刷新游戏列表。"); const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
-    on("logout", async () => { this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
+    on("connect", async () => { this.invalidateLocalization(); this.clearGames("连接后刷新游戏列表。"); const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
+    on("logout", async () => { this.invalidateLocalization(); this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.el("account").textContent = "尚未连接账号"; });
+    on("localize", () => this.localize());
+    this.el<HTMLInputElement>("title").oninput = () => this.localizationControls();
+    this.el<HTMLSelectElement>("language").onchange = () => this.localizationControls();
     on("cloud-open", async () => { this.el("cloud-picker").hidden = false; this.el("cloud-open").setAttribute("aria-expanded", "true"); await this.loadGames(); });
     on("cloud-close", async () => { this.clearGames(""); this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false"); });
     on("cloud-refresh", () => this.loadGames());
@@ -125,8 +143,61 @@ export class SyncView {
       const task = await this.call("task.poll");
       if (!task.active) this.files(await this.call("project.inspect"));
     });
+    if (this.disposed) return;
     this.clockTimer = setInterval(() => this.renderProgress(), 1000);
     this.poll();
+  }
+  private invalidateLocalization(message = "") {
+    ++this.localizationRequest;
+    this.localizing = false;
+    this.el("localize-status").textContent = message;
+    if (this.state) this.render(this.state, this.active);
+  }
+  private localizationControls() {
+    const title = this.el<HTMLInputElement>("title").value.trim();
+    const chinese = this.el<HTMLSelectElement>("language").value === "zh";
+    const zh = this.root.querySelector<HTMLInputElement>('[data-language="zh"]')!;
+    zh.readOnly = chinese;
+    if (chinese) zh.value = title;
+    for (const input of this.root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("#title, #language, #description, [data-language]")) input.disabled = this.localizing || this.active || this.selecting;
+    this.el<HTMLButtonElement>("localize").disabled = this.localizing || this.active || this.selecting || !chinese || !title || [...title].length > 40;
+    this.el("localize").textContent = this.localizing ? "正在生成…" : "根据中文名生成其他语言";
+  }
+  private async localize() {
+    if (this.el<HTMLButtonElement>("localize").disabled) return;
+    const request = ++this.localizationRequest, project = this.project, server = this.state?.server;
+    const title = this.el<HTMLInputElement>("title").value.trim();
+    const description = this.el<HTMLTextAreaElement>("description").value.trim();
+    const current = () => !this.disposed && request === this.localizationRequest && project === this.project && server === this.state?.server && !this.active && !this.selecting;
+    this.localizing = true;
+    if (this.state) this.render(this.state, this.active);
+    this.el("localize-status").textContent = "正在根据中文名生成其他语言…";
+    try {
+      const identity = await this.call("status");
+      if (!current()) return;
+      if (!identity.connected) throw new Error("请先连接 Gear Zero，再重试生成。");
+      if (!identity.accountId || identity.server !== server) throw new Error("账号或环境已变化，请重新检查项目后重试。");
+      const result = await this.call("presentation.localize", { title, description });
+      if (!current()) return;
+      const status = await this.call("status");
+      if (!current()) return;
+      if (!status.connected || status.accountId !== identity.accountId || status.server !== identity.server) throw new Error("账号或环境已变化，已丢弃生成结果，请重试。");
+      const inputs = [...this.root.querySelectorAll<HTMLInputElement>("[data-language]")];
+      const titles = result.localizedTitles;
+      if (!titles || inputs.some(input => {
+        const value = titles[input.dataset.language!];
+        return typeof value !== "string" || !value.trim() || [...value.trim()].length > 40;
+      })) throw new Error("生成的名称不完整或无效，原内容已保留，请重试。");
+      for (const input of inputs) input.value = input.dataset.language === "zh" ? title : titles[input.dataset.language!].trim();
+      this.el("localize-status").textContent = "已生成五种语言名称，可继续编辑；请确认配置保存。云端已有名称会保留。";
+    } catch (error) {
+      if (current()) this.el("localize-status").textContent = `${error instanceof Error ? error.message : String(error)} 原内容已保留，可手动重试。`;
+    } finally {
+      if (!this.disposed && request === this.localizationRequest) {
+        this.localizing = false;
+        if (this.state) this.render(this.state, this.active);
+      }
+    }
   }
   private clearGames(message: string) {
     ++this.cloudRequest;
@@ -185,12 +256,12 @@ export class SyncView {
   }
   private selectGame(updateName = true) {
     const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
-    this.el<HTMLButtonElement>("cloud-download").disabled = !game || !game.hasSource || game.busy || this.active || this.selecting || !this.cloudIdentity;
+    this.el<HTMLButtonElement>("cloud-download").disabled = !game || !game.hasSource || game.busy || this.active || this.selecting || this.localizing || !this.cloudIdentity;
     this.el("cloud-detail").textContent = game ? `更新于 ${new Date(game.updatedAt).toLocaleString()}${game.busy ? " · 等待云端任务结束后刷新。" : !game.hasSource ? " · 完成一次云端开发后再下载。" : " · 下载后仍关联此游戏。"}` : "";
     if (game && updateName) this.el<HTMLInputElement>("cloud-name").value = `${game.title.normalize("NFKC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "game"}-${game.gameId.slice(-8)}`;
   }
   private async download() {
-    if (this.active || this.selecting || !this.cloudIdentity) return;
+    if (this.active || this.selecting || this.localizing || !this.cloudIdentity) return;
     const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
     if (!game || game.busy || !game.hasSource) return;
     const name = this.el<HTMLInputElement>("cloud-name").value.trim();
@@ -254,6 +325,7 @@ export class SyncView {
   }
   private async inspect(project: string) {
     if (this.active || this.selecting) return;
+    this.invalidateLocalization();
     this.closeBrowser();
     this.selecting = true;
     clearTimeout(this.timer);
@@ -295,6 +367,10 @@ export class SyncView {
   }
   private render(state: State, active: boolean, refreshConfig = false) {
     const changed = refreshConfig || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
+    if (this.localizing && (changed || state.server !== this.state?.server || active)) {
+      ++this.localizationRequest; this.localizing = false;
+      this.el("localize-status").textContent = "项目或环境状态已变化，已丢弃生成请求。";
+    }
     if (this.cloudIdentity && state.server !== this.cloudIdentity.server) this.clearGames("环境已变化，请刷新游戏列表。");
     this.state = state; this.active = active;
     const binding = this.selecting ? undefined : state.binding;
@@ -305,12 +381,11 @@ export class SyncView {
     this.el("binding-detail").textContent = this.selecting ? "" : binding ? `游戏 ID：${binding.gameId} · 本地目录：${this.project}${pendingDownload ? " · 请继续下载，完成后即可同步。" : ""}` : `本地目录：${this.project} · 下载已有游戏，或首次上传以创建云端游戏。`;
     if (changed) { this.el<HTMLInputElement>("title").value = state.presentation?.title ?? state.title; this.el<HTMLInputElement>("title").placeholder = state.titleHint || this.project.split("/").pop() || "请输入正式名称"; this.el<HTMLSelectElement>("language").value = state.presentation?.language ?? "zh"; this.el<HTMLTextAreaElement>("description").value = state.presentation?.description ?? ""; for (const el of this.root.querySelectorAll<HTMLInputElement>("[data-language]")) el.value = state.presentation?.localizedTitles[el.dataset.language!] ?? ""; this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; this.el<HTMLDetailsElement>("configuration").open = !state.configured; }
     this.el("log").textContent = state.log.join("\n");
-    this.el("task-error").textContent = state.error ?? "";
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
     for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "publish", "cloud-open", "cloud-refresh", "cloud-games", "cloud-parent", "cloud-browse", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
     this.el<HTMLButtonElement>("cloud-download").disabled = active || this.selecting || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
     this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
-    this.el<HTMLButtonElement>("cancel").disabled = !active || this.selecting;
+    this.el<HTMLButtonElement>("cancel").disabled = (!active && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
     this.el<HTMLButtonElement>("upload").disabled ||= !state.configured || state.conflicts.length > 0;
     this.el<HTMLButtonElement>("pull").disabled ||= !state.binding || (state.action === "download" && !state.head);
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
@@ -325,6 +400,8 @@ export class SyncView {
     this.el("recover").hidden = !state.recoveryRequired;
     this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
     this.renderProgress();
+    for (const id of ["configure", "upload", "pull", "resume", "publish", "unbind", "cloud-download"]) this.el<HTMLButtonElement>(id).disabled ||= this.localizing;
+    this.localizationControls();
     const container = this.el("conflicts");
     if (container.dataset.paths === JSON.stringify(state.conflicts)) return;
     container.dataset.paths = JSON.stringify(state.conflicts); container.replaceChildren();
@@ -346,14 +423,16 @@ export class SyncView {
     const labels: Record<string, string> = { queued: "等待云端处理", validating: "正在校验文件", saving_source: "正在保存源码", registering: "正在登记私有版本", recovering: "正在恢复云端提交", ready: "私有试玩已就绪" };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
+    const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
     const busy = s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
     const stage = s.progress?.stage;
     const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? "云端处理中";
-    this.el("phase").textContent = pendingLocal ? "私有版本已就绪 · 本地同步待完成"
-      : cloudReady ? "私有试玩已就绪" : finalizing ? "云端处理中" : phases[s.phase] ?? s.phase;
+    const phaseLabel = pendingLocal ? "私有版本已就绪 · 本地同步待完成"
+      : cloudReady ? "私有试玩已就绪" : paused ? "同步已中断 · 等待继续" : finalizing ? "云端处理中" : phases[s.phase] ?? s.phase;
+    if (this.el("phase").textContent !== phaseLabel) this.el("phase").textContent = phaseLabel;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
     this.el("version").textContent = head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
       : uploaded ? "文件已上传" : "尚未上传";
@@ -365,11 +444,13 @@ export class SyncView {
     for (const id of ["upload", "pull"]) this.el(id).hidden = this.active || finalizing || pendingLocal;
     this.el("resume").hidden = this.active || ["idle", "ready"].includes(s.phase);
     this.el("changes").hidden = this.active || busy;
-    this.el("connection-error").textContent = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
-    this.el("upload-summary").textContent = uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : "正在上传源码与试玩文件";
-    const count = s.phase === "uploading" ? upload : stage === "validating" ? s.progress : undefined;
-    this.el("progress-detail").textContent = `${pendingLocal ? "等待完成本地同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    const connectionLabel = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
+    if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
+    this.el("upload-summary").textContent = uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : "正在上传源码与试玩文件";
+    const count = s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
+    this.el("progress-detail").textContent = `${pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
+    bar.hidden = !count && (paused || (pendingLocal && !this.active));
     if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
     else bar.removeAttribute("value");
     const started = s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
@@ -380,6 +461,7 @@ export class SyncView {
     this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
     this.el("progress-hint").textContent = s.connectionError || this.pollError ? "连接暂时中断，正在重试查询；云端任务可能仍在处理。"
       : pendingLocal ? "云端试玩已可用。完成本地同步后，可继续下一次上传。"
+      : paused ? "本机任务已暂停，请点击“继续 / 重试”恢复。"
       : stalled ? "处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。"
       : `${elapsed >= 60 ? "文件较多或云端处理较慢，请耐心等待。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`;
     this.el("diagnostics").hidden = !stalled && !s.error && !s.connectionError && !this.pollError;
@@ -388,7 +470,8 @@ export class SyncView {
       el.dataset.state = i < current ? "done" : i === current ? "current" : "pending";
       if (i === current) el.setAttribute("aria-current", "step"); else el.removeAttribute("aria-current");
     });
-    if (s.localApplyStatus === "local_changes") this.el("task-error").textContent = "私有版本已就绪；已保留你在等待期间的本地修改，下次同步将继续合并。";
+    const errorLabel = s.localApplyStatus === "local_changes" ? "私有版本已就绪；已保留你在等待期间的本地修改，下次同步将继续合并。" : s.error ?? "";
+    if (this.el("task-error").textContent !== errorLabel) this.el("task-error").textContent = errorLabel;
   }
   private poll() {
     if (this.disposed) return;

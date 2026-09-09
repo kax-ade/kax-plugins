@@ -1,6 +1,6 @@
 export const PLUGIN_ID = "gear-zero-sync";
 export const EDITOR_ID = "gear-zero-sync.editor";
-export const METHODS = ["status", "games.list", "auth.start", "auth.poll", "auth.logout", "project.inspect", "project.directories", "project.configure", "project.unbind", "task.start", "task.poll", "task.cancel", "conflict.read", "conflict.resolve", "recover", "publish", "open.room", "open.play"] as const;
+export const METHODS = ["status", "games.list", "presentation.localize", "auth.start", "auth.poll", "auth.logout", "project.inspect", "project.directories", "project.configure", "project.unbind", "task.start", "task.poll", "task.cancel", "conflict.read", "conflict.resolve", "recover", "publish", "open.room", "open.play"] as const;
 export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: string };
 export type CloudGame = { gameId: string; title: string; engine: string; updatedAt: string; busy: boolean; hasSource: boolean };
 export type FileProgress = { completedFiles: number; totalFiles: number; completedBytes: number; totalBytes: number };
@@ -18,4 +18,4 @@ export type State = {
   connectionError?: string | null; localApplyStatus?: "pending" | "applied" | "local_changes" | "recovery_required" | null;
   recoveryRequired?: boolean;
 };
-export type Reply = { items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };
+export type Reply = { localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };
