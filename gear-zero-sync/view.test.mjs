@@ -5,6 +5,51 @@ import { SyncView } from "./view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+test("scope review keeps migration explicit and confirms the displayed revision", async t => {
+  const scope = { revision: "scope-one", rules: { files: { ".gitignore": "artifacts/\n" } }, local: { files: { ".gitignore": "artifacts/\n" } }, cloud: { files: {} }, conflict: false, ruleConflicts: [], confirmed: false, excludedPaths: ["artifacts/<img src=x>.webm"], addedPaths: ["assets/reentered.png"] };
+  const { document, calls } = await setup(t, { phase: "scope", scope });
+  assert.equal(document.querySelector("#scope-review").hidden, false);
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  assert.equal(document.querySelector("#resume").disabled, true);
+  assert.match(document.querySelector("#scope-summary").textContent, /1 个文件退出同步/);
+  assert.equal(document.querySelectorAll("#scope-paths img").length, 0);
+  assert.equal(calls.some(c => c.method === "scope.confirm"), false);
+  document.querySelector("#scope-confirm").click(); await tick();
+  const { project, revision } = calls.find(c => c.method === "scope.confirm").params;
+  assert.deepEqual({ project, revision }, { project: ".", revision: "scope-one" });
+  assert.equal(calls.some(c => c.method === "task.start" && c.params.action === "resume"), true);
+});
+
+test("rule conflict selection does not confirm scope or resume the operation", async t => {
+  const scope = { revision: "conflict-one", rules: { files: { ".gitignore": "artifacts/" } }, local: { files: { ".gitignore": "artifacts/" } }, cloud: { files: { ".gitignore": "captures/" } }, conflict: true, ruleConflicts: [".gitignore"], confirmed: false, excludedPaths: [], addedPaths: [] };
+  const { document, calls } = await setup(t, { phase: "scope", scope });
+  assert.equal(document.querySelector("#scope-confirm").hidden, true);
+  assert.match(document.querySelector("#scope-diff").textContent, /captures/);
+  document.querySelector("#scope-cloud").click(); await tick();
+  assert.equal(calls.find(c => c.method === "scope.confirm").params.choice, "cloud");
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("accepted manual rules remain editable before final scope confirmation", async t => {
+  const scope = { revision: "edited", rules: { files: { ".gitignore": "accepted.tmp\n" } }, local: { files: { ".gitignore": "old.tmp\n" } }, cloud: { files: {} }, conflict: false, ruleConflicts: [], confirmed: false, excludedPaths: [], addedPaths: [] };
+  const { document, calls, view } = await setup(t, { phase: "scope", scope });
+  assert.equal(document.querySelector("#scope-conflict").hidden, false);
+  assert.equal(document.querySelector("#scope-editor").value, "accepted.tmp\n");
+  document.querySelector("#scope-editor").value = "corrected.tmp\n";
+  document.querySelector("#scope-manual").click(); await tick();
+  const call = calls.find(c => c.method === "scope.confirm");
+  assert.equal(call.params.path, ".gitignore");
+  assert.equal(call.params.content, "corrected.tmp\n");
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("source check failure remains visible in the file summary", async t => {
+  const { document } = await setup(t, {}, 0, method => method === "project.inspect" ? { ok: false, error: { message: "总大小超限：513 MiB，上限 512 MiB。" } } : undefined);
+  assert.match(document.querySelector("#file-summary").textContent, /513 MiB/);
+  assert.equal(document.querySelector("#files").children.length, 0);
+});
+
 test("finalizing distinguishes completed upload, real cloud progress and last successful check", async t => {
   const now = Date.now();
   const { document } = await setup(t, { phase: "finalizing", serverJob: "job", phaseStartedAt: now - 83000,
