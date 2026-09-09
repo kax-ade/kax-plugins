@@ -1,8 +1,8 @@
 {
   "id": "ui-studio",
   "name": "UI Studio",
-  "version": "0.6.0",
-  "description": "Turns the session's Godot 4 project into a visual asset library and an editable screen-design canvas, then hands the agent a strict implementation contract. Project scripts are never executed and source scenes are never edited.",
+  "version": "0.6.0-cadre.9",
+  "description": "Browse Godot game assets, edit layouts, and export an implementation task. Indexing and static editing do not run project scripts. Runtime capture runs the game's scripts only after you explicitly trust it.",
   "permissions": [
     "storage"
   ],

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "pluginVersion": "0.2.0",
+  "projectId": "5585fa8c23b953bfbf6c3c7daa2b00360f9bb809318625f1137d58527da85f10",
+  "scenePath": "main.tscn",
+  "viewport": {
+    "width": 640,
+    "height": 360
+  },
+  "baseFingerprint": [
+    {
+      "path": "main.tscn",
+      "sha256": "10262098a687db9ff4aca9ff0020a40f57f65897d122e605eb5bdb82cfde7e3c"
+    },
+    {
+      "path": "parts/badge.tscn",
+      "sha256": "f9cbab0fcde5231f42235f6cbb6318db8f47aa00fbf7486600a9b1648b500040"
+    },
+    {
+      "path": "project.godot",
+      "sha256": "102515d0e117759466bc9409946a351ae80b9534ccc1be80f4372d7c79e0781b"
+    }
+  ],
+  "operations": [],
+  "sceneNotes": "",
+  "nodeNotes": {},
+  "createdAt": "2026-08-27T19:47:37.936Z",
+  "updatedAt": "2026-08-27T19:47:37.936Z"
+}
