@@ -99,7 +99,7 @@ test("only finished playable delivery enables completion; server summary is sent
   assert.equal(document.querySelector("#complete").disabled, false);
   document.querySelector("#summary").value = "Fixed jump; verified gameplay";
   document.querySelector("#complete").click(); await tick();
-  assert.deepEqual(calls.find(c => c.method === "help.complete").params, { server: "http://127.0.0.1:8082", accountId: "helper", requestId: "help_1", summary: "Fixed jump; verified gameplay" });
+  assert.deepEqual(calls.find(c => c.method === "help.complete").params, { server: "http://127.0.0.1:8082", accountId: "helper", requestId: "help_1", summary: "Fixed jump; verified gameplay", environment: "http://127.0.0.1:8082" });
   values["help.project"] = { state: { phase: "interrupted", helpImportId: "import_1", recoveryRequired: true } };
   await view.refresh(); assert.equal(document.querySelector("#complete").disabled, true);
 });
@@ -153,4 +153,20 @@ test("missing local project keeps the room and offers an explicit fresh download
   await view.refresh(); document.querySelector("#forget").click(); await tick();
   assert.match(document.querySelector("#notice").textContent, /待确认的上传/);
   assert.equal(document.querySelector("#download-form").hidden, true);
+});
+
+for (const phase of ["scope", "conflicts"]) test(`initial download ${phase} opens delivery for review instead of blind resume`, async t => {
+  const { document } = await setup(t, { "help.project": { state: { phase, action: "download" }, path: "/games/fix", active: false } });
+  await select(document);
+  assert.equal(document.querySelector("#project-open").hidden, false);
+  assert.equal(document.querySelector("#resume").hidden, true);
+  assert.match(document.querySelector("#project-status").textContent, /交付面板/);
+  assert.equal(document.querySelector("#complete").disabled, true);
+});
+
+test("active initial scope preparation cannot open a not-yet-ready project", async t => {
+  const { document } = await setup(t, { "help.project": { state: { phase: "scope", action: "download" }, path: "/games/fix", active: true } });
+  await select(document);
+  assert.equal(document.querySelector("#project-open").hidden, true);
+  assert.equal(document.querySelector("#resume").hidden, true);
 });

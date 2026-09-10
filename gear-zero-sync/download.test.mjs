@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { SyncView } from "./view.ts";
+import { SyncView } from "../gear-zero-shared/view.ts";
 
 const server = "https://zero-staging.alayalab.ai";
 const games = [
@@ -40,10 +40,11 @@ test("cloud selection works despite oversized workspace and downloads into a new
   await click("cloud-browse"); el("directory-list").querySelector("button").click(); await tick();
   await click("directory-select"); assert.equal(el("cloud-parent").value, "games");
   change("cloud-name", "my-local-game"); await click("cloud-download");
-  assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games/my-local-game", action: "download", gameId: "game_native123", server, accountId: "owner" });
+  assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games/my-local-game", action: "download", gameId: "game_native123", server, environment: server, accountId: "owner" });
   assert.equal(el("project").value, "games/my-local-game"); assert.equal(el("upload").disabled, true);
   complete(); await new Promise(resolve => setTimeout(resolve, 1600));
-  assert.equal(el("kind").value, "godot"); assert.equal(el("output").value, "build");
+  assert.match(el("kind-label").textContent, /Godot/);
+  assert.equal(el("kind"), null); assert.equal(el("output"), null);
   assert.equal(el("configure").disabled, false); assert.equal(el("upload").disabled, true);
   assert.equal(calls.some(c => ["publish", "project.configure"].includes(c.method)), false);
 });

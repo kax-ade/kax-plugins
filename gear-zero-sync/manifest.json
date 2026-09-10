@@ -1,22 +1,66 @@
 {
   "id": "gear-zero-sync",
-  "name": "Gear Zero Sync",
-  "version": "0.1.0",
-  "description": "打包 Godot 和网页游戏，上传私有试玩，与 Gear Zero 双向同步源码，并独立发布到 Arcade。macOS 本机。",
-  "permissions": ["storage", "downloads"],
+  "name": "Gear Zero Sync · 代码同步",
+  "version": "0.2.0",
+  "description": "下载、拉取和上传自己的游戏源码。支持 Godot、Vite 和静态网页项目。",
+  "permissions": [
+    "storage"
+  ],
   "contributions": [
-    {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "gear-zero-sync.html", "scope": {"min": "project", "max": "project"}},
-    {"kind": "editor", "id": "gear-zero-sync.help", "title": "Zero 房间协助", "entry": "gear-zero-help.html", "scope": {"min": "machine", "max": "machine"}},
-    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "machine", "max": "project"}, "runtime": "daemon"}
+    {
+      "kind": "editor",
+      "id": "gear-zero-sync.editor",
+      "title": "代码同步",
+      "entry": "gear-zero-sync.html",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "gear-zero-sync.service",
+      "name": "Gear Zero Sync Service",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      },
+      "runtime": "daemon"
+    }
   ],
   "settings": [
-    {"key": "server", "kind": "select", "label": "Gear Zero environment", "options": [
-      {"value": "https://zero-staging.alayalab.ai", "label": "Staging"},
-      {"value": "https://zero.alayalab.ai", "label": "Production"},
-      {"value": "http://127.0.0.1:8082", "label": "Local development"},
-      {"value": "preview", "label": "PR Preview"}
-    ]},
-    {"key": "previewUrl", "kind": "text", "label": "PR Preview URL", "placeholder": "粘贴当前 PR 评论中的 Preview 地址"},
-    {"key": "godotPath", "kind": "text", "label": "Godot executable", "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot"}
-  ]
+    {
+      "key": "server",
+      "kind": "select",
+      "label": "Gear Zero environment",
+      "options": [
+        {
+          "value": "https://zero-staging.alayalab.ai",
+          "label": "Staging"
+        },
+        {
+          "value": "https://zero.alayalab.ai",
+          "label": "Production"
+        },
+        {
+          "value": "http://127.0.0.1:8082",
+          "label": "Local development"
+        },
+        {
+          "value": "preview",
+          "label": "PR Preview"
+        }
+      ]
+    },
+    {
+      "key": "previewUrl",
+      "kind": "text",
+      "label": "PR Preview URL",
+      "placeholder": "粘贴当前 PR 评论中的 Preview 地址"
+    }
+  ],
+  "icon": {
+    "glyph": "sync",
+    "tone": "emerald"
+  }
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { SyncView } from "./view.ts";
+import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
@@ -130,7 +130,7 @@ test("completed upload stays uploaded after a server validation failure", async 
   const { document } = await setup(t, { phase: "interrupted", serverStatus: "failed", serverJob: "job",
     uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 } });
   assert.equal(document.querySelector("#version").textContent, "文件已上传");
-  assert.equal(document.querySelector("#upload").textContent, "重新上传");
+  assert.equal(document.querySelector("#upload").textContent, "重新上传源码");
   assert.equal(document.querySelector("#upload").disabled, false);
 });
 
@@ -182,133 +182,7 @@ test("renders the entire source manifest from a binary JSON reply", async t => {
   assert.equal(document.querySelector("#notice").textContent, "");
 });
 
-test("generates from the official Chinese title and saves editable translations only on configure", async t => {
-  const { document, calls } = await setup(t, chinese, 0, method => method === "presentation.localize" ? { ok: true, value: { localizedTitles: translated } } : undefined);
-  const zh = document.querySelector('[data-language="zh"]');
-  assert.equal(zh.value, "鱼塘小馆");
-  assert.equal(zh.readOnly, true);
-  document.querySelector("#localize").click(); await tick();
-  assert.deepEqual(calls.find(c => c.method === "presentation.localize").params, { project: ".", title: "鱼塘小馆", description: "钓鱼、做菜。" });
-  for (const [language, title] of Object.entries(translated)) assert.equal(document.querySelector(`[data-language="${language}"]`).value, title);
-  assert.equal(calls.some(c => ["project.configure", "task.start", "publish"].includes(c.method)), false);
-  document.querySelector('[data-language="en"]').value = "My Kitchen";
-  document.querySelector("#configure").click(); await tick();
-  assert.equal(calls.find(c => c.method === "project.configure").params.presentation.localizedTitles.en, "My Kitchen");
-});
-
-test("generation locks editing and uploads and ignores repeat clicks", async t => {
-  let finish;
-  const { document, calls } = await setup(t, chinese, 0, method => method === "presentation.localize" ? new Promise(resolve => { finish = resolve; }) : undefined);
-  document.querySelector("#localize").click(); await tick();
-  for (const id of ["localize", "title", "language", "description", "configure", "upload"]) assert.equal(document.querySelector(`#${id}`).disabled, true, id);
-  assert.match(document.querySelector("#localize").textContent, /正在生成/);
-  document.querySelector("#localize").click(); await tick();
-  assert.equal(calls.filter(c => c.method === "presentation.localize").length, 1);
-  finish({ ok: true, value: { localizedTitles: translated } }); await tick();
-  assert.equal(document.querySelector("#title").disabled, false);
-  assert.equal(document.querySelector("#localize").disabled, false);
-});
-
-test("generation requires a nonempty Chinese official name and does not request while syncing", async t => {
-  const { document, calls } = await setup(t, chinese);
-  const title = document.querySelector("#title"), language = document.querySelector("#language");
-  title.value = " "; title.dispatchEvent(new document.defaultView.Event("input"));
-  assert.equal(document.querySelector("#localize").disabled, true);
-  title.value = "新游戏"; title.dispatchEvent(new document.defaultView.Event("input"));
-  assert.equal(document.querySelector('[data-language="zh"]').value, "新游戏");
-  language.value = "en"; language.dispatchEvent(new document.defaultView.Event("change"));
-  assert.equal(document.querySelector("#localize").disabled, true);
-  assert.equal(document.querySelector('[data-language="zh"]').readOnly, false);
-  language.value = "zh"; language.dispatchEvent(new document.defaultView.Event("change"));
-  document.querySelector("#upload").click(); await tick();
-  assert.equal(document.querySelector("#localize").disabled, true);
-  assert.equal(calls.some(c => c.method === "presentation.localize"), false);
-});
-
-test("failed or incomplete generation preserves every original translation", async t => {
-  for (const reply of [{ ok: false, error: { message: "生成超时，请重试。" } }, { ok: true, value: { localizedTitles: { en: "Partial" } } }, { ok: true, value: { localizedTitles: { ...translated, ja: "名".repeat(41) } } }]) {
-    const { document } = await setup(t, chinese, 0, method => method === "presentation.localize" ? reply : undefined);
-    const before = [...document.querySelectorAll("[data-language]")].map(el => el.value);
-    document.querySelector("#localize").click(); await tick();
-    assert.deepEqual([...document.querySelectorAll("[data-language]")].map(el => el.value), before);
-    assert.match(document.querySelector("#localize-status").textContent, /重试/);
-    assert.equal(document.querySelector("#localize").disabled, false);
-  }
-});
-
-test("logged-out generation asks to connect without contacting the naming endpoint", async t => {
-  const { document, calls } = await setup(t, chinese, 0, method => method === "status" ? { ok: true, value: { connected: false, server: "staging" } } : undefined);
-  document.querySelector("#localize").click(); await tick();
-  assert.match(document.querySelector("#localize-status").textContent, /连接 Gear Zero/);
-  assert.equal(calls.some(c => c.method === "presentation.localize"), false);
-});
-
-test("a response from an old project, account, or environment cannot replace names", async t => {
-  for (const change of ["project", "account", "server", "logout"]) {
-    let finish, accountId = "owner", server = "https://zero-staging.alayalab.ai";
-    const { document, state } = await setup(t, chinese, 0, method => {
-      if (method === "presentation.localize") return new Promise(resolve => { finish = resolve; });
-      if (method === "status") return { ok: true, value: { connected: true, accountId, server } };
-    });
-    document.querySelector("#localize").click(); await tick();
-    if (change === "account") accountId = "another";
-    if (change === "server") server = "https://zero.alayalab.ai";
-    if (change === "logout") document.querySelector("#logout").click();
-    if (change === "project") {
-      state.projectId = "another-project";
-      document.querySelector("#project").value = "games/another";
-      document.querySelector("#inspect").click();
-    }
-    await tick();
-    finish({ ok: true, value: { localizedTitles: translated } }); await tick();
-    assert.equal(document.querySelector('[data-language="en"]').value, "Old name", change);
-  }
-});
-
-test("an older final identity response cannot undo an account change observed by polling", async t => {
-  for (const oldReplyFirst of [true, false]) {
-    let generations = 0;
-    let accountId = "owner", holdStatus = false, release;
-    const server = "https://zero-staging.alayalab.ai";
-    const { document } = await setup(t, chinese, 0, method => {
-      if (method === "games.list") return { ok: true, value: { items: [], accountId, server } };
-      if (method === "presentation.localize") {
-        holdStatus = ++generations === 1;
-        return { ok: true, value: { localizedTitles: { ...translated, en: generations === 1 ? "First preview" : "New account preview" } } };
-      }
-      if (method === "status") {
-        const reply = { ok: true, value: { connected: true, accountId, server } };
-        if (holdStatus) { holdStatus = false; return new Promise(resolve => { release = () => resolve(reply); }); }
-        return reply;
-      }
-    });
-    document.querySelector("#cloud-open").click(); await tick();
-    document.querySelector("#localize").click(); await tick();
-    accountId = "another-owner";
-    await new Promise(resolve => setTimeout(resolve, 1650));
-    assert.match(document.querySelector("#localize-status").textContent, /账号或环境已变化/);
-    assert.equal(document.querySelector('[data-language="en"]').value, "Old name");
-    if (oldReplyFirst) { release(); await tick(); }
-    document.querySelector("#localize").click(); await tick();
-    if (!oldReplyFirst) { release(); await tick(); }
-    assert.equal(generations, 2);
-    assert.equal(document.querySelector('[data-language="en"]').value, "New account preview");
-  }
-});
-
-test("official names and description are editable and sent with presentation", async t => {
-  const { document, calls } = await setup(t, { configured: false, title: "pond-kitchen", presentation: {
-    title: "鱼塘小馆", language: "zh", description: "蘑菇屋边钓鱼、做菜。", localizedTitles: { en: "Pond & Plate", zh: "鱼塘小馆" },
-  } });
-  assert.equal(document.querySelector("#title").value, "鱼塘小馆");
-  assert.equal(document.querySelector('[data-language="en"]').value, "Pond & Plate");
-  document.querySelector("#description").value = "新的玩法简介";
-  document.querySelector("#configure").click(); await tick();
-  assert.equal(calls.at(-1).params.presentation.description, "新的玩法简介");
-  assert.equal(calls.at(-1).params.presentation.localizedTitles.en, "Pond & Plate");
-  assert.equal(calls.at(-1).params.presentation.title, "鱼塘小馆");
-});
-async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined) {
+async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined, delivery = false) {
   const dom = new JSDOM("<!doctype html><body></body>");
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },
     server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [], ...overrides };
@@ -320,7 +194,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     if (method === "project.directories") return { ok: true, value: { path: params.path,
       directories: ({ ".": ["games", "empty"], games: ["鱼塘 小馆"], "games/鱼塘 小馆": [], empty: [] })[params.path] ?? [] } };
     if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
-    if (method === "status") return { ok: true, value: { server: state.server, connected: true, accountId: "owner" } };
+    if (method === "status") return { ok: true, value: { server: state.server, connected: true, sourcePush: true, accountId: "owner" } };
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];
@@ -328,7 +202,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     return { ok: true, value: { state: structuredClone(state), files: [{ path: "<script>file</script>", size: 10 }], active: false,
       ...(method === "project.inspect" ? { localChanges: state.phase === "ready" ? 0 : 1, cloudChanged: false } : {}) } };
   } };
-  const view = new SyncView(dom.window.document.body, bridge);
+  const view = new SyncView(dom.window.document.body, bridge, delivery);
   t.after(() => { view.dispose(); dom.window.close(); });
   await view.start();
   return { document: dom.window.document, calls, state, view };
@@ -365,14 +239,14 @@ test("binding card marks unfinished downloads and old bindings without inventing
   assert.equal(document.querySelector("#binding-name").textContent, "云端游戏名称待刷新");
 });
 
-test("upload remains separate from publishing and displays the staging destination", async t => {
+test("personal push sends only the source action and displays the staging destination", async t => {
   const { document, calls } = await setup(t);
   assert.match(document.querySelector("#environment").textContent, /zero-staging/);
-  assert.equal(document.querySelector("#publish").disabled, true);
+  assert.equal(document.querySelector("#publish"), null);
   assert.equal(document.querySelector("#files script"), null);
   document.querySelector("#upload").click(); await tick();
   assert.equal(calls.filter(call => call.method === "task.start").length, 1);
-  assert.equal(calls.at(-1).params.action, "upload");
+  assert.equal(calls.at(-1).params.action, "push");
   assert.equal(calls.some(call => call.method === "publish"), false);
   assert.equal(document.querySelector("#upload").disabled, true);
 });
@@ -385,7 +259,7 @@ test("text conflict choices preserve user text and prevent upload until resolved
   assert.equal(document.querySelector(".conflict img"), null);
   document.querySelector(".conflict textarea").value = "resolved text";
   buttons.find(button => button.textContent === "保存编辑").click(); await tick();
-  assert.deepEqual(calls.at(-1).params, { project: ".", path: "src/game.js", choice: "manual", content: "resolved text" });
+  assert.deepEqual(calls.at(-1).params, { project: ".", environment: "https://zero-staging.alayalab.ai", path: "src/game.js", choice: "manual", content: "resolved text" });
   assert.equal(document.querySelectorAll(".conflict").length, 0);
   assert.equal(document.querySelector("#resume").disabled, false);
 });
@@ -499,20 +373,6 @@ test("a cloud inspection failure keeps the selected local project accessible for
 });
 
 
-test("inspection fills newly detected presentation after selecting a legacy project", async t => {
-  let selected;
-  const { document, state } = await setup(t, {}, 0, (method, params) => {
-    if (params.project !== "games") return undefined;
-    if (method === "task.poll") return { ok: true, value: { state: selected } };
-    if (method === "project.inspect") return { ok: true, value: { state: { ...selected, title: "Detected", presentation: { title: "Detected", description: "New description", language: "en", localizedTitles: {} } } } };
-  });
-  selected = { ...state, projectId: "legacy", title: "Old title", presentation: undefined };
-  document.querySelector("#project").value = "games";
-  document.querySelector("#inspect").click(); await tick();
-  assert.equal(document.querySelector("#title").value, "Detected");
-  assert.equal(document.querySelector("#description").value, "New description");
-});
-
 
 test("the elapsed clock does not rewrite unchanged screen reader announcements", async t => {
   const { document, view, state } = await setup(t, { phase: "ready", serverStatus: "ready", localApplyStatus: "local_changes" });
@@ -526,4 +386,30 @@ test("the elapsed clock does not rewrite unchanged screen reader announcements",
   assert.equal(phase.firstChild, phaseText);
   assert.equal(alert.firstChild, alertText);
   assert.equal(document.querySelector("#connection-error").firstChild, connectionText);
+});
+
+
+test("bound project opens its cloud room in the selected environment", async t => {
+  const { document, calls } = await setup(t, { binding: { gameId: "game", roomPath: "/coop/game" } });
+  document.querySelector("#room").click(); await tick();
+  const call = calls.find(call => call.method === "open.room");
+  assert.equal(call.params.environment, "https://zero-staging.alayalab.ai");
+  assert.equal(call.params.project, ".");
+});
+
+
+test("migrated helper state exposes no personal scope, conflict or recovery actions", async t => {
+  const { document, view, state } = await setup(t, { binding: { helpRequestId: "help_1", gameId: "game", roomPath: "/coop/game" }, phase: "conflicts", recoveryRequired: true, conflicts: ["index.html"] });
+  assert.equal(document.querySelector("#help-migration").hidden, false);
+  assert.equal(document.querySelector("#nav-settings").disabled, true);
+  assert.equal(document.querySelector("#sync-operations").hidden, true);
+  view.render(state, false);
+  assert.equal(document.querySelector("#sync-operations").hidden, true);
+  assert.equal(document.querySelector("#room").disabled, true);
+});
+
+test("delivery can return to its lobby when the selected environment is unavailable", async t => {
+  const { document, calls } = await setup(t, {}, 0, method => method === "status" ? { ok: false, error: { message: "offline" } } : undefined, true);
+  document.querySelector("#back-lobby").click(); await tick();
+  assert.equal(calls.some(call => call.method === "help.lobby"), true);
 });
