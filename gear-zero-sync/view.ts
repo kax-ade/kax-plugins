@@ -100,7 +100,7 @@ export class SyncView {
       <details id="task-log"><summary>任务日志</summary><pre id="log"></pre></details>
       <div class="toolbar"><button id="recover" class="quiet" hidden>恢复中断的本地写回</button><button id="diagnostics" class="quiet" hidden>查看诊断信息</button></div>
       <pre id="diagnostic-info" tabindex="0" hidden></pre></section>
-      <section><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
+      <section id="publish-section"><h2>03 <span>准备好后，再公开</span></h2><p class="muted">上传保持私有；公开链接继续使用上次发布的版本。</p><div class="toolbar"><button id="publish">发布到 Arcade</button><button id="play">打开公开游戏</button><button id="unbind" class="quiet">解除本地绑定</button></div></section>
       <footer>macOS 本机 · Godot / Vite / HTML</footer></main>`;
     const on = (id: string, run: () => Promise<unknown>) => this.el<HTMLButtonElement>(id).onclick = () => { void this.action(run); };
     this.el("cloud-picker").after(this.el("directory-picker"));
@@ -460,7 +460,10 @@ export class SyncView {
     this.el<HTMLButtonElement>("play").disabled = !state.binding?.pageUrl;
     const failed = ["failed", "cancelled"].includes(state.serverStatus ?? "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!state.serverJob && !failed;
-    this.el("upload").textContent = failed ? "重新上传" : "一键打包上传";
+    this.el("upload").textContent = binding?.helpRequestId ? "回传源码与试玩" : failed ? "重新上传" : "一键打包上传";
+    this.el("publish-section").hidden = !!binding?.helpRequestId;
+    this.el("room").hidden = !!binding?.helpRequestId;
+    if (binding?.helpRequestId) this.el("binding-detail").textContent = "此房间正由你协助。回传完成后，请在房间协助大厅填写说明并归还。";
     this.el<HTMLButtonElement>("resume").disabled ||= failed || !!state.recoveryRequired;
     this.el("resume").textContent = state.localApplyStatus === "pending" ? "完成本地同步" : "继续 / 重试";
     this.el("recover").hidden = !state.recoveryRequired;
@@ -504,7 +507,7 @@ export class SyncView {
     this.el("version").textContent = head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
       : uploaded ? "文件已上传" : "尚未上传";
     this.el("progress-card").hidden = !busy;
-    this.el("open-result").hidden = !cloudReady;
+    this.el("open-result").hidden = !!this.state?.binding?.helpRequestId || !cloudReady;
     this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
     this.el("cancel").hidden = pendingLocal || ["queued", "committing", "recovering", "ready"].includes(s.serverStatus ?? "")
       || (finalizing && !s.serverStatus);

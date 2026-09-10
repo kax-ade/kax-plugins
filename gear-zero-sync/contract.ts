@@ -1,15 +1,19 @@
 export const PLUGIN_ID = "gear-zero-sync";
 export const EDITOR_ID = "gear-zero-sync.editor";
+export const HELP_EDITOR_ID = "gear-zero-sync.help";
+export const HELP_METHODS = ["status", "auth.start", "auth.poll", "auth.logout", "help.list", "help.detail", "help.profile", "help.claim", "help.release", "help.complete", "help.messages", "help.message", "help.attachment", "help.download", "help.forget", "help.project", "help.resume", "help.recover"] as const;
+export type HelpRequest = { id: string; gameId: string; castleId: string; title: string; roomName: string; engine: string; description: string; status: string; helperId?: string; helperName?: string; summary: string; busy: boolean; createdAt: string; resultVersionId?: string; requesterId?: string; requester?: { displayName: string | null; avatarSeed?: string | null }; bountyCoins?: number; settlementStatus?: "free" | "held" | "paid" | "refunded" };
 export const METHODS = ["status", "games.list", "presentation.localize", "auth.start", "auth.poll", "auth.logout", "project.inspect", "project.excludedStats", "project.directories", "project.configure", "project.unbind", "scope.confirm", "task.start", "task.poll", "task.cancel", "conflict.read", "conflict.resolve", "recover", "publish", "open.room", "open.play"] as const;
 export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: string };
 export type CloudGame = { gameId: string; title: string; engine: string; updatedAt: string; busy: boolean; hasSource: boolean };
 export type FileProgress = { completedFiles: number; totalFiles: number; completedBytes: number; totalBytes: number };
 export type CloudProgress = FileProgress & { stage: string; startedAt: string; stageStartedAt: string; updatedAt: string };
 export type State = {
+  helpImportId?: string;
   titleHint?: string;
   presentation?: { title: string; language: string; description: string; localizedTitles: Record<string, string> } | null;
   projectId: string; build: Build; title: string; configured: boolean; server: string; phase: string;
-  operation?: string | null; head?: string; binding?: { gameId: string; title?: string; roomPath: string; versionId?: string; pageUrl?: string; head?: string };
+  operation?: string | null; head?: string; binding?: { helpRequestId?: string; gameId: string; title?: string; roomPath: string; versionId?: string; pageUrl?: string; head?: string };
   action?: string; error?: string; log: string[]; conflicts: string[]; serverJob?: string;
   accountId?: string; progress?: CloudProgress | null; uploadProgress?: FileProgress | null;
   uploadUpdatedAt?: number | null;
