@@ -1,8 +1,8 @@
 {
   "id": "gear-zero-help",
-  "name": "Gear Zero Help · 接单助手",
+  "name": "Gear Zero Assistant",
   "version": "0.2.1",
-  "description": "承接游戏开发协助，下载到本地修改，回传源码与私有试玩并归还。",
+  "description": "Help creators develop games: edit locally, deliver source and private playable versions, and return the room.",
   "permissions": [
     "storage",
     "downloads"
@@ -11,7 +11,7 @@
     {
       "kind": "editor",
       "id": "gear-zero-help.editor",
-      "title": "接单助手",
+      "title": "Gear Zero Assistant",
       "entry": "gear-zero-help.html",
       "scope": {
         "min": "machine",
@@ -21,7 +21,7 @@
     {
       "kind": "editor",
       "id": "gear-zero-help.delivery",
-      "title": "接单交付",
+      "title": "Gear Zero Assistant · Delivery",
       "entry": "gear-zero-delivery.html",
       "scope": {
         "min": "project",
@@ -31,7 +31,7 @@
     {
       "kind": "service",
       "id": "gear-zero-help.service",
-      "name": "Gear Zero Help Service",
+      "name": "Gear Zero Assistant Service",
       "scope": {
         "min": "machine",
         "max": "project"
@@ -67,7 +67,7 @@
       "key": "previewUrl",
       "kind": "text",
       "label": "PR Preview URL",
-      "placeholder": "粘贴当前 PR 评论中的 Preview 地址"
+      "placeholder": "Paste the Preview URL from the current PR comment"
     },
     {
       "key": "godotPath",

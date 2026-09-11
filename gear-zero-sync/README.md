@@ -1,4 +1,4 @@
-# Gear Zero Sync · 代码同步
+# Gear Zero Sync
 
 独立的 macOS 本机插件，包 ID `gear-zero-sync`。普通用户在“源码同步”同一页面选择工作区内目录、检查清单、创建或关联云端游戏、拉取更新和构建并上传自己的游戏。
 
@@ -48,3 +48,7 @@
 界面和契约在本包，两个包使用 `../gear-zero-shared/` 的编译期源码；每个浏览器入口构建成独立 HTML，安装后不依赖另一个包。daemon 内部共享同步、凭据和恢复引擎，分别检查插件身份、贡献入口、方法和启用状态，同一真实目录共用写入锁。
 
 `pnpm --filter @cadre/gear-zero-sync-plugin test`；daemon 的 `gear_zero_sync` 测试覆盖路径、排除规则、冲突、恢复与源码导入。Cadre 集成和 GUI 验收见 `docs/reviews/2026-09-10-zero-plugin-split.md`。普通源码同步与接单授权边界保持独立。
+
+## 界面语言
+
+支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。

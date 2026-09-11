@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
+import { translator, viewLocale } from "../gear-zero-shared/i18n.ts";
+import { en } from "../gear-zero-shared/en.ts";
 import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
@@ -214,12 +216,12 @@ test("renders the entire source manifest from a binary JSON reply", async t => {
   assert.equal(document.querySelector("#notice").textContent, "");
 });
 
-async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined, delivery = false) {
-  const dom = new JSDOM("<!doctype html><body></body>");
+async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined, delivery = false, locale = "zh-CN") {
+  const dom = new JSDOM("<!doctype html><html lang='zh-CN'><body></body></html>");
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },
     server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [], ...overrides };
   const calls = [];
-  const bridge = { async connect() {}, dispose() {}, async call(method, params) {
+  const bridge = { locale, async connect() {}, dispose() {}, async call(method, params) {
     calls.push({ method, params });
     const custom = respond(method, params);
     if (custom !== undefined) return await custom;
@@ -627,4 +629,63 @@ test("playable upload success identifies a playable version, while old source re
   assert.equal(document.querySelector("#open-result").hidden, false);
   state.operation = "legacy-source"; state.lastPush = { operationId: "legacy-source", versionId: null }; view.render(state, false);
   assert.match(document.querySelector("#phase").textContent, /源码已同步.*未构建试玩/);
+});
+
+for (const delivery of [false, true]) test(`English sync keeps names literal and confirms overwrite direction (delivery=${delivery})`, async t => {
+  const { document, view, state, calls } = await setup(t, { title: "工作区根目录 {0}", binding: { gameId: "game", title: "云端游戏", roomPath: "/coop/game" } }, 0, () => undefined, delivery, "en-US");
+  assert.equal(document.documentElement.lang, "en");
+  assert.equal(document.querySelector("#title").value, "工作区根目录 {0}");
+  assert.equal(document.querySelector("#binding-name").textContent, "云端游戏");
+  assert.match(document.querySelector("#upload").textContent, delivery ? /Deliver source/ : /Build & upload/);
+  assert.equal(document.querySelector("#environment-select").getAttribute("aria-label"), "Sync environment");
+  assert.match(document.querySelector("#preview-kind").textContent, /Static HTML/);
+  await tick(); document.querySelector("#pull").click(); await tick();
+  assert.equal(document.querySelector("#overwrite-title").textContent, "Confirm cloud → local");
+  assert.match(document.querySelector("#overwrite-scope").textContent, /overwritten or deleted/);
+  assert.match(document.querySelector("#overwrite-exclusions").textContent, /credentials and recovery folders stay local/);
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.find(c => c.method === "task.start").params.overwriteDirection, "cloud_to_local");
+  state.phase = "downloading"; state.action = "pull";
+  state.sourceRequest = { stage: "snapshot", startedAt: Date.now() - 35000, elapsedMs: null };
+  view.render(state, true);
+  assert.equal(document.querySelector("#phase").textContent, "Preparing cloud source");
+  assert.match(document.querySelector("#progress-timing").textContent, /Elapsed:/);
+  state.build.kind = "future-web";
+  view.render(state, true);
+  assert.match(document.querySelector("#preview-kind").textContent, /future-web/);
+});
+
+test("locale fallback and catalog interpolation preserve literal values", () => {
+  const dom = new JSDOM("<html><body></body></html>");
+  try {
+    assert.equal(viewLocale(dom.window.document.body, "zh-Hant"), "zh-CN");
+    assert.equal(viewLocale(dom.window.document.body, "en-GB"), "en");
+    assert.equal(viewLocale(dom.window.document.body, "ja"), "en");
+    assert.equal(translator("zh-Hans")("关闭"), "关闭");
+    assert.equal(translator("zh-TW")("关闭"), "关闭");
+    const t = translator("en");
+    assert.equal(t("已连接：{0}", "<img>{0}$&"), "Connected: <img>{0}$&");
+    assert.equal(t("__proto__"), "__proto__");
+    assert.equal(t("Unknown backend detail"), "Unknown backend detail");
+    for (const [source, translated] of Object.entries(en)) {
+      assert.deepEqual(translated.match(/\{\d+\}/g)?.sort() ?? [], source.match(/\{\d+\}/g)?.sort() ?? [], source);
+    }
+  } finally { dom.window.close(); }
+});
+
+
+test("shows connection status while awaiting the host and respects disposal", async () => {
+  const dom = new JSDOM("<html lang='en'><body></body></html>");
+  let connected;
+  const view = new SyncView(dom.window.document.body, {
+    connect: () => new Promise(resolve => { connected = resolve; }),
+    dispose() {}, async call() { throw new Error("disposed view must not call the host"); },
+  });
+  try {
+    const starting = view.start();
+    assert.equal(dom.window.document.querySelector('[role="status"]').textContent, "Connecting…");
+    view.dispose(); connected(); await starting;
+    assert.equal(dom.window.document.querySelector("main"), null);
+  } finally { view.dispose(); dom.window.close(); }
 });

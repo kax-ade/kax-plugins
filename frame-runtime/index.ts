@@ -26,7 +26,7 @@ export type BridgeIdentity = {
   pluginId: string; contributionId: string; instanceId: string;
   machineId?: string; sessionId?: string; workspacePath?: string; contextId?: string;
 };
-type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init" };
+type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init"; locale?: string };
 type Reply = BridgeIdentity & {
   type: "cadre-plugin-bridge.result" | "cadre-plugin-bridge.error" | "cadre-plugin-bridge.blob.ack";
   nonce: string; result?: unknown; message?: string; blobId?: string; seq?: number;
@@ -54,6 +54,7 @@ export function randomId(): string {
 export class CadreBridge {
   private port?: MessagePort;
   private identityValue?: BridgeIdentity;
+  private localeValue?: string;
   private readonly waiting = new Map<string, Pending>();
   private readonly label: string;
   private readonly callTimeoutMs: number;
@@ -86,6 +87,7 @@ export class CadreBridge {
         if (value.contextId !== undefined && (typeof value.contextId !== "string" || value.contextId.length === 0)) return;
         window.removeEventListener("message", receive);
         this.identityValue = value as Init;
+        this.localeValue = typeof value.locale === "string" ? value.locale : undefined;
         this.port = event.ports[0];
         this.port.onmessage = (reply) => this.receive(reply.data);
         this.port.start();
@@ -95,6 +97,9 @@ export class CadreBridge {
       window.addEventListener("message", receive);
     });
   }
+
+  /** Host UI locale when this pane opened. Reopen the pane after changing the host language. */
+  get locale(): string | undefined { return this.localeValue; }
 
   get sessionId(): string | undefined { return this.identityValue?.sessionId; }
   /**

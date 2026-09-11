@@ -14,6 +14,6 @@
     "jsdom": "^24.0.0"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test view.test.mjs download.test.mjs"
+    "test": "node --import tsx --test view.test.mjs download.test.mjs"
   }
 }

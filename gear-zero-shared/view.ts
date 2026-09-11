@@ -1,12 +1,15 @@
+import { translator, viewLocale, type Translate } from "./i18n.js";
 import type { CloudGame, Reply, State } from "./types.js";
 
-type Bridge = { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
+type Bridge = { readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
 const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
 const languages = [["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"]];
 const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
 const buildNames = { godot: "Godot Web", npm: "npm / Vite", pnpm: "pnpm / Vite", static: "静态 HTML" };
 const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Prod"], ["http://127.0.0.1:8082", "本地测试"]];
 export class SyncView {
+  private locale: "en" | "zh-CN" = "en";
+  private t: Translate = translator("en");
   private environment?: string;
   private environmentRequest = 0;
   private environmentReady = true;
@@ -47,32 +50,33 @@ export class SyncView {
   private bridge: Bridge;
   constructor(root: HTMLElement, bridge: Bridge, delivery = false) { this.root = root; this.bridge = bridge; this.delivery = delivery; }
   private el<T extends HTMLElement>(id: string): T { return this.root.querySelector(`#${id}`)!; }
-  private notice(message: string) { this.el("notice").textContent = message; }
+  private notice(message: string) { this.el("notice").textContent = this.t(message); }
   private mode() { return this.state?.binding || this.el<HTMLInputElement>("mode-existing").checked ? "existing" : "create"; }
-  private folderName() { return this.localPath?.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) || (this.project === "." ? this.state?.titleHint || this.workspaceName || "工作区根目录" : this.project.split("/").at(-1)!); }
-  private workspaceLabel() { const name = this.workspaceName || (this.project === "." ? this.folderName() : ""); return name && name !== "工作区根目录" ? `工作区根目录（${name}）` : "工作区根目录"; }
+  private folderName() { return this.localPath?.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) || (this.project === "." ? this.state?.titleHint || this.workspaceName || this.t("工作区根目录") : this.project.split("/").at(-1)!); }
+  private workspaceLabel() { const name = this.workspaceName || (this.project === "." ? this.folderName() : ""); return name && name !== this.t("工作区根目录") ? this.t("工作区根目录（{0}）", name) : this.t("工作区根目录"); }
   private destination() {
     const binding = this.state?.binding;
     const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("existing-game").value);
-    const target = binding ? `${binding.title || "云端游戏"} · ${binding.gameId}`
-      : this.mode() === "existing" ? game ? `${game.title} · ${game.gameId}` : "请选择已有项目"
-      : `新建私有项目 · ${this.el<HTMLInputElement>("title").value.trim() || "名称待填写"}`;
-    return `${target} · ${environments.find(([url]) => url === this.environment)?.[1] || "PR Preview"}`;
+    const target = binding ? `${binding.title || this.t("云端游戏")} · ${binding.gameId}`
+      : this.mode() === "existing" ? game ? `${game.title} · ${game.gameId}` : this.t("请选择已有项目")
+      : this.t("新建私有项目 · {0}", this.el<HTMLInputElement>("title").value.trim() || this.t("名称待填写"));
+    return `${target} · ${this.t(environments.find(([url]) => url === this.environment)?.[1] || "PR Preview")}`;
   }
   private finishOverwrite(accepted: boolean) {
     const resolve = this.overwriteResolve;
     this.overwriteResolve = undefined; this.overwriteIdentity = undefined;
-    this.el("overwrite-review").hidden = true;
+    const review = this.root.querySelector<HTMLElement>("#overwrite-review");
+    if (review) review.hidden = true;
     if (this.state) this.render(this.state, this.active);
     resolve?.(accepted);
   }
   private async confirmOverwrite(direction: "upload" | "pull") {
-    this.el("overwrite-title").textContent = direction === "upload" ? "确认本地 → 云端" : "确认云端 → 本地";
-    this.el("overwrite-target").textContent = `${this.folderName()}（${this.project}） ↔ ${this.destination()}`;
+    this.el("overwrite-title").textContent = direction === "upload" ? this.t("确认本地 → 云端") : this.t("确认云端 → 本地");
+    this.el("overwrite-target").textContent = `${this.t("{0}（{1}）", this.folderName(), this.project)} ↔ ${this.destination()}`;
     this.el("overwrite-scope").textContent = direction === "upload"
-      ? `${this.el("preview-files").textContent}。${this.state?.binding ? "Web 构建通过后，云端受管理源码将被完整替换，云端独有的受管理文件会被删除，并新增私有试玩版本。" : "Web 构建通过后创建私有项目，上传源码与试玩。"}`
-      : `云端受管理源码将完整写入 ${this.localPath || this.folderName()}；本地新增或修改的受管理文件会被覆盖或删除。`;
-    this.el("overwrite-exclusions").textContent = `${this.el("excluded").textContent} Git 历史、依赖缓存、凭据和恢复目录保留在本地。云端历史版本保留。`;
+      ? `${this.el("preview-files").textContent}${this.locale === "zh-CN" ? "。" : ". "}${this.state?.binding ? this.t("Web 构建通过后，云端受管理源码将被完整替换，云端独有的受管理文件会被删除，并新增私有试玩版本。") : this.t("Web 构建通过后创建私有项目，上传源码与试玩。")}`
+      : this.t("云端受管理源码将完整写入 {0}；本地新增或修改的受管理文件会被覆盖或删除。", this.localPath || this.folderName());
+    this.el("overwrite-exclusions").textContent = this.t("{0} Git 历史、依赖缓存、凭据和恢复目录保留在本地。云端历史版本保留。", this.el("excluded").textContent);
     this.el("overwrite-review").hidden = false;
     this.overwriteIdentity = JSON.stringify([this.project, this.environment, this.state?.binding, this.state?.head]);
     return new Promise<boolean>(resolve => {
@@ -82,17 +86,17 @@ export class SyncView {
     });
   }
   private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
-    if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help"].includes(method)) throw new Error("请先切回可用环境，或更新 Gear Cadre 后重试。");
+    if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help"].includes(method)) throw new Error(this.t("请先切回可用环境，或更新 Gear Cadre 后重试。"));
     const project = params.project ?? this.project;
     const environmentRequest = this.environmentRequest;
     const statusRequest = method === "status" ? ++this.statusRequest : 0;
     const response = await this.bridge.call(method, { project, ...params, ...(this.environment ? { environment: this.environment } : {}) });
-    if (this.disposed || environmentRequest !== this.environmentRequest) throw new Error("环境已切换，已忽略旧响应。");
+    if (this.disposed || environmentRequest !== this.environmentRequest) throw new Error(this.t("环境已切换，已忽略旧响应。"));
     const binary = response as { encoding?: string; bytes?: ArrayBuffer };
     const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
       ? JSON.parse(new TextDecoder().decode(binary.bytes)) : response) as { ok: boolean; value?: Reply; error?: { message: string } };
     if (!envelope.ok) {
-      const message = envelope.error?.message ?? "插件请求失败";
+      const message = this.t(envelope.error?.message ?? "插件请求失败");
       if (method === "project.inspect" && !this.disposed && project === this.project) {
         this.manifest = undefined; this.el("file-summary").textContent = message; this.el("files").replaceChildren();
         if (this.state) this.render(this.state, this.active);
@@ -104,9 +108,9 @@ export class SyncView {
       this.environment = result.server ?? result.state!.server;
       this.account({ ...result, server: this.environment });
     }
-    if (this.environment && (result.server && result.server !== this.environment || result.state && result.state.server !== this.environment)) throw new Error("账号或环境已变化：服务返回了其他环境的数据，请更新 Gear Cadre 后重试。");
+    if (this.environment && (result.server && result.server !== this.environment || result.state && result.state.server !== this.environment)) throw new Error(this.t("账号或环境已变化：服务返回了其他环境的数据，请更新 Gear Cadre 后重试。"));
     if (!this.environmentReady && method === "task.poll") {
-      if (result.environmentSelection !== true || !result.state) throw new Error("当前 Gear Cadre 尚不支持面板环境切换，请更新后重试。");
+      if (result.environmentSelection !== true || !result.state) throw new Error(this.t("当前 Gear Cadre 尚不支持面板环境切换，请更新后重试。"));
       this.environmentReady = true;
     }
     if (statusRequest > this.appliedStatusRequest && !this.disposed) {
@@ -114,7 +118,7 @@ export class SyncView {
       const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
       this.connected = result.connected === true; this.playableUpload = result.playableUpload === true; this.account(result);
       if (this.accountKey && this.accountKey !== accountKey) {
-        this.clearGames("账号或环境已变化，请刷新游戏列表。");
+        this.clearGames(this.t("账号或环境已变化，请刷新游戏列表。"));
         if (this.overwriteResolve) this.finishOverwrite(false);
       }
       this.accountKey = accountKey;
@@ -131,68 +135,74 @@ export class SyncView {
     finally { --this.pendingActions; if (!this.disposed) { if (this.state) this.render(this.state, this.active); else this.environmentControls(); } }
   }
   async start() {
+    this.root.innerHTML = `<p role="status">${this.t("正在连接…")}</p>`;
+    await this.bridge.connect();
+    if (this.disposed) return;
+    this.locale = viewLocale(this.root, this.bridge.locale);
+    this.t = translator(this.locale);
+    this.root.ownerDocument.documentElement.lang = this.locale;
     this.root.innerHTML = `<div class="app-shell">
-      <aside class="sidebar"><div class="brand"><span class="brand-mark">G</span><div><strong>Gear Zero</strong><small>${this.delivery ? "Help · 接单助手" : "Sync · 代码同步"}</small></div><button class="icon-button sidebar-close" id="menu-close" aria-label="关闭菜单">×</button></div>
-        <nav class="side-nav" aria-label="插件导航"><p class="nav-label">工作空间</p><button class="nav-item active" id="nav-sync">↔ <span>${this.delivery ? "交付与回传" : "源码同步"}</span></button><button class="nav-item" id="nav-settings" hidden>⚙ <span>项目设置</span></button>${this.delivery ? '<button class="nav-item" id="back-lobby">↖ <span>返回接单大厅</span></button>' : ''}</nav>
-        <div class="side-project"><span class="project-icon">⌘</span><div><small>当前项目</small><strong id="side-project-name">选择项目目录</strong></div></div><div class="side-footer"><span class="status-dot"></span><span id="environment">正在连接…</span></div></aside>
-      <button class="sidebar-scrim" id="menu-scrim" aria-label="关闭菜单" hidden></button>
-      <main class="main-panel"><header class="topbar"><div class="topbar-title"><button class="icon-button menu-button" id="menu-open" aria-label="打开菜单">☰</button><span id="current-path">读取项目…</span><strong id="breadcrumb">${this.delivery ? "交付与回传" : "源码同步"}</strong></div><div class="account-actions"><select id="environment-select" aria-label="同步环境" disabled>${environments.map(([url,label]) => `<option value="${url}">${label}</option>`).join("")}</select><span id="account">尚未连接账号</span><button id="connect">连接账号</button><button id="logout" class="quiet">退出</button></div></header>
-      <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">${this.delivery ? "PROJECT DELIVERY" : "SOURCE SYNC"}</p><h1 id="page-title">${this.delivery ? "交付与回传" : "源码同步"}</h1><p id="page-description">${this.delivery ? "完成本地修改，回传源码与私有试玩。" : "构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。"}</p></div>${this.delivery ? '<button id="cloud-open" hidden></button>' : '<button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">↓ 从 Gear Zero 下载</button>'}</div>
-      <p id="device-code" role="status"></p><button id="environment-retry" hidden>重试连接</button><p id="notice" role="alert" aria-live="polite"></p><p id="upload-blocker" role="status" hidden></p>
+      <aside class="sidebar"><div class="brand"><span class="brand-mark">G</span><div><strong>Gear Zero</strong><small>${this.delivery ? "Assistant" : "Sync"}</small></div><button class="icon-button sidebar-close" id="menu-close" aria-label="${this.t("关闭菜单")}">×</button></div>
+        <nav class="side-nav" aria-label="${this.t("插件导航")}"><p class="nav-label">${this.t("工作空间")}</p><button class="nav-item active" id="nav-sync">↔ <span>${this.delivery ? this.t("交付与回传") : this.t("源码同步")}</span></button><button class="nav-item" id="nav-settings" hidden>⚙ <span>${this.t("项目设置")}</span></button>${this.delivery ? `<button class="nav-item" id="back-lobby">↖ <span>${this.t("返回接单大厅")}</span></button>` : ''}</nav>
+        <div class="side-project"><span class="project-icon">⌘</span><div><small>${this.t("当前项目")}</small><strong id="side-project-name">${this.t("选择项目目录")}</strong></div></div><div class="side-footer"><span class="status-dot"></span><span id="environment">${this.t("正在连接…")}</span></div></aside>
+      <button class="sidebar-scrim" id="menu-scrim" aria-label="${this.t("关闭菜单")}" hidden></button>
+      <main class="main-panel"><header class="topbar"><div class="topbar-title"><button class="icon-button menu-button" id="menu-open" aria-label="${this.t("打开菜单")}">☰</button><span id="current-path">${this.t("读取项目…")}</span><strong id="breadcrumb">${this.delivery ? this.t("交付与回传") : this.t("源码同步")}</strong></div><div class="account-actions"><select id="environment-select" aria-label="${this.t("同步环境")}" disabled>${environments.map(([url,label]) => `<option value="${url}">${this.t(label)}</option>`).join("")}</select><span id="account">${this.t("尚未连接账号")}</span><button id="connect">${this.t("连接账号")}</button><button id="logout" class="quiet">${this.t("退出")}</button></div></header>
+      <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">${this.delivery ? "PROJECT DELIVERY" : "SOURCE SYNC"}</p><h1 id="page-title">${this.delivery ? this.t("交付与回传") : this.t("源码同步")}</h1><p id="page-description">${this.delivery ? this.t("完成本地修改，回传源码与私有试玩。") : this.t("构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。")}</p></div>${this.delivery ? '<button id="cloud-open" hidden></button>' : `<button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">${this.t("↓ 从 Gear Zero 下载")}</button>`}</div>
+      <p id="device-code" role="status"></p><button id="environment-retry" hidden>${this.t("重试连接")}</button><p id="notice" role="alert" aria-live="polite"></p><p id="upload-blocker" role="status" hidden></p>
       <div>      <div id="cloud-picker" class="directory-picker" hidden>
-        <h2><span>选择云端游戏</span></h2><p class="muted">下载有编辑权限的游戏源码，在本地继续开发。</p>
-        <div class="row"><label>搜索游戏<input id="cloud-search" type="search" placeholder="输入游戏名称" /></label><button id="cloud-refresh">刷新列表</button></div>
-        <p id="cloud-status" class="muted" role="status"></p><label>云端游戏<select id="cloud-games" size="5" aria-label="云端游戏"></select></label>
+        <h2><span>${this.t("选择云端游戏")}</span></h2><p class="muted">${this.t("下载有编辑权限的游戏源码，在本地继续开发。")}</p>
+        <div class="row"><label>${this.t("搜索游戏")}<input id="cloud-search" type="search" placeholder="${this.t("输入游戏名称")}" /></label><button id="cloud-refresh">${this.t("刷新列表")}</button></div>
+        <p id="cloud-status" class="muted" role="status"></p><label>${this.t("云端游戏")}<select id="cloud-games" size="5" aria-label="${this.t("云端游戏")}"></select></label>
         <p id="cloud-detail" class="muted"></p>
-        <div class="row"><label>下载到工作区内的父目录<input id="cloud-parent" value="." /></label><button id="cloud-browse">选择父目录…</button></div>
-        <label>新目录名称<input id="cloud-name" maxlength="100" /></label>
-        <div class="toolbar"><button id="cloud-download" class="primary" disabled>下载并关联</button><button id="cloud-close" class="quiet">收起</button></div>
+        <div class="row"><label>${this.t("下载到工作区内的父目录")}<input id="cloud-parent" value="." /></label><button id="cloud-browse">${this.t("选择父目录…")}</button></div>
+        <label>${this.t("新目录名称")}<input id="cloud-name" maxlength="100" /></label>
+        <div class="toolbar"><button id="cloud-download" class="primary" disabled>${this.t("下载并关联")}</button><button id="cloud-close" class="quiet">${this.t("收起")}</button></div>
       </div>
 </div>
-      <section id="help-migration" hidden><h2>此项目属于接单协助</h2><p>在接单助手中继续回传源码与试玩。</p><button id="open-help" class="primary">打开接单交付面板</button></section>
-      <div data-page="sync"><section class="binding" aria-label="当前项目的云端关联"><div class="section-heading"><span class="section-icon">☁</span><div><h2>当前项目</h2><p>本地目录与云端项目的关联</p></div><span id="binding-status" class="pill" role="status">正在读取…</span></div><div class="binding-heading"><div><h3 id="binding-name" hidden></h3><p id="binding-detail" class="muted"></p></div><button id="room">打开云端游戏 ↗</button></div></section>
-      <section id="configuration"><div class="section-heading"><span class="section-icon">⌘</span><div><h2>本地项目</h2><p>检查源码，选择同步目标，再确认上传清单。</p></div></div>
-        <div class="project-identity"><div><h3 id="project-name">读取项目…</h3><small id="project-relative" class="muted">工作区相对路径：.</small></div><div class="toolbar"><button id="browse" class="quiet" aria-expanded="false" aria-controls="directory-picker">更换目录</button><button id="inspect">检查项目</button></div></div>
-        <details class="path-settings"><summary>手动输入目录</summary><label>工作区相对路径<input id="project" value="." /></label></details>
-        <fieldset id="project-mode" class="target-cards"><legend>上传到哪里</legend>
-          <label class="target-card"><input type="radio" name="sync-target" id="mode-create" value="create" checked /><span><strong>上传到新的 Gear Zero 私有项目</strong><small>首次上传时创建，后续更新同一项目。</small></span></label>
-          <label class="target-card"><input type="radio" name="sync-target" id="mode-existing" value="existing" /><span><strong>关联已有项目并同步</strong><small>选择有编辑权限的云端游戏。</small></span></label>
+      <section id="help-migration" hidden><h2>${this.t("此项目属于接单协助")}</h2><p>${this.t("在接单助手中继续回传源码与试玩。")}</p><button id="open-help" class="primary">${this.t("打开接单交付面板")}</button></section>
+      <div data-page="sync"><section class="binding" aria-label="${this.t("当前项目的云端关联")}"><div class="section-heading"><span class="section-icon">☁</span><div><h2>${this.t("当前项目")}</h2><p>${this.t("本地目录与云端项目的关联")}</p></div><span id="binding-status" class="pill" role="status">${this.t("正在读取…")}</span></div><div class="binding-heading"><div><h3 id="binding-name" hidden></h3><p id="binding-detail" class="muted"></p></div><button id="room">${this.t("打开云端游戏 ↗")}</button></div></section>
+      <section id="configuration"><div class="section-heading"><span class="section-icon">⌘</span><div><h2>${this.t("本地项目")}</h2><p>${this.t("检查源码，选择同步目标，再确认上传清单。")}</p></div></div>
+        <div class="project-identity"><div><h3 id="project-name">${this.t("读取项目…")}</h3><small id="project-relative" class="muted">${this.t("工作区相对路径：.")}</small></div><div class="toolbar"><button id="browse" class="quiet" aria-expanded="false" aria-controls="directory-picker">${this.t("更换目录")}</button><button id="inspect">${this.t("检查项目")}</button></div></div>
+        <details class="path-settings"><summary>${this.t("手动输入目录")}</summary><label>${this.t("工作区相对路径")}<input id="project" value="." /></label></details>
+        <fieldset id="project-mode" class="target-cards"><legend>${this.t("上传到哪里")}</legend>
+          <label class="target-card"><input type="radio" name="sync-target" id="mode-create" value="create" checked /><span><strong>${this.t("上传到新的 Gear Zero 私有项目")}</strong><small>${this.t("首次上传时创建，后续更新同一项目。")}</small></span></label>
+          <label class="target-card"><input type="radio" name="sync-target" id="mode-existing" value="existing" /><span><strong>${this.t("关联已有项目并同步")}</strong><small>${this.t("选择有编辑权限的云端游戏。")}</small></span></label>
         </fieldset>
-        <div id="existing-game-wrap" hidden><label>已有项目<select id="existing-game" aria-label="已有 Gear Zero 项目"></select></label><p id="existing-status" class="muted" role="status"></p><button id="existing-refresh" class="quiet">刷新项目列表</button></div>
+        <div id="existing-game-wrap" hidden><label>${this.t("已有项目")}<select id="existing-game" aria-label="${this.t("已有 Gear Zero 项目")}"></select></label><p id="existing-status" class="muted" role="status"></p><button id="existing-refresh" class="quiet">${this.t("刷新项目列表")}</button></div>
         <p id="target-summary" class="muted"></p>
-        <label>项目名称<input id="title" maxlength="40" aria-describedby="title-source" /></label><p id="title-source" class="muted"></p><p id="supported-languages" class="muted"></p>
-        <details id="advanced"><summary>高级设置 · 名称与简介</summary><p class="muted">各语言名称默认沿用主名称；保留游戏已有名称，不自动翻译。</p>
-          <label>主名称语言<select id="language">${languages.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
-          <label>游戏简介<textarea id="description" maxlength="2000" rows="3"></textarea></label>
+        <label>${this.t("项目名称")}<input id="title" maxlength="40" aria-describedby="title-source" /></label><p id="title-source" class="muted"></p><p id="supported-languages" class="muted"></p>
+        <details id="advanced"><summary>${this.t("高级设置 · 名称与简介")}</summary><p class="muted">${this.t("各语言名称默认沿用主名称；保留游戏已有名称，不自动翻译。")}</p>
+          <label>${this.t("主名称语言")}<select id="language">${languages.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+          <label>${this.t("游戏简介")}<textarea id="description" maxlength="2000" rows="3"></textarea></label>
           <div class="grid">${languages.map(([value, label]) => `<label>${label}<input id="name-${value}" maxlength="40" /></label>`).join("")}</div>
         </details>
-        ${this.delivery ? '<div class="grid"><label>构建方式<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">静态 HTML</option></select></label><label>试玩产物目录<input id="output" value="dist" /></label></div>' : '<div class="build-summary"><span>构建类型</span><strong id="kind-label">等待识别</strong><span class="pill">自动识别</span></div>'}
-        <div class="compact-section"><details><summary id="file-summary">检查项目后查看源码清单</summary><ul id="files"></ul></details><p id="excluded" class="muted"></p><details><summary>查看排除范围</summary><pre id="ignore-rules">项目尚未配置 .gitignore。</pre><p class="muted">源码不含 Git 历史、依赖缓存、构建产物和凭据文件。</p></details><button id="excluded-stats" class="quiet" hidden>重新统计排除文件</button><p id="excluded-size" class="muted" role="status"></p></div>
-        <div class="save-bar"><span id="configure-hint">确认项目与源码清单。</span><button id="configure">确认清单</button></div><button id="unbind" class="quiet" hidden>解除本地绑定</button>
+        ${this.delivery ? `<div class="grid"><label>${this.t("构建方式")}<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">${this.t("静态 HTML")}</option></select></label><label>${this.t("试玩产物目录")}<input id="output" value="dist" /></label></div>` : `<div class="build-summary"><span>${this.t("构建类型")}</span><strong id="kind-label">${this.t("等待识别")}</strong><span class="pill">${this.t("自动识别")}</span></div>`}
+        <div class="compact-section"><details><summary id="file-summary">${this.t("检查项目后查看源码清单")}</summary><ul id="files"></ul></details><p id="excluded" class="muted"></p><details><summary>${this.t("查看排除范围")}</summary><pre id="ignore-rules">${this.t("项目尚未配置 .gitignore。")}</pre><p class="muted">${this.t("源码不含 Git 历史、依赖缓存、构建产物和凭据文件。")}</p></details><button id="excluded-stats" class="quiet" hidden>${this.t("重新统计排除文件")}</button><p id="excluded-size" class="muted" role="status"></p></div>
+        <div class="save-bar"><span id="configure-hint">${this.t("确认项目与源码清单。")}</span><button id="configure">${this.t("确认清单")}</button></div><button id="unbind" class="quiet" hidden>${this.t("解除本地绑定")}</button>
       </section>
-      <section id="sync-operations"><div class="section-heading"><span class="section-icon">↔</span><div><h2>${this.delivery ? "交付进度" : "源码同步"}</h2><p>${this.delivery ? "回传成功后，回到大厅填写说明并归还。" : "上传完整源码覆盖云端，或用云端版本覆盖本地。"}</p></div></div>
-      <div id="upload-preview" class="upload-preview" role="region" aria-label="上传前预览"><h3>上传前预览</h3><dl><dt>本地项目</dt><dd id="preview-name"></dd><dt>目标</dt><dd id="preview-target"></dd><dt>方向</dt><dd>本地 → 云端</dd><dt>源码范围</dt><dd id="preview-files">等待检查项目</dd><dt>排除文件</dt><dd id="preview-excluded">等待统计</dd><dt>构建类型</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? "回传源码与私有试玩，不发布公开游戏。" : "先构建 Web，再上传源码与私有试玩；构建失败不会上传，不发布公开游戏。"}</p></div>
-      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? "回传源码与试玩" : "构建并上传（本地覆盖云端）"}</button><button id="pull" aria-describedby="pull-hint">拉取云端源码（覆盖本地）</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
+      <section id="sync-operations"><div class="section-heading"><span class="section-icon">↔</span><div><h2>${this.delivery ? this.t("交付进度") : this.t("源码同步")}</h2><p>${this.delivery ? this.t("回传成功后，回到大厅填写说明并归还。") : this.t("上传完整源码覆盖云端，或用云端版本覆盖本地。")}</p></div></div>
+      <div id="upload-preview" class="upload-preview" role="region" aria-label="${this.t("上传前预览")}"><h3>${this.t("上传前预览")}</h3><dl><dt>${this.t("本地项目")}</dt><dd id="preview-name"></dd><dt>${this.t("目标")}</dt><dd id="preview-target"></dd><dt>${this.t("方向")}</dt><dd>${this.t("本地 → 云端")}</dd><dt>${this.t("源码范围")}</dt><dd id="preview-files">${this.t("等待检查项目")}</dd><dt>${this.t("排除文件")}</dt><dd id="preview-excluded">${this.t("等待统计")}</dd><dt>${this.t("构建类型")}</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? this.t("回传源码与私有试玩，不发布公开游戏。") : this.t("先构建 Web，再上传源码与私有试玩；构建失败不会上传，不发布公开游戏。")}</p></div>
+      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? this.t("回传源码与试玩") : this.t("构建并上传（本地覆盖云端）")}</button><button id="pull" aria-describedby="pull-hint">${this.t("拉取云端源码（覆盖本地）")}</button><button id="resume">${this.t("继续 / 重试")}</button><button id="cancel" class="quiet">${this.t("取消任务")}</button></div>
       <p id="pull-hint" class="muted" role="status"></p>
-      <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="覆盖范围确认"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">确认范围并执行</button><button id="overwrite-cancel">返回检查</button></div></div>
-      <div class="status"><span id="phase" role="status">准备同步</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="同步阶段">${["上传文件","云端校验","保存源码","登记结果","完成同步"].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="当前阶段进度"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
-      <button id="open-result" hidden>打开云端游戏</button><p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
-      <div id="scope-review" class="directory-picker" hidden role="region" aria-label="确认源码同步范围">
-        <h3>确认源码同步范围</h3><p>排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。</p>
+      <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="${this.t("覆盖范围确认")}"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">${this.t("确认范围并执行")}</button><button id="overwrite-cancel">${this.t("返回检查")}</button></div></div>
+      <div class="status"><span id="phase" role="status">${this.t("准备同步")}</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="${this.t("同步阶段")}">${[this.t("上传文件"),this.t("云端校验"),this.t("保存源码"),this.t("登记结果"),this.t("完成同步")].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="${this.t("当前阶段进度")}"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
+      <button id="open-result" hidden>${this.t("打开云端游戏")}</button><p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
+      <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
+        <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
         <pre id="scope-rules"></pre><p id="scope-summary"></p>
-        <details><summary>查看退出与重新纳入同步的文件</summary><pre id="scope-paths"></pre></details>
-        <div id="scope-conflict" hidden><p id="scope-edit-hint"></p><label>规则文件<select id="scope-file"></select></label><pre id="scope-diff"></pre><textarea id="scope-editor" aria-label="编辑源码排除规则" maxlength="16384"></textarea><div class="toolbar"><button id="scope-local">使用本地规则</button><button id="scope-cloud">使用云端规则</button><button id="scope-manual">检查编辑后的规则</button></div></div>
-        <button id="scope-confirm" class="primary">确认范围并继续</button>
+        <details><summary>${this.t("查看退出与重新纳入同步的文件")}</summary><pre id="scope-paths"></pre></details>
+        <div id="scope-conflict" hidden><p id="scope-edit-hint"></p><label>${this.t("规则文件")}<select id="scope-file"></select></label><pre id="scope-diff"></pre><textarea id="scope-editor" aria-label="${this.t("编辑源码排除规则")}" maxlength="16384"></textarea><div class="toolbar"><button id="scope-local">${this.t("使用本地规则")}</button><button id="scope-cloud">${this.t("使用云端规则")}</button><button id="scope-manual">${this.t("检查编辑后的规则")}</button></div></div>
+        <button id="scope-confirm" class="primary">${this.t("确认范围并继续")}</button>
       </div>
-      <details id="task-log"><summary>任务日志</summary><pre id="log"></pre></details><div class="toolbar"><button id="recover" hidden>恢复中断的本地写回</button><button id="diagnostics" class="quiet" hidden>查看诊断信息</button></div><pre id="diagnostic-info" tabindex="0" hidden></pre></section></div>
+      <details id="task-log"><summary>${this.t("任务日志")}</summary><pre id="log"></pre></details><div class="toolbar"><button id="recover" hidden>${this.t("恢复中断的本地写回")}</button><button id="diagnostics" class="quiet" hidden>${this.t("查看诊断信息")}</button></div><pre id="diagnostic-info" tabindex="0" hidden></pre></section></div>
       <div data-page="settings" hidden>
-      <div id="directory-picker" class="directory-picker" hidden role="group" aria-label="选择项目目录">
-        <div class="toolbar"><button id="directory-root" class="quiet">工作区根目录</button><button id="directory-up" class="quiet">上一级</button></div>
+      <div id="directory-picker" class="directory-picker" hidden role="group" aria-label="${this.t("选择项目目录")}">
+        <div class="toolbar"><button id="directory-root" class="quiet">${this.t("工作区根目录")}</button><button id="directory-up" class="quiet">${this.t("上一级")}</button></div>
         <p id="directory-path"></p><p id="directory-status" class="muted" role="status"></p><div id="directory-list"></div>
-        <div class="toolbar"><button id="directory-select" class="primary" disabled>选择此目录</button><button id="directory-cancel" class="quiet">取消</button></div>
+        <div class="toolbar"><button id="directory-select" class="primary" disabled>${this.t("选择此目录")}</button><button id="directory-cancel" class="quiet">${this.t("取消")}</button></div>
       </div>
       </div>
-      <footer>Gear Zero ${this.delivery ? "Help" : "Sync"} · macOS 本机</footer></div></main></div>`;
+      <footer>Gear Zero ${this.delivery ? "Assistant" : "Sync"}${this.t(" · macOS 本机")}</footer></div></main></div>`;
     const on = (id: string, run: () => Promise<unknown>) => { const el = this.root.querySelector<HTMLElement>(`#${id}`); if (el) el.onclick = () => { void this.action(run); }; };
     on("nav-sync", async () => this.showPage("sync")); on("nav-settings", async () => this.showPage("sync"));
     this.sidebarCleanup = bindSidebar(this.root);
@@ -200,8 +210,8 @@ export class SyncView {
     this.el("cloud-picker").after(this.el("directory-picker"));
     this.el<HTMLSelectElement>("environment-select").onchange = () => { void this.switchEnvironment(); };
     this.el("environment-retry").onclick = () => { void this.switchEnvironment(); };
-    on("connect", async () => { this.clearGames("连接后刷新游戏列表。"); const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
-    on("logout", async () => { this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.connected = false; this.playableUpload = false; if (this.state) this.render(this.state, this.active); this.el("account").textContent = "尚未连接账号"; });
+    on("connect", async () => { this.clearGames(this.t("连接后刷新游戏列表。")); const result = await this.call("auth.start"); this.el("device-code").textContent = this.t("在浏览器输入设备码：{0}", result.userCode); this.pollAuth(); });
+    on("logout", async () => { this.clearGames(this.t("请先连接 Gear Zero。")); await this.call("auth.logout"); this.connected = false; this.playableUpload = false; if (this.state) this.render(this.state, this.active); this.el("account").textContent = this.t("尚未连接账号"); });
     on("cloud-open", async () => { this.el("cloud-picker").hidden = false; this.el("cloud-open").setAttribute("aria-expanded", "true"); await this.loadGames(); });
     on("cloud-close", async () => { this.clearGames(""); this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false"); });
     on("cloud-refresh", () => this.loadGames());
@@ -241,10 +251,10 @@ export class SyncView {
     on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => {
       const mode = this.mode(), gameId = this.el<HTMLSelectElement>("existing-game").value;
-      if (mode === "existing" && !this.state?.binding && !gameId) throw new Error("请选择要关联的 Gear Zero 项目。");
+      if (mode === "existing" && !this.state?.binding && !gameId) throw new Error(this.t("请选择要关联的 Gear Zero 项目。"));
       if (mode === "existing" && !this.state?.binding) {
         await this.checkCloudIdentity();
-        if (!this.cloudIdentity || !this.games.some(game => game.gameId === gameId && !game.busy)) throw new Error("账号或目标已变化，请重新选择项目。");
+        if (!this.cloudIdentity || !this.games.some(game => game.gameId === gameId && !game.busy)) throw new Error(this.t("账号或目标已变化，请重新选择项目。"));
       }
       const title = this.el<HTMLInputElement>("title").value.trim();
       const language = this.el<HTMLSelectElement>("language").value;
@@ -258,7 +268,7 @@ export class SyncView {
       if (mode === "existing" && !this.state?.binding) await this.call("project.bind", { gameId });
       this.dirty = false;
       if (this.state) this.render(this.state, this.active);
-      this.notice("清单已确认，可以开始同步。");
+      this.notice(this.t("清单已确认，可以开始同步。"));
     });
     for (const [id, action] of [["upload", this.delivery ? "upload" : "push"], ["pull", "pull"], ["resume", "resume"]]) on(id, async () => {
       this.showPage("sync");
@@ -290,8 +300,7 @@ export class SyncView {
       this.el("diagnostic-info").focus();
     });
     on("recover", () => this.call("recover"));
-    on("unbind", async () => { await this.call("project.unbind"); this.notice("本地绑定已解除，云端游戏保留。"); });
-    await this.bridge.connect();
+    on("unbind", async () => { await this.call("project.unbind"); this.notice(this.t("本地绑定已解除，云端游戏保留。")); });
     await this.action(async () => {
       const status = await this.call("status");
       if (typeof status.selectedProject === "string") {
@@ -319,7 +328,7 @@ export class SyncView {
     if (status.server && ![...select.options].some(o => o.value === status.server)) { const option = this.root.ownerDocument.createElement("option"); option.value = status.server; option.textContent = "PR Preview"; select.append(option); }
     this.el("environment").textContent = String(status.server);
     this.el<HTMLSelectElement>("environment-select").value = status.server ?? "";
-    this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
+    this.el("account").textContent = status.connected ? this.t("已连接：{0}", status.name ?? "Gear Zero") : this.t("尚未连接账号");
   }
   private async switchEnvironment(environment = this.el<HTMLSelectElement>("environment-select").value, project = this.project, restoreFocus = true) {
     const select = this.el<HTMLSelectElement>("environment-select");
@@ -328,7 +337,7 @@ export class SyncView {
     this.uploadBlocker = undefined; this.manifest = undefined; this.excludedStats = undefined; ++this.statsRequest;
     this.project = project; this.localPath = undefined; this.el<HTMLInputElement>("project").value = project;
     clearTimeout(this.timer); clearTimeout(this.authTimer);
-    this.clearGames("环境已切换，请刷新游戏列表。");
+    this.clearGames(this.t("环境已切换，请刷新游戏列表。"));
     if (!this.el("directory-picker").hidden) this.closeBrowser();
     this.selecting = true; this.changesPending = false; this.pollError = "";
     this.account({ server: this.environment });
@@ -336,13 +345,13 @@ export class SyncView {
     this.el("diagnostic-info").hidden = true;
     this.el("diagnostic-info").textContent = "";
     this.el("files").replaceChildren(); this.el("changes").textContent = "";
-    this.el("file-summary").textContent = "检查项目后查看源码清单";
+    this.el("file-summary").textContent = this.t("检查项目后查看源码清单");
     this.render({ projectId: "", title: "", server: this.environment, configured: false,
       build: { kind: "static", outputDir: "." }, phase: "idle", log: [], conflicts: [] }, false, true);
     await this.action(async () => {
       this.account(await this.call("status"));
       const task = await this.call("task.poll");
-      if (!task.state) throw new Error("无法读取环境状态，请重试。");
+      if (!task.state) throw new Error(this.t("无法读取环境状态，请重试。"));
       this.render(task.state, task.active ?? false, true);
       if (!task.active && !(task.state?.binding?.helpRequestId && !this.delivery)) {
         this.changesPending = true;
@@ -359,9 +368,9 @@ export class SyncView {
     if (!this.delivery) this.el("cloud-open").hidden = page === "settings";
     this.root.querySelectorAll<HTMLElement>("[data-page]").forEach(el => { el.hidden = el.dataset.page !== page; });
     for (const name of ["sync", "settings"]) this.el(`nav-${name}`).classList.toggle("active", name === page);
-    const title = page === "settings" ? "项目设置" : this.delivery ? "交付与回传" : "源码同步";
+    const title = page === "settings" ? this.t("项目设置") : this.delivery ? this.t("交付与回传") : this.t("源码同步");
     this.el("page-title").textContent = title; this.el("breadcrumb").textContent = title;
-    this.el("page-description").textContent = page === "settings" ? "管理项目来源与同步设置。" : this.delivery ? "完成本地修改，回传源码与私有试玩。" : "构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。";
+    this.el("page-description").textContent = page === "settings" ? this.t("管理项目来源与同步设置。") : this.delivery ? this.t("完成本地修改，回传源码与私有试玩。") : this.t("构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。");
     const main = this.root.querySelector<HTMLElement>("main")!;
     if (main.inert) { main.inert = false; this.el("menu-open").focus(); }
     this.root.querySelector(".sidebar")!.classList.remove("sidebar-open"); this.el("menu-scrim").hidden = true; this.el("menu-open").setAttribute("aria-expanded", "false");
@@ -382,15 +391,15 @@ export class SyncView {
       const status = await this.call("status");
       if (request !== this.cloudRequest || this.disposed) return;
       if (identity && (!status.connected || status.server !== identity.server || status.accountId !== identity.accountId)) {
-        this.clearGames("账号或环境已变化，请刷新游戏列表。");
+        this.clearGames(this.t("账号或环境已变化，请刷新游戏列表。"));
         this.el("environment").textContent = String(status.server);
-        this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
+        this.el("account").textContent = status.connected ? this.t("已连接：{0}", status.name ?? "Gear Zero") : this.t("尚未连接账号");
       }
     } catch (error) { if (request === this.cloudRequest && !this.disposed) this.clearGames(String(error)); }
   }
   private async loadGames() {
     if (this.active || this.selecting) return;
-    this.clearGames("正在加载当前账号的游戏…");
+    this.clearGames(this.t("正在加载当前账号的游戏…"));
     const request = this.cloudRequest;
     try {
       const result = await this.call("games.list");
@@ -398,9 +407,9 @@ export class SyncView {
       const status = await this.call("status");
       if (this.disposed || request !== this.cloudRequest) return;
       this.el("environment").textContent = String(status.server);
-      this.el("account").textContent = status.connected ? `已连接：${status.name ?? "Gear Zero"}` : "尚未连接账号";
-      if (!status.connected || !result.accountId || status.accountId !== result.accountId || status.server !== result.server) throw new Error("账号或环境已变化，请刷新游戏列表。");
-      if (!result.items || !result.server) throw new Error("当前服务器尚不支持游戏列表，请更新后重试。");
+      this.el("account").textContent = status.connected ? this.t("已连接：{0}", status.name ?? "Gear Zero") : this.t("尚未连接账号");
+      if (!status.connected || !result.accountId || status.accountId !== result.accountId || status.server !== result.server) throw new Error(this.t("账号或环境已变化，请刷新游戏列表。"));
+      if (!result.items || !result.server) throw new Error(this.t("当前服务器尚不支持游戏列表，请更新后重试。"));
       this.cloudIdentity = { server: result.server, accountId: result.accountId };
       this.games = result.items;
       this.renderGames();
@@ -416,25 +425,25 @@ export class SyncView {
     for (const game of games) {
       const option = this.root.ownerDocument.createElement("option");
       option.value = game.gameId;
-      option.textContent = `${game.title} · ${game.engine === "godot" ? "Godot" : "Web"}${game.busy ? " · 云端忙碌" : !game.hasSource ? " · 暂无源码" : ""}`;
+      option.textContent = `${game.title} · ${game.engine === "godot" ? "Godot" : "Web"}${game.busy ? this.t(" · 云端忙碌") : !game.hasSource ? this.t(" · 暂无源码") : ""}`;
       select.append(option);
     }
     const existing = this.el<HTMLSelectElement>("existing-game"), selected = existing.value;
-    const placeholder = this.root.ownerDocument.createElement("option"); placeholder.value = ""; placeholder.textContent = "请选择要关联的项目";
+    const placeholder = this.root.ownerDocument.createElement("option"); placeholder.value = ""; placeholder.textContent = this.t("请选择要关联的项目");
     existing.replaceChildren(placeholder, ...this.games.filter(game => !game.busy).map(game => {
       const option = this.root.ownerDocument.createElement("option"); option.value = game.gameId; option.textContent = `${game.title} · ${game.gameId}`; return option;
     }));
     existing.value = selected;
-    this.el("existing-status").textContent = this.games.length ? "关联只保存目标；点击上传或拉取并确认后才覆盖源码。" : "当前环境没有可编辑的游戏。";
+    this.el("existing-status").textContent = this.games.length ? this.t("关联只保存目标；点击上传或拉取并确认后才覆盖源码。") : this.t("当前环境没有可编辑的游戏。");
     if (this.state) this.render(this.state, this.active);
     select.selectedIndex = -1;
-    this.el("cloud-status").textContent = games.length ? `${games.length} 个游戏 · 请选择要下载的游戏` : this.games.length ? "没有匹配的游戏。" : "当前环境没有可编辑的游戏。";
+    this.el("cloud-status").textContent = games.length ? this.t("{0} 个游戏 · 请选择要下载的游戏", games.length) : this.games.length ? this.t("没有匹配的游戏。") : this.t("当前环境没有可编辑的游戏。");
     this.selectGame();
   }
   private selectGame(updateName = true) {
     const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
     this.el<HTMLButtonElement>("cloud-download").disabled = !game || !game.hasSource || game.busy || this.active || this.selecting || !this.cloudIdentity;
-    this.el("cloud-detail").textContent = game ? `更新于 ${new Date(game.updatedAt).toLocaleString()}${game.busy ? " · 等待云端任务结束后刷新。" : !game.hasSource ? " · 完成一次云端开发后再下载。" : " · 下载后仍关联此游戏。"}` : "";
+    this.el("cloud-detail").textContent = game ? this.t("更新于 {0}{1}", new Date(game.updatedAt).toLocaleString(this.locale), game.busy ? this.t(" · 等待云端任务结束后刷新。") : !game.hasSource ? this.t(" · 完成一次云端开发后再下载。") : this.t(" · 下载后仍关联此游戏。")) : "";
     if (game && updateName) this.el<HTMLInputElement>("cloud-name").value = `${game.title.normalize("NFKC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "game"}-${game.gameId.slice(-8)}`;
   }
   private async download() {
@@ -442,7 +451,7 @@ export class SyncView {
     const game = this.games.find(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value);
     if (!game || game.busy || !game.hasSource) return;
     const name = this.el<HTMLInputElement>("cloud-name").value.trim();
-    if (!name || name === "." || name === ".." || /[\/\\]/.test(name)) throw new Error("请输入单个新目录名称。");
+    if (!name || name === "." || name === ".." || /[\/\\]/.test(name)) throw new Error(this.t("请输入单个新目录名称。"));
     const parent = this.el<HTMLInputElement>("cloud-parent").value.trim() || ".";
     const project = parent === "." ? name : `${parent}/${name}`;
     this.selecting = true; clearTimeout(this.timer);
@@ -451,14 +460,14 @@ export class SyncView {
     try {
       const result = await this.call("task.start", { action: "download", project, gameId: game.gameId, ...this.cloudIdentity });
       if (this.disposed) return;
-      if (!result.state) throw new Error("无法读取下载任务，请刷新项目状态。");
+      if (!result.state) throw new Error(this.t("无法读取下载任务，请刷新项目状态。"));
       this.manifest = undefined; this.excludedStats = undefined; ++this.statsRequest;
       this.project = project; this.localPath = result.path;
       this.el<HTMLInputElement>("project").value = project;
       this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false");
       this.changesPending = true;
       this.render(result.state, result.active ?? true, true);
-      this.notice("正在下载源码，完成后可在本地继续开发。");
+      this.notice(this.t("正在下载源码，完成后可在本地继续开发。"));
     } finally {
       this.selecting = false;
       if (!this.disposed) { if (this.state) this.render(this.state, this.active); this.selectGame(false); this.poll(); }
@@ -476,17 +485,17 @@ export class SyncView {
     this.el("directory-picker").hidden = false;
     this.el("browse").setAttribute("aria-expanded", "true");
     this.el("directory-path").textContent = path === "." ? this.workspaceLabel() : path;
-    this.el("directory-status").textContent = "正在读取目录…";
+    this.el("directory-status").textContent = this.t("正在读取目录…");
     this.el("directory-list").replaceChildren();
     for (const id of ["directory-select", "directory-up", "directory-root"]) this.el<HTMLButtonElement>(id).disabled = true;
     try {
       const result = await this.call("project.directories", { path });
       if (this.disposed || request !== this.directoryRequest) return;
-      if (!result.directories) throw new Error("无法浏览目录，请更新 Gear Cadre 后重试。");
+      if (!result.directories) throw new Error(this.t("无法浏览目录，请更新 Gear Cadre 后重试。"));
       this.directory = path;
       this.el("directory-root").textContent = this.workspaceLabel();
       this.el("directory-path").textContent = path === "." ? this.el("directory-root").textContent : path;
-      this.el("directory-status").textContent = result.truncated ? "仅显示前 1000 个目录，可手动输入项目路径。" : result.directories.length ? "打开文件夹后，点击“选择此目录”。" : "没有子目录，可以选择当前目录。";
+      this.el("directory-status").textContent = result.truncated ? this.t("仅显示前 1000 个目录，可手动输入项目路径。") : result.directories.length ? this.t("打开文件夹后，点击“选择此目录”。") : this.t("没有子目录，可以选择当前目录。");
       for (const name of result.directories) {
         const button = this.root.ownerDocument.createElement("button");
         button.textContent = `▸ ${name}`;
@@ -514,7 +523,7 @@ export class SyncView {
     try {
       const selected = await this.call("task.poll", { project });
       if (this.disposed) return;
-      if (!selected.state) throw new Error("无法读取项目状态。");
+      if (!selected.state) throw new Error(this.t("无法读取项目状态。"));
       if (this.project !== project) { this.uploadBlocker = undefined; this.dirty = false; }
       this.project = project; this.localPath = selected.path;
       this.changesPending = false;
@@ -523,9 +532,9 @@ export class SyncView {
       this.el("changes").textContent = "";
       if (!this.delivery && selected.state.binding?.helpRequestId) { this.showPage("sync"); return; }
       this.showPage("sync");
-      if (this.active) { this.el("file-summary").textContent = "任务进行中，完成后可检查源码清单。"; this.changesPending = true; return; }
-      this.el("file-summary").textContent = "正在检查项目…";
-      this.el("upload-hint").textContent = "正在检查项目，请稍候…";
+      if (this.active) { this.el("file-summary").textContent = this.t("任务进行中，完成后可检查源码清单。"); this.changesPending = true; return; }
+      this.el("file-summary").textContent = this.t("正在检查项目…");
+      this.el("upload-hint").textContent = this.t("正在检查项目，请稍候…");
       const result = await this.call("project.inspect");
       if (this.disposed) return;
       if (result.state) this.render(result.state, result.active ?? false, !selected.state.presentation && !!result.state.presentation);
@@ -551,19 +560,20 @@ export class SyncView {
     }
     if (this.uploadBlocker) {
       this.manifest = undefined; this.excludedStats = undefined; ++this.statsRequest;
-      this.el("file-summary").textContent = this.uploadBlocker.message;
+      this.el("file-summary").textContent = this.t(this.uploadBlocker.message);
       this.el("files").replaceChildren(); this.el("changes").textContent = "";
-      this.el("ignore-rules").textContent = this.uploadBlocker.message;
-      this.el("excluded").textContent = "请先修复清单检查错误，再确认上传范围。";
+      this.el("ignore-rules").textContent = this.t(this.uploadBlocker.message);
+      this.el("excluded").textContent = this.t("请先修复清单检查错误，再确认上传范围。");
       this.el("excluded-stats").hidden = true; this.el("excluded-size").textContent = "";
       return;
     }
     if (!result.files) return;
-    if (typeof result.localChanges === "number") this.el("changes").textContent = `本地 ${result.localChanges} 个文件有变化 · ${result.cloudChanged ? "云端也有变化，上传或拉取时将按所选方向完整覆盖" : "云端与本地状态一致"}`;
-    this.el("file-summary").textContent = `${result.files.length} 个源码文件 · ${fileSize(result.files.reduce((n, f) => n + f.size, 0))}`;
+    if (typeof result.localChanges === "number") this.el("changes").textContent = this.t("本地 {0} 个文件有变化 · {1}", result.localChanges, result.cloudChanged ? this.t("云端也有变化，上传或拉取时将按所选方向完整覆盖") : this.t("云端与本地状态一致"));
+    this.el("file-summary").textContent = this.t("{0} 个源码文件 · {1}", result.files.length, fileSize(result.files.reduce((n, f) => n + f.size, 0)));
     const files = result.gitignores && typeof result.gitignores === "object" ? Object.keys(result.gitignores) : [];
-    this.el("ignore-rules").textContent = files.length ? Object.entries(result.gitignores as Record<string, string>).map(([path, rules]) => `${path}\n${rules}`).join("\n\n") : "项目尚未配置 .gitignore。可在项目中添加规则，下一次同步时确认范围。";
-    this.el("excluded").textContent = files.length ? `源码遵循 ${files.join("、")}；排除文件保留在本地。` : "未发现 .gitignore；仅使用内置安全排除规则。无需创建 Git 仓库。";
+    this.el("ignore-rules").textContent = files.length ? Object.entries(result.gitignores as Record<string, string>).map(([path, rules]) => `${path}
+${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目中添加规则，下一次同步时确认范围。");
+    this.el("excluded").textContent = files.length ? this.t("源码遵循 {0}；排除文件保留在本地。", files.join(this.locale === "zh-CN" ? "、" : ", ")) : this.t("未发现 .gitignore；仅使用内置安全排除规则。无需创建 Git 仓库。");
     this.el("excluded-stats").hidden = false;
     this.el("excluded-size").textContent = "";
     const list = this.el("files"); list.replaceChildren();
@@ -573,15 +583,15 @@ export class SyncView {
   }
   private async loadExcludedStats() {
     const request = ++this.statsRequest, project = this.project;
-    this.el("excluded-size").textContent = "正在统计排除文件…";
+    this.el("excluded-size").textContent = this.t("正在统计排除文件…");
     try {
       const result = await this.call("project.excludedStats");
       if (this.disposed || request !== this.statsRequest || project !== this.project) return;
       this.excludedStats = typeof result.excludedFiles === "number" ? { files: result.excludedFiles, truncated: result.truncated === true } : undefined;
-      this.el("excluded-size").textContent = this.excludedStats ? `${this.excludedStats.truncated ? "至少 " : ""}${this.excludedStats.files} 个排除文件 · ${((Number(result.bytes) || 0) / 1048576).toFixed(2)} MiB（保留在本地${result.unreadable === true ? "；部分排除内容无法读取，统计为下限" : ""}）` : "排除文件数量暂不可用，可重新统计。";
+      this.el("excluded-size").textContent = this.excludedStats ? this.t("{0}{1} 个排除文件 · {2} MiB（保留在本地{3}）", this.excludedStats.truncated ? this.t("至少 ") : "", this.excludedStats.files, ((Number(result.bytes) || 0) / 1048576).toFixed(2), result.unreadable === true ? this.t("；部分排除内容无法读取，统计为下限") : "") : this.t("排除文件数量暂不可用，可重新统计。");
     } catch (error) {
       if (this.disposed || request !== this.statsRequest || project !== this.project) return;
-      this.excludedStats = undefined; this.el("excluded-size").textContent = `无法统计排除文件：${error instanceof Error ? error.message : String(error)}`;
+      this.excludedStats = undefined; this.el("excluded-size").textContent = this.t("无法统计排除文件：{0}", error instanceof Error ? error.message : String(error));
     }
     if (this.state) this.render(this.state, this.active);
   }
@@ -594,7 +604,7 @@ export class SyncView {
     if (editor.dataset.revision !== key) {
       editor.dataset.revision = key; editor.value = scope.rules.files[path] ?? "";
     }
-    this.el("scope-diff").textContent = `本地：\n${scope.local.files[path] ?? "已删除或未设置"}\n\n云端：\n${scope.cloud.files[path] ?? "已删除或未设置"}`;
+    this.el("scope-diff").textContent = this.t("本地：\n{0}\n\n云端：\n{1}", scope.local.files[path] ?? this.t("已删除或未设置"), scope.cloud.files[path] ?? this.t("已删除或未设置"));
   }
   private render(state: State, active: boolean, refreshConfig = false) {
     const changed = refreshConfig || (!this.dirty && !this.state?.presentation && !!state.presentation) || this.state?.server !== state.server || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
@@ -610,11 +620,11 @@ export class SyncView {
     this.environmentControls();
     const binding = this.selecting ? undefined : state.binding;
     const pendingDownload = state.action === "download" && !state.head;
-    const bindingStatus = this.selecting ? "正在读取关联状态…" : binding ? pendingDownload ? "下载未完成 · 尚未完成关联" : "已关联 Gear Zero 游戏" : "未关联 Gear Zero 游戏";
+    const bindingStatus = this.selecting ? this.t("正在读取关联状态…") : binding ? pendingDownload ? this.t("下载未完成 · 尚未完成关联") : this.t("已关联 Gear Zero 游戏") : this.t("未关联 Gear Zero 游戏");
     if (this.el("binding-status").textContent !== bindingStatus) this.el("binding-status").textContent = bindingStatus;
     this.el("binding-name").hidden = !binding;
-    this.el("binding-name").textContent = binding?.title || (binding ? "云端游戏名称待刷新" : "");
-    this.el("binding-detail").textContent = this.selecting ? "" : binding ? `游戏 ID：${binding.gameId} · 环境：${environments.find(([url]) => url === state.server)?.[1] || "PR Preview"} · 本地目录：${this.folderName()}${pendingDownload ? " · 请继续下载，完成后即可同步。" : ""}` : `本地目录：${this.folderName()} · 选择下方目标，首次上传后保存私有源码版本。`;
+    this.el("binding-name").textContent = binding?.title || (binding ? this.t("云端游戏名称待刷新") : "");
+    this.el("binding-detail").textContent = this.selecting ? "" : binding ? this.t("游戏 ID：{0} · 环境：{1} · 本地目录：{2}{3}", binding.gameId, this.t(environments.find(([url]) => url === state.server)?.[1] || "PR Preview"), this.folderName(), pendingDownload ? this.t(" · 请继续下载，完成后即可同步。") : "") : this.t("本地目录：{0} · 选择下方目标，首次上传后保存私有源码版本。", this.folderName());
     if (changed) {
       const title = this.el<HTMLInputElement>("title"); title.value = state.title; title.dataset.previous = state.title;
       this.el<HTMLSelectElement>("language").value = state.presentation?.language || "en";
@@ -623,24 +633,24 @@ export class SyncView {
       this.el<HTMLInputElement>("mode-create").checked = !binding;
       this.el<HTMLInputElement>("mode-existing").checked = !!binding;
       if (this.delivery) { this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; }
-      else this.el("kind-label").textContent = buildNames[state.build.kind];
+      else this.el("kind-label").textContent = this.t(buildNames[state.build.kind] ?? state.build.kind);
     }
     const folder = this.folderName(), title = this.el<HTMLInputElement>("title").value.trim();
     this.el("side-project-name").textContent = folder;
     this.el("project-name").textContent = folder;
-    this.el("project-relative").textContent = `工作区相对路径：${this.project}`;
+    this.el("project-relative").textContent = this.t("工作区相对路径：{0}", this.project);
     this.el("current-path").textContent = folder;
     this.el("current-path").title = this.localPath || this.project;
     this.el<HTMLInputElement>("title").placeholder = state.titleHint || folder;
-    this.el("title-source").textContent = state.presentation?.detectedFrom && title === state.presentation.title ? `已从 ${state.presentation.detectedFrom} 读取` : title ? "沿用游戏名称，可按需要修改。" : "未读取到正式名称，可使用文件夹名或填写游戏名称。";
+    this.el("title-source").textContent = state.presentation?.detectedFrom && title === state.presentation.title ? this.t("已从 {0} 读取", state.presentation.detectedFrom) : title ? this.t("沿用游戏名称，可按需要修改。") : this.t("未读取到正式名称，可使用文件夹名或填写游戏名称。");
     const supported = state.presentation?.supportedLanguages || [];
-    this.el("supported-languages").textContent = supported.length ? `游戏界面支持 ${supported.length} 种语言 · 项目名称默认沿用游戏原名` : "未检测到游戏界面语言 · 项目名称默认沿用游戏原名";
+    this.el("supported-languages").textContent = supported.length ? this.t("游戏界面支持 {0} 种语言 · 项目名称默认沿用游戏原名", supported.length) : this.t("未检测到游戏界面语言 · 项目名称默认沿用游戏原名");
     this.el("target-summary").textContent = this.destination();
-    this.el("preview-name").textContent = `${title || "名称待填写"}（${folder}）`;
+    this.el("preview-name").textContent = this.t("{0}（{1}）", title || this.t("名称待填写"), folder);
     this.el("preview-target").textContent = this.destination();
-    this.el("preview-files").textContent = this.manifest?.files ? `${this.manifest.files.length} 个源码文件 · ${fileSize(this.manifest.files.reduce((n, f) => n + f.size, 0))}` : "请先检查项目";
-    this.el("preview-excluded").textContent = this.excludedStats ? `${this.excludedStats.truncated ? "至少 " : ""}${this.excludedStats.files} 个文件（保留在本地）` : "数量待统计 · 按下方排除规则保留在本地";
-    this.el("preview-kind").textContent = `${buildNames[state.build.kind]} · 上传前必须构建通过`;
+    this.el("preview-files").textContent = this.manifest?.files ? this.t("{0} 个源码文件 · {1}", this.manifest.files.length, fileSize(this.manifest.files.reduce((n, f) => n + f.size, 0))) : this.t("请先检查项目");
+    this.el("preview-excluded").textContent = this.excludedStats ? this.t("{0}{1} 个文件（保留在本地）", this.excludedStats.truncated ? this.t("至少 ") : "", this.excludedStats.files) : this.t("数量待统计 · 按下方排除规则保留在本地");
+    this.el("preview-kind").textContent = this.t("{0} · 上传前必须构建通过", this.t(buildNames[state.build.kind] ?? state.build.kind));
     this.el("unbind").hidden = this.delivery || !binding;
     this.el("room").hidden = !binding;
 
@@ -659,17 +669,17 @@ export class SyncView {
     this.el<HTMLButtonElement>("cloud-download").disabled = active || this.selecting || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
     this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
     this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(state.phase === "interrupted" && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
-    this.el("upload-blocker").textContent = this.uploadBlocker?.message ?? "";
+    this.el("upload-blocker").textContent = this.t(this.uploadBlocker?.message ?? "");
     this.el("upload-blocker").hidden = !this.uploadBlocker;
     const checking = !this.manifest?.files;
     const missingTarget = this.mode() === "existing" && !binding;
-    const reason = !this.environmentReady ? "当前环境不可用，请重试连接。" : active ? "任务进行中，完成后可再次同步。" : this.selecting ? "正在检查项目，请稍候…" : this.uploadBlocker?.message
-      || (!this.connected ? "请先连接 Gear Zero 账号。" : !this.playableUpload && !this.delivery ? "当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。" : checking ? "请先检查项目，确认源码文件范围。" : !this.excludedStats ? "请等待排除文件统计完成；失败时可重新统计。" : !title ? "请填写项目名称。" : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? "请选择要关联的已有项目。" : this.dirty || !state.configured || missingTarget ? "请确认清单并保存目标与项目信息。" : state.phase === "scope" ? "请先确认本轮源码同步范围。" : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? "请先完成当前云端任务。" : "");
+    const reason = !this.environmentReady ? this.t("当前环境不可用，请重试连接。") : active ? this.t("任务进行中，完成后可再次同步。") : this.selecting ? this.t("正在检查项目，请稍候…") : this.t(this.uploadBlocker?.message ?? "")
+      || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.dirty || !state.configured || missingTarget ? this.t("请确认清单并保存目标与项目信息。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!reason;
-    this.el("upload-hint").textContent = reason || (state.conflicts.length ? "这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。" : "清单已确认。先构建 Web，构建通过后才会上传源码与私有试玩。");
+    this.el("upload-hint").textContent = reason || (state.conflicts.length ? this.t("这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。") : this.t("清单已确认。先构建 Web，构建通过后才会上传源码与私有试玩。"));
     this.el<HTMLButtonElement>("configure").disabled ||= checking || !title || !!this.uploadBlocker || missingTarget && (!this.connected || !this.cloudIdentity || !this.el<HTMLSelectElement>("existing-game").value);
-    this.el("configure-hint").textContent = checking ? "请先检查项目。" : !title ? "请填写项目名称。" : missingTarget ? "选择云端目标后确认清单。" : this.dirty || !state.configured ? "检查范围与名称后确认清单。" : "清单已确认。修改后请重新确认。";
-    const pullReason = !this.connected ? "拉取前请连接 Gear Zero 账号。" : !state.binding ? "拉取前请先关联已有云端项目。" : state.action === "download" && !state.head ? "请先完成当前下载。" : state.phase === "scope" ? "请先确认本轮源码同步范围。" : "";
+    this.el("configure-hint").textContent = checking ? this.t("请先检查项目。") : !title ? this.t("请填写项目名称。") : missingTarget ? this.t("选择云端目标后确认清单。") : this.dirty || !state.configured ? this.t("检查范围与名称后确认清单。") : this.t("清单已确认。修改后请重新确认。");
+    const pullReason = !this.connected ? this.t("拉取前请连接 Gear Zero 账号。") : !state.binding ? this.t("拉取前请先关联已有云端项目。") : state.action === "download" && !state.head ? this.t("请先完成当前下载。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : "";
     this.el<HTMLButtonElement>("pull").disabled ||= !!pullReason;
     this.el("pull-hint").textContent = pullReason;
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
@@ -680,18 +690,19 @@ export class SyncView {
     this.el<HTMLButtonElement>("resume").disabled ||= reviewing && (!scope?.confirmed || !!scope.conflict);
     for (const id of ["scope-local", "scope-cloud", "scope-manual", "scope-confirm", "excluded-stats"]) this.el<HTMLButtonElement>(id).disabled = active || this.selecting;
     if (reviewing && scope) {
-      this.el("scope-rules").textContent = Object.entries(scope.rules.files).map(([path, content]) => `${path}\n${content}`).join("\n\n") || "未设置排除规则";
-      this.el("scope-summary").textContent = scope.conflict ? "请先解决规则冲突，再检查文件的进出范围。" : `云端 ${scope.excludedPaths.length} 个文件退出同步（${["upload", "push"].includes(state.action ?? "") ? "从上传的新版本移除" : "本轮保留云端文件"}）；${scope.addedPaths.length} 个文件重新纳入同步。`;
-      this.el("scope-paths").textContent = `退出同步：\n${scope.excludedPaths.join("\n") || "无"}\n\n重新纳入：\n${scope.addedPaths.join("\n") || "无"}`;
+      this.el("scope-rules").textContent = Object.entries(scope.rules.files).map(([path, content]) => `${path}
+${content}`).join("\n\n") || this.t("未设置排除规则");
+      this.el("scope-summary").textContent = scope.conflict ? this.t("请先解决规则冲突，再检查文件的进出范围。") : this.t("云端 {0} 个文件退出同步（{1}）；{2} 个文件重新纳入同步。", scope.excludedPaths.length, ["upload", "push"].includes(state.action ?? "") ? this.t("从上传的新版本移除") : this.t("本轮保留云端文件"), scope.addedPaths.length);
+      this.el("scope-paths").textContent = this.t("退出同步：\n{0}\n\n重新纳入：\n{1}", scope.excludedPaths.join("\n") || this.t("无"), scope.addedPaths.join("\n") || this.t("无"));
       const rulePaths = [...new Set([...Object.keys(scope.rules.files), ...Object.keys(scope.local.files), ...Object.keys(scope.cloud.files)])].sort();
       this.el("scope-conflict").hidden = rulePaths.length === 0 || scope.confirmed;
-      this.el("scope-edit-hint").textContent = scope.conflict ? "本地和云端规则存在冲突，请先选择或编辑，再检查同步范围。" : "确认范围前，仍可修改本轮规则并重新检查。";
+      this.el("scope-edit-hint").textContent = scope.conflict ? this.t("本地和云端规则存在冲突，请先选择或编辑，再检查同步范围。") : this.t("确认范围前，仍可修改本轮规则并重新检查。");
       this.el("scope-confirm").hidden = scope.conflict || scope.confirmed;
       const select = this.el<HTMLSelectElement>("scope-file");
       if (select.dataset.revision !== scope.revision) {
         const previous = select.value;
         select.replaceChildren(...rulePaths.map(path => {
-          const option = this.root.ownerDocument.createElement("option"); option.value = path; option.textContent = `${scope.ruleConflicts.includes(path) ? "待解决 · " : ""}${path}`; return option;
+          const option = this.root.ownerDocument.createElement("option"); option.value = path; option.textContent = `${scope.ruleConflicts.includes(path) ? this.t("待解决 · ") : ""}${path}`; return option;
         }));
         if (scope.ruleConflicts.includes(previous) || !scope.conflict && rulePaths.includes(previous)) select.value = previous;
         else if (scope.conflict) select.value = scope.ruleConflicts[0];
@@ -702,9 +713,9 @@ export class SyncView {
     this.el<HTMLButtonElement>("room").disabled = !binding;
     const failed = ["failed", "cancelled"].includes(state.serverStatus ?? "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!state.serverJob && !failed;
-    this.el("upload").textContent = this.delivery ? "回传源码与试玩" : failed ? "重新构建并上传（本地覆盖云端）" : "构建并上传（本地覆盖云端）";
+    this.el("upload").textContent = this.delivery ? this.t("回传源码与试玩") : failed ? this.t("重新构建并上传（本地覆盖云端）") : this.t("构建并上传（本地覆盖云端）");
     this.el<HTMLButtonElement>("resume").disabled ||= failed || !!state.recoveryRequired;
-    this.el("resume").textContent = state.localApplyStatus === "pending" ? "完成本地同步" : "继续 / 重试";
+    this.el("resume").textContent = state.localApplyStatus === "pending" ? this.t("完成本地同步") : this.t("继续 / 重试");
     this.el("recover").hidden = !state.recoveryRequired;
     this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
     this.renderProgress();
@@ -717,11 +728,11 @@ export class SyncView {
     for (const path of state.conflicts) {
       const box = this.root.ownerDocument.createElement("div"); box.className = "conflict";
       const title = this.root.ownerDocument.createElement("strong"); title.textContent = path; box.append(title);
-      const editor = this.root.ownerDocument.createElement("textarea"); editor.setAttribute("aria-label", `解决 ${path}`); editor.placeholder = "查看文本差异后可在此编辑；二进制文件请选择本地或云端。";
+      const editor = this.root.ownerDocument.createElement("textarea"); editor.setAttribute("aria-label", this.t("解决 {0}", path)); editor.placeholder = this.t("查看文本差异后可在此编辑；二进制文件请选择本地或云端。");
       const diff = this.root.ownerDocument.createElement("pre");
       const button = (label: string, run: () => Promise<unknown>) => { const b = this.root.ownerDocument.createElement("button"); b.textContent = label; b.onclick = () => void this.action(run); box.append(b); };
-      button("查看差异", async () => { const data = await this.call("conflict.read", { path }); diff.textContent = `本地：\n${data.local ?? "二进制或已删除"}\n\n云端：\n${data.cloud ?? "二进制或已删除"}`; editor.value = String(data.merged ?? ""); });
-      for (const [label, choice] of [["保留本地", "local"], ["使用云端", "cloud"], ["删除文件", "delete"], ["保存编辑", "manual"]]) button(label, () => this.call("conflict.resolve", { path, choice, ...(choice === "manual" ? { content: editor.value } : {}) }));
+      button(this.t("查看差异"), async () => { const data = await this.call("conflict.read", { path }); diff.textContent = this.t("本地：\n{0}\n\n云端：\n{1}", data.local ?? this.t("二进制或已删除"), data.cloud ?? this.t("二进制或已删除")); editor.value = String(data.merged ?? ""); });
+      for (const [label, choice] of [[this.t("保留本地"), "local"], [this.t("使用云端"), "cloud"], [this.t("删除文件"), "delete"], [this.t("保存编辑"), "manual"]]) button(label, () => this.call("conflict.resolve", { path, choice, ...(choice === "manual" ? { content: editor.value } : {}) }));
       box.append(diff, editor); container.append(box);
     }
   }
@@ -730,7 +741,7 @@ export class SyncView {
     if (!s || this.disposed) return;
     const now = Date.now();
     const preparingSource = this.active && !!s.sourceRequest && s.sourceRequest.elapsedMs == null;
-    const labels: Record<string, string> = { queued: "等待云端处理", validating: "正在校验文件", saving_source: "正在保存源码", registering: "正在登记私有版本", recovering: "正在恢复云端提交", ready: "私有试玩已就绪" };
+    const labels: Record<string, string> = { queued: this.t("等待云端处理"), validating: this.t("正在校验文件"), saving_source: this.t("正在保存源码"), registering: this.t("正在登记私有版本"), recovering: this.t("正在恢复云端提交"), ready: this.t("私有试玩已就绪") };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
     const playableVersion = s.action === "push" && s.operation && s.lastPush?.operationId === s.operation ? s.lastPush?.versionId : s.binding?.versionId;
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
@@ -741,13 +752,13 @@ export class SyncView {
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
     const stage = s.progress?.stage;
-    const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? "云端处理中";
-    const phaseLabel = preparingSource ? "正在准备云端源码" : pendingLocal ? "私有版本已就绪 · 本地同步待完成"
-      : cloudReady ? (playableVersion ? "私有试玩已就绪" : "源码已同步 · 尚未构建试玩") : paused ? "同步已中断 · 等待继续" : finalizing ? "云端处理中" : s.phase === "scope" ? "确认同步范围" : phases[s.phase] ?? s.phase;
+    const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? this.t("云端处理中");
+    const phaseLabel = preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("私有版本已就绪 · 本地同步待完成")
+      : cloudReady ? (playableVersion ? this.t("私有试玩已就绪") : this.t("源码已同步 · 尚未构建试玩")) : paused ? this.t("同步已中断 · 等待继续") : finalizing ? this.t("云端处理中") : s.phase === "scope" ? this.t("确认同步范围") : this.t(phases[s.phase] ?? s.phase);
     if (this.el("phase").textContent !== phaseLabel) this.el("phase").textContent = phaseLabel;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
-    this.el("version").textContent = cloudReady && playableVersion ? `私有试玩版本 ${playableVersion}${head ? ` · ${head.slice(0, 9)}` : ""}` : head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
-      : uploaded ? "文件已上传" : "尚未上传";
+    this.el("version").textContent = cloudReady && playableVersion ? this.t("私有试玩版本 {0}{1}", playableVersion, head ? ` · ${head.slice(0, 9)}` : "") : head ? `${(busy || s.serverJob) && !cloudReady ? this.t("上次同步版本") : this.t("版本")} ${head.slice(0, 9)}`
+      : uploaded ? this.t("文件已上传") : this.t("尚未上传");
     this.el("progress-card").hidden = !busy;
     this.el("open-result").hidden = (!this.delivery && !!s.binding?.helpRequestId) || !cloudReady;
     this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
@@ -757,12 +768,12 @@ export class SyncView {
     this.el("resume").hidden = this.active || ["idle", "ready"].includes(s.phase);
     this.el("task-log").hidden = !this.active && ["idle", "ready"].includes(s.phase);
     this.el("changes").hidden = this.active || busy || s.phase === "scope";
-    const connectionLabel = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
+    const connectionLabel = this.pollError ? this.t("暂时无法查询本机任务状态，将自动重试。") : "";
     if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
-    this.el("upload-summary").textContent = preparingWeb ? "Web 构建通过后才会上传源码与试玩文件" : preparingSource ? (s.phase === "scope" ? "读取云端规则后更新同步范围" : s.action === "download" ? "读取云端源码后继续下载" : "读取云端源码后准备覆盖") : uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : "正在上传源码与试玩文件";
+    this.el("upload-summary").textContent = preparingWeb ? this.t("Web 构建通过后才会上传源码与试玩文件") : preparingSource ? (s.phase === "scope" ? this.t("读取云端规则后更新同步范围") : s.action === "download" ? this.t("读取云端源码后继续下载") : this.t("读取云端源码后准备覆盖")) : uploaded ? this.t("✓ 文件已上传{0}", upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : "") : paused ? this.t("已保留上传进度") : this.t("正在上传源码与试玩文件");
     this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = preparingSource || preparingWeb;
     const count = preparingSource || preparingWeb ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
-    this.el("progress-detail").textContent = `${preparingWeb ? phases[s.phase] : preparingSource ? "正在准备云端源码" : pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    this.el("progress-detail").textContent = `${preparingWeb ? this.t(phases[s.phase] ?? s.phase) : preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("等待完成本地同步") : paused ? this.t("等待继续同步") : s.phase === "uploading" ? this.t("正在上传文件") : s.phase === "applying" ? this.t("正在完成本地同步") : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
     bar.hidden = !count && (paused || (pendingLocal && !this.active));
     if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
@@ -772,21 +783,21 @@ export class SyncView {
     const seconds = (stamp: number) => Math.max(0, Math.floor((now - stamp) / 1000));
     const elapsed = started && Number.isFinite(started) ? seconds(started) : 0;
     const stalled = updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
-    this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${!preparingSource && s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
-    this.el("progress-hint").textContent = s.connectionError || this.pollError ? "连接暂时中断，正在重试查询；云端任务可能仍在处理。"
-      : preparingWeb ? "正在本机构建固定源码快照，尚未上传。可以离开此页面，构建失败会保留日志。"
-      : preparingSource ? `${elapsed >= 30 ? "云端准备较慢，仍在等待源码返回。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`
-      : pendingLocal ? `云端试玩已可用。完成本地同步后，可继续下一次上传。`
-      : paused ? "本机任务已暂停，请点击“继续 / 重试”恢复。"
-      : stalled ? "处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。"
-      : `${elapsed >= 60 ? "文件较多或云端处理较慢，请耐心等待。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`;
+    this.el("progress-timing").textContent = `${started ? this.t("已用时 {0} 分 {1} 秒", Math.floor(elapsed / 60), elapsed % 60) : this.t("正在获取处理状态")}${!preparingSource && s.lastCheckedAt ? this.t(" · {0} 秒前查询成功", seconds(s.lastCheckedAt)) : ""}`;
+    this.el("progress-hint").textContent = s.connectionError || this.pollError ? this.t("连接暂时中断，正在重试查询；云端任务可能仍在处理。")
+      : preparingWeb ? this.t("正在本机构建固定源码快照，尚未上传。可以离开此页面，构建失败会保留日志。")
+      : preparingSource ? this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 30 ? this.t("云端准备较慢，仍在等待源码返回。") : "")
+      : pendingLocal ? this.t("云端试玩已可用。完成本地同步后，可继续下一次上传。")
+      : paused ? this.t("本机任务已暂停，请点击“继续 / 重试”恢复。")
+      : stalled ? this.t("处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。")
+      : this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 60 ? this.t("文件较多或云端处理较慢，请耐心等待。") : "");
     this.el("diagnostics").hidden = !(preparingSource && elapsed >= 30) && !stalled && !s.error && !s.connectionError && !this.pollError;
     const current = pendingLocal || s.phase === "applying" ? 4 : s.phase === "uploading" ? 0 : stage === "saving_source" ? 2 : stage === "registering" ? 3 : 1;
     this.root.querySelectorAll<HTMLElement>(".sync-steps li").forEach((el, i) => {
       el.dataset.state = i < current ? "done" : i === current ? "current" : "pending";
       if (i === current) el.setAttribute("aria-current", "step"); else el.removeAttribute("aria-current");
     });
-    const errorLabel = s.localApplyStatus === "local_changes" ? "私有版本已就绪；已保留你在等待期间的本地修改，下次同步前请重新确认覆盖方向。" : s.error ?? "";
+    const errorLabel = s.localApplyStatus === "local_changes" ? this.t("私有版本已就绪；已保留你在等待期间的本地修改，下次同步前请重新确认覆盖方向。") : this.t(s.error ?? "");
     if (this.el("task-error").textContent !== errorLabel) this.el("task-error").textContent = errorLabel;
   }
   private poll() {
@@ -820,12 +831,13 @@ export class SyncView {
     const request = this.environmentRequest;
     this.authTimer = setTimeout(() => { void this.call("auth.poll").then(data => {
       if (data.status === "pending") this.pollAuth();
-      else { this.clearGames("账号已连接，请刷新游戏列表。"); this.el("account").textContent = `已连接：${data.name}`; this.el("device-code").textContent = "账号已连接。"; void this.call("status"); }
+      else { this.clearGames(this.t("账号已连接，请刷新游戏列表。")); this.el("account").textContent = this.t("已连接：{0}", data.name); this.el("device-code").textContent = this.t("账号已连接。"); void this.call("status"); }
     }).catch(error => { if (!this.disposed && request === this.environmentRequest) this.notice(String(error)); }); }, 3000);
   }
   dispose() { this.finishOverwrite(false); this.sidebarCleanup?.(); this.disposed = true; ++this.directoryRequest; ++this.cloudRequest; clearTimeout(this.timer); clearTimeout(this.authTimer); clearInterval(this.clockTimer); this.bridge.dispose(); }
 }
 
+/** Keep the compact sidebar operable by keyboard inside the sandboxed frame. */
 /** Keep the compact sidebar operable by keyboard inside the sandboxed frame. */
 function bindSidebar(root: HTMLElement) {
   const sidebar = root.querySelector<HTMLElement>(".sidebar")!;

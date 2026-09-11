@@ -1,8 +1,8 @@
 {
   "id": "gear-zero-sync",
-  "name": "Gear Zero Sync · 代码同步",
+  "name": "Gear Zero Sync",
   "version": "0.3.0",
-  "description": "构建 Web 后上传游戏源码与私有试玩；构建失败不上传。支持 Godot、Vite 和静态网页项目。",
+  "description": "Build for Web and sync source and private playable versions. Supports Godot, Vite and static HTML.",
   "permissions": [
     "storage"
   ],
@@ -10,7 +10,7 @@
     {
       "kind": "editor",
       "id": "gear-zero-sync.editor",
-      "title": "代码同步",
+      "title": "Gear Zero Sync",
       "entry": "gear-zero-sync.html",
       "scope": {
         "min": "project",
@@ -56,7 +56,7 @@
       "key": "previewUrl",
       "kind": "text",
       "label": "PR Preview URL",
-      "placeholder": "粘贴当前 PR 评论中的 Preview 地址"
+      "placeholder": "Paste the Preview URL from the current PR comment"
     },
     {
       "key": "godotPath",

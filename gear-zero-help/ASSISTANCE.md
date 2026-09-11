@@ -1,8 +1,8 @@
 # Zero room assistance
 
-Open **接单助手** from the plugin store on a local macOS machine. Connect the Zero environment and an account that has the platform's `roomAssistance` capability. The lobby is machine-scoped and works without an active chat or selected project.
+Open **Gear Zero Assistant** from the plugin store on a local macOS machine. Connect the Zero environment and an account that has the platform's `roomAssistance` capability. The lobby is machine-scoped and works without an active chat or selected project.
 
-Claim a pending request, choose one of the machine's registered project directories as the download parent, and download into a new folder. Cadre registers the downloaded source as an independent project and opens the independent Gear Zero Help delivery editor. A new local Git repository keeps a nested download separate from the parent project. Existing directories are never overwritten; normal filesystem permissions still apply.
+Claim a pending request, choose one of the machine's registered project directories as the download parent, and download into a new folder. Cadre registers the downloaded source as an independent project and opens the independent Gear Zero Assistant delivery editor. A new local Git repository keeps a nested download separate from the parent project. Existing directories are never overwritten; normal filesystem permissions still apply.
 
 Edit the code, confirm the build configuration, and select **回传源码与试玩**. Upload completion is separate from returning the room: reopen the lobby, describe the change, and choose **完成并归还**. The daemon refuses return if upload/writeback is incomplete or the source tree has changed since the uploaded snapshot. The helper package has no public publishing entry.
 

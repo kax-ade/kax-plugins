@@ -4,14 +4,14 @@ import { JSDOM } from "jsdom";
 import { HelpView } from "./help-view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 25));
-async function setup(t, overrides = {}) {
-  const dom = new JSDOM("<body></body>");
+async function setup(t, overrides = {}, locale = "zh-CN") {
+  const dom = new JSDOM("<html lang='zh-CN'><body></body></html>");
   const row = { id: "help_1", gameId: "game_1", title: "Game", roomName: "Side room", description: "<img src=x onerror=alert(1)>", status: "claimed", helperId: "helper", summary: "", busy: false, createdAt: "2026-09-10T00:00:00Z" };
   const values = { status: { connected: true, server: "http://127.0.0.1:8082", accountId: "helper", canAssistRooms: true, capabilities: { roomAssistance: true } },
     "help.list": { items: [row] }, "help.detail": row, "help.messages": { items: [], cursor: 0 }, "help.roots": { items: ["/games"] },
     "help.project": { state: { phase: "ready", action: "download" }, path: "/games/fix", active: false }, ...overrides };
   const calls = [];
-  const view = new HelpView(dom.window.document.body, { connect: async () => {}, dispose: () => {}, call: async (method, params) => {
+  const view = new HelpView(dom.window.document.body, { locale, connect: async () => {}, dispose: () => {}, call: async (method, params) => {
     calls.push({ method, params }); const value = values[method]; if (value instanceof Error) return { ok: false, error: { message: value.message, code: value.code } };
     return { ok: true, value: typeof value === "function" ? await value(params) : value ?? {} };
   } });
@@ -169,4 +169,38 @@ test("active initial scope preparation cannot open a not-yet-ready project", asy
   await select(document);
   assert.equal(document.querySelector("#project-open").hidden, true);
   assert.equal(document.querySelector("#resume").hidden, true);
+});
+
+test("English assistant translates lifecycle and permission errors while preserving user text", async t => {
+  const row = { id: "help_1", status: "claimed", requesterId: "owner", helperId: "helper", requester: { displayName: "小林 {0}" }, bountyCoins: 350, settlementStatus: "paid", title: "工作区根目录", roomName: "Main", description: "保留原文 {1}", createdAt: "2026-09-10T00:00:00Z" };
+  const { document, values, view } = await setup(t, { "help.list": { items: [row] }, "help.detail": row,
+    "help.messages": { items: [{ id: "event", role: "system", content: "raw", attachments: [], assistanceEvent: { action: "complete", actorName: "小林 {0}", summary: "修好了跳跃", bountyCoins: 350, settlementStatus: "paid" } }], cursor: 1 } }, "en");
+  assert.equal(document.documentElement.lang, "en");
+  assert.match(document.querySelector("#page-title").textContent, /Find games/);
+  assert.match(document.querySelector("#requests").textContent, /350 coins/);
+  assert.equal(document.querySelector("#search").getAttribute("aria-label"), "Search tasks");
+  await select(document);
+  assert.equal(document.querySelector("#description").textContent, "保留原文 {1}");
+  assert.match(document.querySelector("#messages").textContent, /小林 \{0\} completed the changes/);
+  assert.match(document.querySelector("#messages").textContent, /350 coins — Paid to the helper/);
+  assert.match(document.querySelector("#messages").textContent, /修好了跳跃/);
+  values["status"] = { connected: true, server: "http://127.0.0.1:8082", accountId: "helper", canAssistRooms: false, capabilities: { roomAssistance: true } };
+  await view.refresh();
+  assert.match(document.querySelector("#list-status").textContent, /does not have room assistance permission/);
+});
+
+
+test("shows connection status while awaiting the host and respects disposal", async () => {
+  const dom = new JSDOM("<html lang='en'><body></body></html>");
+  let connected;
+  const view = new HelpView(dom.window.document.body, {
+    connect: () => new Promise(resolve => { connected = resolve; }),
+    dispose() {}, async call() { throw new Error("disposed view must not call the host"); },
+  });
+  try {
+    const starting = view.start();
+    assert.equal(dom.window.document.querySelector('[role="status"]').textContent, "Connecting…");
+    view.dispose(); connected(); await starting;
+    assert.equal(dom.window.document.querySelector("main"), null);
+  } finally { view.dispose(); dom.window.close(); }
 });

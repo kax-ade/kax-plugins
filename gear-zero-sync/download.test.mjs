@@ -11,7 +11,7 @@ const games = [
 ];
 const tick = () => new Promise(resolve => setTimeout(resolve, 25));
 async function setup(t, respond = () => undefined) {
-  const dom = new JSDOM("<body></body>");
+  const dom = new JSDOM("<html lang='zh-CN'><body></body></html>");
   const document = dom.window.document, calls = [];
   let state = { projectId: "root", title: "Workspace", server, configured: false, phase: "idle", build: { kind: "static", outputDir: "." }, conflicts: [], log: [] };
   const view = new SyncView(document.body, { connect: async () => {}, dispose() {}, async call(method, params) {
