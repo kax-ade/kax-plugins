@@ -1,7 +1,7 @@
 {
   "id": "gear-zero-help",
   "name": "Gear Zero Help · 接单助手",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "承接游戏开发协助，下载到本地修改，回传源码与私有试玩并归还。",
   "permissions": [
     "storage",

@@ -5,6 +5,38 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+for (const delivery of [false, true]) test(`gitignore blocker disables upload and recheck clears it (delivery=${delivery})`, async t => {
+  let blocked = true, checkFailed = false;
+  const blocker = { code: "GITIGNORE_REQUIRED", message: "项目根目录缺少 .gitignore，请补齐后重新检查。" };
+  const { document, view, state, calls } = await setup(t, { binding: { gameId: "game", roomPath: "/coop/game" } }, 0,
+    method => method === "project.inspect" ? checkFailed ? { ok: false, error: { code: "CHECK_FAILED", message: "检查失败" } } : { ok: true, value: blocked
+      ? { uploadBlocker: blocker }
+      : { uploadBlocker: null, files: [{ path: ".gitignore", size: 12 }], gitignores: { ".gitignore": "artifacts/\n" } } } : undefined, delivery);
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.match(document.querySelector("#file-summary").textContent, /缺少 .gitignore/);
+  assert.equal(document.querySelector("#pull").disabled, false);
+  view.render(state, false);
+  assert.equal(document.querySelector("#upload").disabled, true, "polling cannot clear the blocker");
+  document.querySelector("#upload").click(); await tick();
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+  checkFailed = true;
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#upload").disabled, true, "a failed recheck cannot clear the blocker");
+  checkFailed = false;
+  blocked = false;
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(document.querySelector("#upload").disabled, false);
+  assert.equal(document.querySelector("#files").children.length, 1);
+});
+
+test("an interrupted upload with no cloud job can still be cancelled", async t => {
+  const { document, calls } = await setup(t, { action: "push", phase: "interrupted", operation: "aa", error: "请取消本轮任务、补齐规则后重新上传。" });
+  assert.equal(document.querySelector("#cancel").hidden, false);
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  document.querySelector("#cancel").click(); await tick();
+  assert.equal(calls.some(c => c.method === "task.cancel"), true);
+});
+
 test("source preparation shows elapsed time without claiming files are uploaded", async t => {
   const now = Date.now();
   t.mock.method(Date, "now", () => now);

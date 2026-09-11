@@ -23,6 +23,7 @@ export class SyncView {
   private appliedStatusRequest = 0;
   private changesPending = false;
   private pollError = "";
+  private uploadBlocker: Reply["uploadBlocker"];
   private project = ".";
   private localPath?: string;
   private selecting = false;
@@ -88,7 +89,7 @@ export class SyncView {
       <button class="sidebar-scrim" id="menu-scrim" aria-label="关闭菜单" hidden></button>
       <main class="main-panel"><header class="topbar"><div class="topbar-title"><button class="icon-button menu-button" id="menu-open" aria-label="打开菜单">☰</button><span id="current-path">.</span><strong id="breadcrumb">${this.delivery ? "交付与回传" : "源码同步"}</strong></div><div class="account-actions"><select id="environment-select" aria-label="同步环境" disabled>${environments.map(([url,label]) => `<option value="${url}">${label}</option>`).join("")}</select><span id="account">尚未连接账号</span><button id="connect">连接账号</button><button id="logout" class="quiet">退出</button></div></header>
       <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">${this.delivery ? "PROJECT DELIVERY" : "SOURCE SYNC"}</p><h1 id="page-title">${this.delivery ? "交付与回传" : "源码同步"}</h1><p id="page-description">${this.delivery ? "完成本地修改，回传源码与私有试玩。" : "让本地代码与 Gear Zero 保持同步。"}</p></div>${this.delivery ? '<button id="cloud-open" hidden></button>' : '<button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">↓ 从 Gear Zero 下载</button>'}</div>
-      <p id="device-code" role="status"></p><button id="environment-retry" hidden>重试连接</button><p id="notice" role="alert" aria-live="polite"></p>
+      <p id="device-code" role="status"></p><button id="environment-retry" hidden>重试连接</button><p id="notice" role="alert" aria-live="polite"></p><p id="upload-blocker" role="status" hidden></p>
       <div>      <div id="cloud-picker" class="directory-picker" hidden>
         <h2><span>选择云端游戏</span></h2><p class="muted">下载有编辑权限的游戏源码，在本地继续开发。</p>
         <div class="row"><label>搜索游戏<input id="cloud-search" type="search" placeholder="输入游戏名称" /></label><button id="cloud-refresh">刷新列表</button></div>
@@ -208,6 +209,7 @@ export class SyncView {
     const select = this.el<HTMLSelectElement>("environment-select");
     if (select.disabled || this.environmentReady && environment === this.environment && project === this.project) { select.value = this.environment ?? ""; return; }
     this.environment = environment; this.environmentReady = false; ++this.environmentRequest;
+    this.uploadBlocker = undefined;
     this.project = project; this.localPath = undefined; this.el<HTMLInputElement>("project").value = project;
     clearTimeout(this.timer); clearTimeout(this.authTimer);
     this.clearGames("环境已切换，请刷新游戏列表。");
@@ -382,6 +384,7 @@ export class SyncView {
       const selected = await this.call("task.poll", { project });
       if (this.disposed) return;
       if (!selected.state) throw new Error("无法读取项目状态。");
+      if (this.project !== project) this.uploadBlocker = undefined;
       this.project = project; this.localPath = selected.path;
       this.changesPending = false;
       this.render(selected.state, selected.active ?? false);
@@ -409,6 +412,18 @@ export class SyncView {
     }
   }
   private files(result: Reply) {
+    if ("uploadBlocker" in result || result.files) {
+      this.uploadBlocker = result.uploadBlocker;
+      if (this.state) this.render(this.state, this.active);
+    }
+    if (this.uploadBlocker) {
+      this.el("file-summary").textContent = this.uploadBlocker.message;
+      this.el("files").replaceChildren(); this.el("changes").textContent = "";
+      this.el("ignore-rules").textContent = this.uploadBlocker.message;
+      this.el("excluded").textContent = "请在所选项目根目录补齐 .gitignore，再点击“检查”。例如 /artifacts/ 可排除根目录的验收文件夹。";
+      this.el("excluded-stats").hidden = true; this.el("excluded-size").textContent = "";
+      return;
+    }
     if (!result.files) return;
     if (typeof result.localChanges === "number") this.el("changes").textContent = `本地 ${result.localChanges} 个文件有变化 · ${result.cloudChanged ? (this.delivery ? "云端有新修改，交付前将合并" : "云端有新修改，请先拉取更新") : "云端与共同版本一致"}`;
     this.el("file-summary").textContent = `${result.files.length} 个源码文件 · ${(result.files.reduce((n, f) => n + f.size, 0) / 1024 / 1024).toFixed(1)} MiB`;
@@ -461,8 +476,10 @@ export class SyncView {
     for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-parent", "cloud-browse", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting;
     this.el<HTMLButtonElement>("cloud-download").disabled = active || this.selecting || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
     this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
-    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
-    this.el<HTMLButtonElement>("upload").disabled ||= !this.connected || (!this.delivery && !this.sourcePush) || !state.configured || state.conflicts.length > 0;
+    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(state.phase === "interrupted" && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
+    this.el("upload-blocker").textContent = this.uploadBlocker?.message ?? "";
+    this.el("upload-blocker").hidden = !this.uploadBlocker;
+    this.el<HTMLButtonElement>("upload").disabled ||= !!this.uploadBlocker || !this.connected || (!this.delivery && !this.sourcePush) || !state.configured || state.conflicts.length > 0;
     this.el<HTMLButtonElement>("pull").disabled ||= !state.binding || (state.action === "download" && !state.head);
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
     const scope = state.scope;

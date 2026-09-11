@@ -18,4 +18,4 @@ export type State = {
   recoveryRequired?: boolean;
   scope?: { revision: string; rules: { files: Record<string, string> }; local: { files: Record<string, string> }; cloud: { files: Record<string, string> }; conflict: boolean; ruleConflicts: string[]; confirmed: boolean; excludedPaths: string[]; addedPaths: string[] } | null;
 };
-export type Reply = { localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };
+export type Reply = { uploadBlocker?: { code: string; message: string } | null; localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };

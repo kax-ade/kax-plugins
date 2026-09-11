@@ -326,7 +326,7 @@ label { display: grid; gap: 8px; font-size: 12px; }
 .status { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 24px; padding-top: 18px; }
 #phase { color: var(--primary); font-weight: 650; }
 #notice:empty, #connection:empty, #device-code:empty, #code:empty, #task-error:empty, #project-error:empty { display: none; }
-#notice, #connection, #task-error, #project-error { color: #914c25; background: #fff4e9; padding: 12px; border-radius: 7px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+#notice, #upload-blocker, #connection, #task-error, #project-error { color: #914c25; background: #fff4e9; padding: 12px; border-radius: 7px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 #device-code, #code { padding: 12px; background: var(--accent); border-radius: 7px; color: var(--primary); }
 details { margin: 12px 0; }
 summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
