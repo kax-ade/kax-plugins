@@ -69,6 +69,20 @@ test("device approval uses the real daemon identity response and stops polling t
   assert.equal(document.querySelector("#code").textContent, "");
 });
 
+for (const permissionLoss of [false, true]) for (const empty of [false, true]) test(`same-account ${permissionLoss ? "permission recovery" : "reconnection"} restores the ${empty ? "empty status" : "task cards"}`, async t => {
+  const { document, values, view } = await setup(t, empty ? { "help.list": { items: [] } } : {});
+  const connected = values.status;
+  const expected = document.querySelector("#list-status").textContent;
+  values.status = permissionLoss ? { ...connected, canAssistRooms: false } : { ...connected, connected: false };
+  await view.refresh();
+  assert.equal(document.querySelector("#requests").children.length, 0);
+  assert.match(document.querySelector("#list-status").textContent, permissionLoss ? /没有房间协助权限/ : /连接后/);
+  values.status = connected;
+  await view.refresh();
+  assert.equal(document.querySelector("#requests").children.length, empty ? 0 : 1);
+  assert.equal(document.querySelector("#list-status").textContent, expected);
+});
+
 test("machine lobby needs no selected project; downloaded source alone cannot complete", async t => {
   const { document, calls } = await setup(t);
   await select(document);

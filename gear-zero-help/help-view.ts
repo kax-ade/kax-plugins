@@ -73,6 +73,7 @@ export class HelpView {
   private setText(id: string, value: string) { if (this.el(id).textContent !== value) this.el(id).textContent = value; }
   private clearRoom() {
     this.generation++;
+    this.listSignature = "";
     this.selected = undefined; this.focusDetailId = undefined; this.cursor = 0; this.messageKey = undefined;
     this.el("detail").hidden = true; this.el("detail-empty").hidden = false; this.root.querySelector(".orders-shell")?.classList.remove("detail-selected");
     this.el("messages").replaceChildren();
