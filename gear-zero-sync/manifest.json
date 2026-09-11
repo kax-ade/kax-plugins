@@ -1,8 +1,8 @@
 {
   "id": "gear-zero-sync",
   "name": "Gear Zero Sync · 代码同步",
-  "version": "0.2.1",
-  "description": "下载、拉取和上传自己的游戏源码。支持 Godot、Vite 和静态网页项目。",
+  "version": "0.3.0",
+  "description": "构建 Web 后上传游戏源码与私有试玩；构建失败不上传。支持 Godot、Vite 和静态网页项目。",
   "permissions": [
     "storage"
   ],
@@ -57,6 +57,12 @@
       "kind": "text",
       "label": "PR Preview URL",
       "placeholder": "粘贴当前 PR 评论中的 Preview 地址"
+    },
+    {
+      "key": "godotPath",
+      "kind": "text",
+      "label": "Godot executable",
+      "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot"
     }
   ],
   "icon": {

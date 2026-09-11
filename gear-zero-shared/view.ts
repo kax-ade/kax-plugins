@@ -19,7 +19,7 @@ export class SyncView {
   private sidebarCleanup?: () => void;
   private active = false;
   private connected = false;
-  private sourcePush = false;
+  private playableUpload = false;
   private delivery: boolean;
   private accountKey?: string;
   private statusRequest = 0;
@@ -70,7 +70,7 @@ export class SyncView {
     this.el("overwrite-title").textContent = direction === "upload" ? "确认本地 → 云端" : "确认云端 → 本地";
     this.el("overwrite-target").textContent = `${this.folderName()}（${this.project}） ↔ ${this.destination()}`;
     this.el("overwrite-scope").textContent = direction === "upload"
-      ? `${this.el("preview-files").textContent}。${this.state?.binding ? "云端受管理源码将被完整替换，云端独有的受管理文件会被删除。" : "将创建私有项目并上传本地源码。"}`
+      ? `${this.el("preview-files").textContent}。${this.state?.binding ? "Web 构建通过后，云端受管理源码将被完整替换，云端独有的受管理文件会被删除，并新增私有试玩版本。" : "Web 构建通过后创建私有项目，上传源码与试玩。"}`
       : `云端受管理源码将完整写入 ${this.localPath || this.folderName()}；本地新增或修改的受管理文件会被覆盖或删除。`;
     this.el("overwrite-exclusions").textContent = `${this.el("excluded").textContent} Git 历史、依赖缓存、凭据和恢复目录保留在本地。云端历史版本保留。`;
     this.el("overwrite-review").hidden = false;
@@ -112,7 +112,7 @@ export class SyncView {
     if (statusRequest > this.appliedStatusRequest && !this.disposed) {
       this.appliedStatusRequest = statusRequest;
       const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
-      this.connected = result.connected === true; this.sourcePush = result.sourcePush === true; this.account(result);
+      this.connected = result.connected === true; this.playableUpload = result.playableUpload === true; this.account(result);
       if (this.accountKey && this.accountKey !== accountKey) {
         this.clearGames("账号或环境已变化，请刷新游戏列表。");
         if (this.overwriteResolve) this.finishOverwrite(false);
@@ -137,7 +137,7 @@ export class SyncView {
         <div class="side-project"><span class="project-icon">⌘</span><div><small>当前项目</small><strong id="side-project-name">选择项目目录</strong></div></div><div class="side-footer"><span class="status-dot"></span><span id="environment">正在连接…</span></div></aside>
       <button class="sidebar-scrim" id="menu-scrim" aria-label="关闭菜单" hidden></button>
       <main class="main-panel"><header class="topbar"><div class="topbar-title"><button class="icon-button menu-button" id="menu-open" aria-label="打开菜单">☰</button><span id="current-path">读取项目…</span><strong id="breadcrumb">${this.delivery ? "交付与回传" : "源码同步"}</strong></div><div class="account-actions"><select id="environment-select" aria-label="同步环境" disabled>${environments.map(([url,label]) => `<option value="${url}">${label}</option>`).join("")}</select><span id="account">尚未连接账号</span><button id="connect">连接账号</button><button id="logout" class="quiet">退出</button></div></header>
-      <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">${this.delivery ? "PROJECT DELIVERY" : "SOURCE SYNC"}</p><h1 id="page-title">${this.delivery ? "交付与回传" : "源码同步"}</h1><p id="page-description">${this.delivery ? "完成本地修改，回传源码与私有试玩。" : "让本地代码与 Gear Zero 保持同步。"}</p></div>${this.delivery ? '<button id="cloud-open" hidden></button>' : '<button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">↓ 从 Gear Zero 下载</button>'}</div>
+      <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">${this.delivery ? "PROJECT DELIVERY" : "SOURCE SYNC"}</p><h1 id="page-title">${this.delivery ? "交付与回传" : "源码同步"}</h1><p id="page-description">${this.delivery ? "完成本地修改，回传源码与私有试玩。" : "构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。"}</p></div>${this.delivery ? '<button id="cloud-open" hidden></button>' : '<button id="cloud-open" aria-expanded="false" aria-controls="cloud-picker">↓ 从 Gear Zero 下载</button>'}</div>
       <p id="device-code" role="status"></p><button id="environment-retry" hidden>重试连接</button><p id="notice" role="alert" aria-live="polite"></p><p id="upload-blocker" role="status" hidden></p>
       <div>      <div id="cloud-picker" class="directory-picker" hidden>
         <h2><span>选择云端游戏</span></h2><p class="muted">下载有编辑权限的游戏源码，在本地继续开发。</p>
@@ -171,8 +171,8 @@ export class SyncView {
         <div class="save-bar"><span id="configure-hint">确认项目与源码清单。</span><button id="configure">确认清单</button></div><button id="unbind" class="quiet" hidden>解除本地绑定</button>
       </section>
       <section id="sync-operations"><div class="section-heading"><span class="section-icon">↔</span><div><h2>${this.delivery ? "交付进度" : "源码同步"}</h2><p>${this.delivery ? "回传成功后，回到大厅填写说明并归还。" : "上传完整源码覆盖云端，或用云端版本覆盖本地。"}</p></div></div>
-      <div id="upload-preview" class="upload-preview" role="region" aria-label="上传前预览"><h3>上传前预览</h3><dl><dt>本地项目</dt><dd id="preview-name"></dd><dt>目标</dt><dd id="preview-target"></dd><dt>方向</dt><dd>本地 → 云端</dd><dt>源码范围</dt><dd id="preview-files">等待检查项目</dd><dt>排除文件</dt><dd id="preview-excluded">等待统计</dd><dt>构建类型</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? "回传源码与私有试玩，不发布公开游戏。" : "只上传源码，不发布公开游戏；不构建云端试玩。"}</p></div>
-      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? "回传源码与试玩" : "上传（本地覆盖云端）"}</button><button id="pull" aria-describedby="pull-hint">拉取云端源码（覆盖本地）</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
+      <div id="upload-preview" class="upload-preview" role="region" aria-label="上传前预览"><h3>上传前预览</h3><dl><dt>本地项目</dt><dd id="preview-name"></dd><dt>目标</dt><dd id="preview-target"></dd><dt>方向</dt><dd>本地 → 云端</dd><dt>源码范围</dt><dd id="preview-files">等待检查项目</dd><dt>排除文件</dt><dd id="preview-excluded">等待统计</dd><dt>构建类型</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? "回传源码与私有试玩，不发布公开游戏。" : "先构建 Web，再上传源码与私有试玩；构建失败不会上传，不发布公开游戏。"}</p></div>
+      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? "回传源码与试玩" : "构建并上传（本地覆盖云端）"}</button><button id="pull" aria-describedby="pull-hint">拉取云端源码（覆盖本地）</button><button id="resume">继续 / 重试</button><button id="cancel" class="quiet">取消任务</button></div>
       <p id="pull-hint" class="muted" role="status"></p>
       <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="覆盖范围确认"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">确认范围并执行</button><button id="overwrite-cancel">返回检查</button></div></div>
       <div class="status"><span id="phase" role="status">准备同步</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="同步阶段">${["上传文件","云端校验","保存源码","登记结果","完成同步"].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="当前阶段进度"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
@@ -201,7 +201,7 @@ export class SyncView {
     this.el<HTMLSelectElement>("environment-select").onchange = () => { void this.switchEnvironment(); };
     this.el("environment-retry").onclick = () => { void this.switchEnvironment(); };
     on("connect", async () => { this.clearGames("连接后刷新游戏列表。"); const result = await this.call("auth.start"); this.el("device-code").textContent = `在浏览器输入设备码：${result.userCode}`; this.pollAuth(); });
-    on("logout", async () => { this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.connected = false; this.sourcePush = false; if (this.state) this.render(this.state, this.active); this.el("account").textContent = "尚未连接账号"; });
+    on("logout", async () => { this.clearGames("请先连接 Gear Zero。"); await this.call("auth.logout"); this.connected = false; this.playableUpload = false; if (this.state) this.render(this.state, this.active); this.el("account").textContent = "尚未连接账号"; });
     on("cloud-open", async () => { this.el("cloud-picker").hidden = false; this.el("cloud-open").setAttribute("aria-expanded", "true"); await this.loadGames(); });
     on("cloud-close", async () => { this.clearGames(""); this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false"); });
     on("cloud-refresh", () => this.loadGames());
@@ -314,7 +314,7 @@ export class SyncView {
     this.el<HTMLButtonElement>("environment-retry").disabled = busy;
   }
   private account(status: Reply) {
-    if (typeof status.connected === "boolean") { this.connected = status.connected; this.sourcePush = status.sourcePush === true; }
+    if (typeof status.connected === "boolean") { this.connected = status.connected; this.playableUpload = status.playableUpload === true; }
     const select = this.el<HTMLSelectElement>("environment-select");
     if (status.server && ![...select.options].some(o => o.value === status.server)) { const option = this.root.ownerDocument.createElement("option"); option.value = status.server; option.textContent = "PR Preview"; select.append(option); }
     this.el("environment").textContent = String(status.server);
@@ -361,7 +361,7 @@ export class SyncView {
     for (const name of ["sync", "settings"]) this.el(`nav-${name}`).classList.toggle("active", name === page);
     const title = page === "settings" ? "项目设置" : this.delivery ? "交付与回传" : "源码同步";
     this.el("page-title").textContent = title; this.el("breadcrumb").textContent = title;
-    this.el("page-description").textContent = page === "settings" ? "管理项目来源与同步设置。" : this.delivery ? "完成本地修改，回传源码与私有试玩。" : "让本地代码与 Gear Zero 保持同步。";
+    this.el("page-description").textContent = page === "settings" ? "管理项目来源与同步设置。" : this.delivery ? "完成本地修改，回传源码与私有试玩。" : "构建并上传可试玩的游戏，让本地源码与 Gear Zero 保持同步。";
     const main = this.root.querySelector<HTMLElement>("main")!;
     if (main.inert) { main.inert = false; this.el("menu-open").focus(); }
     this.root.querySelector(".sidebar")!.classList.remove("sidebar-open"); this.el("menu-scrim").hidden = true; this.el("menu-open").setAttribute("aria-expanded", "false");
@@ -640,7 +640,7 @@ export class SyncView {
     this.el("preview-target").textContent = this.destination();
     this.el("preview-files").textContent = this.manifest?.files ? `${this.manifest.files.length} 个源码文件 · ${fileSize(this.manifest.files.reduce((n, f) => n + f.size, 0))}` : "请先检查项目";
     this.el("preview-excluded").textContent = this.excludedStats ? `${this.excludedStats.truncated ? "至少 " : ""}${this.excludedStats.files} 个文件（保留在本地）` : "数量待统计 · 按下方排除规则保留在本地";
-    this.el("preview-kind").textContent = buildNames[state.build.kind];
+    this.el("preview-kind").textContent = `${buildNames[state.build.kind]} · 上传前必须构建通过`;
     this.el("unbind").hidden = this.delivery || !binding;
     this.el("room").hidden = !binding;
 
@@ -664,9 +664,9 @@ export class SyncView {
     const checking = !this.manifest?.files;
     const missingTarget = this.mode() === "existing" && !binding;
     const reason = !this.environmentReady ? "当前环境不可用，请重试连接。" : active ? "任务进行中，完成后可再次同步。" : this.selecting ? "正在检查项目，请稍候…" : this.uploadBlocker?.message
-      || (!this.connected ? "请先连接 Gear Zero 账号。" : !this.sourcePush && !this.delivery ? "当前服务不支持源码上传，请更新 Gear Zero 服务。" : checking ? "请先检查项目，确认源码文件范围。" : !this.excludedStats ? "请等待排除文件统计完成；失败时可重新统计。" : !title ? "请填写项目名称。" : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? "请选择要关联的已有项目。" : this.dirty || !state.configured || missingTarget ? "请确认清单并保存目标与项目信息。" : state.phase === "scope" ? "请先确认本轮源码同步范围。" : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? "请先完成当前云端任务。" : "");
+      || (!this.connected ? "请先连接 Gear Zero 账号。" : !this.playableUpload && !this.delivery ? "当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。" : checking ? "请先检查项目，确认源码文件范围。" : !this.excludedStats ? "请等待排除文件统计完成；失败时可重新统计。" : !title ? "请填写项目名称。" : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? "请选择要关联的已有项目。" : this.dirty || !state.configured || missingTarget ? "请确认清单并保存目标与项目信息。" : state.phase === "scope" ? "请先确认本轮源码同步范围。" : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? "请先完成当前云端任务。" : "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!reason;
-    this.el("upload-hint").textContent = reason || (state.conflicts.length ? "这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。" : "清单已确认。上传后保存私有源码版本。");
+    this.el("upload-hint").textContent = reason || (state.conflicts.length ? "这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。" : "清单已确认。先构建 Web，构建通过后才会上传源码与私有试玩。");
     this.el<HTMLButtonElement>("configure").disabled ||= checking || !title || !!this.uploadBlocker || missingTarget && (!this.connected || !this.cloudIdentity || !this.el<HTMLSelectElement>("existing-game").value);
     this.el("configure-hint").textContent = checking ? "请先检查项目。" : !title ? "请填写项目名称。" : missingTarget ? "选择云端目标后确认清单。" : this.dirty || !state.configured ? "检查范围与名称后确认清单。" : "清单已确认。修改后请重新确认。";
     const pullReason = !this.connected ? "拉取前请连接 Gear Zero 账号。" : !state.binding ? "拉取前请先关联已有云端项目。" : state.action === "download" && !state.head ? "请先完成当前下载。" : state.phase === "scope" ? "请先确认本轮源码同步范围。" : "";
@@ -702,7 +702,7 @@ export class SyncView {
     this.el<HTMLButtonElement>("room").disabled = !binding;
     const failed = ["failed", "cancelled"].includes(state.serverStatus ?? "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!state.serverJob && !failed;
-    this.el("upload").textContent = this.delivery ? "回传源码与试玩" : failed ? "重新上传源码（本地覆盖云端）" : "上传源码（本地覆盖云端）";
+    this.el("upload").textContent = this.delivery ? "回传源码与试玩" : failed ? "重新构建并上传（本地覆盖云端）" : "构建并上传（本地覆盖云端）";
     this.el<HTMLButtonElement>("resume").disabled ||= failed || !!state.recoveryRequired;
     this.el("resume").textContent = state.localApplyStatus === "pending" ? "完成本地同步" : "继续 / 重试";
     this.el("recover").hidden = !state.recoveryRequired;
@@ -732,19 +732,21 @@ export class SyncView {
     const preparingSource = this.active && !!s.sourceRequest && s.sourceRequest.elapsedMs == null;
     const labels: Record<string, string> = { queued: "等待云端处理", validating: "正在校验文件", saving_source: "正在保存源码", registering: "正在登记私有版本", recovering: "正在恢复云端提交", ready: "私有试玩已就绪" };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
+    const playableVersion = s.action === "push" && s.operation && s.lastPush?.operationId === s.operation ? s.lastPush?.versionId : s.binding?.versionId;
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
     const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
-    const busy = preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
+    const preparingWeb = this.active && ["building", "capturing"].includes(s.phase);
+    const busy = preparingWeb || preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
     const stage = s.progress?.stage;
     const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? "云端处理中";
     const phaseLabel = preparingSource ? "正在准备云端源码" : pendingLocal ? "私有版本已就绪 · 本地同步待完成"
-      : cloudReady ? (this.delivery ? "私有试玩已就绪" : "源码已同步") : paused ? "同步已中断 · 等待继续" : finalizing ? "云端处理中" : s.phase === "scope" ? "确认同步范围" : phases[s.phase] ?? s.phase;
+      : cloudReady ? (playableVersion ? "私有试玩已就绪" : "源码已同步 · 尚未构建试玩") : paused ? "同步已中断 · 等待继续" : finalizing ? "云端处理中" : s.phase === "scope" ? "确认同步范围" : phases[s.phase] ?? s.phase;
     if (this.el("phase").textContent !== phaseLabel) this.el("phase").textContent = phaseLabel;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
-    this.el("version").textContent = cloudReady && s.binding?.versionId ? `私有${this.delivery ? "试玩" : "源码"}版本 ${s.binding.versionId}${head ? ` · ${head.slice(0, 9)}` : ""}` : head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
+    this.el("version").textContent = cloudReady && playableVersion ? `私有试玩版本 ${playableVersion}${head ? ` · ${head.slice(0, 9)}` : ""}` : head ? `${(busy || s.serverJob) && !cloudReady ? "上次同步版本" : "版本"} ${head.slice(0, 9)}`
       : uploaded ? "文件已上传" : "尚未上传";
     this.el("progress-card").hidden = !busy;
     this.el("open-result").hidden = (!this.delivery && !!s.binding?.helpRequestId) || !cloudReady;
@@ -757,10 +759,10 @@ export class SyncView {
     this.el("changes").hidden = this.active || busy || s.phase === "scope";
     const connectionLabel = this.pollError ? "暂时无法查询本机任务状态，将自动重试。" : "";
     if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
-    this.el("upload-summary").textContent = preparingSource ? (s.phase === "scope" ? "读取云端规则后更新同步范围" : s.action === "download" ? "读取云端源码后继续下载" : "读取云端源码后准备覆盖") : uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : (this.delivery ? "正在上传源码与试玩文件" : "正在上传源码文件");
-    this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = preparingSource;
-    const count = preparingSource ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
-    this.el("progress-detail").textContent = `${preparingSource ? "正在准备云端源码" : pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    this.el("upload-summary").textContent = preparingWeb ? "Web 构建通过后才会上传源码与试玩文件" : preparingSource ? (s.phase === "scope" ? "读取云端规则后更新同步范围" : s.action === "download" ? "读取云端源码后继续下载" : "读取云端源码后准备覆盖") : uploaded ? `✓ 文件已上传${upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : ""}` : paused ? "已保留上传进度" : "正在上传源码与试玩文件";
+    this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = preparingSource || preparingWeb;
+    const count = preparingSource || preparingWeb ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
+    this.el("progress-detail").textContent = `${preparingWeb ? phases[s.phase] : preparingSource ? "正在准备云端源码" : pendingLocal ? "等待完成本地同步" : paused ? "等待继续同步" : s.phase === "uploading" ? "正在上传文件" : s.phase === "applying" ? "正在完成本地同步" : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
     bar.hidden = !count && (paused || (pendingLocal && !this.active));
     if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
@@ -772,8 +774,9 @@ export class SyncView {
     const stalled = updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
     this.el("progress-timing").textContent = `${started ? `已用时 ${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : "正在获取处理状态"}${!preparingSource && s.lastCheckedAt ? ` · ${seconds(s.lastCheckedAt)} 秒前查询成功` : ""}`;
     this.el("progress-hint").textContent = s.connectionError || this.pollError ? "连接暂时中断，正在重试查询；云端任务可能仍在处理。"
+      : preparingWeb ? "正在本机构建固定源码快照，尚未上传。可以离开此页面，构建失败会保留日志。"
       : preparingSource ? `${elapsed >= 30 ? "云端准备较慢，仍在等待源码返回。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`
-      : pendingLocal ? `${this.delivery ? "云端试玩" : "云端源码版本"}已可用。完成本地同步后，可继续下一次上传。`
+      : pendingLocal ? `云端试玩已可用。完成本地同步后，可继续下一次上传。`
       : paused ? "本机任务已暂停，请点击“继续 / 重试”恢复。"
       : stalled ? "处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。"
       : `${elapsed >= 60 ? "文件较多或云端处理较慢，请耐心等待。" : ""}可以离开此页面，完成后会在 Gear Cadre 内提醒。`;

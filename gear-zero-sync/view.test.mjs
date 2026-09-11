@@ -162,7 +162,7 @@ test("completed upload stays uploaded after a server validation failure", async 
   const { document } = await setup(t, { phase: "interrupted", serverStatus: "failed", serverJob: "job",
     uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 } });
   assert.equal(document.querySelector("#version").textContent, "文件已上传");
-  assert.equal(document.querySelector("#upload").textContent, "重新上传源码（本地覆盖云端）");
+  assert.equal(document.querySelector("#upload").textContent, "重新构建并上传（本地覆盖云端）");
   assert.equal(document.querySelector("#upload").disabled, false);
 });
 
@@ -226,7 +226,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     if (method === "project.directories") return { ok: true, value: { path: params.path,
       directories: ({ ".": ["games", "empty"], games: ["鱼塘 小馆"], "games/鱼塘 小馆": [], empty: [] })[params.path] ?? [] } };
     if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
-    if (method === "status") return { ok: true, value: { server: state.server, connected: true, sourcePush: true, accountId: "owner" } };
+    if (method === "status") return { ok: true, value: { server: state.server, connected: true, sourcePush: true, playableUpload: true, accountId: "owner" } };
     if (method === "project.excludedStats") return { ok: true, value: { excludedFiles: 7, bytes: 1024, truncated: false } };
     if (method === "project.configure") Object.assign(state, { configured: true, title: params.title, presentation: params.presentation });
     if (method === "task.start") return { ok: true, value: { started: true } };
@@ -479,7 +479,7 @@ test("root identity, upload preview and existing language names are explicit", a
   assert.equal(document.querySelector("#advanced").open, false);
   assert.equal(document.querySelector("#name-ja").value, "墓地の夜勤");
   assert.equal(document.querySelector("#name-es").value, "GRAVEYARD SHIFT");
-  assert.match(document.querySelector("#upload-preview").textContent, /只上传源码，不发布公开游戏/);
+  assert.match(document.querySelector("#upload-preview").textContent, /先构建 Web，再上传源码与私有试玩/);
   assert.equal(document.querySelector("#cancel").hidden, true);
 });
 
@@ -597,4 +597,34 @@ test("unreadable exclusions show a lower bound without blocking source upload", 
   assert.match(document.querySelector("#preview-excluded").textContent, /至少 3/);
   assert.match(document.querySelector("#excluded-size").textContent, /部分排除内容无法读取/);
   assert.equal(document.querySelector("#upload").disabled, false);
+});
+
+
+test("sync requires a daemon that builds Web before uploading", async t => {
+  const { document, calls } = await setup(t, {}, 0, method => method === "status" ? { ok: true, value: { connected: true, sourcePush: true, server: "https://zero-staging.alayalab.ai" } } : undefined);
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.match(document.querySelector("#upload-hint").textContent, /Web 构建.*更新 Gear Cadre/);
+  document.querySelector("#upload").click(); await tick();
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("Web build shows progress without claiming any upload has happened", async t => {
+  const { document, view, state } = await setup(t, { action: "push", phase: "building", phaseStartedAt: Date.now() - 65000 });
+  view.render(state, true);
+  assert.equal(document.querySelector("#progress-card").hidden, false);
+  assert.match(document.querySelector("#phase").textContent, /构建/);
+  assert.match(document.querySelector("#progress-timing").textContent, /已用时 1 分/);
+  assert.match(document.querySelector("#upload-summary").textContent, /构建通过后才会上传/);
+  assert.equal(document.querySelector("#sync-progress").hasAttribute("value"), false);
+  assert.equal(document.querySelector("#cancel").hidden, false);
+  assert.equal(document.querySelector("#open-result").hidden, true);
+});
+
+test("playable upload success identifies a playable version, while old source receipts stay distinct", async t => {
+  const { document, view, state } = await setup(t, { action: "push", phase: "ready", serverStatus: "ready", binding: { gameId: "g", roomPath: "/coop/g", versionId: "v1" } });
+  assert.match(document.querySelector("#phase").textContent, /私有试玩已就绪/);
+  assert.match(document.querySelector("#version").textContent, /私有试玩版本 v1/);
+  assert.equal(document.querySelector("#open-result").hidden, false);
+  state.operation = "legacy-source"; state.lastPush = { operationId: "legacy-source", versionId: null }; view.render(state, false);
+  assert.match(document.querySelector("#phase").textContent, /源码已同步.*未构建试玩/);
 });

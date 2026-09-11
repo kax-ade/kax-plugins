@@ -4,6 +4,7 @@ export type FileProgress = { completedFiles: number; totalFiles: number; complet
 export type CloudProgress = FileProgress & { stage: string; startedAt: string; stageStartedAt: string; updatedAt: string };
 export type State = {
   helpImportId?: string;
+  lastPush?: { operationId?: string; versionId?: string | null };
   titleHint?: string;
   presentation?: { title: string; language: string; description: string; localizedTitles: Record<string, string>; supportedLanguages?: string[]; detectedFrom?: string | null } | null;
   projectId: string; build: Build; title: string; configured: boolean; server: string; phase: string;
