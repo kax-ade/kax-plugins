@@ -28,6 +28,7 @@ export class SyncView {
   private statusRequest = 0;
   private appliedStatusRequest = 0;
   private changesPending = false;
+  private renderedLocalResult = "";
   private pollError = "";
   private uploadBlocker: Reply["uploadBlocker"];
   private project = ".";
@@ -186,7 +187,9 @@ export class SyncView {
       <p id="pull-hint" class="muted" role="status"></p>
       <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="${this.t("覆盖范围确认")}"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">${this.t("确认范围并执行")}</button><button id="overwrite-cancel">${this.t("返回检查")}</button></div></div>
       <div class="status"><span id="phase" role="status">${this.t("准备同步")}</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="${this.t("同步阶段")}">${[this.t("上传文件"),this.t("云端校验"),this.t("保存源码"),this.t("登记结果"),this.t("完成同步")].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="${this.t("当前阶段进度")}"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
-      <button id="open-result" hidden>${this.t("打开云端游戏")}</button><p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
+      <button id="open-result" hidden>${this.t("打开云端游戏")}</button>
+      <div id="local-sync-result" class="upload-preview" role="region" aria-label="${this.t("本次拉取结果")}" hidden><h3 id="local-result-title"></h3><p id="local-result-summary" role="status"></p><p id="local-result-target"></p><p id="local-result-version" class="muted"></p><details id="local-result-details"><summary>${this.t("查看变更文件")}</summary><div id="local-result-files"></div></details></div>
+      <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
       <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
         <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
         <pre id="scope-rules"></pre><p id="scope-summary"></p>
@@ -568,7 +571,7 @@ export class SyncView {
       return;
     }
     if (!result.files) return;
-    if (typeof result.localChanges === "number") this.el("changes").textContent = this.t("本地 {0} 个文件有变化 · {1}", result.localChanges, result.cloudChanged ? this.t("云端也有变化，上传或拉取时将按所选方向完整覆盖") : this.t("云端与本地状态一致"));
+    if (typeof result.localChanges === "number") this.el("changes").textContent = this.t("当前未同步改动：本地 {0} 个文件 · {1}", result.localChanges, result.cloudChanged ? this.t("云端也有变化，上传或拉取时将按所选方向完整覆盖") : this.t("云端自上次同步后无新版本"));
     this.el("file-summary").textContent = this.t("{0} 个源码文件 · {1}", result.files.length, fileSize(result.files.reduce((n, f) => n + f.size, 0)));
     const files = result.gitignores && typeof result.gitignores === "object" ? Object.keys(result.gitignores) : [];
     this.el("ignore-rules").textContent = files.length ? Object.entries(result.gitignores as Record<string, string>).map(([path, rules]) => `${path}
@@ -606,11 +609,44 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     }
     this.el("scope-diff").textContent = this.t("本地：\n{0}\n\n云端：\n{1}", scope.local.files[path] ?? this.t("已删除或未设置"), scope.cloud.files[path] ?? this.t("已删除或未设置"));
   }
+  private renderLocalResult() {
+    const state = this.state;
+    const visible = !!state && !this.active && !this.selecting && state.phase === "ready"
+      && ["pull", "download"].includes(state.action || "") && !state.error && !state.recoveryRequired
+      && (!state.localApplyStatus || state.localApplyStatus === "applied");
+    this.el("local-sync-result").hidden = !visible;
+    if (!visible) { this.renderedLocalResult = ""; return; }
+    const result = state.localSyncResult && state.localSyncResult.operationId === state.operation && state.localSyncResult.action === state.action ? state.localSyncResult : undefined;
+    const key = JSON.stringify([state.projectId, state.server, state.accountId, state.operation, state.action, state.head, this.localPath, result?.operationId, result?.completedAt]);
+    if (key === this.renderedLocalResult) return;
+    this.renderedLocalResult = key;
+    const label = state.action === "download" ? "下载" : "拉取";
+    this.el("local-result-title").textContent = this.t(`本次${label}结果`);
+    this.el("local-sync-result").setAttribute("aria-label", this.t(`本次${label}结果`));
+    const counts = result?.changes;
+    const total = counts ? counts.added.length + counts.modified.length + counts.deleted.length : 0;
+    this.el("local-result-summary").textContent = !counts ? this.t(`${label}完成，历史变更明细未记录`)
+      : total === 0 ? this.t(`${label}完成，文件已一致，无需修改`)
+      : this.t(`${label}完成：新增 {0}、修改 {1}、删除 {2}`, counts.added.length, counts.modified.length, counts.deleted.length);
+    this.el("local-result-target").textContent = this.t("云端 → 本地 · {0}", result?.path || this.localPath || this.folderName());
+    this.el("local-result-version").textContent = this.t("云端版本：{0}{1}", result?.head || state.head || this.t("未记录"), result ? this.t(" · 完成于 {0}", new Date(result.completedAt).toLocaleString(this.locale)) : "");
+    const details = this.el<HTMLDetailsElement>("local-result-details");
+    details.hidden = !total; details.open = false;
+    const files = this.el("local-result-files"); files.replaceChildren();
+    for (const [kind, title] of [["added", "新增"], ["modified", "修改"], ["deleted", "删除"]] as const) {
+      if (!counts?.[kind].length) continue;
+      const heading = this.root.ownerDocument.createElement("h4"); heading.textContent = this.t("{0}（{1}）", this.t(title), counts[kind].length);
+      const list = this.root.ownerDocument.createElement("ul");
+      for (const path of counts[kind]) { const item = this.root.ownerDocument.createElement("li"); item.textContent = path; list.append(item); }
+      files.append(heading, list);
+    }
+  }
   private render(state: State, active: boolean, refreshConfig = false) {
     const changed = refreshConfig || (!this.dirty && !this.state?.presentation && !!state.presentation) || this.state?.server !== state.server || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
     const attentionChanged = state.phase !== this.state?.phase || state.operation !== this.state?.operation || state.recoveryRequired !== this.state?.recoveryRequired;
     if (this.overwriteResolve && this.overwriteIdentity !== JSON.stringify([this.project, this.environment, state.binding, state.head])) this.finishOverwrite(false);
     this.state = state; this.active = active;
+    this.renderLocalResult();
     if (changed) this.dirty = false;
     const migrated = !this.delivery && !!state.binding?.helpRequestId;
     this.el("help-migration").hidden = !migrated;

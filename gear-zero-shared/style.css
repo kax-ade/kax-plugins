@@ -418,3 +418,5 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 .topbar-title #current-path { display: inline-block; }
 #configuration, #sync-operations { scroll-margin-top: 90px; }
 @media(max-width:600px) { #configuration, #sync-operations { scroll-margin-top: 180px; } }
+#local-sync-result { overflow-wrap: anywhere; }
+#local-result-files ul { max-height: 18rem; overflow: auto; padding-left: 1.5rem; }

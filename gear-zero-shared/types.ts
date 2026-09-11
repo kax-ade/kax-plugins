@@ -2,7 +2,10 @@ export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: stri
 export type CloudGame = { gameId: string; title: string; engine: string; updatedAt: string; busy: boolean; hasSource: boolean };
 export type FileProgress = { completedFiles: number; totalFiles: number; completedBytes: number; totalBytes: number };
 export type CloudProgress = FileProgress & { stage: string; startedAt: string; stageStartedAt: string; updatedAt: string };
+export type LocalSyncResult = { operationId: string; action: "pull" | "download"; path: string; head?: string | null; completedAt: number;
+  changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type State = {
+  localSyncResult?: LocalSyncResult | null;
   helpImportId?: string;
   lastPush?: { operationId?: string; versionId?: string | null };
   titleHint?: string;

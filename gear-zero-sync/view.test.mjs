@@ -7,6 +7,51 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+const pullResult = { operationId: "pull-one", action: "pull", path: "/games/graveyard-shift", head: "a6de7ee2ca8b3dd6a21824a6c90aa0e5ee271d61", completedAt: 1789132422541,
+  changes: { added: ["new.gd", "<img src=x>.txt"], modified: ["scripts/main.gd"], deleted: ["old.txt"] } };
+
+test("English pull result translates counts and preserves literal paths", async t => {
+  const { document } = await setup(t, { action: "pull", phase: "ready", operation: "pull-one", localSyncResult: pullResult }, 0, () => undefined, false, "en");
+  assert.equal(document.querySelector("#local-result-title").textContent, "Pull result");
+  assert.equal(document.querySelector("#local-result-summary").textContent, "Pull complete: 2 added, 1 modified, 1 deleted");
+  assert.match(document.querySelector("#local-result-target").textContent, /Cloud → local.*graveyard-shift/);
+  assert.match(document.querySelector("#local-result-version").textContent, /Completed at/);
+  assert.match(document.querySelector("#changes").textContent, /Current unsynced changes: 0 local files/);
+  assert.equal(document.querySelector("#local-result-files li").textContent, "new.gd");
+});
+
+test("restored pull results retain real changes after project inspection reports zero", async t => {
+  const { document, view, state } = await setup(t, { action: "pull", phase: "ready", operation: "pull-one", localSyncResult: pullResult });
+  assert.equal(document.querySelector("#local-sync-result").hidden, false);
+  assert.equal(document.querySelector("#local-result-summary").textContent, "拉取完成：新增 2、修改 1、删除 1");
+  assert.match(document.querySelector("#changes").textContent, /当前未同步改动：本地 0 个文件/);
+  assert.match(document.querySelector("#local-result-target").textContent, /云端 → 本地.*graveyard-shift/);
+  assert.match(document.querySelector("#local-result-version").textContent, /a6de7ee2.*完成于/);
+  assert.equal(document.querySelectorAll("#local-result-files li").length, 4);
+  assert.equal(document.querySelector("#local-result-files img"), null);
+  const details = document.querySelector("#local-result-details"); details.open = true;
+  view.render(structuredClone(state), false);
+  assert.equal(details.open, true, "polls must not close the file list");
+  for (const patch of [{ phase: "interrupted" }, { recoveryRequired: true }, { localApplyStatus: "pending" }]) {
+    view.render({ ...state, ...patch }, false);
+    assert.equal(document.querySelector("#local-sync-result").hidden, true);
+  }
+  view.render({ ...state, operation: "next", phase: "downloading" }, true);
+  assert.equal(document.querySelector("#local-sync-result").hidden, true);
+  view.render({ ...state, projectId: "other", operation: "other", localSyncResult: undefined }, false);
+  assert.match(document.querySelector("#local-result-summary").textContent, /历史变更明细未记录/);
+  assert.equal(document.querySelector("#local-result-details").hidden, true);
+});
+
+test("a successful no-op is distinct from legacy results with no recorded statistics", async t => {
+  const { document, view, state } = await setup(t, { action: "pull", phase: "ready", operation: "pull-one",
+    localSyncResult: { ...pullResult, changes: { added: [], modified: [], deleted: [] } } });
+  assert.equal(document.querySelector("#local-result-summary").textContent, "拉取完成，文件已一致，无需修改");
+  assert.equal(document.querySelector("#local-result-details").hidden, true);
+  view.render({ ...state, localSyncResult: undefined }, false);
+  assert.equal(document.querySelector("#local-result-summary").textContent, "拉取完成，历史变更明细未记录");
+});
+
 for (const delivery of [false, true]) test(`gitignore blocker disables upload and recheck clears it (delivery=${delivery})`, async t => {
   let blocked = true, checkFailed = false;
   const blocker = { code: "GITIGNORE_REQUIRED", message: "项目根目录缺少 .gitignore，请补齐后重新检查。" };
