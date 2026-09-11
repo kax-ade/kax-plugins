@@ -519,8 +519,8 @@ export class SyncView {
     this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(state.phase === "interrupted" && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
     this.el("upload-blocker").textContent = this.uploadBlocker?.message ?? "";
     this.el("upload-blocker").hidden = !this.uploadBlocker;
-    this.el<HTMLButtonElement>("upload").disabled ||= !!this.uploadBlocker || !this.connected || (!this.delivery && !this.sourcePush) || !state.configured || state.conflicts.length > 0;
-    this.el("upload-hint").textContent = this.uploadBlocker?.message ?? (!state.configured ? "请先检查项目并确认上传清单。" : !this.connected ? "请先连接 Gear Zero 账号。" : !this.sourcePush && !this.delivery ? "当前服务不支持源码上传，请更新 Gear Zero 服务。" : "清单已确认，可以上传。");
+    this.el<HTMLButtonElement>("upload").disabled ||= !!this.uploadBlocker || !this.connected || (!this.delivery && !this.sourcePush) || !state.configured;
+    this.el("upload-hint").textContent = this.uploadBlocker?.message ?? (state.conflicts.length > 0 ? "这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。" : !state.configured ? "请先检查项目并确认上传清单。" : !this.connected ? "请先连接 Gear Zero 账号。" : !this.sourcePush && !this.delivery ? "当前服务不支持源码上传，请更新 Gear Zero 服务。" : "清单已确认，可以上传。");
     this.el<HTMLButtonElement>("pull").disabled ||= !state.binding || (state.action === "download" && !state.head);
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
     const scope = state.scope;
