@@ -5,7 +5,7 @@ export type CloudProgress = FileProgress & { stage: string; startedAt: string; s
 export type State = {
   helpImportId?: string;
   titleHint?: string;
-  presentation?: { title: string; language: string; description: string; localizedTitles: Record<string, string> } | null;
+  presentation?: { title: string; language: string; description: string; localizedTitles: Record<string, string>; supportedLanguages?: string[]; detectedFrom?: string | null } | null;
   projectId: string; build: Build; title: string; configured: boolean; server: string; phase: string;
   operation?: string | null; head?: string; binding?: { helpRequestId?: string; gameId: string; title?: string; roomPath: string; versionId?: string; pageUrl?: string; head?: string };
   action?: string; error?: string; log: string[]; conflicts: string[]; serverJob?: string;
@@ -18,4 +18,4 @@ export type State = {
   recoveryRequired?: boolean;
   scope?: { revision: string; rules: { files: Record<string, string> }; local: { files: Record<string, string> }; cloud: { files: Record<string, string> }; conflict: boolean; ruleConflicts: string[]; confirmed: boolean; excludedPaths: string[]; addedPaths: string[] } | null;
 };
-export type Reply = { uploadBlocker?: { code: string; message: string } | null; localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; active?: boolean; taskId?: string; [key: string]: unknown };
+export type Reply = { uploadBlocker?: { code: string; message: string } | null; localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; workspaceName?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; excludedFiles?: number; active?: boolean; taskId?: string; [key: string]: unknown };

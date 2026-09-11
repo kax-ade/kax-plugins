@@ -162,7 +162,7 @@ test("completed upload stays uploaded after a server validation failure", async 
   const { document } = await setup(t, { phase: "interrupted", serverStatus: "failed", serverJob: "job",
     uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 } });
   assert.equal(document.querySelector("#version").textContent, "文件已上传");
-  assert.equal(document.querySelector("#upload").textContent, "重新上传（本地覆盖云端）");
+  assert.equal(document.querySelector("#upload").textContent, "重新上传源码（本地覆盖云端）");
   assert.equal(document.querySelector("#upload").disabled, false);
 });
 
@@ -227,6 +227,8 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
       directories: ({ ".": ["games", "empty"], games: ["鱼塘 小馆"], "games/鱼塘 小馆": [], empty: [] })[params.path] ?? [] } };
     if (method === "project.inspect" && state.phase === "ready" && inspectFailures-- > 0) throw new Error("temporary network failure");
     if (method === "status") return { ok: true, value: { server: state.server, connected: true, sourcePush: true, accountId: "owner" } };
+    if (method === "project.excludedStats") return { ok: true, value: { excludedFiles: 7, bytes: 1024, truncated: false } };
+    if (method === "project.configure") Object.assign(state, { configured: true, title: params.title, presentation: params.presentation });
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];
@@ -267,7 +269,7 @@ test("project inspection and upload controls live on the sync page", async t => 
   assert.equal(document.querySelector("#inspect").textContent, "检查项目");
   assert.equal(document.querySelector("#upload").disabled, true);
   assert.match(document.querySelector("#upload-hint").textContent, /清单/);
-  assert.equal(document.querySelector("#pull").textContent, "拉取（云端覆盖本地）");
+  assert.equal(document.querySelector("#pull").textContent, "拉取云端源码（覆盖本地）");
 });
 
 test("binding card marks unfinished downloads and old bindings without inventing a cloud name", async t => {
@@ -288,15 +290,18 @@ test("personal push sends only the source action and displays the staging destin
   assert.equal(document.querySelector("#publish"), null);
   assert.equal(document.querySelector("#files script"), null);
   document.querySelector("#upload").click(); await tick();
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+  document.querySelector("#overwrite-confirm").click(); await tick();
   assert.equal(calls.filter(call => call.method === "task.start").length, 1);
   assert.equal(calls.at(-1).params.action, "push");
   assert.equal(calls.some(call => call.method === "publish"), false);
   assert.equal(document.querySelector("#upload").disabled, true);
 });
 
-test("text conflict choices preserve user text and prevent upload until resolved", async t => {
+test("legacy conflict choices preserve user text while allowing an explicit overwrite", async t => {
   const { document, calls } = await setup(t, { phase: "conflicts", conflicts: ["src/game.js"] });
-  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#upload").disabled, false);
+  assert.match(document.querySelector("#upload-hint").textContent, /确认覆盖方向/);
   const buttons = [...document.querySelectorAll(".conflict button")];
   buttons.find(button => button.textContent === "查看差异").click(); await tick();
   assert.equal(document.querySelector(".conflict img"), null);
@@ -311,6 +316,7 @@ test("completed sync refreshes the local and cloud change summary", async t => {
   const { document, calls, state } = await setup(t);
   assert.match(document.querySelector("#changes").textContent, /本地 1 个文件/);
   document.querySelector("#upload").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
   state.phase = "ready"; state.head = "synced-commit";
   await new Promise(resolve => setTimeout(resolve, 1600));
   assert.match(document.querySelector("#changes").textContent, /本地 0 个文件/);
@@ -320,6 +326,7 @@ test("completed sync refreshes the local and cloud change summary", async t => {
 test("retries a failed change refresh on the next poll", async t => {
   const { document, calls, state } = await setup(t, {}, 1);
   document.querySelector("#upload").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
   state.phase = "ready"; state.head = "synced-commit";
   await new Promise(resolve => setTimeout(resolve, 3200));
   assert.match(document.querySelector("#changes").textContent, /本地 0 个文件/);
@@ -347,7 +354,7 @@ test("directory browser navigates, cancels without changes, and inspects the con
   await open("鱼塘 小馆");
   await click("directory-select");
   assert.equal(document.querySelector("#project").value, "games/鱼塘 小馆");
-  assert.equal(calls.at(-1).method, "project.inspect");
+  assert.equal(calls.filter(c => c.method === "project.inspect").at(-1).params.project, "games/鱼塘 小馆");
   assert.equal(calls.at(-1).params.project, "games/鱼塘 小馆");
   assert.equal(document.querySelector("#directory-picker").hidden, true);
 });
@@ -455,4 +462,139 @@ test("delivery can return to its lobby when the selected environment is unavaila
   const { document, calls } = await setup(t, {}, 0, method => method === "status" ? { ok: false, error: { message: "offline" } } : undefined, true);
   document.querySelector("#back-lobby").click(); await tick();
   assert.equal(calls.some(call => call.method === "help.lobby"), true);
+});
+
+
+const graveyard = { title: "GRAVEYARD SHIFT", titleHint: "graveyard-shift", presentation: {
+  title: "GRAVEYARD SHIFT", language: "en", description: "Guard the graveyard.", localizedTitles: { ja: "墓地の夜勤" },
+  detectedFrom: "project.godot", supportedLanguages: ["zh", "en", "zh-Hant", "es", "ja", "ko"],
+} };
+
+test("root identity, upload preview and existing language names are explicit", async t => {
+  const { document } = await setup(t, graveyard);
+  assert.equal(document.querySelector("#project-name").textContent, "graveyard-shift");
+  assert.equal(document.querySelector("#current-path").textContent, "graveyard-shift");
+  assert.match(document.querySelector("#title-source").textContent, /project.godot/);
+  assert.match(document.querySelector("#supported-languages").textContent, /6 种语言/);
+  assert.equal(document.querySelector("#advanced").open, false);
+  assert.equal(document.querySelector("#name-ja").value, "墓地の夜勤");
+  assert.equal(document.querySelector("#name-es").value, "GRAVEYARD SHIFT");
+  assert.match(document.querySelector("#upload-preview").textContent, /只上传源码，不发布公开游戏/);
+  assert.equal(document.querySelector("#cancel").hidden, true);
+});
+
+test("saving retains the complete edited presentation and never translates", async t => {
+  const { document, calls, state, view } = await setup(t, graveyard);
+  const title = document.querySelector("#title");
+  title.value = "NIGHT SHIFT"; title.dispatchEvent(new document.defaultView.Event("input"));
+  document.querySelector("#name-ja").value = "夜勤";
+  view.render(state, false);
+  assert.equal(title.value, "NIGHT SHIFT", "polls preserve unsaved edits");
+  assert.equal(document.querySelector("#upload").disabled, true);
+  document.querySelector("#configure").click(); await tick();
+  const saved = calls.find(c => c.method === "project.configure").params.presentation;
+  assert.equal(saved.title, "NIGHT SHIFT");
+  assert.equal(saved.description, "Guard the graveyard.");
+  assert.equal(saved.language, "en");
+  assert.equal(saved.localizedTitles.es, "NIGHT SHIFT");
+  assert.equal(saved.localizedTitles.ja, "夜勤");
+  assert.equal(Object.keys(saved.localizedTitles).length, 6);
+  assert.equal(calls.some(c => c.method === "presentation.localize"), false);
+});
+
+test("missing name uses the folder as a hint and failed inspection blocks confirmation", async t => {
+  const { document } = await setup(t, { title: "", titleHint: "unnamed-game", configured: false }, 0,
+    method => method === "project.inspect" ? { ok: false, error: { message: "cannot inspect" } } : undefined);
+  assert.equal(document.querySelector("#title").value, "");
+  assert.equal(document.querySelector("#title").placeholder, "unnamed-game");
+  assert.equal(document.querySelector("#configure").disabled, true);
+  assert.equal(document.querySelector("#upload").disabled, true);
+});
+
+
+test("existing target requires explicit selection and binding before source upload", async t => {
+  const games = [{ gameId: "cloud-existing", title: "Cloud Original", engine: "godot", hasSource: true, busy: false }];
+  const { document, calls, state } = await setup(t, graveyard, 0, (method, params) => {
+    if (method === "games.list") return { ok: true, value: { items: games, accountId: "owner", server: "https://zero-staging.alayalab.ai" } };
+    if (method === "project.bind") { state.binding = { gameId: params.gameId, title: "Cloud Original", roomPath: "/coop/existing" }; return { ok: true, value: { state: structuredClone(state) } }; }
+  });
+  const radio = document.querySelector("#mode-existing"); radio.checked = true; radio.dispatchEvent(new document.defaultView.Event("change")); await tick();
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#configure").disabled, true, "no implicit first game selection");
+  const select = document.querySelector("#existing-game"); select.value = "cloud-existing"; select.dispatchEvent(new document.defaultView.Event("change"));
+  assert.match(document.querySelector("#preview-target").textContent, /Cloud Original · cloud-existing · Staging/);
+  document.querySelector("#configure").click(); await tick();
+  assert.equal(calls.some(c => c.method === "project.bind" && c.params.gameId === "cloud-existing"), true);
+  assert.equal(document.querySelector("#upload").disabled, false);
+  document.querySelector("#upload").click(); await tick();
+  assert.match(document.querySelector("#overwrite-scope").textContent, /完整替换/);
+  document.querySelector("#overwrite-cancel").click(); await tick();
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("pull confirmation identifies the folder and sends the cloud to local direction", async t => {
+  const { document, calls } = await setup(t, { ...graveyard, binding: { gameId: "cloud-game", title: "Cloud Name", roomPath: "/coop/game" } });
+  document.querySelector("#pull").click(); await tick();
+  assert.match(document.querySelector("#overwrite-title").textContent, /云端 → 本地/);
+  assert.match(document.querySelector("#overwrite-target").textContent, /graveyard-shift.*Cloud Name.*cloud-game/);
+  assert.equal(document.querySelector("#title").disabled, true);
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.find(c => c.method === "task.start").params.overwriteDirection, "cloud_to_local");
+});
+
+test("logged out controls share the same account requirement", async t => {
+  const { document } = await setup(t, graveyard, 0, method => method === "status" ? { ok: true, value: { connected: false, server: "https://zero-staging.alayalab.ai" } } : undefined);
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#pull").disabled, true);
+  assert.match(document.querySelector("#upload-hint").textContent, /连接 Gear Zero 账号/);
+  assert.match(document.querySelector("#pull-hint").textContent, /连接 Gear Zero 账号/);
+});
+
+test("cloud changes cancel an open confirmation rather than applying it to another revision", async t => {
+  const { document, calls, state, view } = await setup(t, { ...graveyard, binding: { gameId: "game", title: "Original", roomPath: "/coop/game" }, head: "old" });
+  document.querySelector("#upload").click(); await tick();
+  state.head = "changed"; view.render(state, false); await tick();
+  assert.equal(document.querySelector("#overwrite-review").hidden, true);
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("late detection fills presentation before an ordinary save", async t => {
+  const { document, calls } = await setup(t, { presentation: null }, 0, method => method === "project.inspect"
+    ? { ok: true, value: { state: { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." }, server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [],
+      presentation: { title: "Little Forest", language: "en", description: "Original description.", localizedTitles: { ja: "既存の日本語名" } } }, files: [{ path: "index.html", size: 100 }] } } : undefined);
+  assert.equal(document.querySelector("#description").value, "Original description.");
+  assert.equal(document.querySelector("#name-ja").value, "既存の日本語名");
+  document.querySelector("#configure").click(); await tick();
+  const saved = calls.find(c => c.method === "project.configure").params.presentation;
+  assert.equal(saved.description, "Original description.");
+  assert.equal(saved.localizedTitles.ja, "既存の日本語名");
+});
+
+
+test("post-download detection locks edits until metadata and manifest arrive together", async t => {
+  let finishInspect, polls = 0;
+  const pending = new Promise(resolve => { finishInspect = resolve; });
+  const state = { projectId: "downloaded", title: "Downloaded", configured: false, presentation: null, build: { kind: "static", outputDir: "." }, server: "https://zero-staging.alayalab.ai", phase: "downloading", action: "download", log: [], conflicts: [], binding: { gameId: "cloud", roomPath: "/coop/cloud" } };
+  const { document } = await setup(t, state, 0, method => {
+    if (method === "task.poll") {
+      if (++polls > 1) { state.phase = "ready"; state.head = "download-head"; }
+      return { ok: true, value: { state: structuredClone(state), active: polls === 1 } };
+    }
+    if (method === "project.inspect") return pending;
+  });
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  assert.equal(document.querySelector("#title").disabled, true);
+  assert.equal(document.querySelector("#configure").disabled, true);
+  finishInspect({ ok: true, value: { state: { ...state, presentation: { title: "Downloaded", language: "en", description: "Original description.", localizedTitles: { ja: "既存の日本語名" } } }, files: [{ path: "index.html", size: 100 }] } });
+  await tick();
+  assert.equal(document.querySelector("#title").disabled, false);
+  assert.equal(document.querySelector("#description").value, "Original description.");
+  assert.equal(document.querySelector("#name-ja").value, "既存の日本語名");
+});
+
+test("unreadable exclusions show a lower bound without blocking source upload", async t => {
+  const { document } = await setup(t, graveyard, 0, method => method === "project.excludedStats" ? { ok: true, value: { excludedFiles: 3, bytes: 100, truncated: true, unreadable: true } } : undefined);
+  assert.match(document.querySelector("#preview-excluded").textContent, /至少 3/);
+  assert.match(document.querySelector("#excluded-size").textContent, /部分排除内容无法读取/);
+  assert.equal(document.querySelector("#upload").disabled, false);
 });
