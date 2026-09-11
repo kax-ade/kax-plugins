@@ -1,4 +1,4 @@
 export const PLUGIN_ID = "gear-zero-sync";
 export const EDITOR_ID = "gear-zero-sync.editor";
-export const METHODS = ["status", "games.list", "auth.start", "auth.poll", "auth.logout", "project.inspect", "project.excludedStats", "project.directories", "project.configure", "project.unbind", "scope.confirm", "task.start", "task.poll", "task.cancel", "conflict.read", "conflict.resolve", "recover", "open.room"] as const;
+export const METHODS = ["status", "games.list", "auth.start", "auth.poll", "auth.logout", "project.inspect", "project.excludedStats", "project.directories", "project.configure", "project.bind", "project.unbind", "scope.confirm", "task.start", "task.poll", "task.cancel", "conflict.read", "conflict.resolve", "recover", "open.room"] as const;
 export type * from "../gear-zero-shared/types.js";

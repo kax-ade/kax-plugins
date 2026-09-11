@@ -162,7 +162,7 @@ test("completed upload stays uploaded after a server validation failure", async 
   const { document } = await setup(t, { phase: "interrupted", serverStatus: "failed", serverJob: "job",
     uploadProgress: { completedFiles: 692, totalFiles: 692, completedBytes: 2000, totalBytes: 2000 } });
   assert.equal(document.querySelector("#version").textContent, "文件已上传");
-  assert.equal(document.querySelector("#upload").textContent, "重新上传源码");
+  assert.equal(document.querySelector("#upload").textContent, "重新上传（本地覆盖云端）");
   assert.equal(document.querySelector("#upload").disabled, false);
 });
 
@@ -257,6 +257,17 @@ test("binding card distinguishes cloud identity from local title and clears afte
   assert.equal(document.querySelector("#binding-name").hidden, true);
   assert.equal(document.querySelector("#room").disabled, true);
   assert.doesNotMatch(document.querySelector("#binding-detail").textContent, /game_original/);
+});
+
+test("project inspection and upload controls live on the sync page", async t => {
+  const { document } = await setup(t, { configured: false });
+  assert.equal(document.querySelector('[data-page="sync"]').hidden, false);
+  assert.equal(document.querySelector('[data-page="settings"]').hidden, true);
+  assert.equal(document.querySelector("#configuration").closest('[data-page="sync"]') !== null, true);
+  assert.equal(document.querySelector("#inspect").textContent, "检查项目");
+  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.match(document.querySelector("#upload-hint").textContent, /清单/);
+  assert.equal(document.querySelector("#pull").textContent, "拉取（云端覆盖本地）");
 });
 
 test("binding card marks unfinished downloads and old bindings without inventing a cloud name", async t => {
