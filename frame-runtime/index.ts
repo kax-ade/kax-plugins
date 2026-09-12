@@ -111,22 +111,22 @@ export class CadreBridge {
   get viewId(): string { return this.identityValue?.sessionId ?? this.identityValue?.instanceId ?? "cadre-view"; }
   get identity(): BridgeIdentity | undefined { return this.identityValue; }
 
-  private post(message: Record<string, unknown>, transfer: Transferable[] = []): Promise<unknown> {
+  private post(message: Record<string, unknown>, transfer: Transferable[] = [], timeoutMs = this.callTimeoutMs): Promise<unknown> {
     if (!this.port || !this.identityValue) return Promise.reject(new Error("CADRE plugin bridge is unavailable."));
     const nonce = randomId();
     const promise = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(nonce);
         reject(new Error(`${this.label} call timed out.`));
-      }, this.callTimeoutMs);
+      }, timeoutMs);
       this.waiting.set(nonce, { resolve, reject, timer });
     });
     this.port.postMessage({ nonce, ts: Date.now(), ...this.identityValue, ...message }, transfer);
     return promise;
   }
 
-  call(method: string, params: unknown = {}): Promise<unknown> {
-    return this.post({ type: "cadre-plugin-bridge.call", method, params });
+  call(method: string, params: unknown = {}, options?: { timeoutMs?: number }): Promise<unknown> {
+    return this.post({ type: "cadre-plugin-bridge.call", method, params }, [], options?.timeoutMs);
   }
 
   /** Hand a complete snapshot to an opted-in host method in this event, without chunk round trips. */

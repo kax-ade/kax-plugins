@@ -21,6 +21,33 @@ async function setup(t, overrides = {}, locale = "zh-CN") {
 }
 async function select(document) { document.querySelector("#requests button").click(); await tick(); }
 
+for (const [value, notice] of [
+  [{ saved: true, confirmed: true }, "Attachment saved."],
+  [{ saved: false, confirmed: false }, "Attachment save cancelled."],
+  [{ saved: true, confirmed: false }, "Download requested. Check your browser downloads."],
+]) test(`attachment save uses the host and reports ${notice}`, async t => {
+  let finish;
+  const saving = new Promise(resolve => { finish = resolve; });
+  const { document, calls } = await setup(t, {
+    "help.messages": { items: [{ id: "message_1", content: "Reference", attachments: [{ id: "image_1", fileName: "basket.webp", sizeBytes: 2 }] }], cursor: 1 },
+    "help.attachment.save": () => saving,
+  }, "en");
+  await select(document);
+  document.querySelector("#messages button").click(); await tick();
+  assert.equal(document.querySelector("#notice").textContent, "Downloading attachment. Choose a save location when prompted.");
+  assert.equal(document.querySelector("#search").disabled, true);
+  assert.equal(document.querySelector("#status-filter").disabled, true);
+  finish(value); await tick();
+  assert.equal(document.querySelector("#search").disabled, false);
+  assert.equal(document.querySelector("#notice").textContent, notice);
+  assert.equal(document.querySelector("#detail").hidden, false);
+  assert.equal(document.querySelectorAll("a[download]").length, 0);
+  assert.equal(calls.filter(c => c.method === "help.attachment").length, 0);
+  assert.deepEqual(calls.find(c => c.method === "help.attachment.save").params, {
+    server: "http://127.0.0.1:8082", accountId: "helper", environment: "http://127.0.0.1:8082", requestId: "help_1", attachmentId: "image_1", fileName: "basket.webp", sizeBytes: 2,
+  });
+});
+
 test("bounty cards show public identity and disable self-claim", async t => {
   const row = { id: "help_1", status: "open", requesterId: "helper", requester: { displayName: "小林", avatarSeed: "lin" }, bountyCoins: 350, settlementStatus: "held", title: "Game", roomName: "Main", description: "Fix jump", createdAt: "2026-09-10T00:00:00Z" };
   const { document, calls } = await setup(t, { "help.list": { items: [row] }, "help.detail": row });

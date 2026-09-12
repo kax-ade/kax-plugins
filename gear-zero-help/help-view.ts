@@ -4,8 +4,8 @@ import type { HelpRequest, State } from "./contract.js";
 import { createAvatar } from "@dicebear/core";
 import * as adventurer from "@dicebear/adventurer";
 
-type Bridge = { readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; dispose(): void };
-type Message = { id: string; content: string; author?: { displayName?: string }; role: string; attachments: { id: string; fileName: string }[]; assistanceEvent?: { action: string; actorName: string; summary: string; bountyCoins: number; settlementStatus: string } };
+type Bridge = { readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>; dispose(): void };
+type Message = { id: string; content: string; author?: { displayName?: string }; role: string; attachments: { id: string; fileName: string; sizeBytes: number }[]; assistanceEvent?: { action: string; actorName: string; summary: string; bountyCoins: number; settlementStatus: string } };
 type Reply = { id?: string; connected?: boolean; server?: string; accountId?: string; name?: string; canAssistRooms?: boolean; capabilities?: { roomAssistance?: boolean }; userCode?: string; items?: HelpRequest[]; state?: State; active?: boolean; path?: string };
 const statuses: Record<string, string> = { open: "等待接管", claimed: "协助中", completed: "已完成并归还", cancelled: "已取消", revoked: "协助已结束" };
 const settlements: Record<string, string> = { free: "历史免费协助", held: "悬赏待结算", paid: "已奖励协助者", refunded: "已全额退款" };
@@ -62,7 +62,7 @@ export class HelpView {
   private el<T extends HTMLElement>(id: string): T { return this.root.querySelector(`#${id}`)!; }
   private async call<T = Reply>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const generation = this.environmentGeneration;
-    const response = await this.bridge.call(method, { ...this.account, ...params, ...(this.environment ? { environment: this.environment } : {}) });
+    const response = await this.bridge.call(method, { ...this.account, ...params, ...(this.environment ? { environment: this.environment } : {}) }, method === "help.attachment.save" ? { timeoutMs: 600_000 } : undefined);
     if (this.disposed || generation !== this.environmentGeneration) throw Object.assign(new Error(this.t("环境已切换，已忽略旧响应。")), { code: "STALE_ENVIRONMENT" });
     const binary = response as { encoding?: string; bytes?: ArrayBuffer };
     const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
@@ -82,9 +82,11 @@ export class HelpView {
   }
   private async action(run: () => Promise<void>) {
     if (this.acting) return;
-    this.acting = true; const generation = this.environmentGeneration; this.el("environment-select").setAttribute("disabled", ""); this.el("notice").textContent = "";
+    this.acting = true; const generation = this.environmentGeneration;
+    const controls = ["environment-select", "search", "status-filter"];
+    controls.forEach(id => this.el(id).setAttribute("disabled", "")); this.el("notice").textContent = "";
     try { await run(); } catch (error) { if (!this.disposed && generation === this.environmentGeneration) this.el("notice").textContent = this.t(error instanceof Error ? error.message : String(error)); }
-    finally { this.acting = false; if (!this.disposed) { this.el("environment-select").removeAttribute("disabled"); await this.refresh(); } }
+    finally { this.acting = false; if (!this.disposed) { controls.forEach(id => this.el(id).removeAttribute("disabled")); await this.refresh(); } }
   }
   async start() {
     this.root.innerHTML = `<p role="status">${this.t("正在连接…")}</p>`;
@@ -244,16 +246,10 @@ export class HelpView {
       for (const attachment of message.attachments ?? []) {
         const button = this.root.ownerDocument.createElement("button"); button.textContent = this.t("下载附件：{0}", attachment.fileName);
         button.onclick = () => { void this.action(async () => {
-          const chunks: Uint8Array<ArrayBuffer>[] = [];
-          for (let offset = 0; ; offset += 4 * 1024 * 1024) {
-            const data = await this.call<{ base64: string }>("help.attachment", { requestId: id, attachmentId: attachment.id, offset }); if (!valid()) return;
-            const chunk = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
-            if (offset + chunk.length > 128 * 1024 * 1024) throw new Error(this.t("附件超过 128 MiB 下载限制。"));
-            chunks.push(chunk);
-            if (chunk.length < 4 * 1024 * 1024) break;
-          }
-          const url = URL.createObjectURL(new Blob(chunks, { type: "application/octet-stream" }));
-          const link = this.root.ownerDocument.createElement("a"); link.href = url; link.download = attachment.fileName; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+          this.el("notice").textContent = this.t("正在下载附件，请稍候并选择保存位置。");
+          const result = await this.call<{ saved: boolean; confirmed: boolean }>("help.attachment.save", { requestId: id, attachmentId: attachment.id, fileName: attachment.fileName, sizeBytes: attachment.sizeBytes });
+          if (!valid()) return;
+          this.el("notice").textContent = this.t(!result.saved ? "已取消附件保存。" : result.confirmed ? "附件已保存。" : "已请求下载，请检查浏览器下载列表。");
         }); }; item.append(button);
       }
       this.el("messages").append(item);
