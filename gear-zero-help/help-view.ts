@@ -115,7 +115,11 @@ export class HelpView {
       </section></div><footer>${this.t("Gear Zero Assistant · macOS 本机")}</footer></div></main></div>`;
     const on = (id: string, run: () => Promise<void>) => { this.el(id).onclick = () => { void this.action(run); }; };
     this.sidebarCleanup = bindSidebar(this.root);
-    on("detail-back", async () => { this.clearRoom(); this.el("search").focus(); });
+    this.el("detail-back").onclick = () => {
+      if (this.acting) return;
+      this.clearRoom(); this.renderRequests(); this.el("notice").textContent = "";
+      this.el("search").focus(); void this.refresh();
+    };
     for (const id of ["search", "status-filter"]) this.el(id).addEventListener(id === "search" ? "input" : "change", () => { this.clearRoom(); this.renderRequests(); });
     this.el<HTMLSelectElement>("environment-select").onchange = () => {
       if (this.acting) { this.el<HTMLSelectElement>("environment-select").value = this.environment ?? ""; return; }

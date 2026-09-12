@@ -21,6 +21,15 @@ async function setup(t, overrides = {}, locale = "zh-CN") {
 }
 async function select(document) { document.querySelector("#requests button").click(); await tick(); }
 
+test("returning from a task restores focus to the search field", async t => {
+  const { document } = await setup(t);
+  await select(document);
+  document.querySelector("#detail-back").click(); await tick();
+  assert.equal(document.querySelector("#detail").hidden, true);
+  assert.equal(document.querySelector("#search").disabled, false);
+  assert.equal(document.activeElement, document.querySelector("#search"));
+});
+
 for (const [value, notice] of [
   [{ saved: true, confirmed: true }, "Attachment saved."],
   [{ saved: false, confirmed: false }, "Attachment save cancelled."],
@@ -37,6 +46,8 @@ for (const [value, notice] of [
   assert.equal(document.querySelector("#notice").textContent, "Downloading attachment. Choose a save location when prompted.");
   assert.equal(document.querySelector("#search").disabled, true);
   assert.equal(document.querySelector("#status-filter").disabled, true);
+  document.querySelector("#detail-back").click();
+  assert.equal(document.querySelector("#detail").hidden, false);
   finish(value); await tick();
   assert.equal(document.querySelector("#search").disabled, false);
   assert.equal(document.querySelector("#notice").textContent, notice);
