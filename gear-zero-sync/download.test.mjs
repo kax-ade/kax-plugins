@@ -104,3 +104,59 @@ test("device approval clears games opened while sign-in was pending", async t =>
   view.pollAuth(); await new Promise(resolve => setTimeout(resolve, 3100));
   assert.equal(el("cloud-games").options.length, 0); assert.equal(el("cloud-download").disabled, true);
 });
+
+test("downloads directly into the selected directory without a child name", async t => {
+  const { el, click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, emptyDirectoryDownload: true } } : undefined);
+  await click("cloud-open"); change("cloud-games", "game_native123");
+  assert.equal(el("cloud-new").checked, true);
+  await click("cloud-current");
+  assert.equal(el("cloud-name-wrap").hidden, true);
+  change("cloud-name", ""); change("cloud-parent", "games", "input");
+  assert.match(el("cloud-target").textContent, /games/);
+  await click("cloud-download");
+  assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games", action: "download", existing: true, gameId: "game_native123", server, environment: server, accountId: "owner" });
+});
+
+test("older daemons cannot enable direct downloads", async t => {
+  const { el, click, change, calls } = await setup(t);
+  await click("cloud-open"); change("cloud-games", "game_native123");
+  assert.equal(el("cloud-current").disabled, true);
+  assert.match(el("cloud-location-hint").textContent, /更新 Gear Cadre/);
+  el("cloud-current").checked = true;
+  await click("cloud-download");
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+});
+
+test("nonempty direct targets retain the selection and offer no overwrite", async t => {
+  const { el, click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, emptyDirectoryDownload: true } } : method === "task.start" ? { ok: false, error: { message: "此目录不是空目录，请选择空目录或新建子目录。" } } : undefined);
+  await click("cloud-open"); change("cloud-games", "game_native123"); await click("cloud-current");
+  await click("cloud-download");
+  assert.match(el("notice").textContent, /不是空目录/);
+  assert.equal(el("cloud-current").checked, true);
+  assert.equal(el("cloud-games").value, "game_native123");
+  assert.equal(el("overwrite-review").hidden, true);
+  assert.equal(calls.filter(c => c.method === "task.start").length, 1);
+});
+
+test("download location starts at the current project and previews changes", async t => {
+  const { el, click, change } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games", emptyDirectoryDownload: true } } : undefined);
+  await click("cloud-open");
+  assert.equal(el("cloud-parent").value, "games");
+  change("cloud-games", "game_native123"); change("cloud-name", "my-game", "input");
+  assert.match(el("cloud-target").textContent, /games\/my-game/);
+  await click("cloud-current"); assert.match(el("cloud-target").textContent, /games$/);
+  await click("cloud-new"); assert.equal(el("cloud-name").value, "my-game");
+});
+
+test("direct download rechecks a daemon capability that disappeared after opening", async t => {
+  let supported = true;
+  const { el, click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, emptyDirectoryDownload: supported } } : undefined);
+  await click("cloud-open"); change("cloud-games", "game_native123"); await click("cloud-current");
+  supported = false;
+  await click("cloud-download");
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+  assert.match(el("notice").textContent, /更新 Gear Cadre/);
+  assert.equal(el("cloud-current").disabled, true);
+  assert.equal(el("cloud-download").disabled, true);
+  assert.match(el("cloud-location-hint").textContent, /更新 Gear Cadre/);
+});

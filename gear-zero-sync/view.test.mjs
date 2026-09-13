@@ -679,7 +679,7 @@ test("playable upload success identifies a playable version, while old source re
 for (const delivery of [false, true]) test(`English sync keeps names literal and confirms overwrite direction (delivery=${delivery})`, async t => {
   const { document, view, state, calls } = await setup(t, { title: "工作区根目录 {0}", binding: { gameId: "game", title: "云端游戏", roomPath: "/coop/game" } }, 0, () => undefined, delivery, "en-US");
   assert.equal(document.documentElement.lang, "en");
-  assert.equal(document.querySelector("#title").value, "工作区根目录 {0}");
+  assert.equal(document.querySelector("#title").value, delivery ? "工作区根目录 {0}" : "云端游戏");
   assert.equal(document.querySelector("#binding-name").textContent, "云端游戏");
   assert.match(document.querySelector("#upload").textContent, delivery ? /Deliver source/ : /Build & upload/);
   assert.equal(document.querySelector("#environment-select").getAttribute("aria-label"), "Sync environment");
@@ -733,4 +733,27 @@ test("shows connection status while awaiting the host and respects disposal", as
     view.dispose(); connected(); await starting;
     assert.equal(dom.window.document.querySelector("main"), null);
   } finally { view.dispose(); dom.window.close(); }
+});
+
+test("personal cloud names are read-only after binding and refresh independently of local titles", async t => {
+  const { document, state, calls } = await setup(t, { title: "Local draft", binding: { gameId: "game_original", title: "Cloud original", roomPath: "/coop/original" } });
+  const title = document.querySelector("#title");
+  assert.equal(title.readOnly, true);
+  assert.equal(title.value, "Cloud original");
+  assert.equal(document.querySelector("#side-project-name").textContent, "Cloud original");
+  assert.equal(document.querySelector("#advanced").hidden, true);
+  document.querySelector("#configure").click(); await tick();
+  const params = calls.find(c => c.method === "project.configure").params;
+  assert.equal(params.title, "Local draft");
+  assert.equal(params.presentation, undefined);
+  state.binding.title = "Cloud renamed";
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(title.value, "Cloud renamed");
+  delete state.binding.title;
+  document.querySelector("#inspect").click(); await tick();
+  assert.equal(title.placeholder, "名称待刷新");
+  assert.equal(title.value, "");
+  document.querySelector("#unbind").click(); await tick();
+  assert.equal(title.readOnly, false);
+  assert.match(document.querySelector("#title-source").textContent, /仅用于首次上传/);
 });
