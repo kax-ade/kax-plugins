@@ -45,7 +45,8 @@ test("cloud selection works despite oversized workspace and downloads into a new
   complete(); await new Promise(resolve => setTimeout(resolve, 1600));
   assert.match(el("kind-label").textContent, /Godot/);
   assert.equal(el("kind"), null); assert.equal(el("output"), null);
-  assert.equal(el("configure").disabled, false); assert.equal(el("upload").disabled, true);
+  assert.equal(el("configure").disabled, true); assert.equal(el("upload").disabled, true);
+  assert.equal(calls.some(c => c.method === "project.inspect"), false, "downloads never inspect an upload manifest");
   assert.equal(calls.some(c => ["publish", "project.configure"].includes(c.method)), false);
 });
 
@@ -159,4 +160,94 @@ test("direct download rechecks a daemon capability that disappeared after openin
   assert.equal(el("cloud-current").disabled, true);
   assert.equal(el("cloud-download").disabled, true);
   assert.match(el("cloud-location-hint").textContent, /更新 Gear Cadre/);
+});
+
+test("home and download are independent of a missing local upload folder", async t => {
+  const { el, calls, click, change } = await setup(t, method => ["task.poll", "project.inspect"].includes(method)
+    ? { ok: false, error: { code: "PROJECT_IO", message: "No such file or directory (os error 2)" } } : undefined);
+  assert.deepEqual(calls.map(c => c.method), ["status"]);
+  assert.equal(el("notice").textContent, "");
+  await click("upload-open");
+  assert.match(el("project-error").textContent, /重新选择目录/);
+  assert.equal(el("upload").disabled, true);
+  assert.equal(el("workspace-choose").disabled, false);
+  const before = calls.length;
+  await click("cloud-open");
+  assert.equal(el("notice").textContent, "");
+  assert.equal(el("project-error").textContent, "");
+  change("cloud-games", "game_native123");
+  assert.equal(el("cloud-download").disabled, true);
+  assert.match(el("cloud-location-hint").textContent, /下载目录不存在/);
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  assert.equal(calls.slice(before).some(c => c.method === "project.inspect"), false);
+  assert.equal(calls.slice(before).filter(c => c.method === "task.poll").length, 1);
+  await click("workspace-choose");
+  assert.equal(calls.find(c => c.method === "workspace.choose").params.flow, "download");
+});
+
+
+test("download restores a bound interrupted task without visiting upload", async t => {
+  const state = { projectId: "root", title: "Pond", server, configured: true, phase: "interrupted", action: "pull", operation: "pull-1", head: "old", binding: { gameId: "game_native123", title: "Pond", roomPath: "/coop/pond" }, build: { kind: "static", outputDir: "." }, conflicts: [], log: [] };
+  const { el, calls, click } = await setup(t, method => method === "task.poll" ? { ok: true, value: { state, active: false } } : undefined);
+  await click("cloud-open");
+  assert.equal(el("download-update").hidden, false);
+  assert.equal(el("resume").hidden, false);
+  assert.equal(el("sync-operations").hidden, false);
+  assert.equal(calls.some(c => c.method === "project.inspect"), false);
+  await click("pull");
+  assert.equal(el("overwrite-review").hidden, false);
+  assert.equal(el("cloud-close").disabled, true);
+  await click("cloud-close");
+  assert.equal(el("overwrite-review").hidden, false);
+  await click("overwrite-cancel");
+  assert.equal(el("cloud-close").disabled, false);
+});
+
+test("back stays unavailable while starting a download", async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const { el, click, change } = await setup(t, method => method === "task.start" ? pending : undefined);
+  await click("cloud-open"); change("cloud-games", "game_native123"); await click("cloud-download");
+  assert.equal(el("cloud-close").disabled, true);
+  await click("cloud-close");
+  assert.equal(el("cloud-picker").hidden, false);
+  finish({ ok: false, error: { message: "retry" } }); await tick();
+  assert.equal(el("cloud-close").disabled, false);
+});
+
+
+test("a folder picker handoff opens download in the selected repository subfolder", async t => {
+  const { el, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games/pond", selectedFlow: "download", flowRequest: 1, workspacePath: "/repo" } } : undefined);
+  assert.equal(el("cloud-parent").value, "games/pond");
+  assert.match(el("cloud-target").textContent, /\/repo\/games\/pond/);
+  assert.equal(calls.some(c => c.method === "project.inspect"), false);
+});
+
+
+test("switching download environment restores its local task without inspecting source", async t => {
+  const { view, el, click, calls } = await setup(t, (method, params) => {
+    const environment = params.environment || server;
+    if (method === "status") return { ok: true, value: { server: environment, accountId: "owner", connected: true, environmentSelection: true } };
+    if (method === "task.poll") return { ok: true, value: { environmentSelection: true, active: false, state: { projectId: "root", title: "Pond", server: environment, configured: true, phase: "interrupted", action: "pull", operation: "pull-1", head: "old", binding: { gameId: "game_native123", title: "Pond", roomPath: "/coop/pond" }, build: { kind: "static", outputDir: "." }, conflicts: [], log: [] } } };
+  });
+  await click("cloud-open");
+  await view.switchEnvironment("https://zero.alayalab.ai");
+  assert.equal(el("resume").hidden, false);
+  assert.equal(el("download-update").hidden, false);
+  assert.equal(calls.some(c => c.method === "project.inspect"), false);
+  assert.ok(calls.some(c => c.method === "task.poll" && c.params.environment === "https://zero.alayalab.ai"));
+});
+
+
+for (const resultOperation of [undefined, "old-download"]) test(`download handoff distinguishes directory choice from result ${resultOperation}`, async t => {
+  const state = { projectId: "root", title: "Pond", server, configured: true, phase: "ready", action: "download", operation: "old-download", head: "old", binding: { gameId: "game_native123", roomPath: "/coop/pond" }, build: { kind: "static", outputDir: "." }, conflicts: [], log: [] };
+  const { el, calls } = await setup(t, method => {
+    if (method === "status") return { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "pond", selectedFlow: "download", flowRequest: 1, resultOperation } };
+    if (method === "task.poll") return { ok: true, value: { state, active: false } };
+  });
+  assert.equal(el("cloud-picker").hidden, !!resultOperation);
+  assert.equal(el("cloud-open").getAttribute("aria-expanded"), String(!resultOperation));
+  const ackIndex = calls.findIndex(c => c.method === "flow.ack");
+  assert.ok(ackIndex >= 0, "the view acknowledges navigation");
+  assert.ok(ackIndex < calls.findIndex(c => c.method === "task.poll"), "acknowledge before touching local files");
 });

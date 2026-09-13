@@ -286,6 +286,7 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
   const view = new SyncView(dom.window.document.body, bridge, delivery);
   t.after(() => { view.dispose(); dom.window.close(); });
   await view.start();
+  if (!delivery) { dom.window.document.querySelector("#upload-open").click(); await tick(); }
   return { document: dom.window.document, calls, state, view };
 }
 
@@ -314,8 +315,8 @@ test("project inspection and upload controls live on the sync page", async t => 
   assert.equal(document.querySelector('[data-page="settings"]').hidden, true);
   assert.equal(document.querySelector("#configuration").closest('[data-page="sync"]') !== null, true);
   assert.equal(document.querySelector("#inspect").textContent, "检查项目");
-  assert.equal(document.querySelector("#upload").disabled, true);
-  assert.match(document.querySelector("#upload-hint").textContent, /清单/);
+  assert.equal(document.querySelector("#upload").disabled, false);
+  assert.match(document.querySelector("#upload-hint").textContent, /构建/);
   assert.equal(document.querySelector("#pull").textContent, "拉取云端源码（覆盖本地）");
 });
 
@@ -451,7 +452,7 @@ test("project switching locks actions until the selected project's state has arr
   finish({ ok: true, value: { state } }); await tick();
   assert.equal(document.querySelector("#project").value, "games");
   assert.equal(document.querySelector("#browse").disabled, false);
-  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#upload").disabled, false);
 });
 
 
@@ -463,7 +464,7 @@ test("a cloud inspection failure keeps the selected local project accessible for
   document.querySelector("#inspect").click(); await tick();
   assert.equal(document.querySelector("#project").value, "games");
   assert.equal(document.querySelector("#title").value, "Selected game");
-  assert.match(document.querySelector("#notice").textContent, /云端游戏不存在/);
+  assert.match(document.querySelector("#project-error").textContent, /云端游戏不存在/);
   assert.equal(document.querySelectorAll("#files li").length, 0);
   document.querySelector("#unbind").click(); await tick();
   assert.equal(calls.at(-1).params.project, "games");
@@ -537,7 +538,7 @@ test("saving retains the complete edited presentation and never translates", asy
   document.querySelector("#name-ja").value = "夜勤";
   view.render(state, false);
   assert.equal(title.value, "NIGHT SHIFT", "polls preserve unsaved edits");
-  assert.equal(document.querySelector("#upload").disabled, true);
+  assert.equal(document.querySelector("#upload").disabled, false);
   document.querySelector("#configure").click(); await tick();
   const saved = calls.find(c => c.method === "project.configure").params.presentation;
   assert.equal(saved.title, "NIGHT SHIFT");
@@ -681,7 +682,7 @@ for (const delivery of [false, true]) test(`English sync keeps names literal and
   assert.equal(document.documentElement.lang, "en");
   assert.equal(document.querySelector("#title").value, delivery ? "工作区根目录 {0}" : "云端游戏");
   assert.equal(document.querySelector("#binding-name").textContent, "云端游戏");
-  assert.match(document.querySelector("#upload").textContent, delivery ? /Deliver source/ : /Build & upload/);
+  assert.match(document.querySelector("#upload").textContent, delivery ? /Deliver source/ : /Review and upload/);
   assert.equal(document.querySelector("#environment-select").getAttribute("aria-label"), "Sync environment");
   assert.match(document.querySelector("#preview-kind").textContent, /Static HTML/);
   await tick(); document.querySelector("#pull").click(); await tick();
@@ -756,4 +757,69 @@ test("personal cloud names are read-only after binding and refresh independently
   document.querySelector("#unbind").click(); await tick();
   assert.equal(title.readOnly, false);
   assert.match(document.querySelector("#title-source").textContent, /仅用于首次上传/);
+});
+
+test("upload confirms once, then saves the target and starts a new playable version", async t => {
+  const { document, calls } = await setup(t, { configured: false });
+  document.querySelector("#upload").click(); await tick();
+  assert.equal(document.querySelector("#overwrite-review").hidden, false);
+  assert.equal(calls.some(c => ["project.configure", "task.start"].includes(c.method)), false);
+  document.querySelector("#overwrite-cancel").click(); await tick();
+  assert.equal(calls.some(c => ["project.configure", "task.start"].includes(c.method)), false);
+  document.querySelector("#upload").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.deepEqual(calls.filter(c => ["project.configure", "task.start"].includes(c.method)).map(c => c.method), ["project.configure", "task.start"]);
+  assert.equal(calls.find(c => c.method === "task.start").params.action, "push");
+});
+
+
+test("an unnamed local project can upload a new version of a selected game", async t => {
+  const game = { gameId: "existing", title: "Cloud original", engine: "threejs", hasSource: true, busy: false };
+  const { document, calls } = await setup(t, { title: "", configured: false }, 0, method => method === "games.list" ? { ok: true, value: { items: [game], accountId: "owner", server: "https://zero-staging.alayalab.ai" } } : undefined);
+  const radio = document.querySelector("#mode-existing"); radio.checked = true; radio.dispatchEvent(new document.defaultView.Event("change")); await tick();
+  const select = document.querySelector("#existing-game"); select.value = game.gameId; select.dispatchEvent(new document.defaultView.Event("change"));
+  assert.equal(document.querySelector("#game-title-label").hidden, true);
+  assert.equal(document.querySelector("#upload").disabled, false);
+  document.querySelector("#upload").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.find(c => c.method === "project.configure").params.title, game.title);
+  assert.equal(calls.some(c => c.method === "task.start"), true);
+});
+
+test("a blocker discovered during configure stops the confirmed upload before binding", async t => {
+  const { document, calls } = await setup(t, {}, 0, method => method === "project.configure" ? { ok: true, value: { files: [], uploadBlocker: { code: "invalid", message: "New build error" } } } : undefined);
+  document.querySelector("#upload").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.some(c => ["project.bind", "task.start"].includes(c.method)), false);
+  assert.match(document.querySelector("#notice").textContent, /New build error/);
+});
+
+test("cloud commit controls remain hidden across flow and elapsed-time renders", async t => {
+  const { document, view, state } = await setup(t);
+  Object.assign(state, { action: "push", phase: "finalizing", serverJob: "job", serverStatus: "committing" });
+  view.render(state, true);
+  assert.equal(document.querySelector("#cancel").hidden, true);
+  view.renderFlow(); view.renderProgress();
+  assert.equal(document.querySelector("#cancel").hidden, true);
+});
+
+
+test("folder flow handoffs wait for confirmation and survive unrelated status reads", async t => {
+  let selection;
+  const { document, view, calls } = await setup(t, {}, 0, method => method === "status" && selection ? { ok: true, value: { server: "https://zero-staging.alayalab.ai", connected: true, playableUpload: true, accountId: "owner", ...selection } } : undefined);
+  document.querySelector("#upload").click(); await tick();
+  selection = { selectedProject: "games/pond", selectedFlow: "download", flowRequest: 1 };
+  await view.checkCloudIdentity();
+  assert.equal(document.querySelector("#overwrite-review").hidden, false);
+  assert.equal(document.querySelector("#project").value, ".");
+  document.querySelector("#overwrite-cancel").click(); await tick();
+  await view.call("status");
+  await view.checkCloudIdentity();
+  assert.equal(document.querySelector("#project").value, "games/pond");
+  assert.equal(document.querySelector("#cloud-parent").value, "games/pond");
+  assert.equal(document.querySelector(".app-shell").dataset.flow, "download");
+  assert.equal(calls.some(c => c.method === "task.start"), false);
+  document.querySelector("#upload-open").click(); await tick();
+  await view.checkCloudIdentity();
+  assert.equal(document.querySelector(".app-shell").dataset.flow, "upload", "the same request is applied only once");
 });

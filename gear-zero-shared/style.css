@@ -420,3 +420,60 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 @media(max-width:600px) { #configuration, #sync-operations { scroll-margin-top: 180px; } }
 #local-sync-result { overflow-wrap: anywhere; }
 #local-result-files ul { max-height: 18rem; overflow: auto; padding-left: 1.5rem; }
+
+/* Personal sync has two independent flows; delivery retains its workbench. */
+.transfer-shell .sidebar, .transfer-shell #menu-open,
+.transfer-shell #current-path, .transfer-shell #breadcrumb,
+.transfer-shell .binding, .transfer-shell #configure,
+.transfer-shell #configure-hint, .transfer-shell #configuration .save-bar,
+.transfer-shell #sync-operations > .section-heading,
+.transfer-shell #pull-hint, .transfer-shell #supported-languages { display: none; }
+.transfer-shell .main-panel { margin-left: 0; }
+.transfer-shell .topbar { justify-content: flex-end; min-height: 60px; }
+.transfer-shell .content-wrap { max-width: 800px; padding-top: 32px; }
+.transfer-shell .page-heading { margin-bottom: 24px; }
+.transfer-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+.transfer-switch button { display: grid; gap: 9px; padding: 20px; text-align: left; white-space: normal; line-height: 1.5; }
+.transfer-switch strong { font-size: 17px; }
+.transfer-switch small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.transfer-switch [aria-pressed="true"] { border-color: var(--primary); background: var(--success-soft); }
+.transfer-shell[data-flow="home"] [data-page="sync"],
+.transfer-shell[data-flow="download"] #configuration,
+.transfer-shell[data-flow="download"] #upload-preview,
+.transfer-shell[data-flow="download"] #upload,
+.transfer-shell[data-flow="download"] #upload-hint,
+.transfer-shell[data-flow="download"] #changes { display: none; }
+.transfer-shell #upload-preview { padding: 0; background: none; }
+.transfer-shell #upload-preview h3, .transfer-shell #upload-preview dl { display: none; }
+.transfer-shell #sync-operations { padding-top: 18px; }
+.transfer-shell #configuration { margin-bottom: 12px; }
+.transfer-shell #project-error:empty { display: none; }
+.transfer-shell #project-error { color: #a34d20; line-height: 1.6; overflow-wrap: anywhere; }
+.transfer-shell #cloud-picker { padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.transfer-shell #upload-hint:empty { display: none; }
+.transfer-shell #unbind { margin-top: 12px; }
+@media(max-width:600px) {
+  .transfer-switch { grid-template-columns: 1fr; gap: 8px; }
+  .transfer-switch button { padding: 14px 16px; gap: 4px; }
+  .transfer-shell .account-actions { gap: 10px; }
+  .transfer-shell .topbar { padding: 10px 16px; }
+  .transfer-shell #cloud-picker { padding: 18px; }
+}
+.transfer-shell #workspace-path { margin: 0 0 8px; overflow-wrap: anywhere; font-size: 12px; }
+.transfer-shell #workspace-choose { margin-bottom: 20px; }
+.transfer-shell #download-update { margin-top: 20px; }
+.transfer-shell #download-update button { margin-top: 12px; white-space: normal; }
+.transfer-shell #configuration > .section-heading { display: none; }
+.transfer-shell[data-flow="upload"][data-project-ready="false"] #project-mode,
+.transfer-shell[data-flow="upload"][data-project-ready="false"] #game-title-label,
+.transfer-shell[data-flow="upload"][data-project-ready="false"] #advanced,
+.transfer-shell[data-flow="upload"][data-project-ready="false"] .build-summary,
+.transfer-shell[data-flow="upload"][data-project-ready="false"] #configuration .compact-section { display: none; }
+.transfer-shell .folder-context { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 20px; }
+.transfer-shell .folder-context #workspace-path, .transfer-shell .folder-context #workspace-choose { margin: 0; }
+.transfer-shell:not([data-flow="home"]) .transfer-switch button { padding: 12px 16px; }
+.transfer-shell:not([data-flow="home"]) .transfer-switch small { display: none; }
+.transfer-shell #cloud-picker > h2 { margin: 0 0 16px; font-size: 18px; }
+.transfer-shell #cloud-picker > h2 + p { display: none; }
+.transfer-shell #cloud-picker .target-cards { margin-top: 16px; }
+.transfer-shell #cloud-picker .target-card { padding: 10px; }
