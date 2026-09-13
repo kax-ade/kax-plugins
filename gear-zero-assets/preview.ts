@@ -3,6 +3,11 @@ import { installImageSourceBridge, pbrClient } from "@cadre/3d-previewer-plugin/
 import { randomId } from "@cadre/plugin-frame-runtime";
 import type { Bytes } from "./contract.js";
 
+export function animationLabel(name: string, index: number): string {
+  const leaf = name.split("|").at(-1)?.replace(/^preset:[^:]+:/, "").trim() || "动画";
+  return `${index + 1} · ${leaf}`;
+}
+
 /** Each selection owns its detached stage, fetch scope and renderer cleanup. */
 export function renderModel(stage: HTMLElement, bytes: ArrayBuffer, format: string,
   environment: (name: string) => Promise<Bytes>, alive: () => boolean, failed: (message: string) => void): { ready: Promise<void>; dispose(): void } {
@@ -37,9 +42,19 @@ export function renderModel(stage: HTMLElement, bytes: ArrayBuffer, format: stri
   const ready = (async () => { try {
     const client = await pbrClient;
     if (!alive()) { dispose(); return; }
-    await client.renderFence(stage, { model: modelPath, env: "studio", locale: "zh-CN", exposure: 1 });
+    await client.renderFence(stage, { model: modelPath, env: "studio", locale: "zh-CN", exposure: 1, autoRotate: false });
     if (!alive()) { dispose(); return; }
     if (!stage.querySelector("canvas")) throw new Error("无法渲染此模型。可导入原文件。");
+    const clips = stage.querySelector<HTMLSelectElement>('[aria-label="Animation clip"]');
+    if (clips) {
+      Array.from(clips.options).forEach((option, index) => {
+        option.title = option.textContent ?? "";
+        option.textContent = animationLabel(option.title, index);
+      });
+      const describeClip = () => { clips.title = clips.selectedOptions[0]?.title ?? ""; };
+      clips.addEventListener("change", describeClip);
+      describeClip();
+    }
     stage.dataset.rendered = "true";
   } catch (error) { dispose(); throw error; } })();
   return { ready, dispose };

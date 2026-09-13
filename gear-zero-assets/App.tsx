@@ -247,6 +247,9 @@ export function App({ bridge }: { bridge: Bridge }) {
     } catch (error) { report(error); }
     finally { pendingImport.current = false; setImporting(false); }
   }
+  const metadata = detail ? <><div className="tags">{detail.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
+    <dl><dt>资产 ID</dt><dd>{detail.assetId}</dd><dt>供应商</dt><dd>{detail.provider}</dd><dt>文件大小</dt><dd>{size(detail.sizeBytes)}</dd><dt>用途</dt><dd>{detail.gameRole || "—"}</dd><dt>生成时间</dt><dd>{new Date(detail.createdAt).toLocaleString()}</dd>{detail.rigType ? <><dt>骨骼</dt><dd>{detail.rigType}</dd></> : null}<dt>动画片段</dt><dd>{detail.clipCount ?? (detail.animated ? "包含动画" : "无")}</dd></dl></> : null;
+  const prompt = detail ? <><p className="prompt">{detail.prompt || "未记录提示词"}</p>{detail.negativePrompt ? <p className="prompt">负向提示词：{detail.negativePrompt}</p> : null}</> : null;
   const enabled = account?.connected && account.canBrowseGeneratedAssets && account.capabilities?.generatedAssets;
   const search = () => { if (enabled && !loading && !importing) void load(request, { ...filters, ...(filters.animated ? { animated: filters.animated === "true" } : {}), q: query.trim() }); };
   return <main className="asset-library">
@@ -284,9 +287,9 @@ export function App({ bridge }: { bridge: Bridge }) {
       </section>
       {selected ? <aside className="inspector" aria-label="资产详情"><div className="inspector-heading"><strong>资产详情</strong><button aria-label="关闭详情" disabled={importing} onClick={() => { ++selectionTicket.current; setSelected(""); setDetail(undefined); }}>×</button></div>
         {detail ? <><Preview key={`${generation.current}:${detail.assetId}`} asset={detail} request={request} thumbnail={thumbs[detail.assetId]} />
-          <div className="details"><p className="eyebrow">{typeName(detail)} · {detail.format.toUpperCase()}</p><h2>{title(detail)}</h2><div className="tags">{detail.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
-            <dl><dt>资产 ID</dt><dd>{detail.assetId}</dd><dt>供应商</dt><dd>{detail.provider}</dd><dt>文件大小</dt><dd>{size(detail.sizeBytes)}</dd><dt>用途</dt><dd>{detail.gameRole || "—"}</dd><dt>生成时间</dt><dd>{new Date(detail.createdAt).toLocaleString()}</dd>{detail.rigType ? <><dt>骨骼</dt><dd>{detail.rigType}</dd></> : null}<dt>动画片段</dt><dd>{detail.clipCount ?? (detail.animated ? "包含动画" : "无")}</dd></dl>
-            <details><summary>生成提示词</summary><p className="prompt">{detail.prompt || "未记录提示词"}</p>{detail.negativePrompt ? <p className="prompt">负向提示词：{detail.negativePrompt}</p> : null}</details>
+          <div className={detail.assetType === "3d_model" ? "details model-details" : "details"}><p className="eyebrow">{typeName(detail)} · {detail.format.toUpperCase()}{detail.assetType === "3d_model" ? ` · ${size(detail.sizeBytes)}` : ""}</p><h2>{title(detail)}</h2>
+            {detail.assetType === "3d_model" ? <details className="asset-metadata" key={detail.assetId}><summary>提示词与更多信息</summary>{metadata}{prompt}</details>
+              : <>{metadata}<details><summary>生成提示词</summary>{prompt}</details></>}
           </div>
           <div className="import-panel"><label>导入到项目内<input aria-label="导入路径" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled === false} onClick={() => void importAsset()}>{importing ? "正在下载并校验…" : "↓ 导入当前项目"}</button>
             {!hasProject ? <p>请从目标项目打开资产库后导入。</p> : <small>保存原文件，同名文件不会被覆盖。</small>}
