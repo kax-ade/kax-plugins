@@ -33,12 +33,13 @@ async function setup(t, respond = () => undefined) {
 }
 
 test("cloud selection works despite oversized workspace and downloads into a new child", async t => {
-  const { el, click, change, calls, complete } = await setup(t);
+  const { el, click, change, calls, complete } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games" } } : undefined);
   await click("cloud-open"); assert.equal(el("cloud-games").options.length, 3);
   change("cloud-search", "鱼塘", "input"); assert.equal(el("cloud-games").options.length, 1);
   change("cloud-games", "game_native123"); assert.equal(el("cloud-name").value, "鱼塘小馆-ative123");
-  await click("cloud-browse"); el("directory-list").querySelector("button").click(); await tick();
-  await click("directory-select"); assert.equal(el("cloud-parent").value, "games");
+  assert.equal(el("cloud-parent"), null);
+  assert.equal(el("cloud-browse"), null);
+  assert.equal(el("workspace-choose").hidden, false);
   change("cloud-name", "my-local-game"); await click("cloud-download");
   assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games/my-local-game", action: "download", gameId: "game_native123", server, environment: server, accountId: "owner" });
   assert.equal(el("project").value, "games/my-local-game"); assert.equal(el("upload").disabled, true);
@@ -107,12 +108,12 @@ test("device approval clears games opened while sign-in was pending", async t =>
 });
 
 test("downloads directly into the selected directory without a child name", async t => {
-  const { el, click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, emptyDirectoryDownload: true } } : undefined);
+  const { el, click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games", emptyDirectoryDownload: true } } : undefined);
   await click("cloud-open"); change("cloud-games", "game_native123");
   assert.equal(el("cloud-new").checked, true);
   await click("cloud-current");
   assert.equal(el("cloud-name-wrap").hidden, true);
-  change("cloud-name", ""); change("cloud-parent", "games", "input");
+  change("cloud-name", "");
   assert.match(el("cloud-target").textContent, /games/);
   await click("cloud-download");
   assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games", action: "download", existing: true, gameId: "game_native123", server, environment: server, accountId: "owner" });
@@ -142,7 +143,7 @@ test("nonempty direct targets retain the selection and offer no overwrite", asyn
 test("download location starts at the current project and previews changes", async t => {
   const { el, click, change } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games", emptyDirectoryDownload: true } } : undefined);
   await click("cloud-open");
-  assert.equal(el("cloud-parent").value, "games");
+  assert.equal(el("cloud-parent"), null);
   change("cloud-games", "game_native123"); change("cloud-name", "my-game", "input");
   assert.match(el("cloud-target").textContent, /games\/my-game/);
   await click("cloud-current"); assert.match(el("cloud-target").textContent, /games$/);
@@ -217,10 +218,13 @@ test("back stays unavailable while starting a download", async t => {
 
 
 test("a folder picker handoff opens download in the selected repository subfolder", async t => {
-  const { el, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games/pond", selectedFlow: "download", flowRequest: 1, workspacePath: "/repo" } } : undefined);
-  assert.equal(el("cloud-parent").value, "games/pond");
+  const { el, calls, click, change } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "games/pond", selectedFlow: "download", flowRequest: 1, workspacePath: "/repo" } } : undefined);
+  assert.equal(el("cloud-parent"), null);
   assert.match(el("cloud-target").textContent, /\/repo\/games\/pond/);
   assert.equal(calls.some(c => c.method === "project.inspect"), false);
+  change("cloud-games", "game_native123"); change("cloud-name", "chosen-game", "input");
+  await click("cloud-download");
+  assert.equal(calls.find(c => c.method === "task.start").params.project, "games/pond/chosen-game");
 });
 
 
@@ -250,4 +254,12 @@ for (const resultOperation of [undefined, "old-download"]) test(`download handof
   const ackIndex = calls.findIndex(c => c.method === "flow.ack");
   assert.ok(ackIndex >= 0, "the view acknowledges navigation");
   assert.ok(ackIndex < calls.findIndex(c => c.method === "task.poll"), "acknowledge before touching local files");
+});
+
+
+test("an empty selected project still downloads below the workspace root", async t => {
+  const { click, change, calls } = await setup(t, method => method === "status" ? { ok: true, value: { server, accountId: "owner", connected: true, selectedProject: "" } } : undefined);
+  await click("cloud-open"); change("cloud-games", "game_native123"); change("cloud-name", "chosen-game");
+  await click("cloud-download");
+  assert.equal(calls.find(c => c.method === "task.start").params.project, "chosen-game");
 });

@@ -50,7 +50,6 @@ export class SyncView {
   private selecting = false;
   private directory = ".";
   private directoryRequest = 0;
-  private directoryPurpose: "project" | "parent" = "project";
   private cloudRequest = 0;
   private games: CloudGame[] = [];
   private cloudIdentity?: { server: string; accountId: string };
@@ -174,7 +173,6 @@ export class SyncView {
         <div class="row"><label>${this.t("搜索游戏")}<input id="cloud-search" type="search" placeholder="${this.t("输入游戏名称")}" /></label><button id="cloud-refresh">${this.t("刷新列表")}</button></div>
         <p id="cloud-status" class="muted" role="status"></p><label>${this.t("云端游戏")}<select id="cloud-games" size="5" aria-label="${this.t("云端游戏")}"></select></label>
         <p id="cloud-detail" class="muted"></p>
-        <div class="row"><label>${this.t("下载位置（工作区内）")}<input id="cloud-parent" value="." /></label><button id="cloud-browse">${this.t("选择目录…")}</button></div>
         <fieldset class="target-cards"><legend>${this.t("文件放在哪里")}</legend>
           <label class="target-card"><input type="radio" name="download-location" id="cloud-current" disabled /><span><strong>${this.t("直接到此目录")}</strong><small>${this.t("仅限空目录；隐藏文件和空子目录也算非空。")}</small></span></label>
           <label class="target-card"><input type="radio" name="download-location" id="cloud-new" checked /><span><strong>${this.t("在此目录新建子目录")}</strong><small>${this.t("创建独立文件夹存放游戏源码。")}</small></span></label>
@@ -247,17 +245,15 @@ export class SyncView {
     on("workspace-choose", () => this.call("workspace.choose", { flow: this.flow === "download" ? "download" : "upload" }));
     on("upload-open", async () => { this.setFlow("upload"); await this.inspect(this.project); });
     on("cloud-open", async () => {
-      if (this.el("cloud-picker").hidden) this.el<HTMLInputElement>("cloud-parent").value = this.project;
       this.setFlow("download"); this.notice("");
       this.el("cloud-picker").hidden = false; this.el("cloud-open").setAttribute("aria-expanded", "true");
       this.renderDownloadLocation(); await this.loadDownloadState(); await this.loadGames();
     });
     on("cloud-close", async () => { if (this.active || this.selecting || this.overwriteResolve) return; this.clearGames(""); this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false"); this.setFlow("home"); });
     on("cloud-refresh", () => this.loadGames());
-    on("cloud-browse", async () => { this.directoryPurpose = "parent"; await this.browse(this.el<HTMLInputElement>("cloud-parent").value.trim() || "."); });
     on("cloud-download", () => this.download());
     for (const id of ["cloud-current", "cloud-new"]) this.el<HTMLInputElement>(id).onchange = () => this.renderDownloadLocation();
-    for (const id of ["cloud-parent", "cloud-name"]) this.el<HTMLInputElement>(id).oninput = () => { this.downloadFolderError = ""; this.renderDownloadLocation(); };
+    this.el<HTMLInputElement>("cloud-name").oninput = () => { this.downloadFolderError = ""; this.renderDownloadLocation(); };
     this.el<HTMLInputElement>("cloud-search").oninput = () => this.renderGames();
     this.el<HTMLSelectElement>("cloud-games").onchange = () => this.selectGame();
     for (const id of ["mode-create", "mode-existing"]) this.el<HTMLInputElement>(id).onchange = () => {
@@ -285,10 +281,10 @@ export class SyncView {
     }
     this.el<HTMLInputElement>("project").oninput = () => { this.manifest = undefined; if (this.state) this.render(this.state, this.active); };
     on("inspect", () => this.inspect(this.el<HTMLInputElement>("project").value.trim() || "."));
-    on("browse", async () => { this.directoryPurpose = "project"; await this.browse(this.project); });
+    on("browse", () => this.browse(this.project));
     on("directory-root", () => this.browse("."));
     on("directory-up", () => this.browse(this.directory.split("/").slice(0, -1).join("/") || "."));
-    on("directory-select", async () => { if (this.directoryPurpose === "parent") { this.el<HTMLInputElement>("cloud-parent").value = this.directory; this.downloadFolderError = ""; this.renderDownloadLocation(); this.closeBrowser(); } else await this.inspect(this.directory); });
+    on("directory-select", () => this.inspect(this.directory));
     on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => { await this.configure(); this.notice(this.t("清单已确认，可以开始同步。")); });
     for (const [id, action] of [["upload", this.delivery ? "upload" : "push"], ["pull", "pull"], ["resume", "resume"]]) on(id, async () => {
@@ -328,7 +324,6 @@ export class SyncView {
       if (typeof status.selectedProject === "string") {
         this.project = status.selectedProject;
         this.el<HTMLInputElement>("project").value = this.project;
-        this.el<HTMLInputElement>("cloud-parent").value = this.project;
       }
       this.environment = status.server;
       this.account(status);
@@ -494,7 +489,7 @@ export class SyncView {
           this.state = undefined; this.uploadBlocker = undefined; this.localPath = undefined; this.dirty = false;
           this.downloadFolderError = ""; this.projectError = ""; this.manifest = undefined; this.excludedStats = undefined; ++this.statsRequest;
         }
-        if (typeof status.selectedProject === "string") { this.project = status.selectedProject; this.el<HTMLInputElement>("project").value = this.project; this.el<HTMLInputElement>("cloud-parent").value = this.project; }
+        if (typeof status.selectedProject === "string") { this.project = status.selectedProject; this.el<HTMLInputElement>("project").value = this.project; }
         this.setFlow(status.selectedFlow);
         if (typeof status.focusEnvironment === "string" && status.focusEnvironment !== this.environment) await this.switchEnvironment(status.focusEnvironment);
         if (this.disposed) return;
@@ -568,7 +563,7 @@ export class SyncView {
     this.renderDownloadLocation();
   }
   private downloadTarget() {
-    const parent = this.el<HTMLInputElement>("cloud-parent").value.trim() || ".";
+    const parent = this.project.trim() || ".";
     const name = this.el<HTMLInputElement>("cloud-name").value.trim();
     return this.el<HTMLInputElement>("cloud-current").checked ? parent : parent === "." ? name : `${parent}/${name}`;
   }
@@ -620,7 +615,7 @@ export class SyncView {
     ++this.directoryRequest;
     this.el("directory-picker").hidden = true;
     this.el("browse").setAttribute("aria-expanded", "false");
-    this.el(this.directoryPurpose === "parent" ? "cloud-browse" : "browse").focus();
+    this.el("browse").focus();
   }
   private async browse(path: string) {
     if (this.active || this.selecting) return;
@@ -851,7 +846,7 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
 
     this.el("log").textContent = state.log.join("\n");
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
-    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-parent", "cloud-browse", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
+    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
     for (const id of ["mode-create", "mode-existing"]) this.el<HTMLInputElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!binding || !!this.overwriteResolve;
     if (binding) { this.el<HTMLInputElement>("mode-existing").checked = true; this.el<HTMLInputElement>("mode-create").checked = false; }
     this.el("project-mode").hidden = !!binding || this.delivery;

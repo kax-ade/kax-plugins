@@ -816,7 +816,7 @@ test("folder flow handoffs wait for confirmation and survive unrelated status re
   await view.call("status");
   await view.checkCloudIdentity();
   assert.equal(document.querySelector("#project").value, "games/pond");
-  assert.equal(document.querySelector("#cloud-parent").value, "games/pond");
+  assert.match(document.querySelector("#cloud-target").textContent, /games\/pond/);
   assert.equal(document.querySelector(".app-shell").dataset.flow, "download");
   assert.equal(calls.some(c => c.method === "task.start"), false);
   document.querySelector("#upload-open").click(); await tick();

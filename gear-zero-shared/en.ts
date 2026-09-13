@@ -25,7 +25,6 @@ export const en: Readonly<Record<string, string>> = {
   "↑ 上传到云端": "\u2191 Upload to cloud",
   "选择操作": "Choose an action",
   "上传本地游戏，或下载云端源码。": "Upload a local game or download cloud source.",
-  "下载位置（工作区内）": "Download location (within workspace)",
   "选择目录…": "Choose folder…",
   "文件放在哪里": "Where to put the files",
   "直接到此目录": "Directly into this folder",
