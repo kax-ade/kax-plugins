@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./renderer": "./renderer.ts",
     "./browser": "./browser.ts",
     "./contract": "./contract.ts",
     "./assets": "./assets.ts",
