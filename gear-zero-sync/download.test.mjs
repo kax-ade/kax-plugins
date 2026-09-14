@@ -44,6 +44,8 @@ test("cloud selection works despite oversized workspace and downloads into a new
   assert.deepEqual(calls.find(c => c.method === "task.start").params, { project: "games/my-local-game", action: "download", gameId: "game_native123", server, environment: server, accountId: "owner" });
   assert.equal(el("project").value, "games/my-local-game"); assert.equal(el("upload").disabled, true);
   complete(); await new Promise(resolve => setTimeout(resolve, 1600));
+  assert.doesNotMatch(el("notice").textContent, /正在下载/);
+  assert.equal(el("local-sync-result").hidden, false);
   assert.match(el("kind-label").textContent, /Godot/);
   assert.equal(el("kind"), null); assert.equal(el("output"), null);
   assert.equal(el("configure").disabled, true); assert.equal(el("upload").disabled, true);

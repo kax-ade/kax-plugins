@@ -7,6 +7,55 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+for (const action of ["download", "pull"]) for (const locale of ["zh-CN", "en"]) test(`${action} shows byte progress through local completion (${locale})`, async t => {
+  const { document, view, state } = await setup(t, { action, operation: "download-one", phase: "downloading", phaseStartedAt: Date.now() - 65000 }, 0, () => undefined, false, locale);
+  const el = id => document.getElementById(id);
+  view.render(state, true);
+  assert.equal(el("progress-card").hidden, false, "older daemons still show an indeterminate download");
+  assert.equal(el("sync-progress").hasAttribute("value"), false);
+  assert.match(el("upload-summary").textContent, /暂不可用|unavailable/);
+  assert.doesNotMatch(el("version").textContent, /上传|uploaded/);
+  const downloading = { ...state, downloadProgress: { completedFiles: 2, totalFiles: 5, completedBytes: 4194304, totalBytes: 8388608 }, downloadUpdatedAt: Date.now() };
+  view.render(downloading, true);
+  assert.equal(el("sync-progress").max, 8388608);
+  assert.equal(el("sync-progress").value, 4194304);
+  assert.match(el("progress-detail").textContent, /2\/5/);
+  assert.match(el("upload-summary").textContent, /50%/);
+  assert.match(el("upload-summary").textContent, /4\.00 MiB.*8\.00 MiB/);
+  assert.equal(document.querySelector(".sync-steps").hidden, true);
+  for (const phase of ["downloading", "interrupted", "cancelled"]) {
+    view.render({ ...downloading, phase }, false);
+    assert.equal(el("progress-card").hidden, false);
+    assert.equal(el("sync-progress").value, 4194304);
+    assert.equal(el("local-sync-result").hidden, true);
+  }
+  view.render({ ...downloading, phase: "applying" }, true);
+  assert.equal(el("progress-card").hidden, false);
+  assert.equal(el("sync-progress").hasAttribute("value"), false);
+  assert.match(el("progress-detail").textContent, /本地同步|local sync/);
+  assert.doesNotMatch(el("upload-summary").textContent, /上传|upload/i);
+  const received = { ...downloading, downloadProgress: { completedFiles: 5, totalFiles: 5, completedBytes: 8388608, totalBytes: 8388608 }, downloadUpdatedAt: Date.now() - 3600000 };
+  view.render({ ...received, phase: "applying", phaseStartedAt: Date.now() }, true);
+  assert.equal(el("diagnostics").hidden, true, "a prepared retry must not look stalled immediately");
+  for (const phase of ["interrupted", "cancelled"]) {
+    view.render({ ...received, phase, error: "Local apply failed" }, false);
+    assert.equal(el("progress-card").hidden, true, "a local apply failure is not an incomplete file transfer");
+    assert.equal(el("task-error").textContent, "Local apply failed");
+    assert.equal(el("local-sync-result").hidden, true);
+  }
+  view.render({ ...received, phase: "applying", phaseStartedAt: Date.now() - 65000 }, false);
+  assert.match(el("progress-timing").textContent, /1 分 5 秒|1 min 5 sec/);
+  view.render({ ...received, phase: "interrupted", downloadProgress: { ...received.downloadProgress, completedFiles: 4 }, error: "Checksum mismatch" }, false);
+  assert.equal(el("progress-card").hidden, false);
+  assert.equal(el("sync-progress").hidden, true, "a failed integrity check must not leave a full bar on screen");
+  assert.doesNotMatch(el("upload-summary").textContent, /100%/);
+  assert.equal(el("task-error").textContent, "Checksum mismatch");
+  view.render({ ...downloading, phase: "ready", head: "a".repeat(40) }, false);
+  assert.equal(el("progress-card").hidden, true);
+  assert.equal(el("local-sync-result").hidden, false);
+  assert.match(el("phase").textContent, /下载完成|拉取完成|Download complete|Pull complete/);
+});
+
 test("lang read status is scoped to this upload and never claims translation support", async t => {
   const languageCheck = { operationId: "lang-one", read: true, error: null };
   const { document, view, state } = await setup(t, { action: "push", phase: "ready", operation: "lang-one", languageCheck });

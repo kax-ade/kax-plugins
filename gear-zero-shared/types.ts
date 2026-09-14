@@ -16,6 +16,7 @@ export type State = {
   action?: string; error?: string; log: string[]; conflicts: string[]; serverJob?: string;
   accountId?: string; progress?: CloudProgress | null; uploadProgress?: FileProgress | null;
   uploadUpdatedAt?: number | null;
+  downloadProgress?: FileProgress | null; downloadUpdatedAt?: number | null;
   queryFailures?: number; nextQueryAt?: number | null;
   serverStatus?: string | null; lastCheckedAt?: number | null; phaseStartedAt?: number | null;
   sourceRequest?: { stage: "metadata" | "snapshot"; startedAt: number; elapsedMs: number | null; errorCode: string | null } | null;

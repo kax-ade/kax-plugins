@@ -607,7 +607,6 @@ export class SyncView {
       this.el("cloud-picker").hidden = true; this.el("cloud-open").setAttribute("aria-expanded", "false");
       this.changesPending = true;
       this.render(result.state, result.active ?? true, true);
-      this.notice(this.t("正在下载源码，完成后可在本地继续开发。"));
     } finally {
       this.selecting = false;
       if (!this.disposed) { if (this.state) this.render(this.state, this.active); this.selectGame(false); this.poll(); }
@@ -938,6 +937,9 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const s = this.state;
     if (!s || this.disposed) return;
     const now = Date.now();
+    const localDownload = ["download", "pull"].includes(s.action ?? "");
+    const downloading = s.phase === "downloading" || localDownload && !!s.downloadProgress && s.downloadProgress.completedFiles < s.downloadProgress.totalFiles && ["interrupted", "cancelled"].includes(s.phase);
+    const downloadStep = downloading || localDownload && s.phase === "applying";
     const preparingSource = this.active && !!s.sourceRequest && s.sourceRequest.elapsedMs == null;
     const labels: Record<string, string> = { queued: this.t("等待云端处理"), validating: this.t("正在校验文件"), saving_source: this.t("正在保存源码"), registering: this.t("正在登记私有版本"), recovering: this.t("正在恢复云端提交"), ready: this.t("私有试玩已就绪") };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
@@ -946,17 +948,17 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "language-check", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
     const preparingWeb = this.active && ["building", "capturing", "language-check"].includes(s.phase);
-    const busy = preparingWeb || preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
+    const busy = downloadStep || preparingWeb || preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);
     const stage = s.progress?.stage;
     const cloudLabel = labels[stage ?? s.serverStatus ?? ""] ?? this.t("云端处理中");
     const phaseLabel = preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("私有版本已就绪 · 本地同步待完成")
-      : cloudReady ? (playableVersion ? this.t("私有试玩已就绪") : this.t("源码已同步 · 尚未构建试玩")) : paused ? this.t("同步已中断 · 等待继续") : finalizing ? this.t("云端处理中") : s.phase === "scope" ? this.t("确认同步范围") : this.t(phases[s.phase] ?? s.phase);
+      : cloudReady ? (playableVersion ? this.t("私有试玩已就绪") : this.t("源码已同步 · 尚未构建试玩")) : paused ? this.t("同步已中断 · 等待继续") : finalizing ? this.t("云端处理中") : s.phase === "scope" ? this.t("确认同步范围") : localDownload && s.phase === "ready" ? this.t(s.action === "download" ? "下载完成" : "拉取完成") : this.t(phases[s.phase] ?? s.phase);
     if (this.el("phase").textContent !== phaseLabel) this.el("phase").textContent = phaseLabel;
     const head = cloudReady ? s.binding?.head ?? s.head : s.head;
     this.el("version").textContent = cloudReady && playableVersion ? this.t("私有试玩版本 {0}{1}", playableVersion, head ? ` · ${head.slice(0, 9)}` : "") : head ? `${(busy || s.serverJob) && !cloudReady ? this.t("上次同步版本") : this.t("版本")} ${head.slice(0, 9)}`
-      : uploaded ? this.t("文件已上传") : this.t("尚未上传");
+      : localDownload || downloading ? "" : uploaded ? this.t("文件已上传") : this.t("尚未上传");
     this.el("progress-card").hidden = !busy;
     this.el("open-result").hidden = (!this.delivery && !!s.binding?.helpRequestId) || !cloudReady;
     this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
@@ -968,25 +970,34 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     this.el("changes").hidden = this.active || busy || s.phase === "scope";
     const connectionLabel = this.pollError ? this.t("暂时无法查询本机任务状态，将自动重试。") : "";
     if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
-    this.el("upload-summary").textContent = preparingWeb ? this.t("Web 构建通过后才会上传源码与试玩文件") : preparingSource ? (s.phase === "scope" ? this.t("读取云端规则后更新同步范围") : s.action === "download" ? this.t("读取云端源码后继续下载") : this.t("读取云端源码后准备覆盖")) : uploaded ? this.t("✓ 文件已上传{0}", upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : "") : paused ? this.t("已保留上传进度") : this.t("正在上传源码与试玩文件");
-    this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = preparingSource || preparingWeb;
-    const count = preparingSource || preparingWeb ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
-    this.el("progress-detail").textContent = `${preparingWeb ? this.t(phases[s.phase] ?? s.phase) : preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("等待完成本地同步") : paused ? this.t("等待继续同步") : s.phase === "uploading" ? this.t("正在上传文件") : s.phase === "applying" ? this.t("正在完成本地同步") : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
+    this.el("upload-summary").textContent = downloadStep && !preparingSource ? (s.downloadProgress ? this.t("已接收 {0} / {1}", fileSize(s.downloadProgress.completedBytes), fileSize(s.downloadProgress.totalBytes)) : this.t("下载大小暂不可用")) : preparingWeb ? this.t("Web 构建通过后才会上传源码与试玩文件") : preparingSource ? (s.phase === "scope" ? this.t("读取云端规则后更新同步范围") : s.action === "download" ? this.t("读取云端源码后继续下载") : this.t("读取云端源码后准备覆盖")) : uploaded ? this.t("✓ 文件已上传{0}", upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : "") : paused ? this.t("已保留上传进度") : this.t("正在上传源码与试玩文件");
+    this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = downloadStep || preparingSource || preparingWeb;
+    const count = preparingSource || preparingWeb ? undefined : downloading ? s.downloadProgress : localDownload && s.phase === "applying" ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
+    this.el("progress-detail").textContent = `${preparingWeb ? this.t(phases[s.phase] ?? s.phase) : preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("等待完成本地同步") : paused ? this.t("等待继续同步") : downloading ? this.t(s.phase === "cancelled" ? "下载已取消" : s.phase === "interrupted" ? "下载已中断" : "正在下载源码文件") : s.phase === "uploading" ? this.t("正在上传文件") : s.phase === "applying" ? this.t("正在完成本地同步") : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
-    bar.hidden = !count && (paused || (pendingLocal && !this.active));
-    if (count && count.totalFiles > 0) { bar.max = count.totalFiles; bar.value = Math.min(count.totalFiles, count.completedFiles); }
+    bar.hidden = downloading && ["interrupted", "cancelled"].includes(s.phase) || !count && (paused || (pendingLocal && !this.active));
+    const total = downloading && count?.totalBytes ? count.totalBytes : count?.totalFiles;
+    const completed = downloading && count?.totalBytes ? count.completedBytes : count?.completedFiles;
+    if (total && completed != null) {
+      bar.max = total; bar.value = Math.min(total, completed);
+      if (downloading && !bar.hidden) this.el("upload-summary").textContent += ` · ${Math.min(100, Math.floor(completed / total * 100))}%`;
+    }
     else bar.removeAttribute("value");
-    const started = preparingSource ? s.sourceRequest!.startedAt : s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
-    const updated = s.progress ? Date.parse(s.progress.updatedAt) : s.uploadUpdatedAt ?? s.phaseStartedAt;
-    const seconds = (stamp: number) => Math.max(0, Math.floor((now - stamp) / 1000));
+    const started = preparingSource ? s.sourceRequest!.startedAt : downloadStep ? s.phaseStartedAt : s.progress ? Date.parse(s.progress.startedAt) : s.phaseStartedAt;
+    const updated = downloading ? s.downloadUpdatedAt ?? s.phaseStartedAt : downloadStep ? s.phaseStartedAt : s.progress ? Date.parse(s.progress.updatedAt) : s.uploadUpdatedAt ?? s.phaseStartedAt;
+    const clock = downloading && !this.active ? s.downloadUpdatedAt ?? s.phaseStartedAt ?? now : now;
+    const seconds = (stamp: number) => Math.max(0, Math.floor((clock - stamp) / 1000));
     const elapsed = started && Number.isFinite(started) ? seconds(started) : 0;
-    const stalled = updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
-    this.el("progress-timing").textContent = `${started ? this.t("已用时 {0} 分 {1} 秒", Math.floor(elapsed / 60), elapsed % 60) : this.t("正在获取处理状态")}${!preparingSource && s.lastCheckedAt ? this.t(" · {0} 秒前查询成功", seconds(s.lastCheckedAt)) : ""}`;
-    this.el("progress-hint").textContent = s.connectionError || this.pollError ? this.t("连接暂时中断，正在重试查询；云端任务可能仍在处理。")
+    const stalled = (!downloadStep || this.active) && updated && Number.isFinite(updated) ? seconds(updated) >= 300 : false;
+    this.el("progress-timing").textContent = `${started ? this.t("已用时 {0} 分 {1} 秒", Math.floor(elapsed / 60), elapsed % 60) : this.t("正在获取处理状态")}${!downloadStep && !preparingSource && s.lastCheckedAt ? this.t(" · {0} 秒前查询成功", seconds(s.lastCheckedAt)) : ""}`;
+    this.el("progress-hint").textContent = downloadStep && this.pollError ? this.t("暂时无法查询本机任务状态，将自动重试。")
+      : downloadStep && ["interrupted", "cancelled"].includes(s.phase) ? this.t("下载尚未完成，请重试。")
+      : s.connectionError || this.pollError ? this.t("连接暂时中断，正在重试查询；云端任务可能仍在处理。")
       : preparingWeb ? this.t("正在本机构建固定源码快照，尚未上传。可以离开此页面，构建失败会保留日志。")
       : preparingSource ? this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 30 ? this.t("云端准备较慢，仍在等待源码返回。") : "")
       : pendingLocal ? this.t("云端试玩已可用。完成本地同步后，可继续下一次上传。")
       : paused ? this.t("本机任务已暂停，请点击“继续 / 重试”恢复。")
+      : downloadStep && !stalled ? this.t("文件校验并写入本地后才会显示完成；完成后会在 Gear Cadre 内提醒。")
       : stalled ? this.t("处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。")
       : this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 60 ? this.t("文件较多或云端处理较慢，请耐心等待。") : "");
     this.el("diagnostics").hidden = !(preparingSource && elapsed >= 30) && !stalled && !s.error && !s.connectionError && !this.pollError;

@@ -1,5 +1,14 @@
 // Source strings are the Chinese catalog; only product copy is translated.
 export const en: Readonly<Record<string, string>> = {
+  "下载完成": "Download complete",
+  "拉取完成": "Pull complete",
+  "已接收 {0} / {1}": "Received {0} / {1}",
+  "下载大小暂不可用": "Download size unavailable",
+  "正在下载源码文件": "Downloading source files",
+  "下载已取消": "Download cancelled",
+  "下载已中断": "Download interrupted",
+  "下载尚未完成，请重试。": "Download is incomplete. Please retry.",
+  "文件校验并写入本地后才会显示完成；完成后会在 Gear Cadre 内提醒。": "Completion is shown after files are verified and saved locally. Gear Cadre will notify you when it finishes.",
   "lang 参数：无法判断，请查看日志。": "lang parameter: unable to check. See the log.",
   "lang 参数：启动入口已读取（不验证翻译内容）。": "lang parameter: read during startup (translation content is not checked).",
   "lang 参数：未检测到读取，可能使用其他解析方式。检查不阻止上传。": "lang parameter: no read detected; the game may use another parser. Uploads are not blocked.",
