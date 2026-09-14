@@ -13,9 +13,33 @@ export type Account = { connected: boolean; server: string; accountId?: string; 
 export type ImportResult = { path: string; assetId: string; sha256: string; alreadyImported: boolean };
 export type Bytes = { bytes: ArrayBuffer; mime: string };
 export type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
+// Shared account/network services and the cloud may return localized messages.
+const errors: Record<string, string> = {
+  SERVER_INVALID: "Select Staging, Production, Local development, or enter the Gear Zero Preview URL for this PR.",
+  LOGIN_REQUIRED: "Connect to Gear Zero again.",
+  desktop_login_required: "Connect to Gear Zero again.",
+  NETWORK: "Unable to connect to Gear Zero. Please try again later.",
+  SERVER_RESPONSE: "Gear Zero returned an invalid response. Please retry.",
+  GEAR_ZERO_ERROR: "Gear Zero request failed. Please retry.",
+  TASK_ACTIVE: "Stop the active Sync task before changing accounts.",
+  TOO_LARGE: "Asset exceeds the 32 MiB limit.",
+  DOWNLOAD_TIMEOUT: "The asset operation timed out. Check your connection and retry.",
+  generated_asset_reuse_disabled: "Asset reuse is paused. You can still browse and preview.",
+  generated_asset_too_large: "Asset exceeds the 32 MiB limit.",
+  generated_asset_corrupt: "Asset verification failed. Please retry.",
+  generated_asset_preview_too_large: "The preview image is too large.",
+  generated_asset_preview_missing: "No preview image is available.",
+  generated_asset_preview_invalid: "Unable to read this preview image.",
+  generated_asset_storage_unavailable: "Asset storage is unavailable. Please retry.",
+};
 export function unwrap<T>(value: unknown): T {
   const binary = value as { encoding?: string; bytes?: ArrayBuffer };
   const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer ? JSON.parse(new TextDecoder().decode(binary.bytes)) : value) as { ok: boolean; value: T; error?: { message: string; code: string } };
-  if (!envelope?.ok) throw Object.assign(new Error(envelope?.error?.message ?? "资产库请求失败。"), {code:envelope?.error?.code});
+  if (!envelope?.ok) {
+    const { code, message } = envelope?.error ?? {};
+    const text = code && Object.hasOwn(errors, code) ? errors[code]
+      : message && !/\p{Script=Han}/u.test(message) ? message : "Asset library request failed. Please retry.";
+    throw Object.assign(new Error(text, { cause: envelope?.error }), { code });
+  }
   return envelope.value;
 }

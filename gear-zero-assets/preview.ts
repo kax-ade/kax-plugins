@@ -4,7 +4,7 @@ import { randomId } from "@cadre/plugin-frame-runtime";
 import type { Bytes } from "./contract.js";
 
 export function animationLabel(name: string, index: number): string {
-  const leaf = name.split("|").at(-1)?.replace(/^preset:[^:]+:/, "").trim() || "动画";
+  const leaf = name.split("|").at(-1)?.replace(/^preset:[^:]+:/, "").trim() || "Animation";
   return `${index + 1} · ${leaf}`;
 }
 
@@ -14,20 +14,20 @@ export function renderModel(stage: HTMLElement, bytes: ArrayBuffer, format: stri
   if (format !== "fbx") {
     const document = gltfJsonOf(new Uint8Array(bytes));
     const extensions = requiredUnsupportedExtensions(document);
-    if (extensions.length) throw new Error(`预览器尚不支持：${extensions.join(", ")}。可导入原文件。`);
-    if (collectGltfExternalUris(document).length) throw new Error("模型引用了库中未保存的外部贴图或缓冲文件，无法完整预览。可导入原文件。");
+    if (extensions.length) throw new Error(`Preview does not support: ${extensions.join(", ")}. You can import the original file.`);
+    if (collectGltfExternalUris(document).length) throw new Error("This model references external textures or buffers missing from the library. You can import the original file.");
   }
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const modelPath = `/__cadre_pbr/${randomId()}/model.${format}`;
   const installed: typeof fetch = async (input, init) => {
     const raw = input instanceof Request ? input.url : String(input);
     if (raw.startsWith("blob:") || raw.startsWith("data:")) return nativeFetch(input, init);
-    if (!alive()) throw new Error("预览已关闭。");
+    if (!alive()) throw new Error("Preview closed.");
     const path = new URL(raw, "https://cadre.invalid").pathname;
     if (path === modelPath) return new Response(bytes);
     const name = /^\/plugins\/pbr-render\/assets\/env\/(studio|sunset|outdoor|sunrise|night)\.hdr$/.exec(path)?.[1];
     if (name) { const value = await environment(name); return new Response(value.bytes); }
-    failed("模型引用了库中未保存的外部文件，无法完整预览。可导入原文件。");
+    failed("This model references external files missing from the library. You can import the original file.");
     throw new Error("External model resource is unavailable.");
   };
   globalThis.fetch = installed;
@@ -42,9 +42,9 @@ export function renderModel(stage: HTMLElement, bytes: ArrayBuffer, format: stri
   const ready = (async () => { try {
     const client = await pbrClient;
     if (!alive()) { dispose(); return; }
-    await client.renderFence(stage, { model: modelPath, env: "studio", locale: "zh-CN", exposure: 1, autoRotate: false });
+    await client.renderFence(stage, { model: modelPath, env: "studio", locale: "en", exposure: 1, autoRotate: false });
     if (!alive()) { dispose(); return; }
-    if (!stage.querySelector("canvas")) throw new Error("无法渲染此模型。可导入原文件。");
+    if (!stage.querySelector("canvas")) throw new Error("Unable to render this model. You can import the original file.");
     const clips = stage.querySelector<HTMLSelectElement>('[aria-label="Animation clip"]');
     if (clips) {
       Array.from(clips.options).forEach((option, index) => {

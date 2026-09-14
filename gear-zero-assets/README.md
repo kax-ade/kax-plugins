@@ -1,8 +1,8 @@
-# Gear Zero Assets · 资产库
+# Gear Zero Assets
 
 Site administrators can browse generated models, images, audio and PBR files from a local macOS Gear Cadre connection. Install this plugin independently of Gear Zero Sync. Both plugins share the existing desktop account credential for each allowlisted environment; signing out disconnects that shared account. Pending device authorization flows remain separate. Account changes are refused while a Sync transfer is active.
 
-Open the machine contribution to browse, or the project contribution to import. Use the project heading’s actions menu → 资产库 to import into that checkout without creating a chat. A project needs no Gear Zero association. The service requires `/desktop/me` capability `generatedAssets >= 1` and `canBrowseGeneratedAssets`; older servers show an upgrade message. Configure a PR Preview URL in plugin settings before selecting that environment.
+Open the machine contribution to browse, or the project contribution to import. Use the project heading’s actions menu → Asset Library to import into that checkout without creating a chat. A project needs no Gear Zero association. The service requires `/desktop/me` capability `generatedAssets >= 1` and `canBrowseGeneratedAssets`; older servers show an upgrade message. Configure a PR Preview URL in plugin settings before selecting that environment.
 
 Lists contain up to 40 assets with stable cursor pagination. Submitted searches return at most 20 semantic matches, falling back to keywords. Cards read thumbnails only. Selecting an asset reads and verifies its original bytes. GLB, glTF and FBX use the existing 3D Asset Studio renderer; missing external files, unsupported decoders and damaged files retain a thumbnail and an explanation. Material files show their image or existing preview, without assembling a material sphere.
 

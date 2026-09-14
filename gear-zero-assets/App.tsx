@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { unwrap, type Account, type Asset, type AssetPage, type Bridge, type Bytes, type ImportResult } from "./contract.js";
 import { renderModel } from "./preview.js";
 
-const types = [["", "全部资产"], ["3d_model", "3D 模型"], ["2d_image", "图片"], ["audio", "音频"], ["pbr_material", "PBR 材质"]];
-const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Production"], ["http://127.0.0.1:8082", "本地测试"], ["preview", "PR Preview"]];
+const types = [["", "All assets"], ["3d_model", "3D model"], ["2d_image", "Image"], ["audio", "Audio"], ["pbr_material", "PBR material"]];
+const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Production"], ["http://127.0.0.1:8082", "Local development"], ["preview", "PR Preview"]];
 const typeName = (asset: Asset) => types.find(([id]) => id === asset.assetType)?.[1] ?? asset.assetType;
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const title = (asset: Asset) => asset.prompt?.trim() || asset.assetId;
@@ -43,7 +43,7 @@ function Preview({ asset, request, thumbnail }: { asset: Asset; request: Request
           objectUrl = URL.createObjectURL(new Blob([data.bytes], { type: data.mime }));
           setUrl(objectUrl);
         }
-      } catch (error) { if (alive && !(error instanceof StaleRequest)) setError(error instanceof Error ? error.message : "预览失败。"); }
+      } catch (error) { if (alive && !(error instanceof StaleRequest)) setError(error instanceof Error ? error.message : "Preview failed."); }
       finally { if (alive) setLoading(false); }
     })();
     return () => {
@@ -53,13 +53,13 @@ function Preview({ asset, request, thumbnail }: { asset: Asset; request: Request
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [asset.assetId, request]);
-  return <section className={`preview ${zoom ? "zoom" : ""}`} aria-label="资产预览">
+  return <section className={`preview ${zoom ? "zoom" : ""}`} aria-label="Asset preview">
     <div ref={host} className="preview-content">
-      {image && url ? <button className="image-zoom checkerboard" onClick={() => setZoom(!zoom)} aria-label={zoom ? "缩小图片" : "放大图片"}><img src={url} alt={title(asset)} /></button> : null}
+      {image && url ? <button className="image-zoom checkerboard" onClick={() => setZoom(!zoom)} aria-label={zoom ? "Zoom out" : "Zoom in"}><img src={url} alt={title(asset)} /></button> : null}
       {audio ? <div className="audio-preview"><span aria-hidden="true">♫</span>{url ? <audio controls preload="metadata" src={url} /> : null}</div> : null}
     </div>
-    {loading ? <p className="preview-state" role="status">正在加载预览…</p> : null}
-    {error || (!image && !model && !audio) ? <div className="preview-fallback">{thumbnail ? <img src={thumbnail} alt="资产缩略图" /> : <span aria-hidden="true">◇</span>}<p role="status">{error || "此格式暂不支持交互预览，可导入原文件。"}</p></div> : null}
+    {loading ? <p className="preview-state" role="status">Loading preview…</p> : null}
+    {error || (!image && !model && !audio) ? <div className="preview-fallback">{thumbnail ? <img src={thumbnail} alt="Asset thumbnail" /> : <span aria-hidden="true">◇</span>}<p role="status">{error || "Interactive preview is unavailable for this format. You can import the original file."}</p></div> : null}
   </section>;
 }
 
@@ -120,7 +120,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (!(error instanceof StaleRequest) && live.current) {
       connectionError.current = fromConnection;
       permanentFailure.current = ["LOCAL_MAC_REQUIRED", "OWNER_REQUIRED"].includes((error as {code?:string})?.code ?? "");
-      setError(error instanceof Error ? error.message : "请求失败，请重试。");
+      setError(error instanceof Error ? error.message : "Request failed. Please try again.");
     }
   };
   async function load(request: Request, values: Record<string, unknown> = {}, append = false) {
@@ -153,8 +153,8 @@ export function App({ bridge }: { bridge: Bridge }) {
       setAccount(result);
       if (!currentEnvironment.current) { currentEnvironment.current = result.server; setEnvironment(result.server); await connect(await reset()); return; }
       if (!result.connected) { setPage(undefined); return; }
-      if (!result.capabilities?.generatedAssets) { setError("当前环境尚未支持资产库，请更新 Gear Zero 服务端。"); return; }
-      if (!result.canBrowseGeneratedAssets) { setPage(undefined); setDetail(undefined); setSelected(""); setReceipt(undefined); setError("资产库首版仅向站点管理员开放。"); return; }
+      if (!result.capabilities?.generatedAssets) { setError("This environment does not support the asset library yet. Update the Gear Zero server."); return; }
+      if (!result.canBrowseGeneratedAssets) { setPage(undefined); setDetail(undefined); setSelected(""); setReceipt(undefined); setError("The asset library is currently available to site administrators only."); return; }
       if (loadList) await load(request, { ...activeSearch.current, cursor: undefined });
     } catch (error) {
       if (!(error instanceof StaleRequest) && !authPending.current) {
@@ -192,12 +192,12 @@ export function App({ bridge }: { bridge: Bridge }) {
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       if (stopped) return;
-      if (Date.now() > login.deadline) { setAuthPending(false); setLogin(undefined); setError("授权码已过期，请重新连接。"); return; }
+      if (Date.now() > login.deadline) { setAuthPending(false); setLogin(undefined); setError("The authorization code expired. Connect again."); return; }
       try {
         const result = await request<{ status: string }>("auth.poll");
         if (stopped) return;
         if (result.status === "approved") { setLogin(undefined); try { await connect(await reset()); } catch (error) { report(error); } return; }
-        if (["expired","denied"].includes(result.status)) { setAuthPending(false); setLogin(undefined); setError("授权已结束，请重新连接。"); return; }
+        if (["expired","denied"].includes(result.status)) { setAuthPending(false); setLogin(undefined); setError("Authorization ended. Connect again."); return; }
         timer = setTimeout(poll, 2000);
       } catch (error) { if (!stopped) { setAuthPending(false); setLogin(undefined); report(error); } }
     };
@@ -243,58 +243,58 @@ export function App({ bridge }: { bridge: Bridge }) {
     pendingImport.current = true; setImporting(true); setError(""); setReceipt(undefined);
     try {
       const result = await request<ImportResult>("assets.import", { assetId: detail.assetId, path: path.trim() });
-      setReceipt(result); setNotice(result.alreadyImported ? "相同文件已经在项目中。" : "资产已导入项目。");
+      setReceipt(result); setNotice(result.alreadyImported ? "The same file is already in this project." : "Asset imported into the project.");
     } catch (error) { report(error); }
     finally { pendingImport.current = false; setImporting(false); }
   }
   const metadata = detail ? <><div className="tags">{detail.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
-    <dl><dt>资产 ID</dt><dd>{detail.assetId}</dd><dt>供应商</dt><dd>{detail.provider}</dd><dt>文件大小</dt><dd>{size(detail.sizeBytes)}</dd><dt>用途</dt><dd>{detail.gameRole || "—"}</dd><dt>生成时间</dt><dd>{new Date(detail.createdAt).toLocaleString()}</dd>{detail.rigType ? <><dt>骨骼</dt><dd>{detail.rigType}</dd></> : null}<dt>动画片段</dt><dd>{detail.clipCount ?? (detail.animated ? "包含动画" : "无")}</dd></dl></> : null;
-  const prompt = detail ? <><p className="prompt">{detail.prompt || "未记录提示词"}</p>{detail.negativePrompt ? <p className="prompt">负向提示词：{detail.negativePrompt}</p> : null}</> : null;
+    <dl><dt>Asset ID</dt><dd>{detail.assetId}</dd><dt>Provider</dt><dd>{detail.provider}</dd><dt>File size</dt><dd>{size(detail.sizeBytes)}</dd><dt>Role</dt><dd>{detail.gameRole || "—"}</dd><dt>Created</dt><dd>{new Date(detail.createdAt).toLocaleString("en-US")}</dd>{detail.rigType ? <><dt>Rig</dt><dd>{detail.rigType}</dd></> : null}<dt>Animation clips</dt><dd>{detail.clipCount ?? (detail.animated ? "Animated" : "None")}</dd></dl></> : null;
+  const prompt = detail ? <><p className="prompt">{detail.prompt || "No prompt recorded"}</p>{detail.negativePrompt ? <p className="prompt">Negative prompt: {detail.negativePrompt}</p> : null}</> : null;
   const enabled = account?.connected && account.canBrowseGeneratedAssets && account.capabilities?.generatedAssets;
   const search = () => { if (enabled && !loading && !importing) void load(request, { ...filters, ...(filters.animated ? { animated: filters.animated === "true" } : {}), q: query.trim() }); };
   return <main className="asset-library">
     <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">◇</span><strong>Gear Zero <span>Assets</span></strong></div>
-      <div className="connection"><select aria-label="环境" value={environment} disabled={importing || authBusy} onChange={event => { currentEnvironment.current = event.target.value; setEnvironment(event.target.value); access.current = ""; accountId.current = undefined; setAccount(undefined); void reset().then(fresh => connect(fresh)).catch(report); }}>
-        {!environment ? <option value="">连接中…</option> : null}{environment && !environments.some(([url]) => url === environment) ? <option value={environment}>PR Preview</option> : null}{environments.map(([url, label]) => <option key={url} value={url}>{label}</option>)}</select>
-        <span className="account">{account?.connected ? account.name : "尚未连接"}</span>
-        <button disabled={importing || authBusy || !opened.current} onClick={() => { void (async () => { try { if (account?.connected) { await request("auth.logout"); accountId.current = undefined; setAccount(undefined); await connect(await reset()); } else { setError(""); connectionError.current = false; setAuthPending(true); const value = await request<{ userCode: string; expiresIn: number }>("auth.start"); setLogin({ code: value.userCode, deadline: Date.now() + value.expiresIn * 1000 }); } } catch (error) { setAuthPending(false); report(error); } })(); }}>{account?.connected ? "退出" : "连接账号"}</button>
+      <div className="connection"><select aria-label="Environment" value={environment} disabled={importing || authBusy} onChange={event => { currentEnvironment.current = event.target.value; setEnvironment(event.target.value); access.current = ""; accountId.current = undefined; setAccount(undefined); void reset().then(fresh => connect(fresh)).catch(report); }}>
+        {!environment ? <option value="">Connecting…</option> : null}{environment && !environments.some(([url]) => url === environment) ? <option value={environment}>PR Preview</option> : null}{environments.map(([url, label]) => <option key={url} value={url}>{label}</option>)}</select>
+        <span className="account">{account?.connected ? account.name : "Not connected"}</span>
+        <button disabled={importing || authBusy || !opened.current} onClick={() => { void (async () => { try { if (account?.connected) { await request("auth.logout"); accountId.current = undefined; setAccount(undefined); await connect(await reset()); } else { setError(""); connectionError.current = false; setAuthPending(true); const value = await request<{ userCode: string; expiresIn: number }>("auth.start"); setLogin({ code: value.userCode, deadline: Date.now() + value.expiresIn * 1000 }); } } catch (error) { setAuthPending(false); report(error); } })(); }}>{account?.connected ? "Sign out" : "Connect account"}</button>
       </div>
     </header>
-    <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>让好素材，再用一次。</h1><p>浏览生成资产，为下一个游戏找到模型、画面和声音。</p></div><span className="admin-badge">管理员专用</span></div>
-    {login ? <div className="banner" role="status">在打开的 Gear Zero 页面输入授权码 <strong>{login.code}</strong>，完成后将自动连接。<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>取消连接</button></div> : null}
-    {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>重试连接</button><button onClick={() => setError("")}>关闭提示</button></div> : null}
+    <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">Admins only</span></div>
+    {login ? <div className="banner" role="status">Enter this code on the Gear Zero page that opened: <strong>{login.code}</strong>. You will connect automatically after authorization.<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Cancel connection</button></div> : null}
+    {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Retry connection</button><button onClick={() => setError("")}>Dismiss</button></div> : null}
     {notice ? <div className="banner" role="status">{notice}</div> : null}
-    {page?.reuseEnabled === false ? <div className="banner" role="status">资产复用已暂停。你仍可查看和预览，恢复后可导入项目。</div> : null}
-    <section className="search" aria-label="搜索筛选">
-      <div className="search-input"><span aria-hidden="true">⌕</span><input aria-label="搜索资产" placeholder="描述你想找的素材，例如：低多边形森林精灵" maxLength={500} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) search(); }} /><button className="primary" disabled={!enabled || loading || importing} onClick={search}>搜索</button></div>
-      <div className="filters"><label>类型<select value={filters.assetType} onChange={event => setFilters({ ...filters, assetType: event.target.value })}>{types.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>供应商<select value={filters.provider} onChange={event => setFilters({ ...filters, provider: event.target.value })}><option value="">全部</option>{["tripo", "gemini", "elevenlabs"].map(value => <option key={value}>{value}</option>)}</select></label>
-        <label>用途<input value={filters.gameRole} maxLength={200} placeholder="例如 character" onChange={event => setFilters({ ...filters, gameRole: event.target.value })} /></label>
-        <label>动画<select value={filters.animated} onChange={event => setFilters({ ...filters, animated: event.target.value })}><option value="">全部</option><option value="true">有动画</option><option value="false">无动画</option></select></label>
-        <button type="button" disabled={!enabled || loading || importing} onClick={() => { setQuery(""); setFilters({ assetType: "", provider: "", gameRole: "", animated: "" }); void load(request); }}>重置</button>
+    {page?.reuseEnabled === false ? <div className="banner" role="status">Asset reuse is paused. You can still browse and preview. Imports will resume when reuse is enabled.</div> : null}
+    <section className="search" aria-label="Search filters">
+      <div className="search-input"><span aria-hidden="true">⌕</span><input aria-label="Search assets" placeholder="Describe an asset, e.g. a low-poly forest sprite" maxLength={500} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) search(); }} /><button className="primary" disabled={!enabled || loading || importing} onClick={search}>Search</button></div>
+      <div className="filters"><label>Type<select value={filters.assetType} onChange={event => setFilters({ ...filters, assetType: event.target.value })}>{types.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Provider<select value={filters.provider} onChange={event => setFilters({ ...filters, provider: event.target.value })}><option value="">All</option>{["tripo", "gemini", "elevenlabs"].map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>Role<input value={filters.gameRole} maxLength={200} placeholder="e.g. character" onChange={event => setFilters({ ...filters, gameRole: event.target.value })} /></label>
+        <label>Animation<select value={filters.animated} onChange={event => setFilters({ ...filters, animated: event.target.value })}><option value="">All</option><option value="true">Animated</option><option value="false">Static</option></select></label>
+        <button type="button" disabled={!enabled || loading || importing} onClick={() => { setQuery(""); setFilters({ assetType: "", provider: "", gameRole: "", animated: "" }); void load(request); }}>Reset</button>
       </div>
     </section>
     <div className={`library-body ${selected ? "inspecting" : ""}`}>
-      <section className="catalogue" aria-label="资产列表"><div className="results-heading"><strong>{activeSearch.current.q ? "相关资产" : "最新入库"}</strong><span>{page ? `${page.assets.length} 个资产` : ""}{page?.searchMode ? ` · 最多 20 条相关结果 · ${page.searchMode === "semantic" ? "语义匹配" : "关键词匹配"}` : ""}</span></div>
-        {!enabled && !loading ? <div className="empty"><span>◇</span><h2>{account?.connected ? "需要管理员访问权限" : "连接你的 Gear Zero 账号"}</h2><p>登录后浏览跨游戏共享的生成素材。</p></div> : null}
-        {enabled && page?.assets.length === 0 ? <div className="empty"><span>⌕</span><h2>没有找到合适的素材</h2><p>试试更简短的描述，或减少筛选条件。</p></div> : null}
+      <section className="catalogue" aria-label="Asset list"><div className="results-heading"><strong>{activeSearch.current.q ? "Related assets" : "Latest assets"}</strong><span>{page ? `${page.assets.length} ${page.assets.length === 1 ? "asset" : "assets"}` : ""}{page?.searchMode ? ` · Up to 20 matches · ${page.searchMode === "semantic" ? "Semantic search" : "Keyword search"}` : ""}</span></div>
+        {!enabled && !loading ? <div className="empty"><span>◇</span><h2>{account?.connected ? "Administrator access required" : "Connect your Gear Zero account"}</h2><p>Sign in to browse generated assets shared across games.</p></div> : null}
+        {enabled && page?.assets.length === 0 ? <div className="empty"><span>⌕</span><h2>No matching assets</h2><p>Try a shorter description or fewer filters.</p></div> : null}
         <div className="cards">{page?.assets.map(asset => <button key={asset.assetId} className="asset-card" aria-pressed={selected === asset.assetId} disabled={importing} onClick={() => void select(asset)}>
           <div className={`card-art ${asset.assetType === "2d_image" ? "checkerboard" : ""}`}>{thumbs[asset.assetId] ? <img src={thumbs[asset.assetId]} alt="" /> : <span aria-hidden="true">{asset.assetType === "audio" ? "♫" : asset.assetType === "3d_model" ? "◇" : "▧"}</span>}<small>{asset.format.toUpperCase()}</small></div>
-          <div className="card-info"><span className="card-kind">{typeName(asset)}{asset.animated ? " · 动画" : ""}</span><strong title={title(asset)}>{title(asset)}</strong><p>{asset.provider}<span>{size(asset.sizeBytes)}</span></p></div>
+          <div className="card-info"><span className="card-kind">{typeName(asset)}{asset.animated ? " · Animated" : ""}</span><strong title={title(asset)}>{title(asset)}</strong><p>{asset.provider}<span>{size(asset.sizeBytes)}</span></p></div>
         </button>)}</div>
-        {loading ? <p className="loading" role="status">正在查找素材…</p> : null}
-        {page?.nextCursor ? <button className="load-more" disabled={loading || importing} onClick={() => void load(request, { ...activeSearch.current, cursor: page.nextCursor }, true)}>加载更多</button> : null}
+        {loading ? <p className="loading" role="status">Finding assets…</p> : null}
+        {page?.nextCursor ? <button className="load-more" disabled={loading || importing} onClick={() => void load(request, { ...activeSearch.current, cursor: page.nextCursor }, true)}>Load more</button> : null}
       </section>
-      {selected ? <aside className="inspector" aria-label="资产详情"><div className="inspector-heading"><strong>资产详情</strong><button aria-label="关闭详情" disabled={importing} onClick={() => { ++selectionTicket.current; setSelected(""); setDetail(undefined); }}>×</button></div>
+      {selected ? <aside className="inspector" aria-label="Asset details"><div className="inspector-heading"><strong>Asset details</strong><button aria-label="Close details" disabled={importing} onClick={() => { ++selectionTicket.current; setSelected(""); setDetail(undefined); }}>×</button></div>
         {detail ? <><Preview key={`${generation.current}:${detail.assetId}`} asset={detail} request={request} thumbnail={thumbs[detail.assetId]} />
           <div className={detail.assetType === "3d_model" ? "details model-details" : "details"}><p className="eyebrow">{typeName(detail)} · {detail.format.toUpperCase()}{detail.assetType === "3d_model" ? ` · ${size(detail.sizeBytes)}` : ""}</p><h2>{title(detail)}</h2>
-            {detail.assetType === "3d_model" ? <details className="asset-metadata" key={detail.assetId}><summary>提示词与更多信息</summary>{metadata}{prompt}</details>
-              : <>{metadata}<details><summary>生成提示词</summary>{prompt}</details></>}
+            {detail.assetType === "3d_model" ? <details className="asset-metadata" key={detail.assetId}><summary>Prompt and details</summary>{metadata}{prompt}</details>
+              : <>{metadata}<details><summary>Generation prompt</summary>{prompt}</details></>}
           </div>
-          <div className="import-panel"><label>导入到项目内<input aria-label="导入路径" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled === false} onClick={() => void importAsset()}>{importing ? "正在下载并校验…" : "↓ 导入当前项目"}</button>
-            {!hasProject ? <p>请从目标项目打开资产库后导入。</p> : <small>保存原文件，同名文件不会被覆盖。</small>}
-            {receipt ? <div className="receipt" role="status"><strong>{receipt.alreadyImported ? "已在项目中" : "导入完成"}</strong><code>{receipt.path}</code><div><button onClick={() => { void request("host.reveal").catch(report); }}>定位文件</button><button onClick={() => { void request("host.copyPath").then(() => setNotice("已复制相对路径。")).catch(report); }}>复制相对路径</button></div></div> : null}
-          </div></> : <p className="loading" role="status">正在读取资产详情…</p>}
+          <div className="import-panel"><label>Destination in project<input aria-label="Import path" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled === false} onClick={() => void importAsset()}>{importing ? "Downloading and verifying…" : "↓ Import into project"}</button>
+            {!hasProject ? <p>Open the asset library from your target project to import.</p> : <small>Saves the original file. Existing files will not be overwritten.</small>}
+            {receipt ? <div className="receipt" role="status"><strong>{receipt.alreadyImported ? "Already in project" : "Import complete"}</strong><code>{receipt.path}</code><div><button onClick={() => { void request("host.reveal").catch(report); }}>Reveal file</button><button onClick={() => { void request("host.copyPath").then(() => setNotice("Relative path copied.")).catch(report); }}>Copy relative path</button></div></div> : null}
+          </div></> : <p className="loading" role="status">Loading asset details…</p>}
       </aside> : null}
     </div>
   </main>;
