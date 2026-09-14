@@ -6,6 +6,7 @@ const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备
 const languages = [["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"]];
 const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
 const buildNames = { godot: "Godot Web", npm: "npm / Vite", pnpm: "pnpm / Vite", static: "静态 HTML" };
+phases["language-check"] = "检查 lang 参数";
 const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Prod"], ["http://127.0.0.1:8082", "本地测试"]];
 export class SyncView {
   private locale: "en" | "zh-CN" = "en";
@@ -211,6 +212,7 @@ export class SyncView {
       <div class="status"><span id="phase" role="status">${this.t("准备同步")}</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="${this.t("同步阶段")}">${[this.t("上传文件"),this.t("云端校验"),this.t("保存源码"),this.t("登记结果"),this.t("完成同步")].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="${this.t("当前阶段进度")}"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
       <button id="open-result" hidden>${this.t("打开云端游戏")}</button>
       <div id="local-sync-result" class="upload-preview" role="region" aria-label="${this.t("本次拉取结果")}" hidden><h3 id="local-result-title"></h3><p id="local-result-summary" role="status"></p><p id="local-result-target"></p><p id="local-result-version" class="muted"></p><details id="local-result-details"><summary>${this.t("查看变更文件")}</summary><div id="local-result-files"></div></details></div>
+      <p id="lang-check" class="muted" role="status" hidden></p>
       <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
       <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
         <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
@@ -845,6 +847,11 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     this.el("room").hidden = !binding;
 
     this.el("log").textContent = state.log.join("\n");
+    const langCheck = state.languageCheck?.operationId === state.operation ? state.languageCheck : undefined;
+    this.el("lang-check").hidden = this.delivery || state.action !== "push" || !langCheck;
+    this.el("lang-check").textContent = this.t(langCheck?.error ? "lang 参数：无法判断，请查看日志。"
+      : langCheck?.read ? "lang 参数：启动入口已读取（不验证翻译内容）。"
+      : "lang 参数：未检测到读取，可能使用其他解析方式。检查不阻止上传。");
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
     for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
     for (const id of ["mode-create", "mode-existing"]) this.el<HTMLInputElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!binding || !!this.overwriteResolve;
@@ -936,9 +943,9 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
     const playableVersion = s.action === "push" && s.operation && s.lastPush?.operationId === s.operation ? s.lastPush?.versionId : s.binding?.versionId;
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
-    const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
+    const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "language-check", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
-    const preparingWeb = this.active && ["building", "capturing"].includes(s.phase);
+    const preparingWeb = this.active && ["building", "capturing", "language-check"].includes(s.phase);
     const busy = preparingWeb || preparingSource || s.phase === "uploading" || finalizing || pendingLocal || s.phase === "applying";
     const upload = s.uploadProgress;
     const uploaded = finalizing || cloudReady || (!!upload && upload.completedFiles === upload.totalFiles);

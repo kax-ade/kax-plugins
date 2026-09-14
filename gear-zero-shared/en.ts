@@ -1,5 +1,9 @@
 // Source strings are the Chinese catalog; only product copy is translated.
 export const en: Readonly<Record<string, string>> = {
+  "lang 参数：无法判断，请查看日志。": "lang parameter: unable to check. See the log.",
+  "lang 参数：启动入口已读取（不验证翻译内容）。": "lang parameter: read during startup (translation content is not checked).",
+  "lang 参数：未检测到读取，可能使用其他解析方式。检查不阻止上传。": "lang parameter: no read detected; the game may use another parser. Uploads are not blocked.",
+  "检查 lang 参数": "Checking the lang parameter",
   "请切回本机工作区。": "Switch back to the local workspace.",
   "此目录已属于其他项目。": "This folder belongs to another project.",
   "所选目录与注册目录不一致，请重新选择。": "Choose the folder using its real path, without a symbolic link.",

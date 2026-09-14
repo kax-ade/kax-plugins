@@ -7,6 +7,22 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+test("lang read status is scoped to this upload and never claims translation support", async t => {
+  const languageCheck = { operationId: "lang-one", read: true, error: null };
+  const { document, view, state } = await setup(t, { action: "push", phase: "ready", operation: "lang-one", languageCheck });
+  assert.equal(document.querySelector("#lang-check").hidden, false);
+  assert.match(document.querySelector("#lang-check").textContent, /启动入口已读取.*不验证翻译内容/);
+  view.render({ ...state, languageCheck: { ...languageCheck, read: false } }, false);
+  assert.match(document.querySelector("#lang-check").textContent, /未检测到读取.*其他解析方式/);
+  view.render({ ...state, languageCheck: { ...languageCheck, error: "unavailable" } }, false);
+  assert.match(document.querySelector("#lang-check").textContent, /无法判断/);
+  view.render({ ...state, operation: "next" }, true);
+  assert.equal(document.querySelector("#lang-check").hidden, true);
+  view.render({ ...state, operation: "next", phase: "language-check" }, true);
+  assert.equal(document.querySelector("#progress-card").hidden, false);
+  assert.equal(document.querySelector("#progress-detail").textContent, "检查 lang 参数");
+});
+
 const pullResult = { operationId: "pull-one", action: "pull", path: "/games/graveyard-shift", head: "a6de7ee2ca8b3dd6a21824a6c90aa0e5ee271d61", completedAt: 1789132422541,
   changes: { added: ["new.gd", "<img src=x>.txt"], modified: ["scripts/main.gd"], deleted: ["old.txt"] } };
 
