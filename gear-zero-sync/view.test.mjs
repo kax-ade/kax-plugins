@@ -7,6 +7,48 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+test("a frozen legacy playable failure can retry and keeps target controls locked", async t => {
+  const { document, calls, view, state } = await setup(t, { action: "push", phase: "interrupted", operation: "legacy", frozenUpload: true, screenshot: null, binding: null, serverJob: "old-job", serverStatus: "failed" });
+  assert.equal(document.querySelector("#resume").disabled, false);
+  assert.equal(document.querySelector("#upload").hidden, true);
+  for (const id of ["mode-create", "mode-existing", "existing-game", "title", "configure", "unbind"]) assert.equal(document.getElementById(id).disabled, true, id);
+  document.querySelector("#resume").click(); await tick();
+  assert.equal(document.querySelector("#overwrite-review").hidden, true);
+  assert.equal(calls.at(-1).params.action, "resume");
+  view.render({ ...state, frozenUpload: false }, false);
+  assert.equal(document.querySelector("#resume").disabled, true, "a terminal source-only task uses the original new-upload action");
+  assert.equal(document.querySelector("#upload").hidden, false);
+  view.render({ ...state, uploadConflict: true, screenshot: { status: "ready" } }, false);
+  assert.equal(document.querySelector("#resume").disabled, true);
+  assert.equal(document.querySelector("#recapture").hidden, true);
+  assert.match(document.querySelector("#upload-hint").textContent, /取消本轮任务/);
+  view.render({ ...state, phase: "cancelled", serverJob: null, serverStatus: null }, false);
+  assert.equal(document.querySelector("#resume").disabled, true);
+  assert.equal(document.querySelector("#recapture").hidden, true);
+});
+
+test("screenshot failure keeps both recovery actions and recapture does not start a new upload", async t => {
+  const { document, calls, view, state } = await setup(t, { action: "push", phase: "interrupted", operation: "frozen", screenshot: { status: "failed", error: "Loading layer is still visible" }, error: "Loading layer is still visible" });
+  assert.equal(document.querySelector("#recapture").hidden, false);
+  assert.equal(document.querySelector("#recapture").disabled, false);
+  assert.equal(document.querySelector("#resume").textContent, "重试上传");
+  document.querySelector("#recapture").click(); await tick();
+  assert.equal(document.querySelector("#overwrite-review").hidden, true);
+  assert.equal(calls.at(-1).method, "task.start");
+  assert.equal(calls.at(-1).params.action, "recapture");
+  view.render({ ...state, phase: "screenshot-ready", screenshot: { status: "ready" } }, false);
+  assert.equal(document.querySelector("#phase").textContent, "截图就绪 · 等待上传");
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  assert.equal(document.querySelector("#upload").hidden, true);
+  document.querySelector("#resume").click(); await tick();
+  assert.equal(document.querySelector("#overwrite-review").hidden, true);
+  assert.equal(calls.at(-1).params.action, "resume");
+  view.render({ ...state, serverJob: "same-job", serverStatus: "failed" }, false);
+  assert.equal(document.querySelector("#resume").disabled, false);
+  view.render({ ...state, serverJob: "same-job", serverStatus: "committing" }, false);
+  assert.equal(document.querySelector("#recapture").hidden, true);
+});
+
 for (const action of ["download", "pull"]) for (const locale of ["zh-CN", "en"]) test(`${action} shows byte progress through local completion (${locale})`, async t => {
   const { document, view, state } = await setup(t, { action, operation: "download-one", phase: "downloading", phaseStartedAt: Date.now() - 65000 }, 0, () => undefined, false, locale);
   const el = id => document.getElementById(id);
@@ -397,7 +439,7 @@ test("binding card marks unfinished downloads and old bindings without inventing
   assert.equal(document.querySelector("#binding-name").textContent, "云端游戏名称待刷新");
 });
 
-test("personal push sends only the source action and displays the staging destination", async t => {
+test("personal upload requests a playable snapshot and displays the staging destination", async t => {
   const { document, calls } = await setup(t);
   assert.match(document.querySelector("#environment").textContent, /zero-staging/);
   assert.equal(document.querySelector("#publish"), null);
@@ -406,7 +448,7 @@ test("personal push sends only the source action and displays the staging destin
   assert.equal(calls.some(c => c.method === "task.start"), false);
   document.querySelector("#overwrite-confirm").click(); await tick();
   assert.equal(calls.filter(call => call.method === "task.start").length, 1);
-  assert.equal(calls.at(-1).params.action, "push");
+  assert.equal(calls.at(-1).params.action, "upload");
   assert.equal(calls.some(call => call.method === "publish"), false);
   assert.equal(document.querySelector("#upload").disabled, true);
 });
@@ -727,7 +769,7 @@ test("Web build shows progress without claiming any upload has happened", async 
   assert.equal(document.querySelector("#progress-card").hidden, false);
   assert.match(document.querySelector("#phase").textContent, /构建/);
   assert.match(document.querySelector("#progress-timing").textContent, /已用时 1 分/);
-  assert.match(document.querySelector("#upload-summary").textContent, /构建通过后才会上传/);
+  assert.match(document.querySelector("#upload-summary").textContent, /构建和实机截图通过后才会上传/);
   assert.equal(document.querySelector("#sync-progress").hasAttribute("value"), false);
   assert.equal(document.querySelector("#cancel").hidden, false);
   assert.equal(document.querySelector("#open-result").hidden, true);
@@ -834,7 +876,7 @@ test("upload confirms once, then saves the target and starts a new playable vers
   document.querySelector("#upload").click(); await tick();
   document.querySelector("#overwrite-confirm").click(); await tick();
   assert.deepEqual(calls.filter(c => ["project.configure", "task.start"].includes(c.method)).map(c => c.method), ["project.configure", "task.start"]);
-  assert.equal(calls.find(c => c.method === "task.start").params.action, "push");
+  assert.equal(calls.find(c => c.method === "task.start").params.action, "upload");
 });
 
 

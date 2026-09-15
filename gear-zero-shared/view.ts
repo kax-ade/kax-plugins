@@ -6,6 +6,7 @@ const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备
 const languages = [["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"]];
 const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
 const buildNames = { godot: "Godot Web", npm: "npm / Vite", pnpm: "pnpm / Vite", static: "静态 HTML" };
+phases["screenshot-ready"] = "截图就绪 · 等待上传";
 phases["language-check"] = "检查 lang 参数";
 const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Prod"], ["http://127.0.0.1:8082", "本地测试"]];
 export class SyncView {
@@ -206,7 +207,7 @@ export class SyncView {
       </section>
       <section id="sync-operations"><div class="section-heading"><span class="section-icon">↔</span><div><h2>${this.delivery ? this.t("交付进度") : this.t("源码同步")}</h2><p>${this.delivery ? this.t("回传成功后，回到大厅填写说明并归还。") : this.t("上传完整源码覆盖云端，或用云端版本覆盖本地。")}</p></div></div>
       <div id="upload-preview" class="upload-preview" role="region" aria-label="${this.t("上传前预览")}"><h3>${this.t("上传前预览")}</h3><dl><dt>${this.t("本地项目")}</dt><dd id="preview-name"></dd><dt>${this.t("目标")}</dt><dd id="preview-target"></dd><dt>${this.t("方向")}</dt><dd>${this.t("本地 → 云端")}</dd><dt>${this.t("源码范围")}</dt><dd id="preview-files">${this.t("等待检查项目")}</dd><dt>${this.t("排除文件")}</dt><dd id="preview-excluded">${this.t("等待统计")}</dd><dt>${this.t("构建类型")}</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? this.t("回传源码与私有试玩，不发布公开游戏。") : this.t("先构建 Web，再上传源码与私有试玩；构建失败不会上传，不发布公开游戏。")}</p></div>
-      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? this.t("回传源码与试玩") : this.t("构建并上传（本地覆盖云端）")}</button><button id="pull" aria-describedby="pull-hint">${this.t("拉取云端源码（覆盖本地）")}</button><button id="resume">${this.t("继续 / 重试")}</button><button id="cancel" class="quiet">${this.t("取消任务")}</button></div>
+      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? this.t("回传源码与试玩") : this.t("构建并上传（本地覆盖云端）")}</button><button id="pull" aria-describedby="pull-hint">${this.t("拉取云端源码（覆盖本地）")}</button><button id="recapture" hidden>${this.t("重新截图")}</button><button id="resume">${this.t("继续 / 重试")}</button><button id="cancel" class="quiet">${this.t("取消任务")}</button></div>
       <p id="pull-hint" class="muted" role="status"></p>
       <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="${this.t("覆盖范围确认")}"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">${this.t("确认范围并执行")}</button><button id="overwrite-cancel">${this.t("返回检查")}</button></div></div>
       <div class="status"><span id="phase" role="status">${this.t("准备同步")}</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="${this.t("同步阶段")}">${[this.t("上传文件"),this.t("云端校验"),this.t("保存源码"),this.t("登记结果"),this.t("完成同步")].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="${this.t("当前阶段进度")}"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
@@ -289,11 +290,12 @@ export class SyncView {
     on("directory-select", () => this.inspect(this.directory));
     on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => { await this.configure(); this.notice(this.t("清单已确认，可以开始同步。")); });
-    for (const [id, action] of [["upload", this.delivery ? "upload" : "push"], ["pull", "pull"], ["resume", "resume"]]) on(id, async () => {
+    for (const [id, action] of [["upload", "upload"], ["pull", "pull"], ["resume", "resume"], ["recapture", "recapture"]]) on(id, async () => {
       this.showPage("sync");
       const direction = action === "pull" || action === "resume" && ["pull", "download"].includes(this.state?.action || "") ? "pull" : "upload";
-      if (!await this.confirmOverwrite(direction)) return;
-      if (!this.delivery && action === "push") await this.configure();
+      const retryFrozenScreenshot = action === "resume" && this.state?.operation && (this.state?.frozenUpload || this.state?.screenshot) && !["idle", "ready", "cancelled", "conflicts"].includes(this.state.phase);
+      if (action !== "recapture" && !retryFrozenScreenshot && !await this.confirmOverwrite(direction)) return;
+      if (!this.delivery && action === "upload") await this.configure();
       const mode = this.mode();
       await this.call("task.start", { action, mode,
         ...(mode === "existing" ? { gameId: this.state?.binding?.gameId || this.el<HTMLSelectElement>("existing-game").value } : {}),
@@ -847,24 +849,26 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
 
     this.el("log").textContent = state.log.join("\n");
     const langCheck = state.languageCheck?.operationId === state.operation ? state.languageCheck : undefined;
-    this.el("lang-check").hidden = this.delivery || state.action !== "push" || !langCheck;
+    this.el("lang-check").hidden = this.delivery || !["push", "upload"].includes(state.action || "") || !langCheck;
     this.el("lang-check").textContent = this.t(langCheck?.error ? "lang 参数：无法判断，请查看日志。"
       : langCheck?.read ? "lang 参数：启动入口已读取（不验证翻译内容）。"
       : "lang 参数：未检测到读取，可能使用其他解析方式。检查不阻止上传。");
+    const frozenUpload = !!state.operation && !!(state.frozenUpload || state.screenshot) && !["idle", "ready", "cancelled", "conflicts"].includes(state.phase);
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
-    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
-    for (const id of ["mode-create", "mode-existing"]) this.el<HTMLInputElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!binding || !!this.overwriteResolve;
+    for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "recapture", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
+    for (const id of ["mode-create", "mode-existing"]) this.el<HTMLInputElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!binding || !!this.overwriteResolve || frozenUpload;
     if (binding) { this.el<HTMLInputElement>("mode-existing").checked = true; this.el<HTMLInputElement>("mode-create").checked = false; }
     this.el("project-mode").hidden = !!binding || this.delivery;
     this.el("existing-game-wrap").hidden = !!binding || this.mode() !== "existing";
     for (const id of ["title", "language", "description", "kind", "output", "existing-game", "existing-refresh", ...languages.map(([value]) => `name-${value}`)]) {
       const input = this.root.querySelector<HTMLInputElement>(`#${id}`);
-      if (input) input.disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve || !this.manifest?.files;
+      if (input) input.disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve || !this.manifest?.files || frozenUpload;
     }
     this.el<HTMLButtonElement>("logout").disabled = active || this.selecting || !!this.overwriteResolve;
     this.renderDownloadLocation();
+    for (const id of ["configure", "unbind"]) this.el<HTMLButtonElement>(id).disabled ||= frozenUpload;
     this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
-    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(state.phase === "interrupted" && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
+    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(["interrupted", "screenshot-ready"].includes(state.phase) && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
     this.el("upload-blocker").textContent = this.t(this.uploadBlocker?.message ?? "");
     this.el("upload-blocker").hidden = !this.uploadBlocker;
     const checking = !this.manifest?.files;
@@ -872,7 +876,7 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     const reason = !this.environmentReady ? this.t("当前环境不可用，请重试连接。") : active ? this.t("任务进行中，完成后可再次同步。") : this.selecting ? this.t("正在检查项目，请稍候…") : this.t(this.uploadBlocker?.message ?? "")
       || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title && (this.delivery || this.mode() === "create") ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.delivery && (this.dirty || !state.configured || missingTarget) ? this.t("请确认清单并保存目标与项目信息。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!reason;
-    this.el("upload-hint").textContent = reason || (state.conflicts.length ? this.t("这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。") : (this.delivery ? this.t("清单已确认。先构建 Web，构建通过后才会上传源码与私有试玩。") : this.t("确认目标和文件范围后，自动构建并上传。")));
+    this.el("upload-hint").textContent = state.uploadConflict ? this.t("云端有新修改。请先取消本轮任务，再拉取更新并重新上传。") : frozenUpload ? this.t("本轮源码与配置已固定。重试继续当前版本；上传新修改请先取消本轮任务。") : reason || (state.conflicts.length ? this.t("这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。") : (this.delivery ? this.t("清单已确认。先构建 Web 并截取实机画面，全部通过后才会上传源码与私有试玩。") : this.t("确认目标和文件范围后，自动构建、截取实机画面并上传。")));
     this.el<HTMLButtonElement>("configure").disabled ||= checking || !title || !!this.uploadBlocker || missingTarget && (!this.connected || !this.cloudIdentity || !this.el<HTMLSelectElement>("existing-game").value);
     this.el("configure-hint").textContent = checking ? this.t("请先检查项目。") : !title ? this.t("请填写项目名称。") : missingTarget ? this.t("选择云端目标后确认清单。") : this.dirty || !state.configured ? this.t("检查范围与名称后确认清单。") : this.t("清单已确认。修改后请重新确认。");
     const pullReason = !this.connected ? this.t("拉取前请连接 Gear Zero 账号。") : !state.binding ? this.t("拉取前请先关联已有云端项目。") : state.action === "download" && !state.head ? this.t("请先完成当前下载。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : "";
@@ -910,13 +914,13 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const failed = ["failed", "cancelled"].includes(state.serverStatus ?? "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!state.serverJob && !failed;
     this.el("upload").textContent = this.delivery ? this.t("回传源码与试玩") : failed ? this.t("重新构建并上传（本地覆盖云端）") : this.t("确认并上传");
-    this.el<HTMLButtonElement>("resume").disabled ||= failed || !!state.recoveryRequired;
-    this.el("resume").textContent = state.localApplyStatus === "pending" ? this.t("完成本地同步") : this.t("继续 / 重试");
+    this.el<HTMLButtonElement>("resume").disabled ||= (failed && !state.frozenUpload && !state.screenshot && state.action !== "upload") || !!state.recoveryRequired || !!state.uploadConflict;
+    this.el("resume").textContent = state.localApplyStatus === "pending" ? this.t("完成本地同步") : ["upload", "push"].includes(state.action || "") ? this.t("重试上传") : this.t("继续 / 重试");
     this.el("recover").hidden = !state.recoveryRequired;
     this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
     this.renderProgress();
-    if (!this.environmentReady) for (const id of ["connect", "logout", "configure", "upload", "pull", "resume", "cancel", "recover", "unbind", "room", "open-result", "cloud-open", "cloud-refresh", "cloud-download", "inspect", "browse"]) this.el<HTMLButtonElement>(id).disabled = true;
-    if (!this.delivery && state.binding?.helpRequestId) { for (const id of ["upload","pull","resume","cancel","configure","unbind","inspect","browse","room","open-result"]) this.el<HTMLButtonElement>(id).disabled = true; }
+    if (!this.environmentReady) for (const id of ["connect", "logout", "configure", "upload", "pull", "recapture", "resume", "cancel", "recover", "unbind", "room", "open-result", "cloud-open", "cloud-refresh", "cloud-download", "inspect", "browse"]) this.el<HTMLButtonElement>(id).disabled = true;
+    if (!this.delivery && state.binding?.helpRequestId) { for (const id of ["upload","pull","recapture","resume","cancel","configure","unbind","inspect","browse","room","open-result"]) this.el<HTMLButtonElement>(id).disabled = true; }
     if (!migrated && attentionChanged && (state.phase === "scope" || state.phase === "conflicts" || state.recoveryRequired)) this.showPage("sync");
     this.renderFlow();
     const container = this.el("conflicts");
@@ -943,7 +947,7 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const preparingSource = this.active && !!s.sourceRequest && s.sourceRequest.elapsedMs == null;
     const labels: Record<string, string> = { queued: this.t("等待云端处理"), validating: this.t("正在校验文件"), saving_source: this.t("正在保存源码"), registering: this.t("正在登记私有版本"), recovering: this.t("正在恢复云端提交"), ready: this.t("私有试玩已就绪") };
     const cloudReady = s.serverStatus === "ready" || (s.phase === "ready" && s.action !== "download" && s.action !== "pull" && !!s.binding?.versionId);
-    const playableVersion = s.action === "push" && s.operation && s.lastPush?.operationId === s.operation ? s.lastPush?.versionId : s.binding?.versionId;
+    const playableVersion = ["push", "upload"].includes(s.action || "") && s.operation && s.lastPush?.operationId === s.operation ? s.lastPush?.versionId : s.binding?.versionId;
     const pendingLocal = cloudReady && ["pending", "recovery_required"].includes(s.localApplyStatus ?? "");
     const paused = !this.active && (["binding", "snapshot", "downloading", "merging", "building", "capturing", "language-check", "uploading", "applying"].includes(s.phase) || (s.phase === "finalizing" && (!s.serverJob || s.serverStatus === "uploading")));
     const finalizing = s.phase === "finalizing" || (!!s.serverJob && ["queued", "committing", "recovering"].includes(s.serverStatus ?? ""));
@@ -964,13 +968,18 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     this.el<HTMLButtonElement>("open-result").disabled = !s.binding || this.selecting;
     this.el("cancel").hidden = (!this.active && ["idle", "ready", "cancelled"].includes(s.phase)) || pendingLocal || ["queued", "committing", "recovering", "ready"].includes(s.serverStatus ?? "")
       || (finalizing && !s.serverStatus);
-    for (const id of ["upload", "pull"]) this.el(id).hidden = this.active || finalizing || pendingLocal;
+    const frozenScreenshot = !!s.operation && !!(s.frozenUpload || s.screenshot) && !["idle", "ready", "cancelled", "conflicts"].includes(s.phase);
+    for (const id of ["upload", "pull"]) this.el(id).hidden = this.active || finalizing || pendingLocal || frozenScreenshot;
     this.el("resume").hidden = this.active || ["idle", "ready"].includes(s.phase);
+    const canRecapture = !this.active && !s.uploadConflict && !!s.screenshot && ["push", "upload"].includes(s.action || "") && !["idle", "ready", "cancelled", "conflicts"].includes(s.phase) && (!s.serverStatus || ["uploading", "failed", "cancelled"].includes(s.serverStatus));
+    this.el("recapture").hidden = !canRecapture;
+    this.el<HTMLButtonElement>("recapture").disabled ||= !canRecapture;
+
     this.el("task-log").hidden = !this.active && ["idle", "ready"].includes(s.phase);
     this.el("changes").hidden = this.active || busy || s.phase === "scope";
     const connectionLabel = this.pollError ? this.t("暂时无法查询本机任务状态，将自动重试。") : "";
     if (this.el("connection-error").textContent !== connectionLabel) this.el("connection-error").textContent = connectionLabel;
-    this.el("upload-summary").textContent = downloadStep && !preparingSource ? (s.downloadProgress ? this.t("已接收 {0} / {1}", fileSize(s.downloadProgress.completedBytes), fileSize(s.downloadProgress.totalBytes)) : this.t("下载大小暂不可用")) : preparingWeb ? this.t("Web 构建通过后才会上传源码与试玩文件") : preparingSource ? (s.phase === "scope" ? this.t("读取云端规则后更新同步范围") : s.action === "download" ? this.t("读取云端源码后继续下载") : this.t("读取云端源码后准备覆盖")) : uploaded ? this.t("✓ 文件已上传{0}", upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : "") : paused ? this.t("已保留上传进度") : this.t("正在上传源码与试玩文件");
+    this.el("upload-summary").textContent = downloadStep && !preparingSource ? (s.downloadProgress ? this.t("已接收 {0} / {1}", fileSize(s.downloadProgress.completedBytes), fileSize(s.downloadProgress.totalBytes)) : this.t("下载大小暂不可用")) : preparingWeb ? this.t("Web 构建和实机截图通过后才会上传文件") : preparingSource ? (s.phase === "scope" ? this.t("读取云端规则后更新同步范围") : s.action === "download" ? this.t("读取云端源码后继续下载") : this.t("读取云端源码后准备覆盖")) : uploaded ? this.t("✓ 文件已上传{0}", upload ? ` · ${upload.completedFiles}/${upload.totalFiles}` : "") : paused ? this.t("已保留上传进度") : this.t("正在上传源码与试玩文件");
     this.root.querySelector<HTMLElement>(".sync-steps")!.hidden = downloadStep || preparingSource || preparingWeb;
     const count = preparingSource || preparingWeb ? undefined : downloading ? s.downloadProgress : localDownload && s.phase === "applying" ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
     this.el("progress-detail").textContent = `${preparingWeb ? this.t(phases[s.phase] ?? s.phase) : preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("等待完成本地同步") : paused ? this.t("等待继续同步") : downloading ? this.t(s.phase === "cancelled" ? "下载已取消" : s.phase === "interrupted" ? "下载已中断" : "正在下载源码文件") : s.phase === "uploading" ? this.t("正在上传文件") : s.phase === "applying" ? this.t("正在完成本地同步") : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;

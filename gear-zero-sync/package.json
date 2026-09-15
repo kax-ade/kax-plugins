@@ -8,7 +8,9 @@
     "./contract": "./contract.ts"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@cadre/plugin-frame-runtime": "workspace:*",
+    "playwright-core": "1.62.1",
+    "pngjs": "7.0.0"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

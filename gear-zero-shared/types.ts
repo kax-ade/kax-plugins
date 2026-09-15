@@ -5,6 +5,9 @@ export type CloudProgress = FileProgress & { stage: string; startedAt: string; s
 export type LocalSyncResult = { operationId: string; action: "pull" | "download"; path: string; head?: string | null; completedAt: number;
   changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type State = {
+  frozenUpload?: boolean;
+  uploadConflict?: boolean;
+  screenshot?: { status: "capturing" | "failed" | "ready"; error?: string | null; sha256?: string | null } | null;
   languageCheck?: { operationId: string; read: boolean; error?: string | null } | null;
   localSyncResult?: LocalSyncResult | null;
   helpImportId?: string;

@@ -1,5 +1,14 @@
 // Source strings are the Chinese catalog; only product copy is translated.
 export const en: Readonly<Record<string, string>> = {
+  "云端有新修改。请先取消本轮任务，再拉取更新并重新上传。": "The cloud source has changed. Cancel this task, pull the latest changes, then start a new upload.",
+  "本轮源码与配置已固定。重试继续当前版本；上传新修改请先取消本轮任务。": "Source and settings are fixed for this upload. Retry continues this version; cancel this task before uploading new edits.",
+  "重新截图": "Retake screenshot",
+  "重试上传": "Retry upload",
+  "截图就绪 · 等待上传": "Screenshot ready · Awaiting upload",
+  "Web 构建和实机截图通过后才会上传文件": "Files upload only after the Web build and gameplay screenshot pass",
+  "清单已确认。先构建 Web 并截取实机画面，全部通过后才会上传源码与私有试玩。": "Files confirmed. The Web build and gameplay screenshot must pass before source and private playable upload.",
+  "确认目标和文件范围后，自动构建、截取实机画面并上传。": "Confirm the target and files to build, capture gameplay, and upload.",
+
   "下载完成": "Download complete",
   "拉取完成": "Pull complete",
   "已接收 {0} / {1}": "Received {0} / {1}",
