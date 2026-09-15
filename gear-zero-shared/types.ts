@@ -2,13 +2,22 @@ export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: stri
 export type CloudGame = { gameId: string; title: string; engine: string; updatedAt: string; busy: boolean; hasSource: boolean };
 export type FileProgress = { completedFiles: number; totalFiles: number; completedBytes: number; totalBytes: number };
 export type CloudProgress = FileProgress & { stage: string; startedAt: string; stageStartedAt: string; updatedAt: string };
+export type Publication = {
+  uploadedVersion?: { id: string; number: number } | null; publishedVersion?: { id: string; number: number } | null;
+  previewUrl?: string; pageUrl?: string; publicPlayUrl?: string;
+  cover?: { assetId: string; url: string; dataUrl?: string; language?: string; title?: string } | null;
+  publicCover?: { assetId: string; url: string; dataUrl?: string; language?: string; title?: string } | null; coverStatus?: string;
+  english?: { contentLanguage?: string; supportedLanguages?: string[]; entry?: string; extraEntryExists?: boolean; rendition?: boolean };
+};
 export type LocalSyncResult = { operationId: string; action: "pull" | "download"; path: string; head?: string | null; completedAt: number;
   changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type State = {
+  content?: { language: string; supportedLanguages: string[]; englishEntry: string } | null;
+  cover?: { mode: string; language?: string | null }; publication?: Publication | null; publicationChoices?: boolean;
   frozenUpload?: boolean;
   uploadConflict?: boolean;
   screenshot?: { status: "capturing" | "failed" | "ready"; error?: string | null; sha256?: string | null } | null;
-  languageCheck?: { operationId: string; read: boolean; error?: string | null } | null;
+  languageCheck?: { operationId: string; read: boolean; error?: string | null; entry?: string | null; ready?: boolean; extraEntryExists?: boolean; rendition?: boolean } | null;
   localSyncResult?: LocalSyncResult | null;
   helpImportId?: string;
   lastPush?: { operationId?: string; versionId?: string | null };
@@ -22,7 +31,7 @@ export type State = {
   downloadProgress?: FileProgress | null; downloadUpdatedAt?: number | null;
   queryFailures?: number; nextQueryAt?: number | null;
   serverStatus?: string | null; lastCheckedAt?: number | null; phaseStartedAt?: number | null;
-  sourceRequest?: { stage: "metadata" | "snapshot"; startedAt: number; elapsedMs: number | null; errorCode: string | null } | null;
+  sourceRequest?: { stage: "metadata" | "snapshot"; startedAt: number; elapsedMs: number | null; errorCode: string | null; attempt?: number } | null;
   connectionError?: string | null; localApplyStatus?: "pending" | "applied" | "local_changes" | "recovery_required" | null;
   recoveryRequired?: boolean;
   scope?: { revision: string; rules: { files: Record<string, string> }; local: { files: Record<string, string> }; cloud: { files: Record<string, string> }; conflict: boolean; ruleConflicts: string[]; confirmed: boolean; excludedPaths: string[]; addedPaths: string[] } | null;

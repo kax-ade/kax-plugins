@@ -1,5 +1,5 @@
 import { translator, viewLocale, type Translate } from "./i18n.js";
-import type { CloudGame, Reply, State } from "./types.js";
+import type { CloudGame, Publication, Reply, State } from "./types.js";
 
 type Bridge = { readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>; dispose(): void };
 const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
@@ -25,6 +25,11 @@ export class SyncView {
   private active = false;
   private connected = false;
   private playableUpload = false;
+  private publicationChoices = false;
+  private previewKey = "";
+  private publicationRequest = 0;
+  private coverPreviews = new Map<string, string>();
+  private targetPublication?: Publication;
   private emptyDirectoryDownload = false;
   private delivery: boolean;
   private flow: "home" | "upload" | "download" = "home";
@@ -126,6 +131,7 @@ export class SyncView {
       this.appliedStatusRequest = statusRequest;
       const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
       this.connected = result.connected === true; this.playableUpload = result.playableUpload === true; this.emptyDirectoryDownload = result.emptyDirectoryDownload === true; this.account(result);
+      this.publicationChoices = (result.capabilities as { publicationChoices?: number })?.publicationChoices === 1;
       this.renderDownloadLocation();
       if (this.accountKey && this.accountKey !== accountKey) {
         this.clearGames(this.t("账号或环境已变化，请刷新游戏列表。"));
@@ -141,6 +147,12 @@ export class SyncView {
     }
     if (typeof result.workspaceName === "string") this.workspaceName = result.workspaceName;
     if (project === this.project && result.state && result.path) this.localPath = result.path;
+    // Polling refreshes task progress; it must not undo a newer explicit publication refresh.
+    if (method === "task.poll" && result.state && this.state?.publication && project === this.project
+      && result.state.projectId === this.state.projectId && result.state.binding?.gameId === this.state.binding?.gameId
+      && result.state.operation === this.state.operation && result.state.lastPush?.versionId === this.state.lastPush?.versionId) {
+      result.state.publication = this.state.publication;
+    }
     if (!this.disposed && !this.selecting && project === this.project && result.state) this.render(result.state, result.active ?? this.active);
     return result;
   }
@@ -166,7 +178,7 @@ export class SyncView {
       <div class="content-wrap"><div class="page-heading"><div><p class="eyebrow">GEAR ZERO</p><h1 id="page-title">${this.delivery ? this.t("交付与回传") : "Gear Zero Sync"}</h1><p id="page-description">${this.delivery ? this.t("完成本地修改，回传源码与私有试玩。") : this.t("上传本地游戏，或下载云端源码。")}</p></div></div>
       <div class="folder-context" ${this.delivery ? "hidden" : ""}><p id="workspace-path" class="muted"></p><button id="workspace-choose" class="quiet">${this.t("选择其他本地目录…")}</button></div>
       <div id="transfer-switch" class="transfer-switch" ${this.delivery ? "hidden" : ""} aria-label="${this.t("选择操作")}">
-        <button id="upload-open" aria-pressed="false"><strong>${this.t("↑ 上传到云端")}</strong><small>${this.t("创建新游戏，或上传已有游戏的新版本。")}</small></button>
+        <button id="upload-open" aria-pressed="false"><strong>${this.t("↑ 上传（本地覆盖云端）")}</strong><small>${this.t("创建新游戏，或上传已有游戏的新版本。")}</small></button>
         <button id="cloud-open" aria-pressed="false" aria-expanded="false" aria-controls="cloud-picker"><strong>${this.t("↓ 下载到本地")}</strong><small>${this.t("选择云端游戏，下载到一个本地目录。")}</small></button>
       </div>
       <p id="device-code" role="status"></p><button id="environment-retry" hidden>${this.t("重试连接")}</button><p id="notice" role="alert" aria-live="polite"></p><p id="upload-blocker" role="status" hidden></p>
@@ -201,6 +213,14 @@ export class SyncView {
           <label>${this.t("游戏简介")}<textarea id="description" maxlength="2000" rows="3"></textarea></label>
           <div class="grid">${languages.map(([value, label]) => `<label>${label}<input id="name-${value}" maxlength="40" /></label>`).join("")}</div>
         </details>
+        <details id="publication-options"><summary>${this.t("语言与封面")}</summary>
+          <label>${this.t("默认内容语言")}<select id="content-language">${languages.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+          <fieldset><legend>${this.t("游戏支持语言")}</legend><div class="toolbar">${languages.map(([value, label]) => `<label><input type="checkbox" id="supports-${value}" />${label}</label>`).join("")}</div></fieldset>
+          <label>${this.t("英文入口")}<select id="english-entry"><option value="auto">${this.t("按最终构建检测")}</option><option value="index.html">${this.t("根入口（原生英文或内置语言切换）")}</option><option value="en/index.html">${this.t("额外英文入口 en/index.html")}</option><option value="none">${this.t("不提供英文")}</option></select></label>
+          <label>${this.t("封面")}<select id="cover-mode"><option value="preserve">${this.t("沿用当前公开封面")}</option><option value="generate">${this.t("生成新封面")}</option><option value="screenshot">${this.t("改用本次实机截图")}</option></select></label>
+          <label id="cover-language-wrap">${this.t("新封面文字语言")}<select id="cover-language">${languages.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+          <p id="cover-choice-hint" class="muted"></p><img id="cover-preview" class="cover-preview" alt="${this.t("当前封面预览")}" hidden />
+        </details>
         ${this.delivery ? `<div class="grid"><label>${this.t("构建方式")}<select id="kind"><option value="godot">Godot Web</option><option value="npm">npm / Vite</option><option value="pnpm">pnpm / Vite</option><option value="static">${this.t("静态 HTML")}</option></select></label><label>${this.t("试玩产物目录")}<input id="output" value="dist" /></label></div>` : `<div class="build-summary"><span>${this.t("构建类型")}</span><strong id="kind-label">${this.t("等待识别")}</strong><span class="pill">${this.t("自动识别")}</span></div>`}
         <div class="compact-section"><details><summary id="file-summary">${this.t("检查项目后查看源码清单")}</summary><ul id="files"></ul></details><p id="excluded" class="muted"></p><details><summary>${this.t("查看排除范围")}</summary><pre id="ignore-rules">${this.t("项目尚未配置 .gitignore。")}</pre><p class="muted">${this.t("源码不含 Git 历史、依赖缓存、构建产物和凭据文件。")}</p></details><button id="excluded-stats" class="quiet" hidden>${this.t("重新统计排除文件")}</button><p id="excluded-size" class="muted" role="status"></p></div>
         <div class="save-bar"><span id="configure-hint">${this.t("确认项目与源码清单。")}</span><button id="configure">${this.t("确认清单")}</button></div><button id="unbind" class="quiet" hidden>${this.delivery ? this.t("解除本地绑定") : this.t("更换云端游戏…")}</button>
@@ -214,6 +234,7 @@ export class SyncView {
       <button id="open-result" hidden>${this.t("打开云端游戏")}</button>
       <div id="local-sync-result" class="upload-preview" role="region" aria-label="${this.t("本次拉取结果")}" hidden><h3 id="local-result-title"></h3><p id="local-result-summary" role="status"></p><p id="local-result-target"></p><p id="local-result-version" class="muted"></p><details id="local-result-details"><summary>${this.t("查看变更文件")}</summary><div id="local-result-files"></div></details></div>
       <p id="lang-check" class="muted" role="status" hidden></p>
+      <div id="publication-result" class="upload-preview" hidden><h3>${this.t("上传与发布结果")}</h3><p id="publication-versions" role="status"></p><p id="publication-language"></p><p id="publication-cover-status" class="muted"></p><img id="result-cover" class="cover-preview" alt="${this.t("已上传版本的实际封面")}" hidden /><div class="toolbar"><button id="private-play">${this.t("试玩已上传版本")}</button><button id="public-play">${this.t("打开公开版本")}</button><button id="refresh-publication" class="quiet">${this.t("刷新结果")}</button></div></div>
       <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
       <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
         <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
@@ -265,10 +286,11 @@ export class SyncView {
       if (this.mode() === "existing" && !this.games.length) void this.action(() => this.loadGames());
     };
     on("existing-refresh", () => this.loadGames());
-    this.el<HTMLSelectElement>("existing-game").onchange = () => { this.dirty = true; if (this.state) this.render(this.state, this.active); };
+    this.el<HTMLSelectElement>("existing-game").onchange = () => { this.dirty = true; this.targetPublication = undefined; if (this.state) this.render(this.state, this.active); if (this.publicationChoices) void this.action(() => this.loadTargetPublication()); };
+    on("refresh-publication", () => this.loadTargetPublication());
     this.el("overwrite-confirm").onclick = () => this.finishOverwrite(true);
     this.el("overwrite-cancel").onclick = () => this.finishOverwrite(false);
-    for (const id of ["title", "language", "description", "kind", "output", ...languages.map(([value]) => `name-${value}`)]) {
+    for (const id of ["title", "language", "description", "kind", "output", "content-language", "english-entry", "cover-mode", "cover-language", ...languages.map(([value]) => `supports-${value}`), ...languages.map(([value]) => `name-${value}`)]) {
       const input = this.root.querySelector<HTMLInputElement>(`#${id}`);
       if (!input) continue;
       input.oninput = () => {
@@ -312,6 +334,8 @@ export class SyncView {
     });
     on("room", () => this.call("open.room"));
     on("open-result", () => this.call("open.room"));
+    on("private-play", () => this.call("open.room", { target: "preview", versionId: this.state?.publication?.uploadedVersion?.id }));
+    on("public-play", () => this.call("open.room", { target: "public" }));
     on("diagnostics", async () => {
       const s = this.state;
       this.el("diagnostic-info").hidden = false;
@@ -359,12 +383,65 @@ export class SyncView {
       localizedTitles: Object.fromEntries(languages.map(([value]) => [value, value === language ? title : this.el<HTMLInputElement>(`name-${value}`).value.trim() || title])),
     };
     const result = await this.call("project.configure", { ...(!this.delivery && this.state?.binding ? { title: this.state.title || title } : { title, presentation }),
+      ...(!this.delivery ? { content: { language: this.el<HTMLSelectElement>("content-language").value,
+        supportedLanguages: languages.filter(([value]) => this.el<HTMLInputElement>(`supports-${value}`).checked).map(([value]) => value),
+        englishEntry: this.el<HTMLSelectElement>("english-entry").value },
+        cover: { mode: this.el<HTMLSelectElement>("cover-mode").value, language: this.el<HTMLSelectElement>("cover-mode").value === "generate" ? this.el<HTMLSelectElement>("cover-language").value : null } } : {}),
       ...(this.delivery ? { build: { kind: this.el<HTMLSelectElement>("kind").value, outputDir: this.el<HTMLInputElement>("output").value } } : {}) });
     this.files(result);
     if (result.uploadBlocker) throw new Error(this.t(result.uploadBlocker.message));
     if (mode === "existing" && !this.state?.binding) await this.call("project.bind", { gameId });
     this.dirty = false;
     if (this.state) this.render(this.state, this.active);
+  }
+  private async loadTargetPublication() {
+    const gameId = this.state?.binding?.gameId || this.el<HTMLSelectElement>("existing-game").value;
+    if (!gameId || !this.connected || !this.publicationChoices) return;
+    const identity = this.accountKey, project = this.project, operation = this.state?.operation, version = this.state?.lastPush?.versionId, request = ++this.publicationRequest;
+    const result = await this.call("games.get", { gameId, ...(this.state?.lastPush?.versionId ? { versionId: this.state.lastPush.versionId } : {}) });
+    if (this.disposed || request !== this.publicationRequest || operation !== this.state?.operation || version !== this.state?.lastPush?.versionId || identity !== this.accountKey || project !== this.project || gameId !== (this.state?.binding?.gameId || this.el<HTMLSelectElement>("existing-game").value)) return;
+    this.targetPublication = result.publication as Publication | undefined;
+    this.previewKey = JSON.stringify([this.accountKey, this.state?.projectId, this.targetPublication?.uploadedVersion?.id, this.targetPublication?.cover?.assetId, this.targetPublication?.publicCover?.assetId]);
+    for (const cover of [this.targetPublication?.cover, this.targetPublication?.publicCover]) {
+      if (cover?.dataUrl && cover.dataUrl.length < 1_000_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(cover.dataUrl)) this.coverPreviews.set(cover.assetId, cover.dataUrl);
+    }
+    if (this.state?.binding) this.state.publication = this.targetPublication;
+    if (this.state) this.render(this.state, this.active);
+  }
+  private renderPublication() {
+    const s = this.state;
+    const result = s?.binding ? s.publication : this.mode() === "existing" ? this.targetPublication : undefined;
+    const chosen = this.el<HTMLSelectElement>("cover-mode").value;
+    this.el("publication-options").hidden = this.delivery;
+    this.el("cover-language-wrap").hidden = chosen !== "generate";
+    const cover = result?.publicCover || result?.cover;
+    const key = JSON.stringify([this.accountKey, s?.projectId, result?.uploadedVersion?.id, result?.cover?.assetId, result?.publicCover?.assetId]);
+    if (this.publicationChoices && this.connected && result?.uploadedVersion && this.previewKey !== key) {
+      this.previewKey = key;
+      void this.loadTargetPublication().catch(() => {});
+    }
+    this.el("cover-choice-hint").textContent = !this.publicationChoices ? this.t("当前云端尚未支持封面选择；更新服务端后可用。")
+      : chosen === "preserve" ? cover ? this.t("沿用现有封面 · 语言：{0}", cover.language || this.t("未知")) : this.t("首次上传没有封面时，云端会生成新封面。")
+      : chosen === "generate" ? this.t("上传后按所选语言标题生成；结果显示在下方。") : this.t("使用本轮真实游戏截图替换封面；结果显示在下方。");
+    const url = (path?: string) => {
+      if (!path || !this.environment) return "";
+      try { const value = new URL(path, this.environment); return value.origin === new URL(this.environment).origin && ["https:", "http:"].includes(value.protocol) ? value.href : ""; } catch { return ""; }
+    };
+    for (const [id, value] of [["cover-preview", chosen === "preserve" ? cover : null], ["result-cover", result?.cover]] as const) {
+      const img = this.el<HTMLImageElement>(id), src = value ? this.coverPreviews.get(value.assetId) || "" : "";
+      img.hidden = !src;
+      if (src && img.src !== src) img.src = src;
+      if (!src) img.removeAttribute("src");
+    }
+    this.el("publication-result").hidden = this.delivery || !s?.binding || !result?.uploadedVersion || !["ready", "idle"].includes(s.phase);
+    this.el("publication-versions").textContent = result?.uploadedVersion ? this.t("已上传：Version {0} · 当前公开：{1}", result.uploadedVersion.number, result.publishedVersion ? `Version ${result.publishedVersion.number}` : this.t("尚未公开发布")) : "";
+    const check = s?.languageCheck?.operationId === s?.operation ? s?.languageCheck : null;
+    this.el("publication-language").textContent = this.t("默认内容语言：{0} · 英文入口：{1}", result?.english?.contentLanguage || this.t("未知"), check?.entry ? `${check.entry} · ${this.t(check.ready ? "加载通过" : "未通过")}` : result?.english?.entry || this.t("未声明"));
+    this.el("publication-cover-status").textContent = result?.cover ? this.t("实际封面 · 语言：{0}；上传成功不等于公开发布。", result.cover.language || this.t("未知")) : this.t("游戏已上传，封面尚未就绪；生成失败不影响源码和试玩。");
+    for (const [id, path] of [["private-play", result?.previewUrl], ["public-play", result?.pageUrl]] as const) {
+      const button = this.el<HTMLButtonElement>(id); button.hidden = !url(path);
+      button.disabled = this.active || this.pendingActions > 0 || !this.connected;
+    }
   }
   private setFlow(flow: "home" | "upload" | "download") {
     if (this.delivery) return;
@@ -470,6 +547,8 @@ export class SyncView {
   }
   private clearGames(message: string) {
     ++this.cloudRequest;
+    ++this.publicationRequest;
+    this.targetPublication = undefined; this.previewKey = ""; this.coverPreviews.clear();
     this.games = []; this.cloudIdentity = undefined;
     this.el("cloud-games").replaceChildren(); this.el("cloud-detail").textContent = "";
     this.el<HTMLButtonElement>("cloud-download").disabled = true;
@@ -792,6 +871,7 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     }
   }
   private render(state: State, active: boolean, refreshConfig = false) {
+    const uploadCompleted = ["push", "upload"].includes(state.action || "") && state.phase === "ready" && (this.state?.phase !== "ready" || this.state?.operation !== state.operation);
     const changed = refreshConfig || (!this.delivery && !!this.state?.binding !== !!state.binding) || (!this.dirty && !this.state?.presentation && !!state.presentation) || this.state?.server !== state.server || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
     const attentionChanged = state.phase !== this.state?.phase || state.operation !== this.state?.operation || state.recoveryRequired !== this.state?.recoveryRequired;
     if (this.overwriteResolve && this.overwriteIdentity !== JSON.stringify([this.project, this.environment, state.binding, state.head])) this.finishOverwrite(false);
@@ -815,12 +895,18 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
       const title = this.el<HTMLInputElement>("title"); title.value = state.title; title.dataset.previous = state.title;
       this.el<HTMLSelectElement>("language").value = state.presentation?.language || "en";
       this.el<HTMLTextAreaElement>("description").value = state.presentation?.description || "";
+      this.el<HTMLSelectElement>("content-language").value = state.content?.language || state.publication?.english?.contentLanguage || state.presentation?.language || "en";
+      this.el<HTMLSelectElement>("english-entry").value = state.content?.englishEntry || "auto";
+      this.el<HTMLSelectElement>("cover-mode").value = state.cover?.mode || "preserve";
+      this.el<HTMLSelectElement>("cover-language").value = state.cover?.language || state.publication?.english?.contentLanguage || state.presentation?.language || "en";
+      for (const [value] of languages) this.el<HTMLInputElement>(`supports-${value}`).checked = (state.content?.supportedLanguages || state.presentation?.supportedLanguages || []).includes(value);
       for (const [value] of languages) this.el<HTMLInputElement>(`name-${value}`).value = state.presentation?.localizedTitles[value] || state.title;
       this.el<HTMLInputElement>("mode-create").checked = !binding;
       this.el<HTMLInputElement>("mode-existing").checked = !!binding;
       if (this.delivery) { this.el<HTMLSelectElement>("kind").value = state.build.kind; this.el<HTMLInputElement>("output").value = state.build.outputDir; }
       else this.el("kind-label").textContent = this.t(buildNames[state.build.kind] ?? state.build.kind);
     }
+    if (uploadCompleted) this.el<HTMLSelectElement>("cover-mode").value = state.cover?.mode || "preserve";
     const cloudName = !this.delivery && !!state.binding;
     const titleInput = this.el<HTMLInputElement>("title");
     titleInput.readOnly = cloudName;
@@ -853,6 +939,8 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     this.el("lang-check").textContent = this.t(langCheck?.error ? "lang 参数：无法判断，请查看日志。"
       : langCheck?.read ? "lang 参数：启动入口已读取（不验证翻译内容）。"
       : "lang 参数：未检测到读取，可能使用其他解析方式。检查不阻止上传。");
+    if (state.content && langCheck) this.el("lang-check").textContent = langCheck.error ? this.t("英文入口检查未通过：{0}", langCheck.error)
+      : this.t("英文入口：{0} · {1}", langCheck.entry || this.t("未声明"), this.t(langCheck.ready ? "加载通过" : "未声明"));
     const frozenUpload = !!state.operation && !!(state.frozenUpload || state.screenshot) && !["idle", "ready", "cancelled", "conflicts"].includes(state.phase);
     if (active && !this.el("directory-picker").hidden) this.closeBrowser();
     for (const id of ["project", "browse", "configure", "inspect", "upload", "pull", "recapture", "resume", "unbind", "cloud-open", "cloud-refresh", "cloud-games", "cloud-name", "connect", "logout"]) this.el<HTMLInputElement | HTMLButtonElement>(id).disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve;
@@ -860,7 +948,7 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     if (binding) { this.el<HTMLInputElement>("mode-existing").checked = true; this.el<HTMLInputElement>("mode-create").checked = false; }
     this.el("project-mode").hidden = !!binding || this.delivery;
     this.el("existing-game-wrap").hidden = !!binding || this.mode() !== "existing";
-    for (const id of ["title", "language", "description", "kind", "output", "existing-game", "existing-refresh", ...languages.map(([value]) => `name-${value}`)]) {
+    for (const id of ["title", "language", "description", "kind", "output", "existing-game", "existing-refresh", "content-language", "english-entry", "cover-mode", "cover-language", ...languages.map(([value]) => `supports-${value}`), ...languages.map(([value]) => `name-${value}`)]) {
       const input = this.root.querySelector<HTMLInputElement>(`#${id}`);
       if (input) input.disabled = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve || !this.manifest?.files || frozenUpload;
     }
@@ -919,6 +1007,8 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     this.el("recover").hidden = !state.recoveryRequired;
     this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
     this.renderProgress();
+    this.renderPublication();
+    this.el<HTMLSelectElement>("cover-mode").disabled ||= !this.publicationChoices;
     if (!this.environmentReady) for (const id of ["connect", "logout", "configure", "upload", "pull", "recapture", "resume", "cancel", "recover", "unbind", "room", "open-result", "cloud-open", "cloud-refresh", "cloud-download", "inspect", "browse"]) this.el<HTMLButtonElement>(id).disabled = true;
     if (!this.delivery && state.binding?.helpRequestId) { for (const id of ["upload","pull","recapture","resume","cancel","configure","unbind","inspect","browse","room","open-result"]) this.el<HTMLButtonElement>(id).disabled = true; }
     if (!migrated && attentionChanged && (state.phase === "scope" || state.phase === "conflicts" || state.recoveryRequired)) this.showPage("sync");
@@ -984,6 +1074,7 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     const count = preparingSource || preparingWeb ? undefined : downloading ? s.downloadProgress : localDownload && s.phase === "applying" ? undefined : s.phase === "uploading" ? upload : ["validating", "saving_source"].includes(stage ?? "") ? s.progress : undefined;
     this.el("progress-detail").textContent = `${preparingWeb ? this.t(phases[s.phase] ?? s.phase) : preparingSource ? this.t("正在准备云端源码") : pendingLocal ? this.t("等待完成本地同步") : paused ? this.t("等待继续同步") : downloading ? this.t(s.phase === "cancelled" ? "下载已取消" : s.phase === "interrupted" ? "下载已中断" : "正在下载源码文件") : s.phase === "uploading" ? this.t("正在上传文件") : s.phase === "applying" ? this.t("正在完成本地同步") : cloudLabel}${count ? ` · ${count.completedFiles}/${count.totalFiles}` : ""}`;
     const bar = this.el<HTMLProgressElement>("sync-progress");
+    if (preparingSource) this.el("progress-detail").textContent = this.t("{0} · 第 {1}/3 次尝试", this.t(s.sourceRequest?.stage === "metadata" ? "读取云端元信息" : "读取云端源码"), s.sourceRequest?.attempt || 1);
     bar.hidden = downloading && ["interrupted", "cancelled"].includes(s.phase) || !count && (paused || (pendingLocal && !this.active));
     const total = downloading && count?.totalBytes ? count.totalBytes : count?.totalFiles;
     const completed = downloading && count?.totalBytes ? count.completedBytes : count?.completedFiles;

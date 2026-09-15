@@ -477,3 +477,8 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 .transfer-shell #cloud-picker > h2 + p { display: none; }
 .transfer-shell #cloud-picker .target-cards { margin-top: 16px; }
 .transfer-shell #cloud-picker .target-card { padding: 10px; }
+.cover-preview { display: block; width: min(100%, 400px); aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; margin: 12px 0; }
+.cover-preview[hidden] { display: none; }
+#publication-options fieldset { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+#publication-options .toolbar label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+#publication-options input[type="checkbox"] { width: 16px; height: 16px; min-height: 16px; margin: 0; accent-color: var(--primary); }

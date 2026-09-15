@@ -15,7 +15,7 @@ export function observeGame() {
   for (const [type, methods] of [
     [window.CanvasRenderingContext2D, ["drawImage", "fillRect", "fillText", "strokeText", "fill", "stroke", "putImageData"]],
     [window.WebGLRenderingContext, ["drawArrays", "drawElements"]],
-    [window.WebGL2RenderingContext, ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]],
+    [window.WebGL2RenderingContext, ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements", "blitFramebuffer"]],
   ]) for (const method of methods) {
     if (!type?.prototype[method]) continue;
     const original = type.prototype[method];
@@ -110,9 +110,15 @@ export async function captureGamePage(page, url, target, PNG, { kind = "web", ti
     && ["document", "script", "stylesheet", "image", "font", "fetch", "xhr"].includes(request.resourceType());
   const onFailure = request => { if (required(request) && request.failure()?.errorText !== "net::ERR_ABORTED") failures.push(`${request.resourceType()} failed: ${request.failure()?.errorText || request.url()}`); };
   const onResponse = response => { if (response.status() >= 400 && required(response.request())) failures.push(`HTTP ${response.status()}: ${new URL(response.url()).pathname}`); };
-  page.on("requestfailed", onFailure); page.on("response", onResponse);
+  let navigations = 0, rejectNavigation;
+  const navigationLoop = new Promise((_, reject) => { rejectNavigation = reject; });
+  // A capture may cross a language or start redirect. Eight document loads
+  // is a broken launcher, not a game that needs another 110 seconds.
+  const onRequest = request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && ++navigations > 8) rejectNavigation(new Error("Game navigation loop: more than 8 document loads")); };
+  page.on("requestfailed", onFailure); page.on("response", onResponse); page.on("request", onRequest);
   try {
     await Promise.race([
+      navigationLoop,
       new Promise((_, reject) => { timer = setTimeout(() => { stopped = true; reject(new Error(`Screenshot timed out: ${reason}`)); }, timeoutMs); }),
       (async () => {
         await page.addInitScript(observeGame);
@@ -149,7 +155,7 @@ export async function captureGamePage(page, url, target, PNG, { kind = "web", ti
   } finally {
     stopped = true;
     clearTimeout(timer);
-    page.off("requestfailed", onFailure); page.off("response", onResponse);
+    page.off("requestfailed", onFailure); page.off("response", onResponse); page.off("request", onRequest);
     // Also terminates evaluation after the total deadline rejects the race.
     await page.close().catch(() => {});
     await writing?.catch(() => {});

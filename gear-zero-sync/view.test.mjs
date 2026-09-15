@@ -397,6 +397,52 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
   return { document: dom.window.document, calls, state, view };
 }
 
+test("publication defaults preserve art and shows actual uploaded and public versions", async t => {
+  const image = "data:image/jpeg;base64,/9j/AA==";
+  const publication = { uploadedVersion: { id: "v2", number: 2 }, publishedVersion: { id: "v1", number: 1 }, previewUrl: "/preview/v2", pageUrl: "/play/share", cover: { assetId: "art", url: "/image", dataUrl: image, language: "en" }, publicCover: { assetId: "art", url: "/image", dataUrl: image, language: "en" }, english: { contentLanguage: "en", entry: "index.html", rendition: false } };
+  const { document, calls, view, state } = await setup(t, { phase: "ready", binding: { gameId: "game", title: "Cloud title" }, publication, content: { language: "en", supportedLanguages: ["en"], englishEntry: "auto" } }, 0, method => method === "status" ? { ok: true, value: { connected: true, accountId: "owner", sourcePush: true, playableUpload: true, server: "https://zero-staging.alayalab.ai", capabilities: { publicationChoices: 1 } } } : method === "games.get" ? { ok: true, value: { publication } } : undefined);
+  await tick();
+  assert.equal(document.querySelector("#cover-mode").value, "preserve");
+  assert.equal(document.querySelector("#publication-options").open, false);
+  assert.equal(document.querySelector("#cover-preview").src, image, "CSP requires embedded bytes, not a remote image URL");
+  assert.match(document.querySelector("#publication-versions").textContent, /Version 2.*Version 1/);
+  assert.match(document.querySelector("#publication-language").textContent, /en.*index.html/);
+  publication.publishedVersion = { id: "v2", number: 2 };
+  document.querySelector("#refresh-publication").click(); await tick();
+  state.publication = { ...publication, publishedVersion: { id: "v1", number: 1 } };
+  await view.call("task.poll");
+  assert.match(document.querySelector("#publication-versions").textContent, /Version 2.*Version 2/, "polling must retain the refreshed public version even when the cover is unchanged");
+  document.querySelector("#public-play").click(); await tick();
+  assert.equal(calls.at(-1).method, "open.room");
+  assert.equal(calls.at(-1).params.target, "public");
+  document.querySelector("#cover-mode").value = "generate";
+  document.querySelector("#cover-mode").dispatchEvent(new document.defaultView.Event("input"));
+  document.querySelector("#cover-language").value = "en";
+  document.querySelector("#configure").click(); await tick();
+  const config = calls.findLast(call => call.method === "project.configure").params;
+  assert.deepEqual(config.cover, { mode: "generate", language: "en" });
+  assert.equal(config.content.englishEntry, "auto");
+  view.render({ ...state, action: "push", operation: "frozen", frozenUpload: true, phase: "interrupted" }, false);
+  assert.equal(document.querySelector("#cover-mode").disabled, true);
+  assert.equal(document.querySelector("#content-language").disabled, true);
+  view.render({ ...state, action: "push", operation: "frozen", phase: "ready", cover: { mode: "preserve" } }, false);
+  assert.equal(document.querySelector("#cover-mode").value, "preserve", "finishing an existing binding resets the next upload's cover choice");
+});
+
+test("an older publication response cannot replace a newer upload's result", async t => {
+  const replies = [];
+  const { document, view, state } = await setup(t, { phase: "ready", operation: "first", binding: { gameId: "game", title: "Cloud title" }, lastPush: { versionId: "v1" } }, 0,
+    method => method === "status" ? { ok: true, value: { connected: true, accountId: "owner", sourcePush: true, playableUpload: true, server: "https://zero-staging.alayalab.ai", capabilities: { publicationChoices: 1 } } }
+      : method === "games.get" ? new Promise(resolve => replies.push(resolve)) : undefined);
+  const first = view.loadTargetPublication();
+  view.render({ ...state, operation: "second", lastPush: { versionId: "v2" } }, false);
+  const second = view.loadTargetPublication();
+  replies[1]({ ok: true, value: { publication: { uploadedVersion: { id: "v2", number: 2 } } } }); await second;
+  replies[0]({ ok: true, value: { publication: { uploadedVersion: { id: "v1", number: 1 } } } }); await first;
+  assert.match(document.querySelector("#publication-versions").textContent, /Version 2/);
+  assert.doesNotMatch(document.querySelector("#publication-versions").textContent, /Version 1/);
+});
+
 test("binding card distinguishes cloud identity from local title and clears after unbinding", async t => {
   const { document, state } = await setup(t, { title: "Local draft", binding: { gameId: "game_original", title: "<img src=x>云端原作", roomPath: "/coop/original" } });
   assert.equal(document.querySelector("#binding-status").textContent, "已关联 Gear Zero 游戏");

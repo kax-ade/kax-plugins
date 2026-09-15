@@ -3,7 +3,7 @@ import { captureGamePage } from "./capture-page.mjs";
 // Same 1280 x 720 Playwright capture sequence as Gear Zero's cloud screenshot worker.
 import { createServer } from "node:http";
 import { readFile, realpath, stat, writeFile, rm } from "node:fs/promises";
-import { resolve, sep, extname } from "node:path";
+import { resolve, sep, extname, dirname } from "node:path";
 
 
 // Observe an actual read of the current document's incoming parameter, not
@@ -39,6 +39,31 @@ export async function runCapture(chromium, PNG, root, target, endpoint, kind = "
     // An ephemeral context never opens or changes the person's Chrome profile.
     browser = await chromium.connectOverCDP(endpoint, { timeout: 15000 });
     if (languageCheck) {
+      let content;
+      try { content = JSON.parse(await readFile(resolve(dirname(root), "language-input.json"), "utf8")); }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
+      if (content) {
+        const extraEntryExists = await stat(resolve(root, "en/index.html")).then(s => s.isFile(), () => false);
+        const entry = content.language === "en" ? "index.html"
+          : content.englishEntry === "none" ? null
+          : content.englishEntry === "auto" ? extraEntryExists ? "en/index.html" : content.supportedLanguages?.includes("en") ? "index.html" : null
+          : content.englishEntry;
+        const report = { read: false, entry, extraEntryExists, rendition: content.language !== "en" && entry === "en/index.html", ready: false };
+        if (entry) {
+          try {
+            if (entry === "en/index.html" && !extraEntryExists) throw new Error("Declared en/index.html is missing from the frozen build");
+            const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+            const page = await context.newPage();
+            await page.addInitScript(watchLanguageReads);
+            // The same readiness, resource and pixel checks used by the upload
+            // screenshot validate actual JS/WASM/PCK loads and redirect loops.
+            await captureGamePage(page, `http://127.0.0.1:${server.address().port}/${entry}?lang=en`, target + ".png", PNG, { kind, timeoutMs: 95000 });
+            report.ready = true;
+          } catch (error) { report.error = error.message; }
+        }
+        await writeFile(target, JSON.stringify(report));
+        return;
+      }
       const context = await browser.newContext({ locale: "zh-CN" });
       const page = await context.newPage();
       await page.addInitScript(watchLanguageReads);
