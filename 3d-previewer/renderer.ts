@@ -4,7 +4,7 @@ type PbrSpec = {
   model: string;
   autoRotate?: boolean;
   background?: string;
-  env?: PbrEnvironment;
+  env?: PbrEnvironment | "room";
   envBackground?: boolean;
   exposure?: number;
   label?: string;

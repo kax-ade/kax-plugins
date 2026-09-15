@@ -8,6 +8,7 @@ const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https:/
 const typeName = (asset: Asset) => types.find(([id]) => id === asset.assetType)?.[1] ?? asset.assetType;
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const title = (asset: Asset) => asset.prompt?.trim() || asset.assetId;
+const isModel = (asset: Asset) => asset.assetType === "3d_model" && ["glb", "gltf", "fbx"].includes(asset.format);
 class StaleRequest extends Error {}
 type Request = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
 
@@ -18,7 +19,7 @@ function Preview({ asset, request, thumbnail }: { asset: Asset; request: Request
   const [loading, setLoading] = useState(false);
   const [zoom, setZoom] = useState(false);
   const image = ["png", "jpg", "jpeg", "webp"].includes(asset.format);
-  const model = asset.assetType === "3d_model" && ["glb", "gltf", "fbx"].includes(asset.format);
+  const model = isModel(asset);
   const audio = asset.assetType === "audio" && ["mp3", "wav", "ogg", "m4a"].includes(asset.format);
   useEffect(() => {
     let alive = true, objectUrl = "", cleanup: (() => void) | undefined;
@@ -73,6 +74,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({ assetType: "", provider: "", gameRole: "", animated: "" });
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [thumbnailErrors, setThumbnailErrors] = useState<Record<string, string>>({});
+  const [generatingThumbnail, setGeneratingThumbnail] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -85,6 +88,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const access = useRef("");
   const connectionError = useRef(false), permanentFailure = useRef(false);
   const thumbnailCache = useRef(new Map<string, string>());
+  const thumbnailFailures = useRef(new Map<string, string>());
   const activeSearch = useRef<Record<string, unknown>>({});
   const pendingImport = useRef(false);
   const opened = useRef(false);
@@ -206,14 +210,16 @@ export function App({ bridge }: { bridge: Bridge }) {
   }, [login, request]);
   useEffect(() => {
     const cache = thumbnailCache.current;
-    return () => { cache.forEach(url => URL.revokeObjectURL(url)); cache.clear(); setThumbs({}); };
+    return () => { cache.forEach(url => URL.revokeObjectURL(url)); cache.clear(); thumbnailFailures.current.clear(); setThumbs({}); setThumbnailErrors({}); };
   }, [request]);
   useEffect(() => {
     let stopped = false, index = 0;
     const cache = thumbnailCache.current, rows = page?.assets ?? [];
     const ids = new Set(rows.map(asset => asset.assetId));
     cache.forEach((url, id) => { if (!ids.has(id)) { URL.revokeObjectURL(url); cache.delete(id); } });
+    thumbnailFailures.current.forEach((_, id) => { if (!ids.has(id)) thumbnailFailures.current.delete(id); });
     setThumbs(Object.fromEntries(cache));
+    setThumbnailErrors(Object.fromEntries(thumbnailFailures.current));
     const assets = rows.filter(asset => asset.hasThumbnail && !cache.has(asset.assetId));
     const worker = async () => {
       while (!stopped && index < assets.length) {
@@ -229,6 +235,56 @@ export function App({ bridge }: { bridge: Bridge }) {
     for (let i = 0; i < 4; i++) void worker();
     return () => { stopped = true; };
   }, [page?.assets, request]);
+  useEffect(() => {
+    // ponytail: one model at a time, paused for the inspector's shared renderer/fetch bridge.
+    // Add viewport scheduling if catalogue pages grow beyond the current 40-asset batches.
+    if (selected) return;
+    let stopped = false, dispose: (() => void) | undefined, activeStage: HTMLElement | undefined;
+    const cache = thumbnailCache.current;
+    const assets = (page?.assets ?? []).filter(asset => !asset.hasThumbnail && isModel(asset) && !cache.has(asset.assetId) && !thumbnailFailures.current.has(asset.assetId));
+    void (async () => {
+      for (const asset of assets) {
+        if (stopped) break;
+        const stage = document.createElement("div");
+        activeStage = stage;
+        stage.className = "thumbnail-stage"; stage.inert = true; stage.setAttribute("aria-hidden", "true");
+        stage.style.cssText = "position:fixed;left:-10000px;top:0;width:320px;height:260px;";
+        setGeneratingThumbnail(asset.assetId);
+        setThumbnailErrors(previous => { const next = { ...previous }; delete next[asset.assetId]; return next; });
+        let rendering = true, cacheFailure = true, timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          if (asset.sizeBytes > 32 * 1024 * 1024) throw new Error("Asset exceeds the 32 MiB preview limit.");
+          cacheFailure = false;
+          const data = await request<Bytes>("assets.read", { assetId: asset.assetId });
+          if (stopped) break;
+          cacheFailure = true;
+          document.body.append(stage);
+          let failure = "";
+          const renderer = renderModel(stage, data.bytes, asset.format,
+            name => request<Bytes>("host.environment", { name }), () => !stopped && rendering,
+            message => { failure = message; }, true);
+          dispose = renderer.dispose;
+          await Promise.race([renderer.ready, new Promise<never>((_, reject) => {
+            timer = setTimeout(() => { cacheFailure = false; reject(new Error("Model preview timed out.")); }, 30_000);
+          })]);
+          if (stopped) break;
+          if (failure) throw new Error(failure);
+          const url = stage._pbrSnapshot?.();
+          if (!url) throw new Error("Unable to render this model.");
+          cache.set(asset.assetId, url);
+          setThumbs(previous => ({ ...previous, [asset.assetId]: url }));
+        } catch (error) {
+          if (!stopped && !(error instanceof StaleRequest)) {
+            const message = error instanceof Error ? error.message : "Unable to render this model.";
+            if (cacheFailure) thumbnailFailures.current.set(asset.assetId, message);
+            setThumbnailErrors(previous => ({ ...previous, [asset.assetId]: message }));
+          }
+        } finally { rendering = false; clearTimeout(timer); dispose?.(); dispose = undefined; stage.remove(); activeStage = undefined; }
+      }
+      if (!stopped) setGeneratingThumbnail("");
+    })();
+    return () => { stopped = true; dispose?.(); activeStage?.remove(); setGeneratingThumbnail(""); };
+  }, [page?.assets, request, selected]);
   async function select(asset: Asset) {
     const ticket = ++selectionTicket.current;
     setSelected(asset.assetId); setDetail(undefined); setReceipt(undefined); setError("");
@@ -279,7 +335,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         {!enabled && !loading ? <div className="empty"><span>◇</span><h2>{account?.connected ? "Administrator access required" : "Connect your Gear Zero account"}</h2><p>Sign in to browse generated assets shared across games.</p></div> : null}
         {enabled && page?.assets.length === 0 ? <div className="empty"><span>⌕</span><h2>No matching assets</h2><p>Try a shorter description or fewer filters.</p></div> : null}
         <div className="cards">{page?.assets.map(asset => <button key={asset.assetId} className="asset-card" aria-pressed={selected === asset.assetId} disabled={importing} onClick={() => void select(asset)}>
-          <div className={`card-art ${asset.assetType === "2d_image" ? "checkerboard" : ""}`}>{thumbs[asset.assetId] ? <img src={thumbs[asset.assetId]} alt="" /> : <span aria-hidden="true">{asset.assetType === "audio" ? "♫" : asset.assetType === "3d_model" ? "◇" : "▧"}</span>}<small>{asset.format.toUpperCase()}</small></div>
+          <div className={`card-art ${asset.assetType === "2d_image" ? "checkerboard" : ""}`}>{thumbs[asset.assetId] ? <img src={thumbs[asset.assetId]} alt="" /> : <><span aria-hidden="true">{asset.assetType === "audio" ? "♫" : asset.assetType === "3d_model" ? "◇" : "▧"}</span>{!asset.hasThumbnail && isModel(asset) ? <em className="thumbnail-state" title={thumbnailErrors[asset.assetId]}>{thumbnailErrors[asset.assetId] ? "Preview unavailable" : generatingThumbnail === asset.assetId ? "Generating preview…" : "Preview queued"}</em> : null}</>}<small>{asset.format.toUpperCase()}</small></div>
           <div className="card-info"><span className="card-kind">{typeName(asset)}{asset.animated ? " · Animated" : ""}</span><strong title={title(asset)}>{title(asset)}</strong><p>{asset.provider}<span>{size(asset.sizeBytes)}</span></p></div>
         </button>)}</div>
         {loading ? <p className="loading" role="status">Finding assets…</p> : null}
