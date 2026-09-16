@@ -52,9 +52,10 @@ export class GodotPlayView {
     this.root.innerHTML = `
       <header class="play-header"><span class="play-mark" aria-hidden="true">▷</span><div class="play-brand"><strong>Godot Play</strong><span>选择本机项目，运行与试玩</span></div><span class="play-engine" data-testid="godot-engine">正在连接</span></header>
       <div class="play-toolbar">
+        <div class="play-actions play-directory"><button type="button" data-action="directory" title="选择本机目录，在对应目录打开 Godot Play；运行中请先停止">选择目录…</button></div>
         <label class="play-field">项目<select aria-label="Godot 项目"><option value="">正在查找项目…</option></select></label>
         <label class="play-field">运行场景<select aria-label="运行场景"><option value="">项目主场景</option></select></label>
-        <div class="play-actions"><button type="button" data-action="directory" title="选择本机目录，在对应目录打开 Godot Play；运行中请先停止">选择目录…</button><button class="play-start" type="button" data-action="start">▶ 运行</button><button class="play-stop" type="button" data-action="stop">■ 停止</button><button type="button" data-action="restart">↻ 重启</button><button type="button" data-action="refresh" aria-label="刷新项目与 Godot 状态" title="刷新项目与 Godot 状态">⟳</button></div>
+        <div class="play-actions"><button class="play-start" type="button" data-action="start">▶ 运行</button><button class="play-stop" type="button" data-action="stop">■ 停止</button><button type="button" data-action="restart">↻ 重启</button><button type="button" data-action="refresh" aria-label="刷新项目与 Godot 状态" title="刷新项目与 Godot 状态">⟳</button></div>
       </div>
       <div class="play-error" role="alert" hidden><span></span><button type="button" aria-label="关闭错误提示">×</button></div>
       <section class="play-stage" aria-label="Godot 游戏画面" data-testid="godot-viewport"><div class="play-placeholder"><span class="play-placeholder-symbol" aria-hidden="true">▷</span><strong>准备试玩</strong><p>选择当前工作区中的 Godot 项目，点击运行。</p></div></section>
