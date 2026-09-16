@@ -142,6 +142,16 @@ test('chooses a directory through the host even with no detected project, and ca
   assert.equal(calls.some(call => call.method === 'run.start'), false);
 });
 
+test('shows the host directory as plain text with the full path in its tooltip', async t => {
+  const workspacePath = '/Users/player/游戏/<forest & pond>';
+  const { view, get } = setup(t, { 'host.capabilities': () => ({ native: true, canWrite: true, workspacePath }) });
+  await view.start();
+  const path = get('.play-directory-path');
+  assert.equal(path?.textContent, workspacePath);
+  assert.equal(path.title, workspacePath);
+  assert.equal(path.children.length, 0);
+});
+
 test('logs advance the cursor, deduplicate old lines, and render project text without HTML', async t => {
   let polls = 0;
   const { view, calls, get } = setup(t, {

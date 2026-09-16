@@ -52,7 +52,7 @@ export class GodotPlayView {
     this.root.innerHTML = `
       <header class="play-header"><span class="play-mark" aria-hidden="true">▷</span><div class="play-brand"><strong>Godot Play</strong><span>选择本机项目，运行与试玩</span></div><span class="play-engine" data-testid="godot-engine">正在连接</span></header>
       <div class="play-toolbar">
-        <div class="play-actions play-directory"><button type="button" data-action="directory" title="选择本机目录，在对应目录打开 Godot Play；运行中请先停止">选择目录…</button></div>
+        <div class="play-actions play-directory"><button type="button" data-action="directory" title="选择本机目录，在对应目录打开 Godot Play；运行中请先停止">选择目录…</button><span class="play-directory-path" aria-label="当前目录"></span></div>
         <label class="play-field">项目<select aria-label="Godot 项目"><option value="">正在查找项目…</option></select></label>
         <label class="play-field">运行场景<select aria-label="运行场景"><option value="">项目主场景</option></select></label>
         <div class="play-actions"><button class="play-start" type="button" data-action="start">▶ 运行</button><button class="play-stop" type="button" data-action="stop">■ 停止</button><button type="button" data-action="restart">↻ 重启</button><button type="button" data-action="refresh" aria-label="刷新项目与 Godot 状态" title="刷新项目与 Godot 状态">⟳</button></div>
@@ -316,6 +316,9 @@ export class GodotPlayView {
     this.get<HTMLButtonElement>("[data-action=restart]").disabled = !this.run || !this.canStart();
     this.get<HTMLButtonElement>("[data-action=refresh]").disabled = busy || running;
     this.get<HTMLButtonElement>("[data-action=directory]").disabled = busy || running || !this.capabilities?.native || !this.capabilities.canWrite;
+    const directory = this.get(".play-directory-path");
+    directory.textContent = this.capabilities?.workspacePath ?? "";
+    directory.title = this.capabilities?.workspacePath ?? "";
     this.root.dataset.state = this.run?.state ?? "idle";
     this.get(".play-engine").textContent = this.status?.available ? `Godot ${this.status.version ?? "4"}` : this.connected ? "Godot 未就绪" : "正在连接";
     let title = this.project()?.name ?? "准备试玩";
