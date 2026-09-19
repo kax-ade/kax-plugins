@@ -1,7 +1,7 @@
 import { translator, viewLocale, type Translate } from "./i18n.js";
 import type { CloudGame, Publication, Reply, State } from "./types.js";
 
-type Bridge = { readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>; dispose(): void };
+type Bridge = { callBinary?(method: string, bytes: Uint8Array, params?: unknown): Promise<unknown>; readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>; dispose(): void };
 const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
 const languages = [["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"]];
 const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
@@ -26,6 +26,9 @@ export class SyncView {
   private connected = false;
   private playableUpload = false;
   private publicationChoices = false;
+  private customCoverUpload = false;
+  private coverDraft?: { file: File; dataUrl: string; name: string; expectedCoverId: string | null };
+  private coverTarget = "";
   private previewKey = "";
   private publicationRequest = 0;
   private coverPreviews = new Map<string, string>();
@@ -99,18 +102,22 @@ export class SyncView {
       this.el("overwrite-cancel").focus();
     });
   }
-  private async call(method: string, params: Record<string, unknown> = {}): Promise<Reply> {
+  private async call(method: string, params: Record<string, unknown> = {}, bytes?: Uint8Array): Promise<Reply> {
     if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help", "workspace.choose", "flow.ack"].includes(method)) throw new Error(this.t("请先切回可用环境，或更新 Gear Cadre 后重试。"));
     const project = params.project ?? this.project;
     const environmentRequest = this.environmentRequest;
     const statusRequest = method === "status" ? ++this.statusRequest : 0;
-    const response = await this.bridge.call(method, { project, ...params, ...(this.environment ? { environment: this.environment } : {}) }, method === "workspace.choose" ? { timeoutMs: 610_000 } : undefined);
+    const scoped = { project, ...params, ...(this.environment ? { environment: this.environment } : {}) };
+    if (bytes && !this.bridge.callBinary) throw new Error(this.t("请更新 Gear Cadre 后重试上传封面。"));
+    const response = bytes ? await this.bridge.callBinary!(method, bytes, scoped)
+      : await this.bridge.call(method, scoped, method === "workspace.choose" ? { timeoutMs: 610_000 } : undefined);
     if (this.disposed || environmentRequest !== this.environmentRequest) throw new Error(this.t("环境已切换，已忽略旧响应。"));
     const binary = response as { encoding?: string; bytes?: ArrayBuffer };
     const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
-      ? JSON.parse(new TextDecoder().decode(binary.bytes)) : response) as { ok: boolean; value?: Reply; error?: { message: string } };
+      ? JSON.parse(new TextDecoder().decode(binary.bytes)) : response) as { ok: boolean; value?: Reply; error?: { code?: string; message: string } };
     if (!envelope.ok) {
-      const message = this.t(envelope.error?.message ?? "插件请求失败");
+      const message = this.t(method === "cover.upload" && envelope.error?.code === "cover_changed"
+        ? "云端封面已变化，请刷新结果并重新选择图片后保存。" : envelope.error?.message ?? "插件请求失败");
       if (method === "project.inspect" && !this.disposed && project === this.project) {
         this.manifest = undefined; this.el("file-summary").textContent = message; this.el("files").replaceChildren();
         if (this.state) this.render(this.state, this.active);
@@ -132,6 +139,7 @@ export class SyncView {
       const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
       this.connected = result.connected === true; this.playableUpload = result.playableUpload === true; this.emptyDirectoryDownload = result.emptyDirectoryDownload === true; this.account(result);
       this.publicationChoices = (result.capabilities as { publicationChoices?: number })?.publicationChoices === 1;
+      this.customCoverUpload = (result.capabilities as { customCoverUpload?: number })?.customCoverUpload === 1;
       this.renderDownloadLocation();
       if (this.accountKey && this.accountKey !== accountKey) {
         this.clearGames(this.t("账号或环境已变化，请刷新游戏列表。"));
@@ -235,6 +243,7 @@ export class SyncView {
       <div id="local-sync-result" class="upload-preview" role="region" aria-label="${this.t("本次拉取结果")}" hidden><h3 id="local-result-title"></h3><p id="local-result-summary" role="status"></p><p id="local-result-target"></p><p id="local-result-version" class="muted"></p><details id="local-result-details"><summary>${this.t("查看变更文件")}</summary><div id="local-result-files"></div></details></div>
       <p id="lang-check" class="muted" role="status" hidden></p>
       <div id="publication-result" class="upload-preview" hidden><h3>${this.t("上传与发布结果")}</h3><p id="publication-versions" role="status"></p><p id="publication-language"></p><p id="publication-cover-status" class="muted"></p><img id="result-cover" class="cover-preview" alt="${this.t("已上传版本的实际封面")}" hidden /><div class="toolbar"><button id="private-play">${this.t("试玩已上传版本")}</button><button id="public-play">${this.t("打开公开版本")}</button><button id="refresh-publication" class="quiet">${this.t("刷新结果")}</button></div></div>
+      <div id="custom-cover" class="upload-preview" hidden><h3>${this.t("上传自己的封面")}</h3><p id="custom-cover-hint" class="muted"></p><label>${this.t("选择图片")}<input id="custom-cover-file" type="file" accept="image/png,image/jpeg,image/webp" /></label><p id="custom-cover-name"></p><img id="custom-cover-preview" class="cover-preview" alt="${this.t("待保存的封面预览")}" hidden /><div class="toolbar"><button id="custom-cover-save">${this.t("保存封面")}</button><button id="custom-cover-cancel" class="quiet">${this.t("取消选择")}</button></div></div>
       <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
       <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
         <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
@@ -288,6 +297,10 @@ export class SyncView {
     on("existing-refresh", () => this.loadGames());
     this.el<HTMLSelectElement>("existing-game").onchange = () => { this.dirty = true; this.targetPublication = undefined; if (this.state) this.render(this.state, this.active); if (this.publicationChoices) void this.action(() => this.loadTargetPublication()); };
     on("refresh-publication", () => this.loadTargetPublication());
+    this.el<HTMLInputElement>("custom-cover-file").onchange = () => void this.action(() => this.chooseCover());
+    this.el<HTMLInputElement>("custom-cover-file").onclick = () => { this.el<HTMLInputElement>("custom-cover-file").value = ""; };
+    on("custom-cover-save", () => this.saveCover());
+    on("custom-cover-cancel", async () => { this.coverDraft = undefined; this.el<HTMLInputElement>("custom-cover-file").value = ""; });
     this.el("overwrite-confirm").onclick = () => this.finishOverwrite(true);
     this.el("overwrite-cancel").onclick = () => this.finishOverwrite(false);
     for (const id of ["title", "language", "description", "kind", "output", "content-language", "english-entry", "cover-mode", "cover-language", ...languages.map(([value]) => `supports-${value}`), ...languages.map(([value]) => `name-${value}`)]) {
@@ -408,9 +421,54 @@ export class SyncView {
     if (this.state?.binding) this.state.publication = this.targetPublication;
     if (this.state) this.render(this.state, this.active);
   }
+  private async chooseCover() {
+    const file = this.el<HTMLInputElement>("custom-cover-file").files?.[0];
+    if (!file) return;
+    this.coverDraft = undefined;
+    if (!file.size || file.size > 8 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))
+      throw new Error(this.t("请选择不超过 8 MiB 的 PNG、JPEG 或 WebP 图片。"));
+    const target = this.coverTarget, expectedCoverId = this.state?.publication?.cover?.assetId || null;
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new this.root.ownerDocument.defaultView!.FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error(this.t("无法读取图片，请重新选择。")));
+      reader.readAsDataURL(file);
+    });
+    if (!this.disposed && target === this.coverTarget) this.coverDraft = { file, dataUrl, name: file.name, expectedCoverId };
+  }
+  private async saveCover() {
+    const draft = this.coverDraft, gameId = this.state?.binding?.gameId, versionId = this.state?.publication?.uploadedVersion?.id;
+    if (!this.connected || !draft || !gameId || !versionId || !this.customCoverUpload) return;
+    const target = this.coverTarget;
+    const expectedAccountId = JSON.parse(this.accountKey || "[]")[1];
+    const bytes = new Uint8Array(await draft.file.arrayBuffer());
+    if (this.disposed || target !== this.coverTarget) return;
+    await this.call("cover.upload", { gameId, versionId, expectedAccountId, expectedCoverId: draft.expectedCoverId }, bytes);
+    if (target !== this.coverTarget) return;
+    this.coverDraft = undefined; this.el<HTMLInputElement>("custom-cover-file").value = "";
+    this.notice(this.t("封面已保存，游戏的公开状态未改变。"));
+    await this.loadTargetPublication();
+  }
   private renderPublication() {
     const s = this.state;
     const result = s?.binding ? s.publication : this.mode() === "existing" ? this.targetPublication : undefined;
+    const target = JSON.stringify([this.accountKey, this.project, s?.binding?.gameId, result?.uploadedVersion?.id]);
+    if (target !== this.coverTarget) {
+      this.coverTarget = target; this.coverDraft = undefined; this.el<HTMLInputElement>("custom-cover-file").value = "";
+    }
+    const canEditCover = !this.delivery && !!s?.binding && !!result?.uploadedVersion && ["ready", "idle"].includes(s.phase);
+    this.el("custom-cover").hidden = !canEditCover;
+    this.el("custom-cover-hint").textContent = !this.customCoverUpload ? this.t("当前云端尚未支持自定义封面；更新服务端后可用。") : result?.publishedVersion?.id === result?.uploadedVersion?.id
+      ? this.t("PNG、JPEG 或 WebP，最大 8 MiB。保存会更新此版本的公开封面。")
+      : this.t("PNG、JPEG 或 WebP，最大 8 MiB。只更新此私有版本，不会公开游戏。");
+    const coverBusy = this.active || this.selecting || this.pendingActions > 0 || !this.connected || !this.customCoverUpload || !canEditCover;
+    this.el<HTMLInputElement>("custom-cover-file").disabled = coverBusy;
+    this.el<HTMLButtonElement>("custom-cover-save").disabled = coverBusy || !this.coverDraft;
+    this.el<HTMLButtonElement>("custom-cover-cancel").disabled = coverBusy || !this.coverDraft;
+    this.el("custom-cover-name").textContent = this.coverDraft?.name || "";
+    const draftImage = this.el<HTMLImageElement>("custom-cover-preview");
+    draftImage.hidden = !this.coverDraft;
+    if (this.coverDraft) draftImage.src = this.coverDraft.dataUrl; else draftImage.removeAttribute("src");
     const chosen = this.el<HTMLSelectElement>("cover-mode").value;
     this.el("publication-options").hidden = this.delivery;
     this.el("cover-language-wrap").hidden = chosen !== "generate";

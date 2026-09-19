@@ -7,6 +7,45 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+for (const locale of ["en", "zh-CN"]) test(`custom cover requires an explicit save and retains a failed draft (${locale})`, async t => {
+  const publication = { uploadedVersion: { id: "v2", number: 2 }, publishedVersion: null, cover: { assetId: "old", language: "en" } };
+  let fail = true;
+  const { document, calls, view, state } = await setup(t, { phase: "ready", binding: { gameId: "game" }, publication }, 0, method => {
+    if (method === "status") return { ok: true, value: { connected: true, accountId: "owner", playableUpload: true, server: "https://zero-staging.alayalab.ai", capabilities: { publicationChoices: 1, customCoverUpload: 1 } } };
+    if (method === "games.get") return { ok: true, value: { publication } };
+    if (method === "cover.upload") {
+      if (fail) return { ok: false, error: { message: "Storage unavailable" } };
+      publication.cover.assetId = "new";
+      return { ok: true, value: { coverId: "new" } };
+    }
+  }, false, locale);
+  const input = document.querySelector('#custom-cover-file'), save = document.querySelector('#custom-cover-save');
+  Object.defineProperty(input, 'files', { configurable: true, value: [new document.defaultView.File(['picture'], 'cover.png', {type:'image/png'})] });
+  input.dispatchEvent(new document.defaultView.Event('change')); await tick(); await tick();
+  assert.equal(document.querySelector('#custom-cover-preview').hidden, false);
+  assert.equal(calls.filter(c => c.method === 'cover.upload').length, 0);
+  assert.equal(save.disabled, false);
+  save.click(); await tick();
+  assert.match(document.querySelector('#notice').textContent, /Storage unavailable/);
+  assert.equal(document.querySelector('#custom-cover-preview').hidden, false);
+  fail = false; save.click(); await tick();
+  const call = calls.findLast(c => c.method === 'cover.upload');
+  assert.equal(call.params.versionId, 'v2'); assert.equal(call.params.expectedCoverId, 'old');
+  assert.equal(call.params.contentBase64, Buffer.from('picture').toString('base64'));
+  assert.equal(document.querySelector('#custom-cover-preview').hidden, true);
+  assert.equal(publication.publishedVersion, null);
+  assert.equal(calls.some(c => c.method === 'publish' || c.method === 'task.start'), false);
+  view.render({...state, publication:{...publication, uploadedVersion:{id:'v3',number:3}}}, false);
+  assert.equal(save.disabled, true);
+});
+
+test('custom cover is unavailable on an older server', async t => {
+  const { document, calls } = await setup(t, {phase:'ready', binding:{gameId:'game'}, publication:{uploadedVersion:{id:'v1',number:1}}});
+  assert.equal(document.querySelector('#custom-cover-file').disabled, true);
+  assert.match(document.querySelector('#custom-cover-hint').textContent, /更新服务端/);
+  assert.equal(calls.some(c => c.method === 'cover.upload'), false);
+});
+
 test("a frozen legacy playable failure can retry and keeps target controls locked", async t => {
   const { document, calls, view, state } = await setup(t, { action: "push", phase: "interrupted", operation: "legacy", frozenUpload: true, screenshot: null, binding: null, serverJob: "old-job", serverStatus: "failed" });
   assert.equal(document.querySelector("#resume").disabled, false);
@@ -370,10 +409,13 @@ test("renders the entire source manifest from a binary JSON reply", async t => {
 
 async function setup(t, overrides = {}, inspectFailures = 0, respond = () => undefined, delivery = false, locale = "zh-CN") {
   const dom = new JSDOM("<!doctype html><html lang='zh-CN'><body></body></html>");
+  dom.window.File.prototype.arrayBuffer = function() {
+    return new Promise((resolve, reject) => { const reader = new dom.window.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsArrayBuffer(this); });
+  };
   const state = { projectId: "project", title: "Little Forest", configured: true, build: { kind: "static", outputDir: "." },
     server: "https://zero-staging.alayalab.ai", phase: "idle", log: [], conflicts: [], ...overrides };
   const calls = [];
-  const bridge = { locale, async connect() {}, dispose() {}, async call(method, params) {
+  const bridge = { locale, async connect() {}, dispose() {}, async callBinary(method, bytes, params) { return this.call(method, {...params, contentBase64:Buffer.from(bytes).toString("base64")}); }, async call(method, params) {
     calls.push({ method, params });
     const custom = respond(method, params);
     if (custom !== undefined) return await custom;
@@ -975,4 +1017,36 @@ test("folder flow handoffs wait for confirmation and survive unrelated status re
   document.querySelector("#upload-open").click(); await tick();
   await view.checkCloudIdentity();
   assert.equal(document.querySelector(".app-shell").dataset.flow, "upload", "the same request is applied only once");
+});
+
+
+test("custom cover rejects invalid files and clears drafts when version, game or account changes", async t => {
+  let accountId = "owner";
+  let publication = { uploadedVersion: { id: "v1", number: 1 }, cover: {assetId: "old"} };
+  const { document, view, state, calls } = await setup(t, {phase:"ready", binding:{gameId:"game"}, publication}, 0, method => {
+    if (method === "status") return {ok:true,value:{connected:true,accountId,server:"https://zero-staging.alayalab.ai",capabilities:{publicationChoices:1,customCoverUpload:1}}};
+    if (method === "games.get") return {ok:true,value:{publication}};
+  });
+  const input = document.querySelector("#custom-cover-file");
+  async function choose(file) {
+    Object.defineProperty(input, "files", {configurable:true,value:[file]});
+    input.dispatchEvent(new document.defaultView.Event("change")); await tick(); await tick();
+  }
+  for (const file of [new document.defaultView.File(["svg"], "cover.svg", {type:"image/svg+xml"}), new document.defaultView.File([new Uint8Array(8*1024*1024+1)], "big.png", {type:"image/png"})]) {
+    await choose(file);
+    assert.equal(document.querySelector("#custom-cover-save").disabled, true);
+    assert.match(document.querySelector("#notice").textContent, /8 MiB/);
+  }
+  const valid = () => new document.defaultView.File(["picture"], "cover.png", {type:"image/png"});
+  for (const change of ["version", "game", "account"]) {
+    await choose(valid()); assert.equal(document.querySelector("#custom-cover-save").disabled, false);
+    if (change === "version") publication = {...publication, uploadedVersion:{id:"v2",number:2}};
+    if (change === "game") state.binding = {gameId:"other"};
+    if (change === "account") { accountId = "other"; await view.call("status"); }
+    view.render({...state, publication}, false);
+    assert.equal(document.querySelector("#custom-cover-save").disabled, true, change);
+    assert.equal(document.querySelector("#custom-cover-preview").hidden, true, change);
+    await tick();
+  }
+  assert.equal(calls.some(c => c.method === "cover.upload"), false);
 });
