@@ -1,6 +1,6 @@
-export const GODOT_PLAY_PLUGIN_ID = "godot-play";
-export const GODOT_PLAY_EDITOR_CONTRIBUTION = "godot-play.editor";
-export const GODOT_PLAY_SERVICE_CONTRIBUTION = "godot-play.service";
+export const GODOT_PLAY_PLUGIN_ID = "cadre.godot-play";
+export const GODOT_PLAY_EDITOR_CONTRIBUTION = "cadre.godot-play.editor";
+export const GODOT_PLAY_SERVICE_CONTRIBUTION = "cadre.godot-play.service";
 export const GODOT_PLAY_METHODS = ["status", "project.list", "scene.list", "run.start", "run.stop", "run.poll"] as const;
 export type GodotPlayMethod = typeof GODOT_PLAY_METHODS[number];
 export const GODOT_PLAY_WRITE_METHODS: ReadonlySet<GodotPlayMethod> = new Set(["run.start", "run.stop", "run.poll"]);

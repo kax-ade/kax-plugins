@@ -7,8 +7,8 @@
  * bridge methods are answered in the page and `plugin.call` is never sent for it.
  */
 
-export const DESKTOP_PET_PLUGIN_ID = "desktop-pet";
-export const DESKTOP_PET_WIDGET_CONTRIBUTION = "desktop-pet.widget";
+export const DESKTOP_PET_PLUGIN_ID = "cadre.desktop-pet";
+export const DESKTOP_PET_WIDGET_CONTRIBUTION = "cadre.desktop-pet.widget";
 
 /** The frame asks these; every one is a read of local UI state, so none requires write access. */
 export const PET_STATE = "pet.state";

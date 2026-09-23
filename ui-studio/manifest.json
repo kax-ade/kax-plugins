@@ -1,5 +1,5 @@
 {
-  "id": "ui-studio",
+  "id": "cadre.ui-studio",
   "name": "UI Studio",
   "version": "0.6.0",
   "engines": {
@@ -16,7 +16,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "ui-studio.editor",
+      "id": "cadre.ui-studio.editor",
       "title": "UI Studio",
       "entry": "frame/ui-studio.editor.html",
       "scope": {
@@ -26,7 +26,7 @@
     },
     {
       "kind": "service",
-      "id": "ui-studio.service",
+      "id": "cadre.ui-studio.service",
       "name": "UI Studio Service",
       "scope": {
         "min": "project",

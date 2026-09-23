@@ -1,5 +1,5 @@
 {
-  "id": "zero-theme",
+  "id": "cadre.zero-theme",
   "name": "Gear Zero Theme",
   "version": "0.1.0",
   "engines": { "cadre": ">=0.2.0" },
@@ -12,7 +12,7 @@
   "contributions": [
     {
       "kind": "theme",
-      "id": "zero-theme.zero",
+      "id": "cadre.zero-theme.zero",
       "name": "Gear Zero",
       "radius": "12px",
       "density": "comfortable",

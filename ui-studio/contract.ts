@@ -17,9 +17,9 @@
  * the `methods[].name` entries of `manifest.json`'s service contribution.
  */
 
-export const UI_STUDIO_PLUGIN_ID = "ui-studio";
-export const UI_STUDIO_EDITOR_CONTRIBUTION = "ui-studio.editor";
-export const UI_STUDIO_SERVICE_CONTRIBUTION = "ui-studio.service";
+export const UI_STUDIO_PLUGIN_ID = "cadre.ui-studio";
+export const UI_STUDIO_EDITOR_CONTRIBUTION = "cadre.ui-studio.editor";
+export const UI_STUDIO_SERVICE_CONTRIBUTION = "cadre.ui-studio.service";
 
 /** Every endpoint the upstream host handles, from its `apply()`'s `rpc.handle` dispatch. */
 export const UI_STUDIO_METHODS = [

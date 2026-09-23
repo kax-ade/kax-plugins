@@ -1,5 +1,5 @@
 {
-  "id": "gear-zero-sync",
+  "id": "cadre.gear-zero-sync",
   "name": "Gear Zero Sync",
   "version": "0.1.0",
   "engines": {
@@ -8,8 +8,8 @@
   "description": "打包 Godot 和网页游戏，上传私有试玩，与 Gear Zero 双向同步源码，并独立发布到 Arcade。macOS 本机。",
   "permissions": ["storage"],
   "contributions": [
-    {"kind": "editor", "id": "gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "frame/gear-zero-sync.editor.html", "scope": {"min": "project", "max": "project"}},
-    {"kind": "service", "id": "gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon", "entry": "service/service.mjs"}
+    {"kind": "editor", "id": "cadre.gear-zero-sync.editor", "title": "Gear Zero Sync", "entry": "frame/gear-zero-sync.editor.html", "scope": {"min": "project", "max": "project"}},
+    {"kind": "service", "id": "cadre.gear-zero-sync.service", "name": "Gear Zero Sync Service", "scope": {"min": "project", "max": "project"}, "runtime": "daemon", "entry": "service/service.mjs"}
   ],
   "settings": [
     {"key": "server", "kind": "select", "label": "Gear Zero environment", "options": [

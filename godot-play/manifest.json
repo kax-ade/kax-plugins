@@ -1,5 +1,5 @@
 {
-  "id": "godot-play",
+  "id": "cadre.godot-play",
   "name": "Godot Play",
   "version": "0.1.0",
   "engines": {
@@ -16,7 +16,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "godot-play.editor",
+      "id": "cadre.godot-play.editor",
       "title": "Godot Play",
       "entry": "frame/godot-play.editor.html",
       "scope": {
@@ -27,7 +27,7 @@
     },
     {
       "kind": "service",
-      "id": "godot-play.service",
+      "id": "cadre.godot-play.service",
       "name": "Godot Play Service",
       "scope": {
         "min": "project",

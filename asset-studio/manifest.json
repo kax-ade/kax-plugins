@@ -1,5 +1,5 @@
 {
-  "id": "asset-studio",
+  "id": "cadre.asset-studio",
   "name": "2D Asset Studio",
   "version": "0.3.0",
   "engines": {
@@ -18,7 +18,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "asset-studio.editor",
+      "id": "cadre.asset-studio.editor",
       "title": "2D Asset Studio",
       "entry": "frame/asset-studio.editor.html",
       "scope": {
@@ -28,7 +28,7 @@
     },
     {
       "kind": "service",
-      "id": "asset-studio.service",
+      "id": "cadre.asset-studio.service",
       "name": "2D Asset Studio Service",
       "scope": {
         "min": "project",

@@ -18,8 +18,8 @@
  * one generic string on purpose, so a message meant for a person has to be an ordinary answer.
  */
 
-export const THREE_D_PREVIEWER_PLUGIN_ID = "3d-previewer";
-export const THREE_D_PREVIEWER_EDITOR_CONTRIBUTION = "3d-previewer.editor";
+export const THREE_D_PREVIEWER_PLUGIN_ID = "cadre.3d-previewer";
+export const THREE_D_PREVIEWER_EDITOR_CONTRIBUTION = "cadre.3d-previewer.editor";
 
 /** Scan the session's workspace for models. Answers a {@link ViewerList} or a refusal. */
 export const PBR_LIST = "pbr.list";

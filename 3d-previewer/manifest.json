@@ -1,5 +1,5 @@
 {
-  "id": "3d-previewer",
+  "id": "cadre.3d-previewer",
   "name": "3D Asset Studio",
   "version": "0.1.0",
   "engines": {
@@ -14,7 +14,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "3d-previewer.editor",
+      "id": "cadre.3d-previewer.editor",
       "title": "3D Asset Studio",
       "entry": "frame/3d-previewer.editor.html",
       "scope": {
@@ -24,7 +24,7 @@
     },
     {
       "kind": "service",
-      "id": "3d-previewer.service",
+      "id": "cadre.3d-previewer.service",
       "name": "Godot scene assets",
       "scope": {
         "min": "project",
