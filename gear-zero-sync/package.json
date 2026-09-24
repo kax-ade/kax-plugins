@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "playwright-core": "1.62.1",
+    "playwright-core": "1.63.0",
     "pngjs": "7.0.0"
   },
   "devDependencies": {
