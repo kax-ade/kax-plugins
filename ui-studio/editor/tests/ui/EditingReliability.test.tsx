@@ -85,7 +85,7 @@ describe('editing and shared-layout recovery', () => {
     const context = { fillRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, fillText() {} }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,fixture')
-    const call = await openBlank(assetHost((endpoint, payload) => {
+    const call = await openBlank(assetHost((endpoint) => {
       if (endpoint === 'design.save') { const task = deferred<unknown>(); pending.push(task); return task.promise }
       if (endpoint === 'design.export') return { directory: '/fixture/export', lint, agentPrompt: 'Implement the saved design' }
     }))

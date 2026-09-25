@@ -1,5 +1,5 @@
 import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
-import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
+import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over a
  * length-prefixed frame on stdin/stdout (`u32 BE json_len | u32 BE blob_len | json | blob`). It

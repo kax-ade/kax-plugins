@@ -85,7 +85,7 @@ export class SceneBrowser {
     stage.addEventListener("pbr-object-select", event => {
       if (this.host.hidden || !this.data || !this.ready) return;
       const detail = (event as CustomEvent<{ path: string; additive: boolean }>).detail;
-      let path = detail.path.split("#")[0]!;
+      const path = detail.path.split("#")[0]!;
       if (!this.nodes.some(n => n.path === path)) return;
       const asset = this.view.value === "assets" ? this.assets.find(a => !a.stale && a.paths.some(p => includesPath(p, path))) : undefined;
       this.selectPaths(asset?.paths ?? [path], detail.additive);

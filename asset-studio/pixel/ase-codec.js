@@ -60,17 +60,6 @@ export function emptyDoc(width, height, frames = 1, duration = 100) {
   }
 }
 
-function makeCel(doc, frameIdx, layerIdx) {
-  const data = new Uint8ClampedArray(doc.width * doc.height * 4)
-  const cel = { x: 0, y: 0, w: doc.width, h: doc.height, data }
-  doc.cels.set(frameIdx + ':' + layerIdx, cel)
-  return cel
-}
-function getCel(doc, frameIdx, layerIdx) {
-  const key = frameIdx + ':' + layerIdx
-  return doc.cels.get(key) ?? makeCel(doc, frameIdx, layerIdx)
-}
-
 async function inflateAsync(zlibBuffer, expected) {
   if (typeof DecompressionStream === 'undefined') throw new ASEError('no DecompressionStream')
   const stream = new Blob([zlibBuffer.slice(0)]).stream().pipeThrough(new DecompressionStream('deflate'))

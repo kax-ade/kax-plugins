@@ -211,7 +211,7 @@ export function PixelEditor({ onAsk, onDownload, onChange, initialDocument, init
     g.last = p; docRef.current = g.next; refresh()
   }
   function pointerUp(event) { const g = gesture.current; if (!g || g.tool === 'pan' || g.pointer !== event.pointerId) return; gesture.current = null; if (g.next) record(g.next, g.tool === 'eraser' ? 'Pixels erased' : 'Stroke added'); else setSelection(current => current ? { ...current } : null); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }
-  function pointerCancel(event) { const g = gesture.current; gesture.current = null; if (g?.original) { docRef.current = g.original; refresh() } if (g?.tool === 'select') setSelection(null) }
+  function pointerCancel() { const g = gesture.current; gesture.current = null; if (g?.original) { docRef.current = g.original; refresh() } if (g?.tool === 'select') setSelection(null) }
 
   function panDown(event) {
     if (busy || gesture.current || (event.button !== 1 && (event.button !== 0 || tool !== 'pan'))) return

@@ -52,7 +52,7 @@ export function installImageSourceBridge(fetchResource: typeof fetch): () => voi
   if (original?.set === undefined) return () => undefined;
   const set = function setBridgedImageSource(this: HTMLImageElement, value: string): void {
     const raw = String(value);
-    let synthetic = false;
+    let synthetic: boolean;
     try {
       const base = raw.startsWith("/") ? "https://cadre.invalid" : location.href;
       synthetic = new URL(raw, base).pathname.startsWith(SYNTHETIC_ROOT);

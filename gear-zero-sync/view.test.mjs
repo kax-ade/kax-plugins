@@ -299,7 +299,7 @@ test("rule conflict selection does not confirm scope or resume the operation", a
 
 test("accepted manual rules remain editable before final scope confirmation", async t => {
   const scope = { revision: "edited", rules: { files: { ".gitignore": "accepted.tmp\n" } }, local: { files: { ".gitignore": "old.tmp\n" } }, cloud: { files: {} }, conflict: false, ruleConflicts: [], confirmed: false, excludedPaths: [], addedPaths: [] };
-  const { document, calls, view } = await setup(t, { phase: "scope", scope });
+  const { document, calls } = await setup(t, { phase: "scope", scope });
   assert.equal(document.querySelector("#scope-conflict").hidden, false);
   assert.equal(document.querySelector("#scope-editor").value, "accepted.tmp\n");
   document.querySelector("#scope-editor").value = "corrected.tmp\n";
@@ -394,7 +394,6 @@ test("cloud ready with unfinished local writeback is not reported as complete", 
 });
 
 const chinese = { presentation: { title: "鱼塘小馆", language: "zh", description: "钓鱼、做菜。", localizedTitles: { en: "Old name", zh: "旧中文" } } };
-const translated = { zh: "鱼塘小馆", en: "Pond Kitchen", "zh-Hant": "魚塘小館", ja: "池の食堂", ko: "연못 식당", es: "Cocina del estanque" };
 
 test("renders the entire source manifest from a binary JSON reply", async t => {
   const files = Array.from({ length: 1000 }, (_, i) => ({ path: `artifacts/猫咪/${"a".repeat(80)}/${i}.png`, size: 1024 }));

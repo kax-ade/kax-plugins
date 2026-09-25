@@ -726,7 +726,7 @@ export class SyncView {
     const name = this.el<HTMLInputElement>("cloud-name").value.trim();
     const existing = this.el<HTMLInputElement>("cloud-current").checked;
     if (existing && !this.emptyDirectoryDownload) throw new Error(this.t("直接下载到空目录需要更新 Gear Cadre。"));
-    if (!existing && (!name || name === "." || name === ".." || /[\/\\]/.test(name))) throw new Error(this.t("请输入单个新目录名称。"));
+    if (!existing && (!name || name === "." || name === ".." || /[/\\]/.test(name))) throw new Error(this.t("请输入单个新目录名称。"));
     const project = this.downloadTarget();
     this.selecting = true; clearTimeout(this.timer);
     this.el<HTMLButtonElement>("cloud-download").disabled = true;

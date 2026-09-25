@@ -262,7 +262,6 @@ async function reimplementFromInstructions(scene: string, patch: GodotLayoutPatc
   if (difference !== 0) {
     // The scene an agent would have produced, so a failure says what went
     // wrong rather than only that something did.
-    // eslint-disable-next-line no-console
     console.log(`\n--- re-implemented ${scene} (${difference} px differ) ---\n${await readFile(applied, 'utf8')}\n--- instructions ---\n${instructions}`)
   }
   await rm(applied, { force: true })
