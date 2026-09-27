@@ -112,9 +112,33 @@ async function published({ id, version, platform }) {
   return (body.assets ?? []).some((asset) => asset.platform === platform);
 }
 
+/**
+ * The registry admits 10 publishes a minute per client address (`DefaultWriteMax`/`DefaultWriteWindow`
+ * in services/api/internal/registry/routes.go), and it refuses before reading the body, so the CLI
+ * sees the refusal as a broken pipe rather than a 429. A first release of every plugin is 11 uploads.
+ * So uploads are spaced to stay under the limit, and one that fails anyway is retried once after a
+ * full window -- a real refusal (a bad archive, a version that exists) fails the same way twice.
+ */
+const PUBLISHES_PER_WINDOW = 9;
+const WINDOW_MS = 61_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function publish() {
   if (!REGISTRY) throw new Error("CADRE_REGISTRY_URL is not set");
   const entries = JSON.parse(readFileSync(join(OUT, "index.json"), "utf8"));
+  // When each upload was *attempted*: a sliding window, so a run of lookups or skips can never
+  // push a burst of attempts inside one minute the way a fixed window reset would.
+  const attempts = [];
+  const beforeAttempt = async () => {
+    for (;;) {
+      while (attempts.length && Date.now() - attempts[0] >= WINDOW_MS) attempts.shift();
+      if (attempts.length < PUBLISHES_PER_WINDOW) break;
+      const wait = WINDOW_MS - (Date.now() - attempts[0]);
+      console.log(`pausing ${Math.ceil(wait / 1000)}s for the registry's publish rate limit`);
+      await sleep(wait);
+    }
+    attempts.push(Date.now());
+  };
   let uploaded = 0;
   for (const entry of entries) {
     if (await published(entry)) {
@@ -123,7 +147,26 @@ async function publish() {
     }
     // Versions are immutable in the registry, so a changed plugin must bump `version` in its
     // manifest to be published; an unchanged one is skipped above.
-    run(CADRE, ["plugin", "publish", join(OUT, entry.file), "--platform", entry.platform, "--registry", REGISTRY, "--github-oidc"]);
+    const argv = ["plugin", "publish", join(OUT, entry.file), "--platform", entry.platform, "--registry", REGISTRY, "--github-oidc"];
+    await beforeAttempt();
+    try {
+      run(CADRE, argv);
+    } catch (first) {
+      console.log(`retrying ${entry.id} ${entry.version} (${entry.platform}) after the rate-limit window`);
+      await sleep(WINDOW_MS);
+      // The first attempt may have been stored and only its answer lost; resubmitting would then
+      // be refused as an existing version and abort the rest of the release.
+      if (await published(entry)) {
+        console.log(`ok      ${entry.id} ${entry.version} (${entry.platform}): the first attempt was stored`);
+      } else {
+        await beforeAttempt();
+        try {
+          run(CADRE, argv);
+        } catch {
+          throw first;
+        }
+      }
+    }
     uploaded += 1;
   }
   console.log(`published ${uploaded} of ${entries.length} archive(s)`);
