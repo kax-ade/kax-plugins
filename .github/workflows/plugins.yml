@@ -99,6 +99,12 @@ jobs:
         working-directory: gear-cadre
         run: pnpm install --no-frozen-lockfile
 
+      # The plugins import workspace packages by their built output (`@cadre/protocol`'s `dist/`),
+      # so those build first: `^...` selects every dependency of the plugins, not the plugins.
+      - name: Build what the plugins depend on
+        working-directory: gear-cadre
+        run: pnpm --filter "./plugins/**^..." run --if-present build
+
       - name: Plugin tests
         working-directory: gear-cadre
         run: pnpm --filter "./plugins/**" run --if-present test
