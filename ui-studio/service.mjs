@@ -21,7 +21,7 @@ import { serve } from "./cadre-ipc.mjs";
 export const ENDPOINTS = new Set([
   "status", "project.discover", "scene.list", "scene.open", "scene.preview",
   "layout.list", "layout.open", "layout.head", "layout.copy", "layout.copyLocal", "layout.save",
-  "layout.rebaseScene", "layout.importScene", "asset.list", "asset.thumbnail",
+  "layout.rebaseScene", "layout.importScene", "layout.startCapture", "layout.captureStatus", "layout.cancelCapture", "asset.list", "asset.thumbnail",
   "design.suggest", "design.create", "design.createBlank", "design.open", "design.save",
   "design.preview", "design.lint", "design.export", "design.verify",
   "context.list", "context.save", "draft.save",
@@ -33,7 +33,7 @@ export const ENDPOINTS = new Set([
  * bit did not allow, whatever the browser asked. A copy of `contract.ts`'s set.
  */
 export const WRITE_ENDPOINTS = new Set([
-  "layout.copy", "layout.copyLocal", "layout.save", "layout.rebaseScene", "layout.importScene",
+  "layout.copy", "layout.copyLocal", "layout.save", "layout.rebaseScene", "layout.importScene", "layout.startCapture", "layout.cancelCapture",
   "design.create", "design.createBlank", "design.save", "design.export", "context.save", "draft.save",
 ]);
 
@@ -111,6 +111,9 @@ async function dispatch(request) {
   if (WRITE_ENDPOINTS.has(op) && canWrite !== true) {
     return rpcError("bad-request", "Your role on this machine is read-only, and this action writes into the project.", "FORBIDDEN");
   }
+  if ((op === "layout.startCapture" || op === "layout.cancelCapture") && body.canCapture !== true) {
+    return rpcError("bad-request", "Only the machine owner can run or cancel game scripts for runtime capture.", "CAPTURE_OWNER_ONLY");
+  }
   await ensureApplied(pluginConfig(body.config));
   if (!handler) return rpcError("internal", "The UI Studio plugin registered no RPC handler.", "INTERNAL_ERROR");
   // The browser's own scope fields are dropped, not merged: a payload naming another session or
@@ -119,7 +122,8 @@ async function dispatch(request) {
   const id = `cadre-${randomUUID()}`;
   workspaces.set(id, workspace);
   try {
-    return await handler(op, { ...payload, workspaceId: id }, new AbortController().signal);
+    const result = await handler(op, { ...payload, workspaceId: id }, new AbortController().signal);
+    return op === "status" && result.ok ? { ...result, value: { ...result.value, canCapture: body.canCapture === true } } : result;
   } finally {
     workspaces.delete(id);
   }

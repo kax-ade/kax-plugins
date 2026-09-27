@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "ui-studio": "file:vendor/ui-studio-0.6.0.tgz"
+    "ui-studio": "file:vendor/ui-studio-0.6.0-cadre.9.tgz"
   },
   "peerDependencies": {
     "react": "^18.3.0",

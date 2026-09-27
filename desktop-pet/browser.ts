@@ -7,6 +7,7 @@
  * string here. Everything the pet knows arrives as a {@link PetState}; everything it does goes out
  * as one of the three `pet.*` methods in `contract.ts`.
  */
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- asset module declarations for this frame's own build; a `.d.ts` has no runtime module to import
 /// <reference path="./assets.d.ts" />
 import {
   CELL_H, CELL_W, PET_EXTENT, PET_HIDE, PET_MOVE, PET_STATE, POSE, SHEET_COLUMNS, SHEET_ROWS,

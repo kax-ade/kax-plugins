@@ -1,5 +1,5 @@
 import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
-import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, documentHistory, saveDocument, saveResource } from './workspace.mjs';
+import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over the
  * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that

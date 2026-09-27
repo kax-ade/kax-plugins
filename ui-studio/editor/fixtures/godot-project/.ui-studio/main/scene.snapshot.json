@@ -1,0 +1,1165 @@
+{
+  "schemaVersion": 1,
+  "projectId": "5585fa8c23b953bfbf6c3c7daa2b00360f9bb809318625f1137d58527da85f10",
+  "scenePath": "main.tscn",
+  "viewport": {
+    "width": 640,
+    "height": 360
+  },
+  "fingerprint": [
+    {
+      "path": "main.tscn",
+      "sha256": "10262098a687db9ff4aca9ff0020a40f57f65897d122e605eb5bdb82cfde7e3c"
+    },
+    {
+      "path": "parts/badge.tscn",
+      "sha256": "f9cbab0fcde5231f42235f6cbb6318db8f47aa00fbf7486600a9b1648b500040"
+    },
+    {
+      "path": "project.godot",
+      "sha256": "102515d0e117759466bc9409946a351ae80b9534ccc1be80f4372d7c79e0781b"
+    }
+  ],
+  "nodes": [
+    {
+      "bounds": {
+        "height": 360,
+        "width": 640,
+        "x": 0,
+        "y": 0
+      },
+      "childIndex": 0,
+      "children": [
+        "/Main/Background",
+        "/Main/Title",
+        "/Main/Cards",
+        "/Main/Badge",
+        "/Main/World"
+      ],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Main",
+      "parentPath": null,
+      "path": "/Main",
+      "properties": {
+        "anchor_bottom": 1,
+        "anchor_left": 0,
+        "anchor_right": 1,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "grow_horizontal": 2,
+        "grow_vertical": 2,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 0,
+        "offset_left": 0,
+        "offset_right": 0,
+        "offset_top": 0,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 640,
+          "y": 360
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "Control",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 360,
+        "width": 640,
+        "x": 0,
+        "y": 0
+      },
+      "childIndex": 0,
+      "children": [],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Background",
+      "parentPath": "/Main",
+      "path": "/Main/Background",
+      "properties": {
+        "anchor_bottom": 1,
+        "anchor_left": 0,
+        "anchor_right": 1,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "grow_horizontal": 2,
+        "grow_vertical": 2,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 0,
+        "offset_left": 0,
+        "offset_right": 0,
+        "offset_top": 0,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 640,
+          "y": 360
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "ColorRect",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 36,
+        "width": 306,
+        "x": 40,
+        "y": 28
+      },
+      "childIndex": 1,
+      "children": [],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 28
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 28
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Title",
+      "parentPath": "/Main",
+      "path": "/Main/Title",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 64,
+        "offset_left": 40,
+        "offset_right": 330,
+        "offset_top": 28,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 28
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 306,
+          "y": 36
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 4,
+        "text": "UI STUDIO FIXTURE",
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "Label",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 158,
+        "width": 560,
+        "x": 40,
+        "y": 92
+      },
+      "childIndex": 2,
+      "children": [
+        "/Main/Cards/Primary",
+        "/Main/Cards/Secondary"
+      ],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 92
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 92
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Cards",
+      "parentPath": "/Main",
+      "path": "/Main/Cards",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 250,
+        "offset_left": 40,
+        "offset_right": 600,
+        "offset_top": 92,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 92
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 560,
+          "y": 158
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "HBoxContainer",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 158,
+        "width": 170,
+        "x": 40,
+        "y": 92
+      },
+      "childIndex": 0,
+      "children": [],
+      "constraints": {
+        "containerManaged": true,
+        "editable": true,
+        "inherited": false,
+        "reason": "Parent Container controls child geometry; edit order, size flags and custom minimum size."
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 40,
+          "y": 92
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Primary",
+      "parentPath": "/Main/Cards",
+      "path": "/Main/Cards/Primary",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 170,
+          "y": 140
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 158,
+        "offset_left": 0,
+        "offset_right": 170,
+        "offset_top": 0,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 170,
+          "y": 158
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "ColorRect",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 158,
+        "width": 170,
+        "x": 228,
+        "y": 92
+      },
+      "childIndex": 1,
+      "children": [],
+      "constraints": {
+        "containerManaged": true,
+        "editable": true,
+        "inherited": false,
+        "reason": "Parent Container controls child geometry; edit order, size flags and custom minimum size."
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 228,
+          "y": 92
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 188,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Secondary",
+      "parentPath": "/Main/Cards",
+      "path": "/Main/Cards/Secondary",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 170,
+          "y": 140
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 158,
+        "offset_left": 188,
+        "offset_right": 358,
+        "offset_top": 0,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 188,
+          "y": 0
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 170,
+          "y": 158
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "ColorRect",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 40,
+        "width": 132,
+        "x": 466,
+        "y": 28
+      },
+      "childIndex": 3,
+      "children": [
+        "/Main/Badge/Label"
+      ],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": true,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 466,
+          "y": 28
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 466,
+          "y": 28
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Badge",
+      "parentPath": "/Main",
+      "path": "/Main/Badge",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 132,
+          "y": 40
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 68,
+        "offset_left": 466,
+        "offset_right": 598,
+        "offset_top": 28,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 466,
+          "y": 28
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 132,
+          "y": 40
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 1,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "PanelContainer",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 23,
+        "width": 132,
+        "x": 466,
+        "y": 36
+      },
+      "childIndex": 0,
+      "children": [],
+      "constraints": {
+        "containerManaged": true,
+        "editable": true,
+        "inherited": false,
+        "reason": "Parent Container controls child geometry; edit order, size flags and custom minimum size."
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 466,
+          "y": 36
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "kind": "control",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 8
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Label",
+      "parentPath": "/Main/Badge",
+      "path": "/Main/Badge/Label",
+      "properties": {
+        "anchor_bottom": 0,
+        "anchor_left": 0,
+        "anchor_right": 0,
+        "anchor_top": 0,
+        "custom_minimum_size": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "grow_horizontal": 1,
+        "grow_vertical": 1,
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "offset_bottom": 31,
+        "offset_left": 0,
+        "offset_right": 132,
+        "offset_top": 8,
+        "pivot_offset": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 8
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "size": {
+          "type": "Vector2",
+          "x": 132,
+          "y": 23
+        },
+        "size_flags_horizontal": 1,
+        "size_flags_stretch_ratio": 1,
+        "size_flags_vertical": 4,
+        "text": "INSTANCE",
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "Label",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 0,
+        "width": 0,
+        "x": 332,
+        "y": 292
+      },
+      "childIndex": 4,
+      "children": [
+        "/Main/World/Marker"
+      ],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 332,
+          "y": 292
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 0.996801733970642,
+          "y": -0.0799146890640259
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0.0799146890640259,
+          "y": 0.996801733970642
+        }
+      },
+      "kind": "node2d",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 332,
+          "y": 292
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 0.996801733970642,
+          "y": -0.0799146890640259
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0.0799146890640259,
+          "y": 0.996801733970642
+        }
+      },
+      "name": "World",
+      "parentPath": "/Main",
+      "path": "/Main/World",
+      "properties": {
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 332,
+          "y": 292
+        },
+        "rotation": -0.0799999982118607,
+        "rotation_degrees": -4.58366203308105,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "skew": 0,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "Node2D",
+      "visible": true
+    },
+    {
+      "bounds": {
+        "height": 50.9674072265625,
+        "width": 67.4713745117188,
+        "x": 297.86474609375,
+        "y": 261.532287597656
+      },
+      "childIndex": 0,
+      "children": [],
+      "constraints": {
+        "containerManaged": false,
+        "editable": true,
+        "inherited": false,
+        "reason": ""
+      },
+      "globalTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 332,
+          "y": 292
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 0.996801733970642,
+          "y": -0.0799146890640259
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0.0799146890640259,
+          "y": 0.996801733970642
+        }
+      },
+      "kind": "node2d",
+      "localTransform": {
+        "origin": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "type": "Transform2D",
+        "x": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 0
+        },
+        "y": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 1
+        }
+      },
+      "name": "Marker",
+      "parentPath": "/Main/World",
+      "path": "/Main/World/Marker",
+      "properties": {
+        "modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "position": {
+          "type": "Vector2",
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "rotation_degrees": 0,
+        "scale": {
+          "type": "Vector2",
+          "x": 1,
+          "y": 1
+        },
+        "self_modulate": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "skew": 0,
+        "visible": true,
+        "z_as_relative": true,
+        "z_index": 0
+      },
+      "type": "Polygon2D",
+      "visible": true
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "PROJECT_SCRIPT_IGNORED",
+      "message": "Executable script resources were removed from main.tscn; script drawing and runtime behavior are not previewed.",
+      "sourcePath": "main.tscn"
+    }
+  ],
+  "capturedAt": "2026-08-27T19:47:37.951Z"
+}

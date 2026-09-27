@@ -24,7 +24,7 @@ export interface GodotPlayRun {
 }
 export interface GodotPlayLog { cursor: number; stream: "stdout" | "stderr"; text: string }
 export interface GodotPlayPoll { run: GodotPlayRun; logs: GodotPlayLog[]; cursor: number; truncated?: boolean }
-export interface GodotPlayCapabilities { native: boolean; canWrite: boolean; reason?: string }
+export interface GodotPlayCapabilities { native: boolean; canWrite: boolean; reason?: string; workspacePath?: string }
 /** CSS-pixel coordinates relative to the iframe viewport. Only a hint: the host clips and translates it. */
 export interface GodotPlayViewport { x: number; y: number; width: number; height: number; visible: boolean }
 export interface GodotPlayViewportRequest { runId?: string; viewport: GodotPlayViewport }

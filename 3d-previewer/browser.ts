@@ -29,87 +29,8 @@ import {
   type ViewerStrings,
 } from "./contract.js";
 
-type PbrSpec = {
-  model: string;
-  autoRotate?: boolean;
-  background?: string;
-  env?: PbrEnvironment;
-  envBackground?: boolean;
-  exposure?: number;
-  label?: string;
-  locale?: string;
-};
-
-type PbrClient = {
-  renderFence(container: HTMLElement, spec: PbrSpec): Promise<void>;
-};
-
-type ModuleDefinition = {
-  id: string;
-  factory(require: (id: string) => never): PbrClient;
-};
-
-declare global {
-  interface Window {
-    __ModuleLoader__: { load(definition: ModuleDefinition): void };
-  }
-  interface HTMLElement {
-    _pbrCleanup?: () => void;
-  }
-}
-
-let resolveClient!: (client: PbrClient) => void;
-const pbrClient = new Promise<PbrClient>((resolve) => { resolveClient = resolve; });
-
-// Installed synchronously, before the build-appended upstream module executes.
-window.__ModuleLoader__ = {
-  load(definition): void {
-    if (definition.id !== "pbr-render") return;
-    resolveClient(definition.factory((id) => { throw new Error(`pbr-render requested unavailable module ${id}`); }));
-  },
-};
-
+import { pbrClient, installImageSourceBridge, SYNTHETIC_ROOT } from "./renderer.js";
 const CALL_TIMEOUT_MS = 90_000;
-const SYNTHETIC_ROOT = "/__cadre_pbr/";
-
-/**
- * Three uses ImageBitmapLoader (and therefore our fetch override) on modern engines, but falls back
- * to `<img src>` on older WebKit. Turn only synthetic model-resource image assignments into blob
- * URLs created inside this opaque frame, leaving every other image assignment untouched.
- */
-function installImageSourceBridge(fetchResource: typeof fetch): () => void {
-  const prototype = HTMLImageElement.prototype;
-  const original = Object.getOwnPropertyDescriptor(prototype, "src");
-  if (original?.set === undefined) return () => undefined;
-  const set = function setBridgedImageSource(this: HTMLImageElement, value: string): void {
-    const raw = String(value);
-    let synthetic = false;
-    try {
-      const base = raw.startsWith("/") ? "https://cadre.invalid" : location.href;
-      synthetic = new URL(raw, base).pathname.startsWith(SYNTHETIC_ROOT);
-    } catch {
-      original.set!.call(this, raw);
-      return;
-    }
-    if (!synthetic) {
-      original.set!.call(this, raw);
-      return;
-    }
-    void fetchResource(raw).then(async (answer) => {
-      const objectUrl = URL.createObjectURL(await answer.blob());
-      const release = () => URL.revokeObjectURL(objectUrl);
-      this.addEventListener("load", release, { once: true });
-      this.addEventListener("error", release, { once: true });
-      original.set!.call(this, objectUrl);
-    }).catch(() => this.dispatchEvent(new Event("error")));
-  };
-  Object.defineProperty(prototype, "src", { ...original, set });
-  return () => {
-    if (Object.getOwnPropertyDescriptor(prototype, "src")?.set === set) {
-      Object.defineProperty(prototype, "src", original);
-    }
-  };
-}
 
 const DEFAULT_STRINGS: ViewerStrings = {
   title: "PBR models",

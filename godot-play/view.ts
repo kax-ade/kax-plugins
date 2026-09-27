@@ -50,8 +50,9 @@ export class GodotPlayView {
     this.root.className = "godot-play";
     this.root.dataset.testid = "godot-play";
     this.root.innerHTML = `
-      <header class="play-header"><span class="play-mark" aria-hidden="true">▷</span><div class="play-brand"><strong>Godot Play</strong><span>在当前工作区中运行与试玩</span></div><span class="play-engine" data-testid="godot-engine">正在连接</span></header>
+      <header class="play-header"><span class="play-mark" aria-hidden="true">▷</span><div class="play-brand"><strong>Godot Play</strong><span>选择本机项目，运行与试玩</span></div><span class="play-engine" data-testid="godot-engine">正在连接</span></header>
       <div class="play-toolbar">
+        <div class="play-actions play-directory"><button type="button" data-action="directory" title="选择本机目录，在对应目录打开 Godot Play；运行中请先停止">选择目录…</button><span class="play-directory-path" aria-label="当前目录"></span></div>
         <label class="play-field">项目<select aria-label="Godot 项目"><option value="">正在查找项目…</option></select></label>
         <label class="play-field">运行场景<select aria-label="运行场景"><option value="">项目主场景</option></select></label>
         <div class="play-actions"><button class="play-start" type="button" data-action="start">▶ 运行</button><button class="play-stop" type="button" data-action="stop">■ 停止</button><button type="button" data-action="restart">↻ 重启</button><button type="button" data-action="refresh" aria-label="刷新项目与 Godot 状态" title="刷新项目与 Godot 状态">⟳</button></div>
@@ -70,6 +71,7 @@ export class GodotPlayView {
     this.get("[data-action=stop]").addEventListener("click", () => { void this.stopGame(); });
     this.get("[data-action=restart]").addEventListener("click", () => { void this.restartGame(); });
     this.get("[data-action=refresh]").addEventListener("click", () => { void this.refresh(); });
+    this.get("[data-action=directory]").addEventListener("click", () => { void this.chooseDirectory(); });
     this.get(".play-error button").addEventListener("click", () => { this.clearError(); });
     this.get(".play-logs").addEventListener("toggle", this.queueViewport);
     this.observer = new this.win.ResizeObserver(this.queueViewport);
@@ -175,6 +177,18 @@ export class GodotPlayView {
   }
 
   private project(): GodotPlayProject | undefined { return this.projects.find(project => project.id === this.projectsSelect.value); }
+  private async chooseDirectory(): Promise<void> {
+    if (this.disposed || !this.connected || !this.capabilities?.native || !this.capabilities.canWrite || this.commandBusy || this.refreshing || active(this.run)) return;
+    this.commandBusy = true;
+    this.clearError();
+    this.render();
+    try {
+      const result = await this.bridge.call("host.chooseDirectory", {}, { timeoutMs: 620_000 }) as GodotPlayEnvelope;
+      if (!result?.ok) throw new Error(result?.error?.message ?? "无法选择目录，请重试。");
+    } catch (error) { this.showError(error); }
+    finally { this.commandBusy = false; this.render(); }
+  }
+
   private canStart(): boolean {
     return Boolean(this.connected && this.capabilities?.native && this.capabilities.canWrite && this.status?.available
       && this.project() && (this.project()!.mainScene || this.scenesSelect.value) && !this.sceneLoading && !this.refreshing && !this.commandBusy);
@@ -301,6 +315,10 @@ export class GodotPlayView {
     this.get<HTMLButtonElement>("[data-action=stop]").disabled = !running || this.commandBusy;
     this.get<HTMLButtonElement>("[data-action=restart]").disabled = !this.run || !this.canStart();
     this.get<HTMLButtonElement>("[data-action=refresh]").disabled = busy || running;
+    this.get<HTMLButtonElement>("[data-action=directory]").disabled = busy || running || !this.capabilities?.native || !this.capabilities.canWrite;
+    const directory = this.get(".play-directory-path");
+    directory.textContent = this.capabilities?.workspacePath ?? "";
+    directory.title = this.capabilities?.workspacePath ?? "";
     this.root.dataset.state = this.run?.state ?? "idle";
     this.get(".play-engine").textContent = this.status?.available ? `Godot ${this.status.version ?? "4"}` : this.connected ? "Godot 未就绪" : "正在连接";
     let title = this.project()?.name ?? "准备试玩";
@@ -310,7 +328,7 @@ export class GodotPlayView {
     else if (!this.capabilities?.native) { title = "需要本机桌面端"; detail = this.capabilities?.reason ?? "请在同一台 Mac 的 Cadre 桌面端打开 Godot Play。"; label = detail; }
     else if (!this.capabilities.canWrite) { title = "当前会话为只读"; detail = this.capabilities.reason ?? "运行游戏需要当前工作区的写入权限。"; label = detail; }
     else if (!this.status?.available) { title = "Godot 尚未就绪"; detail = this.status?.error ?? "安装 Godot 4.7 官方编辑器，或在插件设置中填写可执行文件路径后刷新。"; label = detail; }
-    else if (!this.projects.length) { title = "未找到 Godot 项目"; detail = "在当前工作区中放入含 project.godot 的项目，然后刷新。"; label = detail; }
+    else if (!this.projects.length) { title = "未找到 Godot 项目"; detail = "点击“选择目录”，打开含 project.godot 的项目目录。"; label = detail; }
     else if (this.sceneLoading) { title = "正在读取场景"; detail = "请稍候…"; label = title; }
     else if (!this.project()?.mainScene && !this.scenesSelect.value) { title = "请选择运行场景"; detail = "此项目未设置主场景，请从列表选择一个场景。"; label = title; }
     if (this.run) {

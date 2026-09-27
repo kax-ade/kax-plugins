@@ -15,7 +15,10 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .play-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding: 12px 18px; background: #171d26; border-bottom: 1px solid #2a323e; }
 .play-field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 145px; min-width: 0; color: #97a6b8; font-size: 10px; }
 .play-field select { width: 100%; min-width: 0; height: 33px; border: 1px solid #344151; border-radius: 6px; padding: 0 8px; background: #111820; color: #dae4ee; font-size: 12px; }
-.play-actions { display: flex; gap: 6px; }
+.play-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.play-actions.play-directory { flex: 0 0 100%; min-width: 0; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.play-actions.play-directory button { flex: none; }
+.play-directory-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #97a6b8; font-size: 11px; }
 .play-actions button { height: 33px; padding: 0 11px; border: 1px solid #344151; border-radius: 6px; color: #dce7f2; background: #222c38; white-space: nowrap; }
 .play-actions button:hover:enabled { background: #2d3b4c; }
 .play-actions .play-start { color: #102438; background: #87bdf0; border-color: #a0cdf5; font-weight: 650; }

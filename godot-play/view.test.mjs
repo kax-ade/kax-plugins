@@ -114,10 +114,42 @@ test('read-only and browser-only hosts refuse to run', async t => {
       await view.start();
       await view.startGame();
       assert.equal(get('[data-action=start]').disabled, true);
+      assert.equal(get('[data-action=directory]').disabled, true);
       assert.match(get('.play-placeholder p').textContent, new RegExp(capabilities.reason));
       assert.equal(calls.some(call => call.method === 'run.start'), false);
     });
   }
+});
+
+test('chooses a directory through the host even with no detected project, and cancellation keeps the tab usable', async t => {
+  const chosen = deferred();
+  const { view, get, calls } = setup(t, {
+    'project.list': () => ok({ projects: [] }),
+    'host.chooseDirectory': () => chosen.promise,
+  });
+  await view.start();
+  const button = get('[data-action=directory]');
+  assert.ok(button);
+  assert.equal(button.disabled, false);
+  button.click();
+  await tick();
+  assert.deepEqual(calls.find(call => call.method === 'host.chooseDirectory').params, {});
+  assert.equal(button.disabled, true);
+  chosen.resolve({ ok: true });
+  await tick();
+  assert.equal(button.disabled, false);
+  assert.equal(get('[role=alert]').hidden, true);
+  assert.equal(calls.some(call => call.method === 'run.start'), false);
+});
+
+test('shows the host directory as plain text with the full path in its tooltip', async t => {
+  const workspacePath = '/Users/player/游戏/<forest & pond>';
+  const { view, get } = setup(t, { 'host.capabilities': () => ({ native: true, canWrite: true, workspacePath }) });
+  await view.start();
+  const path = get('.play-directory-path');
+  assert.equal(path?.textContent, workspacePath);
+  assert.equal(path.title, workspacePath);
+  assert.equal(path.children.length, 0);
 });
 
 test('logs advance the cursor, deduplicate old lines, and render project text without HTML', async t => {

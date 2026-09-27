@@ -2,7 +2,7 @@ import * as React from 'react';
 import { CadreBridge, randomId, type Dialogs } from '@cadre/plugin-frame-runtime';
 import { PixelEditor } from './pixel/cadre.jsx';
 import { imageDocument, imagePixels } from './pixel/document.js';
-import { call, checked, put, get, download, source } from './transport.js';
+import { call, put, get, download, source } from './transport.js';
 import './studio.css';
 
 type Resource = { path: string; mime: string; size?: number; mtime?: number; editable?: boolean; previewable?: boolean; copyRequired?: boolean; reason?: string; width?: number; height?: number; frames?: number };

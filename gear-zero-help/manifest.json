@@ -1,0 +1,87 @@
+{
+  "id": "cadre.gear-zero-help",
+  "name": "Gear Zero Assistant",
+  "version": "0.2.1",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Help creators develop games: edit locally, deliver source and private playable versions, and return the room.",
+  "permissions": [
+    "storage",
+    "downloads"
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.gear-zero-help.editor",
+      "title": "Gear Zero Assistant",
+      "entry": "frame/gear-zero-help.editor.html",
+      "scope": {
+        "min": "machine",
+        "max": "machine"
+      }
+    },
+    {
+      "kind": "editor",
+      "id": "cadre.gear-zero-help.delivery",
+      "title": "Gear Zero Assistant · Delivery",
+      "entry": "frame/gear-zero-help.delivery.html",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.gear-zero-help.service",
+      "name": "Gear Zero Assistant Service",
+      "scope": {
+        "min": "machine",
+        "max": "project"
+      },
+      "runtime": "daemon",
+      "entry": "service/service.mjs"
+    }
+  ],
+  "settings": [
+    {
+      "key": "server",
+      "kind": "select",
+      "label": "Gear Zero environment",
+      "options": [
+        {
+          "value": "https://zero-staging.alayalab.ai",
+          "label": "Staging"
+        },
+        {
+          "value": "https://zero.alayalab.ai",
+          "label": "Production"
+        },
+        {
+          "value": "http://127.0.0.1:8082",
+          "label": "Local development"
+        },
+        {
+          "value": "preview",
+          "label": "PR Preview"
+        }
+      ]
+    },
+    {
+      "key": "previewUrl",
+      "kind": "text",
+      "label": "PR Preview URL",
+      "placeholder": "Paste the Preview URL from the current PR comment"
+    },
+    {
+      "key": "godotPath",
+      "kind": "text",
+      "label": "Godot executable",
+      "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot"
+    }
+  ],
+  "icon": {
+    "glyph": "help",
+    "tone": "emerald"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "id": "cadre.gear-zero-assets",
+  "name": "Gear Zero Assets",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Browse generated assets, preview models, and import files into local projects. For site administrators.",
+  "permissions": [
+    "storage"
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.gear-zero-assets.editor",
+      "title": "Asset Library",
+      "entry": "frame/gear-zero-assets.editor.html",
+      "scope": {
+        "min": "machine",
+        "max": "project"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.gear-zero-assets.service",
+      "name": "Gear Zero Assets Service",
+      "runtime": "daemon",
+      "scope": {
+        "min": "machine",
+        "max": "project"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "server",
+      "kind": "select",
+      "label": "Gear Zero environment",
+      "options": [
+        {
+          "value": "https://zero-staging.alayalab.ai",
+          "label": "Staging"
+        },
+        {
+          "value": "https://zero.alayalab.ai",
+          "label": "Production"
+        },
+        {
+          "value": "http://127.0.0.1:8082",
+          "label": "Local development"
+        },
+        {
+          "value": "preview",
+          "label": "PR Preview"
+        }
+      ]
+    },
+    {
+      "key": "previewUrl",
+      "kind": "text",
+      "label": "PR Preview URL",
+      "placeholder": "Paste the Preview URL for this PR"
+    }
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "emerald"
+  }
+}
