@@ -151,7 +151,8 @@ function checkVersions(base) {
   // A shared source directory is part of every package built from it.
   const changed = new Set([...touched].filter((dir) => packages.includes(dir)));
   for (const dir of touched) {
-    if (packages.includes(dir) || !existsSync(join(PLUGINS, dir))) continue;
+    // Repository tooling (`scripts/`, `.github/`) is not built into any package.
+    if (packages.includes(dir) || dir.startsWith(".") || dir === "scripts" || !existsSync(join(PLUGINS, dir))) continue;
     for (const pkg of packages) if (usesShared(pkg, dir)) changed.add(pkg);
   }
   const stale = [];
@@ -190,12 +191,14 @@ function usesShared(pkg, shared) {
     const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync(pkgJson, "utf8"));
     if (name in dependencies || name in devDependencies) return true;
   }
+  // An import of the sibling directory, not the bare word: `scripts` is also every package.json's key.
+  const importPath = `../${shared}/`;
   const mentions = (dir) =>
     readdirSync(dir, { withFileTypes: true }).some((entry) => {
       if (entry.name === "node_modules" || entry.name === "dist") return false;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) return mentions(path);
-      return /\.(m?[jt]sx?|json)$/.test(entry.name) && readFileSync(path, "utf8").includes(shared);
+      return /\.(m?[jt]sx?)$/.test(entry.name) && readFileSync(path, "utf8").includes(importPath);
     });
   return mentions(join(PLUGINS, pkg));
 }
