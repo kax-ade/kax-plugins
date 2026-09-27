@@ -100,10 +100,12 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       # The plugins import workspace packages by their built output (`@cadre/protocol`'s `dist/`),
-      # so those build first: `^...` selects every dependency of the plugins, not the plugins.
+      # so those build first. `{dir}^...` selects the dependencies of every package under the
+      # directory (the braces matter: pnpm ignores `^...` on a bare path glob). The UI Studio editor
+      # is listed too because its host frame imports the editor's build output.
       - name: Build what the plugins depend on
         working-directory: gear-cadre
-        run: pnpm --filter "./plugins/**^..." run --if-present build
+        run: pnpm --filter "{./plugins/**}^..." --filter ./plugins/ui-studio/editor run --if-present build
 
       - name: Plugin tests
         working-directory: gear-cadre
