@@ -5,9 +5,12 @@
 # `cadre` CLI that packs and publishes. So the build checks out gear-cadre and puts *this* commit
 # where its `plugins/` goes. `vars.GEAR_CADRE_REF` picks the gear-cadre ref (default `main`).
 #
-# GitHub-hosted runners, not the org's shared self-hosted pool: a pull request runs its own code
-# here, and on a machine that persists between jobs that code could leave something behind for the
-# run that later publishes. A hosted runner is discarded after every job.
+# The org's self-hosted runners, like every gear-cadre job, since 2026-09-28: the org's budget for
+# GitHub-hosted minutes ran out, which left this workflow unable to start at all. The trade, made
+# by the owner: those machines persist between jobs, so a pull request's own code runs where a
+# later publish runs. What limits it: the repository is private (only org members open PRs), no
+# checkout persists a credential, and publishing needs no stored secret (GitHub OIDC).
+
 name: plugins
 
 on:
@@ -25,14 +28,30 @@ concurrency:
 
 jobs:
   build:
-    name: build, test, pack
-    runs-on: ubuntu-latest
+    name: build, test, pack, publish
+    runs-on: [self-hosted, Linux, X64, build]
+    permissions:
+      contents: read
+      # Trusted publishing, for the last step: the registry verifies this workflow's GitHub OIDC
+      # token and maps this repository to the `cadre` publisher; no registry credential is stored.
+      # A pull request's run can mint one too, and the registry refuses it by event
+      # (`pull_request`/`pull_request_target`), whatever the ref.
+      id-token: write
     timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: always
     steps:
+      # A sparse checkout another job left in this runner's shared working copy would make ours
+      # sparse too (gear-cadre's ci.yml runs the same recovery first). Both repositories' paths.
+      - name: Undo a sparse checkout an earlier job left in this workspace
+        working-directory: ${{ github.workspace }}
+        run: |
+          for dir in . gear-cadre gear-cadre/plugins plugins; do
+            if [ -f "$dir/.git/config" ]; then git config --file "$dir/.git/config" --unset-all core.sparseCheckout || true; fi
+          done
+
       # gear-cadre is private, and this job's GITHUB_TOKEN reads only this repository.
       - name: A credential that can read gear-cadre is configured
         env:
@@ -68,6 +87,8 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with:
           package_json_file: gear-cadre/package.json
+          # Self-hosted runners sharing a home must not replace each other's pnpm executable.
+          dest: ${{ runner.temp }}/pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -118,57 +139,23 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/out
         run: node plugins/scripts/release.mjs pack
 
+      # For inspection only, and allowed to fail: the org's artifact storage quota can be full, and
+      # publishing below reads the archives from disk rather than from an artifact.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        continue-on-error: true
         with:
           name: plugin-packages
           path: out/
           if-no-files-found: error
+          retention-days: 7
 
-      # The publish job needs the same CLI; handing it over is cheaper than a second cargo build.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: cadre-cli
-          path: gear-cadre/crates/target/debug/cadre
-          retention-days: 1
-
-  publish:
-    name: publish new versions
-    needs: build
-    # Off until a registry is deployed: set the repository variable CADRE_REGISTRY_URL to turn it on.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CADRE_REGISTRY_URL != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: registry
-    permissions:
-      contents: read
-      # Trusted publishing: the registry verifies this workflow's GitHub OIDC token and maps
-      # this repository to the `cadre` publisher. No registry credential is stored here.
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: plugins
-          persist-credentials: false
-
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: plugin-packages
-          path: out
-
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: cadre-cli
-          path: bin
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22'
-
-      - name: Publish
+      # In this job rather than a second one, so nothing has to cross an artifact: on `main` only,
+      # and only once a registry exists (the repository variable CADRE_REGISTRY_URL).
+      - name: Publish new versions
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CADRE_REGISTRY_URL != ''
+        working-directory: gear-cadre
         env:
-          CADRE_BIN: ${{ github.workspace }}/bin/cadre
+          CADRE_BIN: ${{ github.workspace }}/gear-cadre/crates/target/debug/cadre
           OUT_DIR: ${{ github.workspace }}/out
           CADRE_REGISTRY_URL: ${{ vars.CADRE_REGISTRY_URL }}
-        run: |
-          chmod +x "$CADRE_BIN"
-          node plugins/scripts/release.mjs publish
+        run: node plugins/scripts/release.mjs publish

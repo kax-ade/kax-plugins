@@ -44,7 +44,9 @@ Publishing is off until a registry exists. To enable it:
 1. Deploy `cadre-registry` (gear-cadre `deploy/`, compose profile `registry`).
 2. Configure it to trust this repository's GitHub OIDC tokens for the `cadre` publisher.
 3. Set the repository variable `CADRE_REGISTRY_URL` (e.g. the relay origin that serves
-   `/registry/v1`). Create a `registry` environment if you want a reviewer gate on publishes.
+   `/registry/v1`). Publishing is the build job's last step (there is no separate job, because the
+   org's artifact quota can be full), so a reviewer gate would be a `registry` environment on
+   that job; none is configured.
 
 Until then CI still builds, tests and packs everything, and uploads the archives as the
 `plugin-packages` artifact.
