@@ -20,7 +20,7 @@
 // Detected rather than listed, so a plugin that gains a native dependency cannot silently ship
 // the build host's binary to every platform.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = process.cwd(); // the gear-cadre checkout
@@ -70,6 +70,9 @@ function packInto(entries, pkg, platform) {
 }
 
 function pack() {
+  // Emptied first: CI runs on persistent runners, and archives from an earlier version would
+  // otherwise pile up here and ride along in the inspection artifact.
+  rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const entries = [];
   const [[hostTriple, hostPlatform], ...others] = TARGETS;
