@@ -9,7 +9,7 @@
     "./service-ipc": "./service-ipc.mjs"
   },
   "scripts": {
-    "test": "node --test service-ipc.test.mjs"
+    "test": "node --experimental-strip-types --test service-ipc.test.mjs bridge.test.mjs"
   },
   "dependencies": {
     "@cadre/protocol": "workspace:*"

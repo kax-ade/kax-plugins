@@ -1,28 +1,42 @@
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
-  --font-display: var(--font-sans);
-  color-scheme: light;
-  --background: oklch(0.985 0.003 155);
-  --foreground: oklch(0.24 0.025 160);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.025 160);
-  --primary: oklch(0.43 0.11 157);
-  --primary-foreground: oklch(0.99 0.004 150);
-  --secondary: oklch(0.97 0.007 155);
-  --secondary-foreground: oklch(0.32 0.035 160);
-  --muted: oklch(0.965 0.004 160);
-  --muted-foreground: oklch(0.52 0.02 165);
-  --accent: oklch(0.945 0.025 156);
-  --accent-foreground: oklch(0.37 0.085 157);
-  --border: oklch(0.9 0.008 160);
-  --input: oklch(0.86 0.012 160);
-  --ring: oklch(0.55 0.12 157);
-  --success: oklch(0.46 0.11 155);
-  --success-soft: oklch(0.965 0.028 151);
-  --sidebar: oklch(0.975 0.007 155);
-  --sidebar-foreground: oklch(0.29 0.03 160);
-  --shadow-subtle: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent), 0 8px 24px color-mix(in oklab, var(--foreground) 4%, transparent);
+  /*
+   * No palette of its own. CADRE writes its resolved design tokens onto this document's <html> as
+   * inline custom properties (`followHostTheme` in frame-runtime, from the init's `tokens` and every
+   * `cadre-plugin-bridge.tokens` push), and an inline property beats every rule in this file. So
+   * the frame paints with the host's real palette and follows its theme while open.
+   *
+   * What is below is only the floor for a host that sends no tokens: the platform's own system
+   * colours, so such a frame is legible rather than a copy of some CADRE palette that drifts.
+   */
+  color-scheme: light dark;
+  --background: Canvas;
+  --foreground: CanvasText;
+  --card: Canvas;
+  --card-foreground: CanvasText;
+  --primary: LinkText;
+  --primary-foreground: Canvas;
+  --secondary: color-mix(in srgb, CanvasText 5%, Canvas);
+  --secondary-foreground: CanvasText;
+  --muted: color-mix(in srgb, CanvasText 5%, Canvas);
+  --muted-foreground: color-mix(in srgb, CanvasText 62%, Canvas);
+  --accent: color-mix(in srgb, LinkText 10%, Canvas);
+  --accent-foreground: LinkText;
+  --border: color-mix(in srgb, CanvasText 14%, Canvas);
+  --input: color-mix(in srgb, CanvasText 20%, Canvas);
+  --ring: LinkText;
+  --color-ok: color-mix(in srgb, green 80%, CanvasText);
+  --color-warn: color-mix(in srgb, darkorange 70%, CanvasText);
   --radius: 0.5rem;
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --font-display: var(--font-body);
+
+  /* This frame's own names, derived from the host's tokens rather than given values of their own. */
+  --font-sans: var(--font-body);
+  --success: var(--color-ok);
+  --success-soft: color-mix(in oklab, var(--color-ok) 12%, var(--card));
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--card-foreground);
+  --shadow-subtle: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent), 0 8px 24px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 * { box-sizing: border-box; border-color: var(--border); }
@@ -289,11 +303,11 @@ button { cursor: pointer; min-height: 38px; padding: 8px 13px; border: 1px solid
 button:hover { background: var(--secondary); border-color: var(--ring); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.primary { background: var(--primary); color: white; border-color: var(--primary); font-weight: 650; }
+.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); font-weight: 650; }
 .primary:hover { background: var(--accent-foreground); }
 .quiet { background: transparent; color: var(--muted-foreground); }
 .brand { flex-shrink: 0; }
-.brand .brand-mark { display: grid; flex: 0 0 34px; color: white; font-size: 17px; }
+.brand .brand-mark { display: grid; flex: 0 0 34px; color: var(--primary-foreground); font-size: 17px; }
 .brand small { display: block; color: var(--muted-foreground); font-size: 11px; margin-top: 4px; }
 .sidebar { width: 220px; }
 .main-panel { margin-left: 220px; }
@@ -326,7 +340,7 @@ label { display: grid; gap: 8px; font-size: 12px; }
 .status { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 24px; padding-top: 18px; }
 #phase { color: var(--primary); font-weight: 650; }
 #notice:empty, #connection:empty, #device-code:empty, #code:empty, #task-error:empty, #project-error:empty { display: none; }
-#notice, #upload-blocker, #connection, #task-error, #project-error { color: #914c25; background: #fff4e9; padding: 12px; border-radius: 7px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+#notice, #upload-blocker, #connection, #task-error, #project-error { color: var(--color-warn); background: color-mix(in oklab, var(--color-warn) 10%, var(--card)); padding: 12px; border-radius: 7px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 #device-code, #code { padding: 12px; background: var(--accent); border-radius: 7px; color: var(--primary); }
 details { margin: 12px 0; }
 summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
@@ -338,7 +352,7 @@ pre { font: 11px/1.7 ui-monospace, SFMono-Regular, monospace; white-space: pre-w
 #directory-list { display: grid; gap: 6px; max-height: 250px; overflow: auto; margin-block: 12px; }
 #directory-list button { text-align: left; overflow-wrap: anywhere; white-space: normal; }
 #cloud-picker label { margin-block: 12px; }
-.conflict { padding: 16px; border: 1px solid #dcb994; border-radius: 8px; margin-block: 16px; }
+.conflict { padding: 16px; border: 1px solid color-mix(in oklab, var(--color-warn) 45%, var(--border)); border-radius: 8px; margin-block: 16px; }
 .conflict strong { display: block; margin-bottom: 12px; overflow-wrap: anywhere; }
 .conflict button { margin-right: 6px; margin-bottom: 6px; }
 .sync-steps { display: flex; list-style: none; padding: 0; gap: 6px; flex-wrap: wrap; margin-top: 20px; }
@@ -383,7 +397,7 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 @media (max-width:900px) { .sidebar { visibility: hidden; } .sidebar.sidebar-open { visibility: visible; } }
 
 .market-toolbar { display: flex; flex-direction: row; align-items: center; gap: 12px; }
-.order-search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 170px; border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0 12px; }
+.order-search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 170px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 0 12px; }
 .order-search input { border: 0; min-width: 0; flex: 1; box-shadow: none; }
 #ignore-rules { max-height: 220px; overflow: auto; }
 @media (max-width:600px) { .market-toolbar { flex-direction: column; align-items: stretch; } }
@@ -448,7 +462,7 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 .transfer-shell #sync-operations { padding-top: 18px; }
 .transfer-shell #configuration { margin-bottom: 12px; }
 .transfer-shell #project-error:empty { display: none; }
-.transfer-shell #project-error { color: #a34d20; line-height: 1.6; overflow-wrap: anywhere; }
+.transfer-shell #project-error { color: var(--color-warn); line-height: 1.6; overflow-wrap: anywhere; }
 .transfer-shell #cloud-picker { padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
 .transfer-shell #upload-hint:empty { display: none; }
 .transfer-shell #unbind { margin-top: 12px; }
