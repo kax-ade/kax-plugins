@@ -1,0 +1,31 @@
+{
+  "name": "@cadre/git-panel-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A session's git context as a Summary panel section.",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./contract": "./contract.ts",
+    "./model": "./model.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test model.test.ts view.test.ts"
+  },
+  "files": [
+    "manifest.json",
+    "icon.svg",
+    "contract.ts",
+    "model.ts",
+    "view.ts",
+    "browser.ts",
+    "browser.css",
+    "README.md"
+  ],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

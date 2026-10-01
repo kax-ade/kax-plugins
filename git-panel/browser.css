@@ -1,0 +1,75 @@
+/*
+ * The section's own surface. Every selector is `git-panel-`-prefixed: the host draws the card and
+ * its chrome outside this document, so nothing here may style anything it does not own.
+ *
+ * Colours are the host's tokens, forwarded in the bridge's `init` and re-sent on a theme change, so
+ * a section follows the theme without knowing which one is active. The fallbacks are the light
+ * values, for the window before `init` lands.
+ */
+:root {
+  color-scheme: light dark;
+  --git-panel-fg: var(--foreground, #1a1a1a);
+  --git-panel-muted: var(--muted-foreground, #6b7280);
+  --git-panel-border: var(--border, #e5e7eb);
+  --git-panel-accent: var(--primary, #2563eb);
+}
+
+body {
+  margin: 0;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--git-panel-fg);
+  background: var(--background, transparent);
+}
+
+.git-panel { display: flex; flex-direction: column; gap: 6px; }
+
+.git-panel-ref {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.git-panel-changes,
+.git-panel-pr-source,
+.git-panel-muted,
+.git-panel-note {
+  margin: 0;
+  color: var(--git-panel-muted);
+}
+
+.git-panel-heading {
+  margin: 8px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--git-panel-muted);
+}
+
+.git-panel-pr {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+  border-top: 1px solid var(--git-panel-border);
+}
+
+.git-panel-pr-label { color: var(--git-panel-accent); text-decoration: none; font-weight: 600; }
+.git-panel-pr-label[href]:hover { text-decoration: underline; }
+.git-panel-pr-title { margin: 0; }
+.git-panel-pr-source { font-size: 11px; }
+
+/* A note, not an error: `gh` being unavailable is a fact about the machine, not a failure. */
+.git-panel-note { font-size: 11px; font-style: italic; }
+
+/* A read that failed: a fact about the machine, said as such rather than drawn as an empty repo. */
+.git-panel-error { margin: 0; color: var(--destructive, #b91c1c); }
+
+/* A PR's URL, shown in full because the frame cannot open it — selectable so it can be copied. */
+.git-panel-pr-url {
+  margin: 0;
+  font-size: 11px;
+  color: var(--git-panel-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
