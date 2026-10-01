@@ -1,0 +1,36 @@
+{
+  "id": "cadre.git-panel",
+  "name": "Git",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "A session's git context: the branch it is on, what is uncommitted, the last commits, and the pull requests it opened.",
+  "permissions": [
+    "panel",
+    "data:sessions",
+    "data:git"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "slate"
+  },
+  "contributions": [
+    {
+      "kind": "panelSection",
+      "id": "cadre.git-panel.summary",
+      "title": "Git",
+      "panel": "summary",
+      "sizeHint": "full",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "entry": "frame/git-panel.summary.html",
+      "icon": {
+        "glyph": "library",
+        "tone": "slate"
+      }
+    }
+  ]
+}
