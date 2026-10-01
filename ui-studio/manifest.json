@@ -1,7 +1,7 @@
 {
   "id": "cadre.ui-studio",
   "name": "UI Studio",
-  "version": "0.6.0-cadre.9",
+  "version": "0.6.0-cadre.10",
   "engines": {
     "cadre": ">=0.2.0"
   },

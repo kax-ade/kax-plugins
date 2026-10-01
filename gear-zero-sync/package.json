@@ -16,6 +16,6 @@
     "jsdom": "^24.0.0"
   },
   "scripts": {
-    "test": "node --import tsx --test view.test.mjs download.test.mjs"
+    "test": "node --import tsx --test view.test.mjs download.test.mjs style.test.mjs"
   }
 }

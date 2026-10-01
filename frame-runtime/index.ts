@@ -26,7 +26,38 @@ export type BridgeIdentity = {
   pluginId: string; contributionId: string; instanceId: string;
   machineId?: string; sessionId?: string; workspacePath?: string; contextId?: string;
 };
-type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init"; locale?: string };
+type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init"; locale?: string; tokens?: PluginFrameTokens };
+
+/**
+ * The design tokens the host pushes, as data. `workbench/pluginTokens.ts` in the client reads them
+ * off its own document and owns the table of names; this is the frame's view of the same shape.
+ *
+ * Every field but `mode` is optional and every map is open: a token this build of CADRE does not
+ * carry is **absent** rather than empty, so a frame can tell "the host did not send this" from
+ * "the host deliberately sent a blank", and keep its own fallback for the difference. Declared
+ * here rather than imported from the client, which a frame's single-file document cannot reach.
+ */
+export interface PluginFrameTokens {
+  /** Which mode the values were resolved for, so a frame keys its own two-mode CSS off one field. */
+  readonly mode: "light" | "dark";
+  /** CSS custom property name (no leading `--`) to its resolved value. See `PLUGIN_FRAME_TOKEN_NAMES`. */
+  readonly colors?: Readonly<Record<string, string>>;
+  /** `radius`, `radius-sm`, `radius-lg`, `control-h`, `row-py`. */
+  readonly shape?: Readonly<Record<string, string>>;
+  /** `font-display`, `font-body`, `font-mono`. */
+  readonly fonts?: Readonly<Record<string, string>>;
+  /** The type scale, by the Tailwind class name a component writes. */
+  readonly type?: Readonly<Record<string, { readonly size: string; readonly lineHeight: string }>>;
+  /** The `--ring-style` that gates `colors.ring`, which a colour alone cannot express. */
+  readonly ringStyle?: string;
+}
+
+/** The two pushes the host makes on the port `init` already handed over. Neither is a second `init`. */
+type Push = { type: "cadre-plugin-bridge.tokens"; tokens: PluginFrameTokens }
+  | { type: "cadre-plugin-bridge.locale.changed"; locale: string };
+
+export type TokensListener = (tokens: PluginFrameTokens) => void;
+export type LocaleListener = (locale: string) => void;
 type Reply = BridgeIdentity & {
   type: "cadre-plugin-bridge.result" | "cadre-plugin-bridge.error" | "cadre-plugin-bridge.blob.ack";
   nonce: string; result?: unknown; message?: string; blobId?: string; seq?: number;
@@ -55,6 +86,11 @@ export class CadreBridge {
   private port?: MessagePort;
   private identityValue?: BridgeIdentity;
   private localeValue?: string;
+  private tokensValue?: PluginFrameTokens;
+  private connecting?: Promise<void>;
+  private cancelHandshake?: () => void;
+  private readonly tokensListeners = new Set<TokensListener>();
+  private readonly localeListeners = new Set<LocaleListener>();
   private readonly waiting = new Map<string, Pending>();
   private readonly label: string;
   private readonly callTimeoutMs: number;
@@ -71,9 +107,17 @@ export class CadreBridge {
     this.callTimeoutMs = options.callTimeoutMs ?? 130_000;
   }
 
-  /** Wait for the host's init message; only the parent may hand over the port. */
-  async connect(): Promise<void> {
-    if (this.port) return;
+  /**
+   * Wait for the host's init message; only the parent may hand over the port. Safe to call more
+   * than once -- a frame's entry and its view may both await it -- and every caller shares the one
+   * handshake rather than each installing a listener of its own.
+   */
+  connect(): Promise<void> {
+    this.connecting ??= this.handshake();
+    return this.connecting;
+  }
+
+  private async handshake(): Promise<void> {
     await new Promise<void>((resolve) => {
       const receive = (event: MessageEvent<unknown>) => {
         if (event.source !== window.parent) return;
@@ -86,8 +130,10 @@ export class CadreBridge {
         if (pluginLevelOf(value) === undefined) return;
         if (value.contextId !== undefined && (typeof value.contextId !== "string" || value.contextId.length === 0)) return;
         window.removeEventListener("message", receive);
-        this.identityValue = value as Init;
+        this.cancelHandshake = undefined;
+        this.identityValue = identityOf(value as Init);
         this.localeValue = typeof value.locale === "string" ? value.locale : undefined;
+        this.tokensValue = isFrameTokens(value.tokens) ? value.tokens : undefined;
         this.port = event.ports[0];
         this.port.onmessage = (reply) => this.receive(reply.data);
         this.port.start();
@@ -95,11 +141,43 @@ export class CadreBridge {
         resolve();
       };
       window.addEventListener("message", receive);
+      // A bridge disposed before the host answered must not be granted a port by a late init.
+      this.cancelHandshake = () => window.removeEventListener("message", receive);
     });
   }
 
-  /** Host UI locale when this pane opened. Reopen the pane after changing the host language. */
+  /**
+   * The host UI language (BCP 47), as of the latest word from the host: `init`, then every
+   * `cadre-plugin-bridge.locale.changed` since. Kept current while the pane stays open, so read it
+   * at render time -- or subscribe with {@link onLocale} to re-render when it moves.
+   */
   get locale(): string | undefined { return this.localeValue; }
+
+  /**
+   * The host's resolved design tokens, as of the latest word from the host: `init`, then every
+   * `cadre-plugin-bridge.tokens` since. `undefined` before `connect` resolves and from a host that
+   * predates the theme contract, so a frame keeps its own fallback styling for that case.
+   */
+  get tokens(): PluginFrameTokens | undefined { return this.tokensValue; }
+
+  /**
+   * Call `listener` with the new tokens each time the host's theme changes. Not called for the
+   * `init` value -- read {@link tokens} for that. Returns the unsubscribe.
+   */
+  onTokens(listener: TokensListener): () => void {
+    this.tokensListeners.add(listener);
+    return () => { this.tokensListeners.delete(listener); };
+  }
+
+  /**
+   * Call `listener` with the new locale each time the host language changes, so a frame re-renders
+   * its own strings without being reopened. Not called for the `init` value -- read {@link locale}
+   * for that. Returns the unsubscribe.
+   */
+  onLocale(listener: LocaleListener): () => void {
+    this.localeListeners.add(listener);
+    return () => { this.localeListeners.delete(listener); };
+  }
 
   get sessionId(): string | undefined { return this.identityValue?.sessionId; }
   /**
@@ -156,6 +234,8 @@ export class CadreBridge {
   }
 
   dispose(): void {
+    this.cancelHandshake?.();
+    this.cancelHandshake = undefined;
     window.removeEventListener("pagehide", this.endDocument);
     this.port?.close();
     this.port = undefined;
@@ -164,9 +244,12 @@ export class CadreBridge {
       pending.reject(new Error(`${this.label} closed.`));
     }
     this.waiting.clear();
+    this.tokensListeners.clear();
+    this.localeListeners.clear();
   }
 
   private receive(raw: unknown): void {
+    if (this.receivePush(raw)) return;
     const reply = raw as Partial<Reply> | null;
     if (!reply || typeof reply.nonce !== "string") return;
     const pending = this.waiting.get(reply.nonce);
@@ -176,6 +259,114 @@ export class CadreBridge {
     if (reply.type === "cadre-plugin-bridge.error") pending.reject(new Error(reply.message ?? "Plugin call failed."));
     else pending.resolve(reply.result ?? reply);
   }
+
+  /**
+   * A host push, which carries no nonce because nothing asked for it. `true` when `raw` was one --
+   * including a malformed one, which is dropped rather than read as a reply. The stored value moves
+   * before any listener runs, so a listener that reads the getter sees the value it was handed.
+   */
+  private receivePush(raw: unknown): boolean {
+    const push = raw as Partial<Push> | null;
+    if (push?.type === "cadre-plugin-bridge.tokens") {
+      const tokens = (push as { tokens?: unknown }).tokens;
+      if (!isFrameTokens(tokens)) return true;
+      this.tokensValue = tokens;
+      for (const listener of [...this.tokensListeners]) notify(listener, tokens);
+      return true;
+    }
+    if (push?.type === "cadre-plugin-bridge.locale.changed") {
+      const locale = (push as { locale?: unknown }).locale;
+      if (typeof locale !== "string" || locale.length === 0) return true;
+      this.localeValue = locale;
+      for (const listener of [...this.localeListeners]) notify(listener, locale);
+      return true;
+    }
+    return false;
+  }
+}
+
+/**
+ * The seven fields that say who this frame is, and nothing else from the init. `post` spreads the
+ * identity into every call envelope, so an allowlist keeps the palette -- and whatever field the
+ * host adds to `init` next -- from riding along on each call.
+ */
+function identityOf(init: Init): BridgeIdentity {
+  const identity: BridgeIdentity = { pluginId: init.pluginId, contributionId: init.contributionId, instanceId: init.instanceId };
+  for (const key of ["machineId", "sessionId", "workspacePath", "contextId"] as const) {
+    if (init[key] !== undefined) identity[key] = init[key];
+  }
+  return identity;
+}
+
+/** One listener's throw must not stop the rest, nor unwind into the port's message handler. */
+function notify<T>(listener: (value: T) => void, value: T): void {
+  try { listener(value); } catch (error) { console.error(error); }
+}
+
+/** The one shape check a frame makes of host data: an object whose `mode` is one of the two. */
+function isFrameTokens(value: unknown): value is PluginFrameTokens {
+  if (!value || typeof value !== "object") return false;
+  const mode = (value as { mode?: unknown }).mode;
+  return mode === "light" || mode === "dark";
+}
+
+/** A plain object to read names off: never a string, whose indices would read as token names. */
+function isMap<T>(value: Readonly<Record<string, T>> | undefined): value is Readonly<Record<string, T>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A custom property name the host may name: lower-case words joined by hyphens, as in `styles.css`. */
+const TOKEN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Write `tokens` onto `root` (the frame's own `<html>` by default) as the host's CSS custom
+ * properties, so a stylesheet that says `var(--background)` paints with the host's real palette.
+ *
+ * Only a name the host could send is written, and `setProperty` parses each value as that one
+ * property, so a value cannot close the declaration and start another. A token absent from
+ * `tokens` has its inline value **removed**, so the stylesheet's own fallback shows through
+ * rather than a stale value from the previous theme. `mode` becomes the `dark` class and
+ * `color-scheme`, which is how the host itself keys its two modes (`theme/apply.ts`).
+ */
+export function applyFrameTokens(tokens: PluginFrameTokens, root: HTMLElement = document.documentElement): void {
+  const next = new Map<string, string>();
+  const take = (map: Readonly<Record<string, string>> | undefined) => {
+    if (!isMap(map)) return;
+    for (const [name, value] of Object.entries(map)) {
+      if (TOKEN_NAME.test(name) && typeof value === "string" && value.length > 0) next.set(`--${name}`, value);
+    }
+  };
+  take(tokens.colors);
+  take(tokens.shape);
+  take(tokens.fonts);
+  for (const [name, step] of Object.entries(isMap(tokens.type) ? tokens.type : {})) {
+    if (!TOKEN_NAME.test(name) || !step || typeof step !== "object") continue;
+    if (typeof step.size === "string" && step.size) next.set(`--text-${name}`, step.size);
+    if (typeof step.lineHeight === "string" && step.lineHeight) next.set(`--text-${name}--line-height`, step.lineHeight);
+  }
+  if (typeof tokens.ringStyle === "string" && tokens.ringStyle) next.set("--ring-style", tokens.ringStyle);
+
+  const style = root.style;
+  const written = appliedTokens.get(root) ?? new Set<string>();
+  for (const name of written) if (!next.has(name)) style.removeProperty(name);
+  for (const [name, value] of next) style.setProperty(name, value);
+  appliedTokens.set(root, new Set(next.keys()));
+  root.classList.toggle("dark", tokens.mode === "dark");
+  style.setProperty("color-scheme", tokens.mode);
+}
+
+/** What {@link applyFrameTokens} last wrote per root, so the next theme can take back what it drops. */
+const appliedTokens = new WeakMap<HTMLElement, Set<string>>();
+
+/**
+ * Keep `root` painted with the host's theme for the life of `bridge`: apply the tokens it has now,
+ * then again on every `cadre-plugin-bridge.tokens`. Call after `connect` resolves. Returns the
+ * unsubscribe. A host that sends no tokens leaves `root` untouched, so the frame's own stylesheet
+ * fallbacks remain in charge.
+ */
+export function followHostTheme(bridge: CadreBridge, root: HTMLElement = document.documentElement): () => void {
+  if (bridge.tokens) applyFrameTokens(bridge.tokens, root);
+  return bridge.onTokens((tokens) => applyFrameTokens(tokens, root));
 }
 
 /**
