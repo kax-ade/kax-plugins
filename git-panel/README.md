@@ -113,6 +113,20 @@ The session's `pr` records come from its transcript, read page by page through t
 cursor — up to five pages, each byte-bounded for the bridge. A PR older than that is not shown, and
 the panel says the history was not read to the start rather than claiming there are no more.
 
+## The host's theme
+
+The frame is an opaque origin: it cannot read the host document's CSS, so the palette arrives over
+the bridge, as the tokens the `init` carries and as a `cadre-plugin-bridge.tokens` push on every
+change. `browser.ts` calls the runtime's `followHostTheme(bridge)` once `connect` resolves, which
+applies them to the frame's root and keeps them current — and every colour rule in `browser.css` is
+a token reference with a light fallback, so a frame that never called it would draw the *fallbacks*
+while the app was in dark mode. That is what this section does now, and it is why the dark scenario
+is a case rather than a duplicate of the light one.
+
+The **locale** is the same contract and is *not* adopted: every string in this panel is still
+hardcoded English, where the built-in is translated in en and zh-CN. That is a known gap, recorded
+on `#1103`'s migration checklist rather than implied away.
+
 ## Building
 
 The frame's source document lives in gear-cadre, not here — `packages/client/git-panel.html`, which
