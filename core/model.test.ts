@@ -130,7 +130,38 @@ test("the newest plan in a page wins, and an empty plan is a plan", async () => 
       { event: { kind: "plan", data: { entries: [] } } },
     ],
   };
-  assert.deepEqual(planFromPage(page), []);
+  assert.deepEqual(planFromPage(page), { kind: "plan", entries: [] });
+});
+
+test("a clamped page's plan is marked stale rather than presented as current", async () => {
+  // **Issue #1162.** `clampHistoryPage` fills from the *oldest* end, so an over-budget page keeps
+  // older events and drops newer ones -- and reports only a count. A plan is a replacement, so the
+  // one in that page may be superseded, and the entries travel with the doubt attached rather than
+  // being silently trusted.
+  const page = {
+    events: [{ event: { kind: "plan", data: { entries: [{ content: "superseded", status: "pending" }] } } }],
+    skipped: 3,
+  };
+  assert.deepEqual(planFromPage(page), {
+    kind: "plan-stale",
+    entries: [{ content: "superseded", status: "pending" }],
+  });
+});
+
+test("an unreadable page is refused, not read as the end of the conversation", async () => {
+  // A page that is not a shape this build understands is not evidence that no plan exists. Without
+  // this the walk states the absence with total confidence about a page it never read.
+  assert.equal(planFromPage(null), undefined);
+  assert.equal(planFromPage({ events: "not an array" }), undefined);
+  // `hasMore` true with no usable cursor says there is more and not how to reach it.
+  assert.equal(planFromPage({ events: [], hasMore: true }), undefined);
+  assert.equal(planFromPage({ events: [], hasMore: "yes" }), undefined);
+});
+
+test("a well-formed page with no plan reports the end of the conversation", async () => {
+  assert.deepEqual(planFromPage({ events: [], hasMore: false }), { kind: "end" });
+  assert.deepEqual(planFromPage({ events: [] }), { kind: "end" });
+  assert.deepEqual(planFromPage({ events: [], hasMore: true, cursor: "c1" }), { kind: "more", cursor: "c1" });
 });
 
 test("a plan whose entries are not an array is skipped, leaving the last good plan standing", async () => {
@@ -142,17 +173,21 @@ test("a plan whose entries are not an array is skipped, leaving the last good pl
       { event: { kind: "plan", data: { entries: "not an array" } } },
     ],
   };
-  const found = planFromPage(page);
-  assert.equal(found?.length, 1);
-  assert.equal(found?.[0]?.content, "kept");
+  const read = planFromPage(page);
+  assert.equal(read?.kind, "plan");
+  const entries = read?.kind === "plan" ? read.entries : [];
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.content, "kept");
 });
 
 test("a plan entry with no content is dropped, and its own status defaulted", async () => {
-  const found = planFromPage({
+  const read = planFromPage({
     events: [{ event: { kind: "plan", data: { entries: [{ content: "a", status: "completed" }, { no: "content" }] } } }],
   });
-  assert.equal(found?.length, 1);
-  assert.equal(found?.[0]?.status, "completed");
+  assert.equal(read?.kind, "plan");
+  const entries = read?.kind === "plan" ? read.entries : [];
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.status, "completed");
 });
 
 test("a page with no plan is paged back until one is found", async () => {

@@ -314,3 +314,89 @@ test("elapsed formatting drops a zero component and never rounds up", () => {
   assert.equal(formatElapsed(1_999), "1s");
   assert.equal(formatElapsed(-5), "0s");
 });
+
+test("an empty plan draws nothing at all, rather than a heading over nothing", async () => {
+  // `entries: []` is the protocol's *the plan is now empty* — a state the agent reported. The
+  // built-in section draws nothing for it, and a heading with "no plan" under it would be chrome
+  // saying nothing about a plan that was deliberately cleared.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: { events: [{ event: { kind: "plan", data: { entries: [] } } }], hasMore: false },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.equal(root.querySelector('[data-testid="core-heading-plan"]'), null);
+  assert.doesNotMatch(root.textContent!, /no plan/);
+  // The subagents half still draws, so the section is not blank.
+  assert.ok(root.querySelector('[data-testid="core-heading-subagents"]'));
+});
+
+test("a plan from a clamped page is drawn, and labelled as possibly superseded", async () => {
+  // **Issue #1162.** The host's byte window fills from the oldest end, so a page that reports
+  // `skipped` may have dropped a newer plan. The entries are still the best answer available — an
+  // older plan beats none — but they are not presented as the current state.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: {
+      events: [{ event: { kind: "plan", data: { entries: [{ content: "superseded", status: "in_progress" }] } } }],
+      hasMore: false,
+      skipped: 4,
+    },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  // Drawn, not withheld: the checklist is there.
+  assert.equal(root.querySelectorAll('[data-testid="core-plan-item"]').length, 1);
+  // And the caveat is beside it, with the entries.
+  assert.match(root.textContent!, /may have been superseded/);
+});
+
+test("a plan the host read completely carries no caveat", async () => {
+  // The other side of the same rule, so the note cannot be drawn unconditionally.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: {
+      events: [{ event: { kind: "plan", data: { entries: [{ content: "current", status: "in_progress" }] } } }],
+      hasMore: false,
+    },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.doesNotMatch(root.textContent!, /superseded/);
+});
+
+test("a page the frame cannot read is a failure, never a claimed absence", async () => {
+  // A page that says there is more and not how to reach it. Reading it as the end of the
+  // conversation would state "this session has no plan" about a page nobody understood.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: { events: [], hasMore: true },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.match(root.textContent!, /could not be read/);
+  assert.doesNotMatch(root.textContent!, /has no plan/);
+});
+
+test("the walk stops when the frame is torn down", async () => {
+  // A frame disposed between two pages must not keep asking: the requests would cross the bridge
+  // for a document nothing will draw, up to the five-page bound.
+  const calls: string[] = [];
+  const bridge = {
+    calls,
+    async call(method: string) {
+      calls.push(method);
+      // The first page has no plan and says there is more, so the walk wants a second page; the
+      // frame is disposed in the meantime.
+      return { events: [], hasMore: true, cursor: "c1" };
+    },
+    onLocale: () => () => {},
+  };
+  const dom = new JSDOM("<!doctype html><body></body>");
+  const view = new CoreView(dom.window.document.body, bridge as never, "s-1", "en");
+  const refresh = view.refresh();
+  view.dispose();
+  await refresh;
+  // One events call, then the walk saw the frame was gone and stopped.
+  assert.equal(calls.filter((method) => method === READ_METHODS[1]).length, 1);
+});

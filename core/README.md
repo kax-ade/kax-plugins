@@ -21,25 +21,58 @@ Two calls over the bridge, each with the session the host bound the frame to:
 The manifest declares `panel` and `data:sessions`. Nothing declares `data:git`, `data:files` or
 `network`: this section reads no repository, opens no file and makes no request.
 
-## The three surfaces, and the one this build cannot show
+## The three surfaces, and what each one actually gives you
 
 The plugin was built to display what the harness runs: **subagents**, **goals/plan** and **loop
-status**. Two of the three are reachable. The third is not, and the difference is worth stating
-precisely, because "dynamic loops are refused in the alpha" is a *smaller* limitation than the one
-that actually holds:
+status**. What a reader should expect to see, surface by surface, after the data-API audit that
+answered these questions against the source (#1160):
 
-- A `loop` event is **CADRE-authored**. The daemon mints it (`state.publish_loop`) and puts it on
-  the session's in-memory numbered stream. Nothing writes it to the vendor's transcript file.
-- `plugin.data.sessions.events` forwards to `session.history`, which reads **the vendor's
-  transcript file**. It never reads the daemon's ring.
+| surface | what you see | why |
+|---|---|---|
+| **Subagents** | live, complete | `plugin.data.sessions.subagents` joins the child's roster row to the live `subagent` fold, so status, activity, tool count, tokens and duration are current rather than a snapshot. |
+| **Plan** | drawn when there is one, **and it may be stale** | reachable as a `plan` event through `sessions.events` — but see below. |
+| **Loop** | **nothing. Ever.** | there is no read for it in any build. |
+
+### The plan can be a superseded one, and the section says so
+
+A plan is a **replacement** event: every earlier `plan` is superseded by the next one, so "the newest
+plan I can see" is the state — but *seeing* the newest is exactly what the API cannot promise.
+
+`plugin.data.sessions.events` answers with a page of the transcript, and the host fits that page
+inside the frame's envelope by walking it from the **oldest** end and keeping what fits. An
+over-budget page therefore keeps *older* events and drops *newer* ones, and reports only a **count**
+of what it dropped — never which ones. A superseded plan in that page reads exactly like the current
+one. Paging does not recover it: the cursor names the window's oldest line, so the next page is older
+still. Filed as **#1162**, with the case driven at the boundary in the host's own seam test.
+
+The section's answer is to **draw the plan and label the doubt**, because an older plan is closer to
+the truth than no plan:
+
+- page read whole → the checklist, no caveat;
+- page clamped (the host reports `skipped`) → the checklist **plus** *"This plan may have been
+  superseded: the host dropped events from the page it was read from."*;
+- past this panel's five-page bound with no plan found → *"…so an older plan may exist"*, and it does
+  **not** also claim there is no plan. Those are two different statements and the earlier version
+  made both at once.
+
+### Loop: absent, and the reason is worth stating precisely
+
+A loop is **not** shown, in this build or any other, and "dynamic loops are refused in the alpha" is
+a *smaller* limitation than the one that actually holds:
+
+- A `loop` event is **CADRE-authored**. The daemon mints it (`state.publish_loop`) and puts it on the
+  session's in-memory numbered stream. Nothing writes it to the vendor's transcript file.
+- `plugin.data.sessions.events` forwards to `session.history`, which reads **the vendor's transcript
+  file**. It never reads the daemon's ring.
 - There is **no `plugin.data.*` member** that reads automation, and no method in the family writes
-  anything at all.
+  anything at all. Filed as **#1161**.
 
-So a loop is unreachable for *every* session, not only for the self-paced mode `#752` hides. A
-section drawn for it would be empty on every session, which is a capability this build does not
-have being implied by chrome that says it does. **The section is therefore absent, and the reason is
-recorded in the code** (`LOOP_IS_UNREACHABLE` in `model.ts`), asserted by a test, and stated here
-rather than left as a silently missing feature.
+A **goal** is the same shape of gap one step further out: the `goal` event kind exists with a full
+`GoalData` shape, and **nothing emits it** — the engine models loops only.
+
+So the section draws no loop heading, because a heading over nothing would imply a capability this
+build does not have. The reason is recorded in the code (`LOOP_IS_UNREACHABLE` in `model.ts`),
+asserted by a test, and stated here rather than left as a silently missing feature.
 
 ### The plan is Claude-only today
 
@@ -47,8 +80,12 @@ A `plan` reaches the frame as a transcript event, because there is no plan membe
 `plugin.data.*`. That has a consequence the section does not hide: the plan is a projection of a
 vendored record, and only Claude writes one (`TodoWrite`, promoted by the normalizer). A Codex
 rollout produces no `plan` events at all, and a live SDK-path plan that the vendor never wrote to
-disk is invisible here. The section draws "This session has no plan." in those cases, which is true
-of what this panel can see and not a claim about what the agent holds.
+disk is invisible here.
+
+What the section says in those cases is deliberately narrow: **"This session has no plan."** only
+when the walk reached the start of the conversation and found none — which is true of what this
+panel can see, and not a claim about what the agent holds. A Codex session, which has no transcript
+plan at all, is the ordinary case that sentence is for.
 
 ## What each surface draws, and where the shape comes from
 
@@ -66,14 +103,20 @@ different grouping would read as one of them being wrong.
 | `all` | all | all | none |
 
 Each row carries a status dot, the agent's name (its one-line description where the vendor gave
-one), what it is doing now, and its elapsed time and token count when the host knows them. A row is
-**not** clickable: the built-in row opens the child's pane through a host action that has no bridge
-method behind it yet, and a row that looks clickable and does nothing is worse than a plain one.
+one), what it is doing now, and its elapsed time and token count when the host knows them.
+
+**A row is not clickable, and there are no stop or background controls** — deliberately. The host
+forwards `canStop` and `canBackground` (#1160), so a display *could* decide what to offer; what it
+cannot do is honour the click, because every member of `plugin.data.*` is a **read**. A row that
+looks clickable and does nothing is worse than a plain one, so this section draws none. The built-in
+row opens the child's pane through a host action with no bridge method behind it yet, which is the
+same gap from the other side.
 
 **Plan** — the card's checklist shape: the first `in_progress` entry is highlighted and marked
 `aria-current`, completed entries are struck through, and the title row carries the `done/total`
-count. A plan with no entries draws nothing, because `entries: []` is the protocol's "the plan is
-now empty" rather than an absence to explain.
+count. A plan with no entries draws **nothing at all** — no heading, no line — because `entries: []`
+is the protocol's "the plan is now empty", a state the agent reported rather than an absence to
+explain, and the built-in section draws nothing for it either.
 
 ## Two reads, and the one thing the panel refuses
 

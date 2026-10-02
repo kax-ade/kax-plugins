@@ -19,7 +19,6 @@
 
 import {
   MAX_EVENT_PAGES,
-  nextPage,
   orderRows,
   planFromPage,
   type PlanEntry,
@@ -82,6 +81,14 @@ export interface CoreData {
   readonly plan: Read<readonly PlanEntry[] | undefined>;
   /** The plan walk stopped at its page bound without reaching the start of the session. */
   readonly planPartial: boolean;
+  /**
+   * The plan was found on a page the host had to clamp, so it may be **superseded**.
+   *
+   * A separate flag from {@link planPartial} because the two are different doubts: `planPartial` is
+   * about pages this panel did not read, and this is about events the *host* dropped from a page it
+   * did read. See issue #1162 — a superseded plan reads exactly like the current one.
+   */
+  readonly planStale: boolean;
 }
 
 /**
@@ -91,10 +98,15 @@ export interface CoreData {
  * binding it, and it is **not** reported as a failure: nothing was read, so nothing is claimed. The
  * body says the section is not bound yet.
  */
-export async function readCore(bridge: Callable, sessionId: string | undefined): Promise<CoreData | undefined> {
+export async function readCore(
+  bridge: Callable,
+  sessionId: string | undefined,
+  options: { stopped?: () => boolean } = {},
+): Promise<CoreData | undefined> {
   if (sessionId === undefined) return undefined;
-  const [subagents, plan] = await Promise.all([readSubagents(bridge, sessionId), readPlan(bridge, sessionId)]);
-  return { subagents, plan: plan.plan, planPartial: plan.partial };
+  const stopped = options.stopped ?? (() => false);
+  const [subagents, plan] = await Promise.all([readSubagents(bridge, sessionId), readPlan(bridge, sessionId, stopped)]);
+  return { subagents, plan: plan.plan, planPartial: plan.partial, planStale: plan.stale };
 }
 
 async function call(bridge: Callable, method: string, params: unknown): Promise<Read<unknown>> {
@@ -151,17 +163,32 @@ async function readSubagents(bridge: Callable, sessionId: string): Promise<Read<
 async function readPlan(
   bridge: Callable,
   sessionId: string,
-): Promise<{ plan: Read<readonly PlanEntry[] | undefined>; partial: boolean }> {
+  stopped: () => boolean,
+): Promise<{ plan: Read<readonly PlanEntry[] | undefined>; partial: boolean; stale: boolean }> {
   let cursor: string | undefined;
   for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
+    // **The frame is gone, so the walk stops.** Nothing will draw the answer, and the request would
+    // cross the bridge for a document that has been torn down. Checked before every page rather than
+    // once around the loop: the interesting moment is *between* two pages, which is exactly when a
+    // reader closes the card.
+    if (stopped()) return { plan: { ok: true, value: undefined }, partial: false, stale: false };
     const answer = await call(bridge, READ_METHODS[1], cursor === undefined ? { sessionId } : { sessionId, cursor });
-    if (!answer.ok) return { plan: answer as Read<never>, partial: false };
-    const found = planFromPage(answer.value);
-    if (found !== undefined) return { plan: { ok: true, value: found }, partial: false };
-    const next = nextPage(answer.value);
-    // `hasMore` false with no cursor is the start of the conversation: the answer is complete.
-    if (next === undefined) return { plan: { ok: true, value: undefined }, partial: false };
-    cursor = next.cursor;
+    if (!answer.ok) return { plan: answer as Read<never>, partial: false, stale: false };
+    const read = planFromPage(answer.value);
+    // **An unreadable page is not an absence.** It reaches the panel as a failure, because "this
+    // build cannot read the answer" and "the session has no plan" are different claims and only one
+    // of them is true. Without this the walk would treat a page it did not understand as the start
+    // of the conversation and state the absence with total confidence.
+    if (read === undefined) return { plan: { ok: false, reason: "unreadable" }, partial: false, stale: false };
+    // **A stale page stops the walk too.** Its plan may be superseded, so an earlier page cannot
+    // improve on it — but the doubt is the *host's clamp*, not this panel's budget, and the two are
+    // reported separately.
+    if (read.kind === "plan-stale") return { plan: { ok: true, value: read.entries }, partial: false, stale: true };
+    if (read.kind === "plan") return { plan: { ok: true, value: read.entries }, partial: false, stale: false };
+    // `end` is the start of the conversation — the one case where "there is no plan" is earned.
+    if (read.kind === "end") return { plan: { ok: true, value: undefined }, partial: false, stale: false };
+    cursor = read.cursor;
   }
-  return { plan: { ok: true, value: undefined }, partial: true };
+  // Out of pages with no plan found: there may be one further back, and the panel says so.
+  return { plan: { ok: true, value: undefined }, partial: true, stale: false };
 }

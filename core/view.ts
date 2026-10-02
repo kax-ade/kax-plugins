@@ -53,6 +53,7 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     noPlan: "This session has no plan.",
     planRefused: "The plan of this session could not be read.",
     planPartial: "The session's history was not read to the start, so an older plan may exist.",
+    planStale: "This plan may have been superseded: the host dropped events from the page it was read from.",
     notBound: "This section is not bound to a session yet.",
     unreadable: "The host answered with a shape this section cannot read.",
     statusRunning: "running",
@@ -73,6 +74,7 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     noPlan: "此会话没有计划。",
     planRefused: "无法读取此会话的计划。",
     planPartial: "未读取到此会话历史的最前面，可能还有更早的计划。",
+    planStale: "此计划可能已被取代：宿主机在返回该页时丢弃了部分事件。",
     notBound: "此区块尚未绑定到会话。",
     unreadable: "宿主机返回了本区块无法读取的数据结构。",
     statusRunning: "运行中",
@@ -156,7 +158,8 @@ export class CoreView {
     }
     this.loading = true;
     try {
-      const data = await readCore(this.bridge, this.sessionId);
+      // The frame's own liveness, so a walk in flight stops when the section is torn down.
+      const data = await readCore(this.bridge, this.sessionId, { stopped: () => this.disposed });
       if (this.disposed) return;
       this.data = data;
       this.render();
@@ -274,20 +277,25 @@ export class CoreView {
     }
     const entries = data.plan.value;
     /*
-      **Absent rather than empty.** A plan with no entries is the protocol's "the plan is now
-      empty", and the built-in section draws nothing at all for it — an empty checklist would be a
-      line of chrome saying nothing.
-
-      **And the partial note belongs here, not only under a drawn plan.** The bound is hit precisely
-      when no plan was found, so a note drawn only beside a plan would be unreachable in the one
-      case it exists for: "there is no plan" and "the history was not read to the start" are
-      different claims, and it is the second that is true when the walk ran out of pages. An
-      earlier version returned here first and drew a bare "no plan" for a session nobody had
-      finished reading — a claim the panel is not entitled to make.
+      **Three outcomes, and they say three different things.** The host's page can hold a plan, hold
+      an empty plan, or hold neither — and `planPartial` separates the last into "the session has
+      none" from "this panel did not read far enough to know".
     */
-    if (entries === undefined || entries.length === 0) {
-      this.root.append(this.line(document, "core-muted", this.t("noPlan")));
-      if (data.planPartial) this.root.append(this.line(document, "core-note", this.t("planPartial")));
+    if (entries !== undefined && entries.length === 0) {
+      // `entries: []` is the protocol's *the plan is now empty* — a state the agent reported, not an
+      // absence to explain. The built-in section draws nothing at all for it, and a heading over an
+      // empty list would be chrome saying nothing. Removing the heading is why this is checked
+      // before the rest of the body is appended.
+      this.root.querySelector('[data-testid="core-heading-plan"]')?.remove();
+      return;
+    }
+    if (entries === undefined) {
+      /*
+        **No plan, and the two reasons are not the same claim.** Past the page bound the panel does
+        not know whether one exists, so it must not say "there is no plan" — an earlier version drew
+        both sentences together, which reads as certainty and hedge at once.
+      */
+      this.root.append(this.line(document, "core-muted", this.t(data.planPartial ? "planPartial" : "noPlan")));
       return;
     }
     const done = entries.filter((entry) => entry.status === "completed").length;
@@ -303,6 +311,7 @@ export class CoreView {
     const current = entries.findIndex((entry) => entry.status === "in_progress");
     entries.forEach((entry, index) => list.append(this.planRow(document, entry, index === current)));
     this.root.append(list);
+    if (data.planStale) this.root.append(this.line(document, "core-note", this.t("planStale")));
   }
 
   private planRow(document: Document, entry: PlanEntry, isCurrent: boolean): HTMLElement {
@@ -339,6 +348,18 @@ export class CoreView {
     el.className = className;
     el.textContent = text;
     return el;
+  }
+
+  /**
+   * The frame could not start at all: the handshake never landed, or a read threw where this panel
+   * promised it would not. Drawn rather than left to the console, because a blank section is the one
+   * outcome a reader cannot tell from "there is nothing to show".
+   */
+  showFailure(): void {
+    if (this.disposed) return;
+    const document = this.root.ownerDocument;
+    this.root.replaceChildren();
+    this.root.append(this.line(document, "core-error", this.t("planRefused")));
   }
 
   dispose(): void {
