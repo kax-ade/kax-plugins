@@ -17,6 +17,16 @@ Three calls over the bridge, each with the session the host bound the frame to:
 | `plugin.data.vcs.remote` | `gh`'s open pull requests for the branch | the `gh` CLI, on the machine |
 | `plugin.data.sessions.events` | the session's own `pr` records | the session's transcript |
 
+Each call resolves to the **reader's value, bare** — there is no `{ok, value}` envelope, and a
+refusal arrives as a rejected promise rather than as a status field. That is the contract
+gear-cadre's `workbench/pluginDataSeam.test.ts` pins across a real `MessageChannel`; a frame that
+unwraps an envelope reads nothing at all, which is what `#1116` was.
+
+`vcs.summary` answers with the daemon's `VcsSummaryResult`, so the repository is **nested under
+`repo`** (`answer.repo.branch`, `answer.repo.changes`, `answer.repo.commits`). `notRepo` and `error`
+sit beside `repo` on the answer itself, and they are different facts: the first is the session not
+being in a repository, the second is `git` running and failing.
+
 The manifest declares `panel`, `data:git` and `data:sessions`. The frame never sees a path, never
 runs a command and never writes; a method outside the declaration is refused by the host.
 
@@ -65,6 +75,25 @@ wider sandbox.
 The URL is still checked before it is drawn: a session's own record is validated by the protocol,
 but `gh`'s `url` is a plain string from a remote configured by whoever cloned the repository, so the
 scheme is checked here, and a `javascript:` or `file:` URL is not shown at all.
+
+## The commits by this chat, and the branch's history behind them
+
+The section leads with **the commits this chat made** — the daemon reads them off the session's own
+transcript, so a commit made by hand or by an IDE is not claimed — under the heading "Commits by this
+chat". The branch's own history follows, folded behind a disclosure.
+
+Three states, and each says what it is:
+
+| `sessionCommits` | heading | what an empty list says |
+|---|---|---|
+| present, `sessionCommitsComplete: true` | Commits by this chat | "This chat has not committed on this branch" |
+| present, flag false or absent | Commits by this chat | "No commits by this chat were found" |
+| absent (an older daemon, no transcript) | Commits | the branch's history, and nothing about this chat |
+
+A **partial search says so even when it found commits** — a short list is as much a hedge as an empty
+one — and the sentence names no cause, because the transcript window, the branch walk and the reply
+cap are three different bounds and the panel cannot tell which one it hit. "Has not committed" is a
+claim the search has to have **earned**; without `sessionCommitsComplete` the panel will not make it.
 
 ## History is walked, not sampled
 

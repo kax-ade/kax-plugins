@@ -73,3 +73,43 @@ body {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* The commit rows, and the branch's history behind its disclosure. */
+.git-panel-commits { display: flex; flex-direction: column; gap: 1px; }
+
+.git-panel-commit-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+/* The subject takes the row and truncates; a commit subject is a sentence and the row is one line. */
+.git-panel-commit-subject {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-panel-commit-sha {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--git-panel-muted);
+}
+
+/*
+  The branch's history, folded. `summary` is the disclosure's own label, so it carries the count and
+  gets the affordance rather than an extra element beside it.
+*/
+.git-panel-branch-history { display: flex; flex-direction: column; gap: 1px; }
+
+.git-panel-branch-history-toggle {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--git-panel-muted);
+}
+
+.git-panel-branch-history-toggle:hover { color: var(--git-panel-fg); }
