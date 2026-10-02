@@ -25,7 +25,7 @@
 
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
 import { ghSilentWithSessionPrs, reconcilePrs, type GitAnswers } from "./model.js";
-import type { RepoSummary, SessionPrEvent } from "./contract.js";
+import { forgeAnswered, isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RepoSummary, type SessionPrEvent } from "./contract.js";
 
 /** The three bridge methods this panel reads. Named as constants so a test can assert the set. */
 export const READ_METHODS = ["plugin.data.vcs.summary", "plugin.data.vcs.remote", "plugin.data.sessions.events"] as const;
@@ -40,10 +40,21 @@ export const READ_METHODS = ["plugin.data.vcs.summary", "plugin.data.vcs.remote"
  */
 type Read = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
+/**
+ * Read one `plugin.data.*` method.
+ *
+ * # The contract: the value resolves bare, a refusal rejects
+ *
+ * `bridge.call` resolves the reader's own value — no `{ok, value}` envelope, which no host path
+ * produces — and **rejects** on a refusal (`cadre-plugin-bridge.error`) or a timeout. So the
+ * `catch` is not a safety net around a decoding step: it is the *only* signal that a read failed,
+ * and a resolved `undefined` is "the host answered with nothing", not "the read was refused". An
+ * earlier version tested a resolved `envelope?.ok === true` here, which is `false` for every reply
+ * the host sends — so every read was drawn as a failure (#1116).
+ */
 async function read(bridge: Pick<CadreBridge, "call">, method: string, params: unknown): Promise<Read> {
   try {
-    const envelope = (await bridge.call(method, params)) as { ok?: boolean; value?: unknown } | undefined;
-    return envelope?.ok === true ? { ok: true, value: envelope.value } : { ok: false };
+    return { ok: true, value: await bridge.call(method, params) };
   } catch {
     // A refusal, a timeout or an unreachable machine. The panel keeps drawing what *did* answer.
     return { ok: false };
@@ -121,10 +132,16 @@ export class GitPanelView {
         remote: remote.ok ? (remote.value as GitAnswers["remote"]) : undefined,
         sessionPrs: history.prs,
       };
+      // **The forge answering, not the bridge resolving.** A resolved `vcs.remote` call only means
+      // the daemon replied — which it does just as readily when it is saying `gh` is not installed.
+      // Passing `remote.ok` here made "No pull requests." a confirmed absence for a forge that was
+      // never reached, and it was only ever unreachable before because the envelope bug drew every
+      // read as a failure (#1116).
+      const answered = remote.ok && forgeAnswered(remote.value);
       // `gh` failing to answer at all is the same uncertainty as `gh` reporting itself unavailable:
       // a session-only row cannot then be read as closed, so the hedge covers both.
-      const ghSilent = ghSilentWithSessionPrs(answers) || (!remote.ok && history.prs.length > 0);
-      this.render(reconcilePrs(answers), summary, remote.ok, history, ghSilent);
+      const ghSilent = ghSilentWithSessionPrs(answers) || (!answered && history.prs.length > 0);
+      this.render(reconcilePrs(answers), summary, answered, history, ghSilent);
     } finally {
       this.loading = false;
     }
@@ -146,8 +163,23 @@ export class GitPanelView {
       const answer = await read(this.bridge, READ_METHODS[2], cursor === undefined ? { sessionId } : { sessionId, cursor });
       if (this.disposed) return { prs, ok: true, complete: false };
       if (!answer.ok) return { prs, ok: page > 0, complete: false };
+      const value = answer.value as { hasMore?: unknown; cursor?: unknown; error?: unknown; skipped?: unknown } | undefined;
+      /*
+        **A page that carries an `error` is a failure, not an empty page.** `session.history`'s reply
+        has `error` for "the daemon could not read this window", and its `events` is empty then — so
+        without this the read would look like a clean "no PRs here" and the walk would stop on it.
+        The pages already read are kept, because they are real.
+      */
+      if (typeof value?.error === "string" && value.error.length > 0) return { prs, ok: page > 0, complete: false };
       prs.push(...prEventsOf(answer.value));
-      const value = answer.value as { hasMore?: unknown; cursor?: unknown } | undefined;
+      /*
+        **A clamped page is not the end of the history.** The bridge drops events that do not fit the
+        envelope and reports how many in `skipped`; those events are never handed to any caller, so a
+        `hasMore: false` beside a `skipped` means the page *looked* complete while events were lost.
+        Saying so is the point — the count is honest, and reading it as "no more PRs" would turn a
+        dropped page into a confirmed absence.
+      */
+      if (value?.skipped !== undefined) return { prs, ok: true, complete: false };
       if (value?.hasMore !== true || typeof value.cursor !== "string") return { prs, ok: true, complete: true };
       cursor = value.cursor;
     }
@@ -161,7 +193,10 @@ export class GitPanelView {
     history: { ok: boolean; complete: boolean } | undefined,
     ghSilent: boolean,
   ): void {
-    const summary = summaryRead?.ok === true ? (summaryRead.value as RepoSummary | undefined) : undefined;
+    // **`repo`, one level down.** `vcs.summary` answers with the daemon's `VcsSummaryResult`, whose
+    // repository is nested under `repo` — reading `branch`/`changes`/`commits` off the answer
+    // itself yields `undefined` for all of them, which is what the first version of this frame did.
+    const summary = summaryRead?.ok === true ? summaryOf(summaryRead.value) : undefined;
     const document = this.root.ownerDocument;
     this.root.replaceChildren();
 
@@ -170,8 +205,17 @@ export class GitPanelView {
       this.root.append(this.line(document, "git-panel-muted", "This section is not bound to a session yet."));
     } else if (!summaryRead.ok) {
       this.root.append(this.line(document, "git-panel-error", "Could not read this session's git information."));
-    } else if (summary === undefined || (summary as { notRepo?: unknown }).notRepo === true) {
-      this.root.append(this.line(document, "git-panel-muted", "This session is not in a git repository."));
+    } else if (summary === undefined) {
+      // **Three ways to have no repository, and only one of them is an absence.** `notRepo` is the
+      // daemon saying `git rev-parse` answered no — a fact about the session. An `error` is `git`
+      // running *and failing*, which is a fact about the machine. An answer that is neither and
+      // carries no `repo` is the daemon having nothing to say. Drawing all three as "not a git
+      // repository" would report a broken `git` as a confirmed absence, which is the same class of
+      // mistake the envelope bug made at the other end.
+      this.root.append(this.line(document, isNotRepo(summaryRead.value) ? "git-panel-muted" : "git-panel-error",
+        isNotRepo(summaryRead.value)
+          ? "This session is not in a git repository."
+          : "Could not read this session's git information."));
     } else {
       const head = summary.detachedSha !== undefined
         ? `detached at ${summary.detachedSha}`
@@ -188,6 +232,11 @@ export class GitPanelView {
         ));
       }
     }
+
+    // The commits this chat made, and the branch's history behind it (#1157 bug 2). Drawn whenever
+    // the daemon could say which are the chat's, which is a question about the transcript rather
+    // than about `gh`.
+    this.commits(document, summary);
 
     // The pull requests, each row marked with the source that asserted it.
     this.root.append(this.heading(document, "Pull requests"));
@@ -227,8 +276,20 @@ export class GitPanelView {
       row.append(this.line(document, "git-panel-pr-source", sourceText(pr.sources)));
       this.root.append(row);
     }
-    if (history !== undefined && history.ok && !history.complete) {
-      this.root.append(this.line(document, "git-panel-note", "Only this session's recent history was read for pull requests."));
+    /*
+      **The history's own state, said whether or not `gh` gave rows.** The empty-list sentence above
+      covers only the case where there are no rows at all; a session whose history could not be read
+      still shows `gh`'s open pull requests, and without this it would say nothing about the ones it
+      could not reach — so a merged PR this session opened would simply be missing, silently.
+    */
+    if (history !== undefined && !(history.ok && history.complete)) {
+      this.root.append(this.line(
+        document,
+        "git-panel-note",
+        history.ok
+          ? "Only this session's recent history was read for pull requests."
+          : "This session's own pull requests could not be read, so some may be missing.",
+      ));
     }
     if (ghSilent) {
       // The hedge, and the reason the two sources are marked rather than merged: with `gh` silent, a
@@ -239,6 +300,112 @@ export class GitPanelView {
         `The forge could not be asked, so a pull request from this session may be open or closed.`,
       ));
     }
+  }
+
+  /**
+   * The commits this chat made, and the branch's history behind it — the built-in's section, in the
+   * frame's own DOM (#1157 bug 2).
+   *
+   * # Three states, and each says what it is
+   *
+   * - **The daemon read the transcript** (`sessionCommits` present): the heading is "Commits by this
+   *   chat" and the rows are exactly those — possibly none, which is said **in words** rather than
+   *   by quietly showing the branch instead.
+   * - **It could not** (an older daemon, a vendor without a transcript): the heading is titled for
+   *   what it then shows — the branch's history — so nothing on screen claims those are this chat's.
+   * - Either way the branch's own history follows, behind a `<details>` disclosure.
+   *
+   * # "Has not committed" is a claim the search has to have earned
+   *
+   * An empty list means "the chat made no commit here" **only** when `sessionCommitsComplete` says
+   * the search was exhaustive — the transcript read to its start *and* the branch walked to its end.
+   * With the flag false an empty list means only that nothing was *found*, and saying otherwise is
+   * the confident wrong answer this section exists to avoid. The two sentences are different on
+   * screen (`noSessionCommitsFound` vs `noSessionCommits`), and a partial search says so even when
+   * it did find commits — the list may be short, not just absent.
+   *
+   * # A `<details>` rather than the host's disclosure button
+   *
+   * The built-in folds the branch history with a React-controlled button; a frame is a plain
+   * document with no component tree, and `<details>` is the element the platform already gives for
+   * this. It is keyboard-operable and accessible with no script, which is what a sandboxed frame
+   * wants.
+   */
+  private commits(document: Document, summary: RepoSummary | undefined): void {
+    if (summary === undefined) return;
+    const mine = summary.sessionCommits;
+    if (mine === undefined) {
+      // The daemon could not say which are this chat's, so the heading names whose they are.
+      const branch = summary.commits ?? [];
+      this.root.append(this.heading(document, "Commits"));
+      if (branch.length === 0) {
+        this.root.append(this.line(document, "git-panel-muted", "No commits yet."));
+        return;
+      }
+      this.root.append(this.commitList(document, branch, "git-panel-commit"));
+      return;
+    }
+
+    this.root.append(this.heading(document, "Commits by this chat"));
+    if (mine.length === 0) {
+      // The two sentences, and the flag that picks between them. See this method's doc comment.
+      this.root.append(this.line(
+        document,
+        "git-panel-muted",
+        searchWasExhaustive(summary)
+          ? "This chat has not committed on this branch."
+          : "No commits by this chat were found.",
+      ));
+    } else {
+      this.root.append(this.commitList(document, mine, "git-panel-session-commit"));
+    }
+    // **Drawn for a short list as well as an empty one**, and worded to claim no cause: the search
+    // may have missed a commit because the transcript was not read to its start, because a sha fell
+    // outside the daemon's branch window, or because the list hit its cap. The panel cannot tell
+    // which, and the sentence says none of them.
+    if (!searchWasExhaustive(summary)) {
+      this.root.append(this.line(
+        document,
+        "git-panel-note",
+        "The search was not exhaustive, so a commit by this chat may be missing. A merge it ran is not counted either.",
+      ));
+    }
+
+    const branch = summary.commits ?? [];
+    if (branch.length === 0) return;
+    // A count in the summary, and the rows themselves behind it — the built-in's "Branch history
+    // (N commits)", whose truncation has its own wording so the two caps are never conflated.
+    const details = document.createElement("details");
+    details.className = "git-panel-branch-history";
+    const summaryEl = document.createElement("summary");
+    summaryEl.className = "git-panel-branch-history-toggle";
+    summaryEl.textContent = summary.commitsTruncated === true
+      ? `Branch history (latest ${branch.length})`
+      : `Branch history (${branch.length} commit${branch.length === 1 ? "" : "s"})`;
+    details.append(summaryEl, this.commitList(document, branch, "git-panel-commit"));
+    this.root.append(details);
+  }
+
+  /** One row per commit: its subject, and its abbreviated sha. */
+  private commitList(document: Document, commits: readonly Commit[], rowClass: string): HTMLElement {
+    const list = document.createElement("div");
+    list.className = "git-panel-commits";
+    for (const commit of commits) {
+      const row = document.createElement("div");
+      row.className = `git-panel-commit-row ${rowClass}`;
+      const subject = document.createElement("span");
+      subject.className = "git-panel-commit-subject";
+      subject.textContent = commit.subject;
+      // The full subject as a tooltip, because the row truncates it: a commit subject is a sentence
+      // and the row is one line.
+      subject.title = commit.subject;
+      const sha = document.createElement("span");
+      sha.className = "git-panel-commit-sha";
+      sha.textContent = commit.shortSha;
+      row.append(subject, sha);
+      list.append(row);
+    }
+    return list;
   }
 
   private heading(document: Document, text: string): HTMLElement {
