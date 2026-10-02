@@ -70,14 +70,13 @@ export interface PlanEntry {
   readonly priority?: string;
 }
 
-/** A page of `plugin.data.sessions.events`, whose events are the vendor's own records. */
-export interface HistoryPage {
-  readonly events?: readonly HistoryEvent[];
-  /** Feed back as `cursor` to page further back. Opaque, and absent at the start of the file. */
-  readonly cursor?: string;
-  readonly hasMore?: boolean;
-}
-
+/**
+ * One event of a `plugin.data.sessions.events` page.
+ *
+ * Only the two fields this frame reads. A page is the daemon's own transcript page, whose events are
+ * the *vendor's* records, and widening this type to describe one would be claiming knowledge of a
+ * shape this panel has no business depending on.
+ */
 export interface HistoryEvent {
   readonly event?: { readonly kind?: string; readonly data?: unknown };
 }
@@ -128,9 +127,9 @@ export const MAX_EVENT_PAGES = 5;
  * never understood; an unreadable answer is not evidence of an absence.
  */
 export type PageRead =
-  | { readonly kind: "plan"; readonly entries: readonly PlanEntry[] }
-  | { readonly kind: "more"; readonly cursor: string }
-  | { readonly kind: "end" }
+  | { readonly kind: "plan"; readonly entries: readonly PlanEntry[]; readonly clamped: boolean }
+  | { readonly kind: "more"; readonly cursor: string; readonly clamped: boolean }
+  | { readonly kind: "end"; readonly clamped: boolean }
   /**
    * A page that holds a plan, and **cannot be trusted to hold the newest one**.
    *
@@ -144,7 +143,7 @@ export type PageRead =
    * entries travel — an older plan is closer to the truth than no plan — and the frame says they may
    * be stale rather than presenting them as current.
    */
-  | { readonly kind: "plan-stale"; readonly entries: readonly PlanEntry[] };
+  | { readonly kind: "plan-stale"; readonly entries: readonly PlanEntry[]; readonly clamped: true };
 
 /**
  * Read one page for a plan, or `undefined` when the page is not a shape this frame can read.
@@ -182,24 +181,34 @@ export function planFromPage(page: unknown): PageRead | undefined {
     }
     newest = entries;
   }
+  /*
+    **Whether the host clamped *this page*, computed once and attached to whichever outcome it is.**
+    A clamp drops events from the tail, so its doubt does not belong only to a page that kept a plan:
+    a page that kept none has dropped *more*, and a page that reached the start of the conversation
+    after dropping some cannot honestly report an absence. Reporting it here is what lets the walk
+    accumulate it — an earlier version computed it only inside the plan branch, so a clamped page
+    with no plan lost the fact entirely (found in review).
+  */
+  const skipped = (page as { skipped?: unknown }).skipped;
+  const clamped = typeof skipped === "number" && skipped > 0;
+
   if (newest !== undefined) {
     // `skipped` is the only signal, and it is honest about being incomplete: it counts events the
-    // clamp passed over, and *any* of them may have been a newer plan. So a page that reports one
-    // yields a plan the frame will label rather than trust.
-    const skipped = (page as { skipped?: unknown }).skipped;
-    return typeof skipped === "number" && skipped > 0
-      ? { kind: "plan-stale", entries: newest }
-      : { kind: "plan", entries: newest };
+    // clamp passed over, and *any* of them may have been a newer plan.
+    return clamped ? { kind: "plan-stale", entries: newest, clamped: true } : { kind: "plan", entries: newest, clamped: false };
   }
   const hasMore = (page as { hasMore?: unknown }).hasMore;
   const cursor = (page as { cursor?: unknown }).cursor;
-  // **`hasMore` without a usable cursor is a contradiction, and the walk must not read it as the
-  // end.** It is a page that said there is more and then did not say how to reach it — so the frame
-  // cannot tell whether a plan exists behind it, and says so rather than claiming none.
-  if (hasMore === true) return typeof cursor === "string" && cursor.length > 0 ? { kind: "more", cursor } : undefined;
+  // **`hasMore` true without a usable cursor is a contradiction, and the walk must not read it as
+  // the end.** It is a page that said there is more and then did not say how to reach it — so the
+  // frame cannot tell whether a plan exists behind it, and says so rather than claiming none.
+  if (hasMore === true) {
+    return typeof cursor === "string" && cursor.length > 0 ? { kind: "more", cursor, clamped } : undefined;
+  }
   // `hasMore` absent or false: the page is well-formed and it reached the start of the conversation,
-  // which is the one case where "the session has no plan" is an earned claim.
-  return hasMore === false || hasMore === undefined ? { kind: "end" } : undefined;
+  // which is the one case where "the session has no plan" is an earned claim — unless this page was
+  // clamped, which the caller folds in.
+  return hasMore === false || hasMore === undefined ? { kind: "end", clamped } : undefined;
 }
 
 /**

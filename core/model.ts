@@ -166,6 +166,17 @@ async function readPlan(
   stopped: () => boolean,
 ): Promise<{ plan: Read<readonly PlanEntry[] | undefined>; partial: boolean; stale: boolean }> {
   let cursor: string | undefined;
+  /*
+    **The clamp's doubt accumulates across the walk, and that is the whole of `clamped`.**
+
+    A page the host had to clamp may have dropped a *newer* plan than anything it kept — and the
+    doubt does not stay on that page. Reading further back cannot answer it, because the pages behind
+    it are older still: a plan found on page 2 is not the newest if page 1 dropped one. So a walk
+    that has seen any clamped page reports staleness for whatever it eventually returns, and a walk
+    that reaches the start of the conversation after a clamped page has **not** earned the right to
+    say "there is no plan" — the dropped events may have held one.
+  */
+  let clamped = false;
   for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
     // **The frame is gone, so the walk stops.** Nothing will draw the answer, and the request would
     // cross the bridge for a document that has been torn down. Checked before every page rather than
@@ -173,22 +184,26 @@ async function readPlan(
     // reader closes the card.
     if (stopped()) return { plan: { ok: true, value: undefined }, partial: false, stale: false };
     const answer = await call(bridge, READ_METHODS[1], cursor === undefined ? { sessionId } : { sessionId, cursor });
-    if (!answer.ok) return { plan: answer as Read<never>, partial: false, stale: false };
+    if (!answer.ok) return { plan: answer as Read<never>, partial: false, stale: clamped };
     const read = planFromPage(answer.value);
     // **An unreadable page is not an absence.** It reaches the panel as a failure, because "this
     // build cannot read the answer" and "the session has no plan" are different claims and only one
     // of them is true. Without this the walk would treat a page it did not understand as the start
     // of the conversation and state the absence with total confidence.
-    if (read === undefined) return { plan: { ok: false, reason: "unreadable" }, partial: false, stale: false };
-    // **A stale page stops the walk too.** Its plan may be superseded, so an earlier page cannot
-    // improve on it — but the doubt is the *host's clamp*, not this panel's budget, and the two are
-    // reported separately.
-    if (read.kind === "plan-stale") return { plan: { ok: true, value: read.entries }, partial: false, stale: true };
-    if (read.kind === "plan") return { plan: { ok: true, value: read.entries }, partial: false, stale: false };
-    // `end` is the start of the conversation — the one case where "there is no plan" is earned.
-    if (read.kind === "end") return { plan: { ok: true, value: undefined }, partial: false, stale: false };
+    if (read === undefined) return { plan: { ok: false, reason: "unreadable" }, partial: false, stale: clamped };
+    // **The page's own clamp, whatever the page turned out to be.** Not only where a plan survived:
+    // a page that kept no plan dropped more, and one that reached the start after dropping events
+    // cannot support an absence either.
+    if (read.clamped) clamped = true;
+    if (read.kind === "plan" || read.kind === "plan-stale") {
+      return { plan: { ok: true, value: read.entries }, partial: false, stale: clamped };
+    }
+    // `end` is the start of the conversation. It is the one case where "the session has no plan" is
+    // earned — **unless** a page on the way here was clamped, in which case the events that went may
+    // have held one, and the honest answer is uncertainty rather than absence.
+    if (read.kind === "end") return { plan: { ok: true, value: undefined }, partial: false, stale: clamped };
     cursor = read.cursor;
   }
   // Out of pages with no plan found: there may be one further back, and the panel says so.
-  return { plan: { ok: true, value: undefined }, partial: true, stale: false };
+  return { plan: { ok: true, value: undefined }, partial: true, stale: clamped };
 }

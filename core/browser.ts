@@ -14,19 +14,41 @@ import "./browser.css";
  * onto this document as custom properties, so the section is repainted by the theme engine instead
  * of carrying a snapshot of a palette that was current when the frame opened.
  *
- * **Both failures are terminal and both are drawn.** `connect()` rejects when the handshake never
- * arrives — a frame whose host went away before it could bind — and `refresh()` can reject with a
- * programming error this panel did not anticipate. Either would otherwise be an unhandled rejection
- * in a document nobody can see a console for, so both end in the same place: the section's own
- * failure line, which is the one thing a reader can act on.
+ * # Teardown is recorded before there is anything to tear down
+ *
+ * A frame can be hidden before its handshake lands — the reader closes the card while the port is
+ * still coming — and `pagehide` fires for the document either way. A handler that only disposed
+ * `view` would do nothing at that moment and then be removed, so the `connect()` continuation would
+ * go on to install theme handling, build the view and start two reads **for a frame that is already
+ * gone**. The `torn` flag is checked on both paths instead, because the window between `connect()`
+ * resolving and the view existing is exactly the one this is for.
+ *
+ * # Both failures are terminal, and both are drawn
+ *
+ * `connect()` rejects when the handshake never arrives; `refresh()` can reject with something this
+ * panel did not anticipate. Either would otherwise be an unhandled rejection in a document nobody
+ * can read a console from, so both end in the section's own failure line — and that line is view
+ * *state*, so a later redraw (a locale push) does not wipe it.
  */
 const bridge = new CadreBridge({ label: "Core", callTimeoutMs: 20_000 });
 let view: CoreView | undefined;
-window.addEventListener("pagehide", () => view?.dispose(), { once: true });
+let torn = false;
+
+window.addEventListener(
+  "pagehide",
+  () => {
+    torn = true;
+    view?.dispose();
+  },
+  { once: true },
+);
 
 void bridge
   .connect()
   .then(() => {
+    // The document is already hidden: nothing will draw, so nothing is read and no listener is
+    // installed on a port that is about to close.
+    if (torn) return undefined;
     followHostTheme(bridge);
     view = new CoreView(document.body, bridge, bridge.sessionId, bridge.locale);
     return view.refresh();
@@ -35,6 +57,7 @@ void bridge
     // A frame that never bound, or a read that threw where this panel promised it would not. The
     // host draws its own placeholder for the states it can name; what this adds is a body that says
     // something rather than a blank box for the states it cannot.
+    if (torn) return;
     if (view !== undefined) view.showFailure();
     else document.body.textContent = "This section could not start.";
   });

@@ -29,7 +29,7 @@ answered these questions against the source (#1160):
 
 | surface | what you see | why |
 |---|---|---|
-| **Subagents** | live, complete | `plugin.data.sessions.subagents` joins the child's roster row to the live `subagent` fold, so status, activity, tool count, tokens and duration are current rather than a snapshot. |
+| **Subagents** | complete, **as of when the section opened** | `plugin.data.sessions.subagents` joins the child's roster row to the live `subagent` fold, so status, activity, tool count, tokens and duration are current at the moment of the read rather than a stale snapshot. |
 | **Plan** | drawn when there is one, **and it may be stale** | reachable as a `plan` event through `sessions.events` — but see below. |
 | **Loop** | **nothing. Ever.** | there is no read for it in any build. |
 
@@ -73,6 +73,20 @@ A **goal** is the same shape of gap one step further out: the `goal` event kind 
 So the section draws no loop heading, because a heading over nothing would imply a capability this
 build does not have. The reason is recorded in the code (`LOOP_IS_UNREACHABLE` in `model.ts`),
 asserted by a test, and stated here rather than left as a silently missing feature.
+
+### It is a snapshot, not a live view
+
+**The section reads once, when the host mounts it, and does not update itself.** That is a limit of
+the API rather than a choice: `plugin.data.*` is request/response — the design says so in as many
+words ("P2 is request/response only, which is also why live updates are the client's own
+`window`-style notification rather than a push") — and there is no subscription, no change event and
+no host affordance for a frame to ask to be refreshed. So a running agent's elapsed time freezes at
+the moment the read landed, and an agent that finishes after the frame opened still reads as running
+until the host rebuilds the frame (a collapse and re-expand, or reopening the card).
+
+The data *is* current per read: the host joins the live fold, so a read taken now is right now. The
+gap is between reads. A refresh button would need a method that does not exist; saying so is better
+than a control that quietly does nothing.
 
 ### The plan is Claude-only today
 

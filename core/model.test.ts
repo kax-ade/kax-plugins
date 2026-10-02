@@ -130,7 +130,7 @@ test("the newest plan in a page wins, and an empty plan is a plan", async () => 
       { event: { kind: "plan", data: { entries: [] } } },
     ],
   };
-  assert.deepEqual(planFromPage(page), { kind: "plan", entries: [] });
+  assert.deepEqual(planFromPage(page), { kind: "plan", entries: [], clamped: false });
 });
 
 test("a clamped page's plan is marked stale rather than presented as current", async () => {
@@ -145,6 +145,7 @@ test("a clamped page's plan is marked stale rather than presented as current", a
   assert.deepEqual(planFromPage(page), {
     kind: "plan-stale",
     entries: [{ content: "superseded", status: "pending" }],
+    clamped: true,
   });
 });
 
@@ -159,9 +160,12 @@ test("an unreadable page is refused, not read as the end of the conversation", a
 });
 
 test("a well-formed page with no plan reports the end of the conversation", async () => {
-  assert.deepEqual(planFromPage({ events: [], hasMore: false }), { kind: "end" });
-  assert.deepEqual(planFromPage({ events: [] }), { kind: "end" });
-  assert.deepEqual(planFromPage({ events: [], hasMore: true, cursor: "c1" }), { kind: "more", cursor: "c1" });
+  assert.deepEqual(planFromPage({ events: [], hasMore: false }), { kind: "end", clamped: false });
+  assert.deepEqual(planFromPage({ events: [] }), { kind: "end", clamped: false });
+  assert.deepEqual(planFromPage({ events: [], hasMore: true, cursor: "c1" }), { kind: "more", cursor: "c1", clamped: false });
+  // And a clamped page reports it on every outcome, not only where a plan survived -- which is what
+  // lets the walk accumulate the doubt across pages.
+  assert.deepEqual(planFromPage({ events: [], hasMore: false, skipped: 2 }), { kind: "end", clamped: true });
 });
 
 test("a plan whose entries are not an array is skipped, leaving the last good plan standing", async () => {
@@ -322,4 +326,49 @@ test("running rows come first, and ordering is stable for the rest", () => {
     row({ sessionId: "c", status: "completed" }),
   ]);
   assert.deepEqual(ordered.map((r) => r.sessionId), ["b", "a", "c"]);
+});
+
+test("clamp doubt carries across pages, so an older page's plan is not called current", () => {
+  // **The cross-page case, and the reason the flag is accumulated rather than per-page.** Page one
+  // was clamped and kept no plan, so the host dropped events — and any of them may have been a newer
+  // plan than the one page two holds. Reading further back cannot answer that: pages behind are
+  // older still. A walk that has seen a clamp reports staleness for whatever it returns.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: { queue: [
+      { events: [{ event: { kind: "tool_call", data: {} } }], hasMore: true, cursor: "c1", skipped: 1 },
+      { events: [{ event: { kind: "plan", data: { entries: [{ content: "older", status: "pending" }] } } }], hasMore: false },
+    ] },
+  });
+  return readCore(bridge, SESSION).then((data) => {
+    assert.equal(data?.plan.ok, true);
+    // Drawn — an older plan beats none — and labelled, because it may have been superseded.
+    assert.equal(data?.planStale, true);
+  });
+});
+
+test("a clamp on the way to the start of the conversation prevents a claimed absence", () => {
+  // Reaching `end` is normally the one case where "this session has no plan" is earned. It is not
+  // earned after a clamped page: the dropped events may have held one, so the panel reports
+  // uncertainty (partial) rather than an absence it cannot support.
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[1]]: { queue: [
+      { events: [], hasMore: true, cursor: "c1", skipped: 2 },
+      { events: [], hasMore: false },
+    ] },
+  });
+  return readCore(bridge, SESSION).then((data) => {
+    assert.equal(data?.plan.ok, true);
+    assert.equal(data?.planStale, true, "the dropped events may have held a plan");
+  });
+});
+
+test("an unclamped walk still earns a clean absence", () => {
+  // The other side, so the flag cannot be true unconditionally.
+  const bridge = fakeBridge({ [READ_METHODS[0]]: [], [READ_METHODS[1]]: { events: [], hasMore: false } });
+  return readCore(bridge, SESSION).then((data) => {
+    assert.equal(data?.planStale, false);
+    assert.equal(data?.planPartial, false);
+  });
 });

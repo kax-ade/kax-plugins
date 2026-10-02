@@ -374,7 +374,9 @@ test("a page the frame cannot read is a failure, never a claimed absence", async
   });
   const { view, root } = mount(bridge);
   await view.refresh();
-  assert.match(root.textContent!, /could not be read/);
+  // The *shape* sentence, not the machine one: this failure is about what the host sent, and the
+  // two are different claims about different things.
+  assert.match(root.textContent!, /cannot read/);
   assert.doesNotMatch(root.textContent!, /has no plan/);
 });
 

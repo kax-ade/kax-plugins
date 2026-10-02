@@ -56,6 +56,8 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     planStale: "This plan may have been superseded: the host dropped events from the page it was read from.",
     notBound: "This section is not bound to a session yet.",
     unreadable: "The host answered with a shape this section cannot read.",
+    toolCalls: "{{count}} tools",
+    tokens: "{{count}} tokens",
     statusRunning: "running",
     statusDone: "done",
     statusFailed: "failed",
@@ -77,6 +79,8 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     planStale: "此计划可能已被取代：宿主机在返回该页时丢弃了部分事件。",
     notBound: "此区块尚未绑定到会话。",
     unreadable: "宿主机返回了本区块无法读取的数据结构。",
+    toolCalls: "{{count}} 次工具调用",
+    tokens: "{{count}} 个令牌",
     statusRunning: "运行中",
     statusDone: "已完成",
     statusFailed: "已失败",
@@ -115,6 +119,8 @@ export class CoreView {
   private readonly sessionId: string | undefined;
   private locale: Locale;
   private data: CoreData | undefined;
+  /** The frame could not start. Held as state so a redraw — a locale push, say — does not clear it. */
+  private failed = false;
   /** Which of the section's three states the reader is in. Local to the document; nothing reaches the host. */
   private view: SubagentsView = "default";
   private disposed = false;
@@ -177,6 +183,14 @@ export class CoreView {
     // The fold state survives a redraw: an unfold is a reader's decision about the section, not
     // about the data that happened to be on screen when they made it.
     this.root.replaceChildren();
+    // **Terminal, and drawn through the same path as everything else.** Setting it as state rather
+    // than writing the DOM once matters because `render()` runs again on a locale push: a failure
+    // painted directly would be wiped by the next redraw, leaving a blank section for a frame that
+    // never started.
+    if (this.failed) {
+      this.root.append(this.line(document, "core-error", this.t("planRefused")));
+      return;
+    }
     if (this.data === undefined && this.sessionId === undefined) {
       this.root.append(this.line(document, "core-muted", this.t("notBound")));
       return;
@@ -255,10 +269,16 @@ export class CoreView {
     word.className = "core-sr";
     word.textContent = group === "running" ? this.t("statusRunning") : group === "failed" ? this.t("statusFailed") : this.t("statusDone");
     li.append(word);
+    /*
+      **The live columns, in the card's own order.** `toolCalls`, `durationMs` and `totalTokens` all
+      come off the host's join with the live `subagent` fold (#1160), so they are current rather
+      than a snapshot — which is what makes them worth drawing at all.
+    */
     const meta = [
       row.activity,
+      row.toolCalls === undefined ? undefined : this.t("toolCalls", { count: row.toolCalls }),
       row.durationMs === undefined ? undefined : formatElapsed(row.durationMs),
-      row.totalTokens === undefined ? undefined : `${row.totalTokens}`,
+      row.totalTokens === undefined ? undefined : this.t("tokens", { count: row.totalTokens }),
     ].filter((part): part is string => part !== undefined && part !== "");
     if (meta.length > 0) {
       const aside = document.createElement("span");
@@ -272,7 +292,9 @@ export class CoreView {
   private renderPlan(document: Document, data: CoreData): void {
     this.root.append(this.heading(document, "plan", this.t("plan")));
     if (!data.plan.ok) {
-      this.root.append(this.line(document, "core-error", this.t("planRefused")));
+      // "The host answered with a shape I cannot read" and "the machine refused" are different
+      // failures, and the README promises the first one says so.
+      this.root.append(this.line(document, "core-error", this.t(data.plan.reason === "unreadable" ? "unreadable" : "planRefused")));
       return;
     }
     const entries = data.plan.value;
@@ -283,10 +305,13 @@ export class CoreView {
     */
     if (entries !== undefined && entries.length === 0) {
       // `entries: []` is the protocol's *the plan is now empty* — a state the agent reported, not an
-      // absence to explain. The built-in section draws nothing at all for it, and a heading over an
-      // empty list would be chrome saying nothing. Removing the heading is why this is checked
-      // before the rest of the body is appended.
+      // absence to explain. The built-in section draws nothing for it, and a heading over an empty
+      // list would be chrome saying nothing.
       this.root.querySelector('[data-testid="core-heading-plan"]')?.remove();
+      // **Unless the page was clamped.** Then "empty" may be an artefact of the host dropping the
+      // events that held a newer plan, and hiding it silently would present a guess as a fact. The
+      // caveat stays, and it is the whole of what is drawn.
+      if (data.planStale) this.root.append(this.line(document, "core-note", this.t("planStale")));
       return;
     }
     if (entries === undefined) {
@@ -357,9 +382,8 @@ export class CoreView {
    */
   showFailure(): void {
     if (this.disposed) return;
-    const document = this.root.ownerDocument;
-    this.root.replaceChildren();
-    this.root.append(this.line(document, "core-error", this.t("planRefused")));
+    this.failed = true;
+    this.render();
   }
 
   dispose(): void {
