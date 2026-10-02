@@ -148,6 +148,25 @@ export function isNotRepo(answer: unknown): boolean {
 }
 
 /**
+ * Whether the **forge answered at all** — the difference between "there are none" and "nobody asked".
+ *
+ * `gh` is best-effort: it may be absent, unauthenticated, or fail, and the daemon then reports
+ * `unavailable` (its list is empty *for a reason*) or `error`, with no `prs` at all. So `prs` being
+ * **an array** is the only thing that makes an empty list a fact: a reply carrying `unavailable` or
+ * `error` is a statement about the machine, and drawing "No pull requests." over it presents an
+ * unknown as a confirmed absence — the exact distinction this panel's two sources exist to keep.
+ *
+ * A resolved `vcs.remote` call is **not** the same question, and the reason this predicate exists: the
+ * bridge resolving only means the daemon replied, which it does just as readily when it is telling
+ * you `gh` could not be reached.
+ */
+export function forgeAnswered(answer: unknown): boolean {
+  if (answer === null || typeof answer !== "object") return false;
+  const remote = answer as { prs?: unknown; unavailable?: unknown; error?: unknown };
+  return Array.isArray(remote.prs) && remote.unavailable === undefined && remote.error === undefined;
+}
+
+/**
  * Whether the session-commit search was exhaustive.
  *
  * **`=== true`, not `!== false`.** The flag is optional on the wire, so an older daemon that sends
@@ -180,20 +199,6 @@ export interface PullRequest {
   readonly url?: string;
   /** `gh`'s answer for the branch, when it gave one. */
   readonly branch?: string;
-}
-
-/** The subset of `plugin.data.vcs.summary` this panel draws. */
-export interface RepoSummary {
-  readonly repoName?: string;
-  readonly branch?: string;
-  readonly detachedSha?: string;
-  readonly isWorktree?: boolean;
-  readonly ahead?: number;
-  readonly behind?: number;
-  readonly commits?: readonly { readonly sha: string; readonly shortSha: string; readonly subject: string; readonly author: string }[];
-  readonly commitsTruncated?: boolean;
-  readonly changes?: readonly { readonly path: string; readonly status: string; readonly added?: number; readonly removed?: number }[];
-  readonly changesTruncated?: boolean;
 }
 
 /** The subset of `plugin.data.vcs.remote` this panel draws. */

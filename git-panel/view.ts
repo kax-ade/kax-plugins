@@ -25,7 +25,7 @@
 
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
 import { ghSilentWithSessionPrs, reconcilePrs, type GitAnswers } from "./model.js";
-import { isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RepoSummary, type SessionPrEvent } from "./contract.js";
+import { forgeAnswered, isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RepoSummary, type SessionPrEvent } from "./contract.js";
 
 /** The three bridge methods this panel reads. Named as constants so a test can assert the set. */
 export const READ_METHODS = ["plugin.data.vcs.summary", "plugin.data.vcs.remote", "plugin.data.sessions.events"] as const;
@@ -132,10 +132,16 @@ export class GitPanelView {
         remote: remote.ok ? (remote.value as GitAnswers["remote"]) : undefined,
         sessionPrs: history.prs,
       };
+      // **The forge answering, not the bridge resolving.** A resolved `vcs.remote` call only means
+      // the daemon replied — which it does just as readily when it is saying `gh` is not installed.
+      // Passing `remote.ok` here made "No pull requests." a confirmed absence for a forge that was
+      // never reached, and it was only ever unreachable before because the envelope bug drew every
+      // read as a failure (#1116).
+      const answered = remote.ok && forgeAnswered(remote.value);
       // `gh` failing to answer at all is the same uncertainty as `gh` reporting itself unavailable:
       // a session-only row cannot then be read as closed, so the hedge covers both.
-      const ghSilent = ghSilentWithSessionPrs(answers) || (!remote.ok && history.prs.length > 0);
-      this.render(reconcilePrs(answers), summary, remote.ok, history, ghSilent);
+      const ghSilent = ghSilentWithSessionPrs(answers) || (!answered && history.prs.length > 0);
+      this.render(reconcilePrs(answers), summary, answered, history, ghSilent);
     } finally {
       this.loading = false;
     }
@@ -157,8 +163,23 @@ export class GitPanelView {
       const answer = await read(this.bridge, READ_METHODS[2], cursor === undefined ? { sessionId } : { sessionId, cursor });
       if (this.disposed) return { prs, ok: true, complete: false };
       if (!answer.ok) return { prs, ok: page > 0, complete: false };
+      const value = answer.value as { hasMore?: unknown; cursor?: unknown; error?: unknown; skipped?: unknown } | undefined;
+      /*
+        **A page that carries an `error` is a failure, not an empty page.** `session.history`'s reply
+        has `error` for "the daemon could not read this window", and its `events` is empty then — so
+        without this the read would look like a clean "no PRs here" and the walk would stop on it.
+        The pages already read are kept, because they are real.
+      */
+      if (typeof value?.error === "string" && value.error.length > 0) return { prs, ok: page > 0, complete: false };
       prs.push(...prEventsOf(answer.value));
-      const value = answer.value as { hasMore?: unknown; cursor?: unknown } | undefined;
+      /*
+        **A clamped page is not the end of the history.** The bridge drops events that do not fit the
+        envelope and reports how many in `skipped`; those events are never handed to any caller, so a
+        `hasMore: false` beside a `skipped` means the page *looked* complete while events were lost.
+        Saying so is the point — the count is honest, and reading it as "no more PRs" would turn a
+        dropped page into a confirmed absence.
+      */
+      if (value?.skipped !== undefined) return { prs, ok: true, complete: false };
       if (value?.hasMore !== true || typeof value.cursor !== "string") return { prs, ok: true, complete: true };
       cursor = value.cursor;
     }
@@ -255,8 +276,20 @@ export class GitPanelView {
       row.append(this.line(document, "git-panel-pr-source", sourceText(pr.sources)));
       this.root.append(row);
     }
-    if (history !== undefined && history.ok && !history.complete) {
-      this.root.append(this.line(document, "git-panel-note", "Only this session's recent history was read for pull requests."));
+    /*
+      **The history's own state, said whether or not `gh` gave rows.** The empty-list sentence above
+      covers only the case where there are no rows at all; a session whose history could not be read
+      still shows `gh`'s open pull requests, and without this it would say nothing about the ones it
+      could not reach — so a merged PR this session opened would simply be missing, silently.
+    */
+    if (history !== undefined && !(history.ok && history.complete)) {
+      this.root.append(this.line(
+        document,
+        "git-panel-note",
+        history.ok
+          ? "Only this session's recent history was read for pull requests."
+          : "This session's own pull requests could not be read, so some may be missing.",
+      ));
     }
     if (ghSilent) {
       // The hedge, and the reason the two sources are marked rather than merged: with `gh` silent, a

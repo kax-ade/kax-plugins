@@ -90,6 +90,18 @@ Three states, and each says what it is:
 | present, flag false or absent | Commits by this chat | "No commits by this chat were found" |
 | absent (an older daemon, no transcript) | Commits | the branch's history, and nothing about this chat |
 
+### What "no pull requests" is allowed to claim
+
+`gh` is best-effort and may reply `unavailable` (absent, or unauthenticated) or `error`, with no `prs`
+field at all. A **resolved** `plugin.data.vcs.remote` call only means the daemon replied — it replies
+just as readily when it is telling you `gh` could not be reached — so an empty list is a fact only
+when `prs` was actually an array. Otherwise the panel hedges rather than drawing a confirmed absence.
+
+The same applies to the session's own history. A `session.history` page carrying `error` is a failed
+read, not an empty one, and a page carrying `skipped` has had events dropped by the bridge's byte
+clamp that nothing will ever deliver — so neither is treated as the end of the history, and the panel
+says the history was not read to the start instead of implying there is nothing more.
+
 A **partial search says so even when it found commits** — a short list is as much a hedge as an empty
 one — and the sentence names no cause, because the transcript window, the branch walk and the reply
 cap are three different bounds and the panel cannot tell which one it hit. "Has not committed" is a

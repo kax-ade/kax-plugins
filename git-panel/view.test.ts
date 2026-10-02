@@ -156,7 +156,19 @@ test("a javascript: URL from gh is drawn as text, never as a link", async () => 
   });
   const { view, root } = mount(bridge);
   await view.refresh();
-  assert.equal(root.querySelector("a"), null);
+  /*
+    **The row is asserted first, and that is the whole point of the positive half.** Two
+    `assert.equal(..., null)` lines are satisfied by a reader that draws *nothing* — which is exactly
+    what the envelope bug did, and this test passed against it. A test for "the hostile URL is
+    suppressed" has to establish that there was a row whose URL could have been drawn.
+  */
+  const row = root.querySelector(".git-panel-pr");
+  assert.ok(row, "the hostile PR is still a row");
+  // `#1`, not `o/r#1`: this URL is unparseable as a GitHub one, so the number is all there is to
+  // label the row with. The point being asserted is that a row exists at all.
+  assert.equal(row.querySelector(".git-panel-pr-label")!.textContent, "#1");
+  assert.equal(row.querySelector(".git-panel-pr-title")!.textContent, "Hostile");
+  assert.equal(root.querySelector("a"), null, "no anchor anywhere");
   assert.equal(root.querySelector(".git-panel-pr-url"), null, "a javascript: URL is not shown at all");
 });
 
@@ -416,4 +428,61 @@ test("a daemon that cannot say which commits are the chat's titles the section f
   assert.ok(!headings.includes("Commits by this chat"), "nothing may claim these are the chat's");
   assert.equal(root.querySelector(".git-panel-branch-history"), null, "there is no branch history to fold when it is the list");
   assert.equal(root.querySelectorAll(".git-panel-commit").length, 1);
+});
+
+test("a forge that did not answer is never drawn as a confirmed absence", async () => {
+  /*
+    **The line between "there are none" and "nobody asked".** `gh` reports `unavailable` when it is
+    absent or unauthenticated and `error` when it failed; both are statements about the *machine*, and
+    their `prs` is absent. Drawing "No pull requests." over one presents an unknown as a fact.
+
+    This was reachable only after the envelope fix: while the frame read an envelope no host sends,
+    every read was a failure and the hedge was drawn unconditionally — so fixing one defect exposed
+    the other, which is why they are asserted together.
+  */
+  const draw = async (remoteAnswer: unknown) => {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remoteAnswer, [READ_METHODS[2]]: page([]) });
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    return root;
+  };
+
+  const answered = await draw(remote());
+  assert.match(answered.textContent!, /No pull requests\./, "an answered empty list is a fact");
+
+  for (const [name, answer] of Object.entries({
+    "gh unavailable": { ...remote(), prs: undefined, unavailable: "gh is not installed" },
+    "gh errored": { ...remote(), prs: undefined, error: "gh failed" },
+  })) {
+    const root = await draw(answer);
+    assert.doesNotMatch(root.textContent!, /No pull requests\./, `${name} must not be a confirmed absence`);
+    assert.match(root.textContent!, /not every source could be read/, `${name} hedges`);
+  }
+});
+
+test("a history page that errored or was clamped is not read as the end of the history", async () => {
+  /*
+    **Two ways a page lies about being complete, and neither is `hasMore: false`.** A page carrying
+    `error` is the daemon saying it could not read that window — with empty `events`, so it would
+    otherwise look like a clean "no PRs". A page carrying `skipped` has had events dropped by the
+    bridge's byte clamp, and `hasMore` can still be false beside it: the pages cannot carry them, so
+    nothing will ever deliver them, and calling the read complete would turn a lost page into a
+    confirmed absence.
+  */
+  const draw = async (historyPage: unknown) => {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote([{ number: 7, title: "Open", url: "https://github.com/o/r/pull/7" }]), [READ_METHODS[2]]: historyPage });
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    return root;
+  };
+
+  const errored = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, error: "cannot read transcript" });
+  // `gh` did answer here, so the rows are real and drawn — and the history that could not be read is
+  // said in its own sentence rather than passed off as a session with no pull requests of its own.
+  assert.doesNotMatch(errored.textContent!, /No pull requests\./, "a failed history is not an absence of pull requests");
+  assert.match(errored.querySelector(".git-panel-note")!.textContent!, /could not be read/);
+  assert.match(errored.textContent!, /o\/r#7/, "the rows gh did give are still drawn");
+
+  const clamped = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, skipped: 3 });
+  assert.match(clamped.textContent!, /recent history/, "a clamped page is not a history read to the start");
 });
