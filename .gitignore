@@ -1,0 +1,6 @@
+# pnpm installs a `node_modules/` into every workspace package, and the build writes each
+# package's assembled output to `dist/`. Neither is source: the build regenerates both, and the
+# release archives the built tree rather than reading this one.
+node_modules/
+dist/
+out/

@@ -1,0 +1,114 @@
+/*
+ * The section's own surface. Every selector is `core-`-prefixed: the host draws the card and its
+ * chrome outside this document, so nothing here may style anything it does not own.
+ *
+ * Colours are the host's tokens, written onto this document by `followHostTheme` and re-sent on a
+ * theme change, so a section follows the theme without knowing which one is active. The fallbacks
+ * are the light values, for the window before the first token push lands.
+ *
+ * No value here is a palette of its own: this is the one thing the theme contract exists to stop,
+ * and a frame that hard-codes a palette is the defect it fixes.
+ */
+:root {
+  color-scheme: light dark;
+  --core-fg: var(--foreground, #1a1a1a);
+  --core-muted: var(--muted-foreground, #6b7280);
+  --core-border: var(--border, #e5e7eb);
+  --core-ok: var(--color-ok, #16a34a);
+  --core-warn: var(--color-warn, #d97706);
+  --core-destructive: var(--destructive, #b91c1c);
+  --core-accent: var(--accent, #f4f4f5);
+}
+
+body {
+  margin: 0;
+  font: var(--text-xs, 0.75rem) / 1.5 var(--font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--core-fg);
+  background: var(--background, transparent);
+}
+
+.core { display: flex; flex-direction: column; gap: 2px; }
+
+.core-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: var(--text-2xs, 0.6875rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--core-muted);
+}
+.core-heading:first-child { margin-top: 0; }
+
+.core-count { margin-left: auto; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
+
+.core-rows { list-style: none; margin: 0; padding: 0; }
+
+.core-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.core-row-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.core-row-meta {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding-top: 1px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs, 0.6875rem);
+  color: var(--core-muted);
+}
+
+/* The host's own dots, reimplemented: a colour is not a status, so each one has a word beside it. */
+.core-dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; margin-top: 4px; border-radius: 9999px; }
+.core-dot-running { background: var(--core-ok); }
+.core-dot-done { border: 1px solid var(--core-muted); }
+.core-dot-failed { background: var(--core-destructive); }
+
+.core-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The plan, in the card's own checklist shape. */
+.core-plan-item { align-items: flex-start; }
+.core-plan-current { background: var(--core-accent); font-weight: 500; color: var(--core-fg); }
+.core-plan-done { color: var(--core-muted); text-decoration: line-through; }
+
+.core-mark {
+  flex-shrink: 0;
+  width: 14px;
+  font-size: var(--text-2xs, 0.6875rem);
+  line-height: 1.5;
+  color: var(--core-muted);
+}
+.core-plan-current .core-mark { color: var(--primary, #2563eb); }
+
+.core-more {
+  align-self: flex-start;
+  margin: 2px 0 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--core-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.core-more:hover { background: var(--core-accent); color: var(--core-fg); }
+.core-more:focus-visible { outline: 2px var(--ring-style, solid) var(--ring, #2563eb); outline-offset: 1px; }
+
+/* A read that answered nothing, versus a read that was refused: two sentences, two classes. */
+.core-muted { margin: 0; padding: 2px 4px; color: var(--core-muted); }
+.core-error { margin: 0; padding: 2px 4px; color: var(--core-destructive); }
+.core-note { margin: 0; padding: 2px 4px; font-size: var(--text-2xs, 0.6875rem); font-style: italic; color: var(--core-muted); }

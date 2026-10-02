@@ -1,0 +1,35 @@
+{
+  "id": "cadre.core",
+  "name": "Core",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "The harness's own surfaces in one Summary section: the session's subagents and its plan.",
+  "permissions": [
+    "panel",
+    "data:sessions"
+  ],
+  "icon": {
+    "glyph": "interface",
+    "tone": "violet"
+  },
+  "contributions": [
+    {
+      "kind": "panelSection",
+      "id": "cadre.core.summary",
+      "title": "Core",
+      "panel": "summary",
+      "sizeHint": "full",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "entry": "frame/cadre.core.summary.html",
+      "icon": {
+        "glyph": "interface",
+        "tone": "violet"
+      }
+    }
+  ]
+}

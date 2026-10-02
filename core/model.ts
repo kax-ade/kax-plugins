@@ -1,0 +1,167 @@
+/**
+ * Reading the harness's surfaces, and the one thing this section refuses to do: invent a fact.
+ *
+ * Kept apart from `view.ts` for the reason the reference consumer keeps its own model apart: what
+ * the panel *knows* is a pure function of three answers, and what it *draws* is a document. Mixing
+ * them would make "which plan is the newest" and "was that read refused" reachable only through a
+ * jsdom render, which is the slowest and least precise way to test them.
+ *
+ * # Three reads, and each one can fail on its own
+ *
+ * - `plugin.data.sessions.subagents` — the session's subagents, live fold joined by the host.
+ * - `plugin.data.sessions.events` — the session's transcript, paged, for the newest `plan`.
+ * - nothing else. There is no third surface this build can reach; see `LOOP_IS_UNREACHABLE`.
+ *
+ * Every read is kept as an **outcome**, never collapsed into "empty". A machine that is away, a
+ * plugin that was disabled mid-render and a session with no subagents are three different facts,
+ * and the section draws three different sentences.
+ */
+
+import {
+  MAX_EVENT_PAGES,
+  nextPage,
+  orderRows,
+  planFromPage,
+  type PlanEntry,
+  type SubagentRow,
+} from "./contract.js";
+
+/**
+ * The three bridge methods this panel reads. Named as constants so a test can assert the set.
+ *
+ * Two, not three: the loop surface this plugin was asked to display has **no data path at all** —
+ * see {@link LOOP_IS_UNREACHABLE}.
+ */
+export const READ_METHODS = [
+  "plugin.data.sessions.subagents",
+  "plugin.data.sessions.events",
+] as const;
+
+/** The minimal bridge this model needs: one method call, exactly as `CadreBridge` exposes it. */
+export interface Callable {
+  call(method: string, params?: unknown): Promise<unknown>;
+}
+
+/**
+ * One read's outcome: an answer, or a failure — **never collapsed into "nothing"**.
+ *
+ * The family's members **reject** on failure rather than resolving an envelope, so the rejection is
+ * the failure signal and a resolved value is the answer. An earlier consumer of this API tested
+ * `envelope?.ok === true` and therefore read every *successful* call as a failure — the defect this
+ * type exists to make unrepeatable.
+ */
+export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
+
+/**
+ * Why this build cannot display a loop, stated where the code would otherwise pretend to.
+ *
+ * The plugin was asked to render the harness's three surfaces: subagents, goals/plan, and loop
+ * status. The first two are reachable. The third is not, and it is worth being exact about why,
+ * because "dynamic loops are refused" is a *smaller* limitation than the one that actually holds:
+ *
+ * - A `loop` event is **CADRE-authored**. It is minted by the daemon's own state
+ *   (`state.publish_loop`) and put on the session's in-memory numbered stream. Nothing writes it to
+ *   the vendor's transcript file.
+ * - `plugin.data.sessions.events` forwards to `session.history`, which reads **the vendor's
+ *   transcript file**. It never reads the daemon's ring.
+ * - There is **no `plugin.data.*` member** that reads automation, and the whole family is
+ *   read-only — `PLUGIN_DATA_EFFECTS` has no write in it.
+ *
+ * So a loop is unreachable for *every* source, not only for the self-paced mode the alpha refuses
+ * (`crates/cadre-daemon/src/automation_ops.rs`, #752). Drawing a loop section would mean drawing it
+ * empty on every session, which is the capability-this-build-does-not-have that this plugin exists
+ * to avoid claiming. The section is therefore **absent**, and this constant is what a reader finds
+ * instead of a silently missing feature.
+ */
+export const LOOP_IS_UNREACHABLE =
+  "no plugin.data method exposes a session's loop, and a loop event is never written to the transcript";
+
+/** Everything the section draws, and every reason it might draw less. */
+export interface CoreData {
+  readonly subagents: Read<readonly SubagentRow[]>;
+  readonly plan: Read<readonly PlanEntry[] | undefined>;
+  /** The plan walk stopped at its page bound without reaching the start of the session. */
+  readonly planPartial: boolean;
+}
+
+/**
+ * Read everything the section needs, for the session the host bound this frame to.
+ *
+ * `sessionId === undefined` is the ordinary case for a frame that opened before the host finished
+ * binding it, and it is **not** reported as a failure: nothing was read, so nothing is claimed. The
+ * body says the section is not bound yet.
+ */
+export async function readCore(bridge: Callable, sessionId: string | undefined): Promise<CoreData | undefined> {
+  if (sessionId === undefined) return undefined;
+  const [subagents, plan] = await Promise.all([readSubagents(bridge, sessionId), readPlan(bridge, sessionId)]);
+  return { subagents, plan: plan.plan, planPartial: plan.partial };
+}
+
+async function call(bridge: Callable, method: string, params: unknown): Promise<Read<unknown>> {
+  try {
+    const value = await bridge.call(method, params);
+    return { ok: true, value };
+  } catch (error) {
+    // Never the error's own text: it may carry a machine path or a stack frame, and it is the
+    // host's sentence rather than this panel's. The panel writes its own.
+    void error;
+    return { ok: false, reason: "refused" };
+  }
+}
+
+/**
+ * The session's subagents.
+ *
+ * The host answers with a bare array (`PluginSubagent[]`), so a value that is not an array is a
+ * shape this frame does not understand rather than an empty list — reported as a failure, because
+ * "the host sent something I cannot read" and "there are none" are different sentences and only one
+ * of them is true.
+ */
+async function readSubagents(bridge: Callable, sessionId: string): Promise<Read<readonly SubagentRow[]>> {
+  const answer = await call(bridge, READ_METHODS[0], { sessionId });
+  if (!answer.ok) return answer;
+  if (!Array.isArray(answer.value)) return { ok: false, reason: "unreadable" };
+  const rows: SubagentRow[] = [];
+  for (const raw of answer.value) {
+    const row = raw as SubagentRow | undefined;
+    if (row === undefined || row === null || typeof row !== "object") continue;
+    if (typeof row.sessionId !== "string" || typeof row.name !== "string") continue;
+    rows.push({ ...row, status: typeof row.status === "string" ? row.status : "done" });
+  }
+  return { ok: true, value: orderRows(rows) };
+}
+
+/**
+ * The session's newest plan, walked back through its history.
+ *
+ * **A plan is a replacement event, so the newest one is the whole plan.** Pages come back
+ * newest-region-first (`session.history`'s cursor pages *further back*), so the first page that
+ * holds a `plan` holds the newest one — an older page cannot hold a newer plan, and the walk stops
+ * there. Within a page the events are the file's own order (oldest first), so the **last** `plan` in
+ * the page is the newest in it.
+ *
+ * "Found" is therefore definitive and "not found" is not, which is the whole of `partial`:
+ *
+ * - **a plan on any page** — it is the newest, whether it took one page or five. Not partial.
+ * - **the start of the conversation reached with no plan** — there is none. Not partial.
+ * - **the page bound exhausted with no plan** — there may be one further back. Partial, and the
+ *   panel says the history was not read to the start rather than stating there is no plan.
+ * - **a page refused** — a fact about the machine, reported as a failure rather than as an answer.
+ */
+async function readPlan(
+  bridge: Callable,
+  sessionId: string,
+): Promise<{ plan: Read<readonly PlanEntry[] | undefined>; partial: boolean }> {
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
+    const answer = await call(bridge, READ_METHODS[1], cursor === undefined ? { sessionId } : { sessionId, cursor });
+    if (!answer.ok) return { plan: answer as Read<never>, partial: false };
+    const found = planFromPage(answer.value);
+    if (found !== undefined) return { plan: { ok: true, value: found }, partial: false };
+    const next = nextPage(answer.value);
+    // `hasMore` false with no cursor is the start of the conversation: the answer is complete.
+    if (next === undefined) return { plan: { ok: true, value: undefined }, partial: false };
+    cursor = next.cursor;
+  }
+  return { plan: { ok: true, value: undefined }, partial: true };
+}
