@@ -21,7 +21,7 @@ type Answer = unknown | Error;
  * same thing written explicitly — the paging walk asks the same method repeatedly, and a test that
  * wants it to fail the bound has to say "the same page, always" rather than "this page, once".
  */
-function fakeBridge(answers: Record<string, Answer | { repeated: Answer }>, locale?: string) {
+function fakeBridge(answers: Record<string, Answer | { repeated: Answer }>, _locale?: string) {
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(value: string) => void>();
   const valueOf = (answer: Answer | { repeated: Answer }): Answer =>
@@ -116,7 +116,6 @@ test("the three subagent states: five shown, the rest behind a count", async () 
   const bridge = fakeBridge({ [READ_METHODS[0]]: many, [READ_METHODS[1]]: emptyPlan });
   const { view, root } = mount(bridge);
   await view.refresh();
-  const dom = root.ownerDocument.defaultView!;
   // State one: five running rows, no completed group at all, and the running count.
   assert.equal(root.querySelectorAll('[data-testid="core-subagent"]').length, 5);
   assert.equal(root.querySelector('[data-group="done"]'), null);
