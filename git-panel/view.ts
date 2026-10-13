@@ -72,10 +72,11 @@ async function read(bridge: Pick<CadreBridge, "call">, method: string, params: u
 function remoteFromContributions(contributions: readonly ReviewContribution[]): RemoteInfo | undefined {
   for (const contribution of contributions) {
     if (contribution.forge === undefined) continue;
+    // `!= null`, not `!== undefined`: the router's JSON spells an absent field `null`.
     const remote: RemoteInfo = {
-      ...(contribution.issues?.issues === undefined ? {} : { issues: contribution.issues.issues }),
-      ...(contribution.issues?.referencedNumbers === undefined ? {} : { referencedNumbers: contribution.issues.referencedNumbers }),
-      ...(contribution.unavailable === undefined ? {} : { unavailable: contribution.unavailable }),
+      ...(contribution.issues?.issues == null ? {} : { issues: contribution.issues.issues }),
+      ...(contribution.issues?.referencedNumbers == null ? {} : { referencedNumbers: contribution.issues.referencedNumbers }),
+      ...(contribution.unavailable == null ? {} : { unavailable: contribution.unavailable }),
       ...(contribution.forge === "github" ? { github: { owner: "", repo: "" } } : {}),
     };
     return remote;
@@ -163,7 +164,7 @@ export class GitPanelView {
       const answered = remote.ok && forgeAnswered(remote.value);
       // `gh` failing to answer at all is the same uncertainty as `gh` reporting itself unavailable:
       // a session-only row cannot then be read as closed, so the hedge covers both.
-      const forgeUnavailable = contributions.failed || contributions.contributions.some((contribution) => contribution.unavailable !== undefined);
+      const forgeUnavailable = contributions.failed || contributions.contributions.some((contribution) => contribution.unavailable != null);
       // Brokered, the forge "answered" when every contributor that applies listed its requests.
       const remoteOk = contributions.brokered ? !forgeUnavailable : answered;
       const ghSilent = contributions.brokered

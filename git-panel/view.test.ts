@@ -541,3 +541,20 @@ test("a host that cannot broker falls back to vcs.remote", async () => {
   await view.refresh();
   assert.ok(bridge.calls.some((call) => call.method === READ_METHODS[1]));
 });
+
+test("a forge contribution that spells absent fields as null draws without a failure note", async () => {
+  const url = "https://github.com/o/r/pull/3";
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[2]]: page([]) }), {
+    extensions: async () => [{ pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const,
+      value: { applies: true, forge: "github", unavailable: null, issues: { issues: null, referencedNumbers: null, unavailable: null },
+        requests: [{ number: 3, title: "Three", url, project: "o/r", instance: "github.com", provenance: { observedOnRemote: true } }] } }],
+  });
+  const dom = new JSDOM("<!doctype html><body></body>");
+  const published: unknown[] = [];
+  const view = new GitPanelView(dom.window.document.body, bridge, "s-1", async (document) => { published.push(document); });
+  await view.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const last = JSON.stringify(published.at(-1));
+  assert.match(last, /Three/);
+  assert.doesNotMatch(last, /forgeUnavailable/);
+});

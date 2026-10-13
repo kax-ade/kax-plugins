@@ -238,7 +238,7 @@ export interface ReviewContribution {
   readonly kind?: string;
   readonly requests?: readonly ReviewRequest[];
   /** The forge was asked and did not answer, so an absent request is not a confirmed absence. */
-  readonly unavailable?: string;
+  readonly unavailable?: string | null;
   /** The session's own record was read whole. False means "there may be more", never "there are none". */
   readonly sessionComplete?: boolean;
   readonly issues?: { readonly issues?: readonly { readonly number: number; readonly title: string; readonly url: string; readonly state?: string }[]; readonly referencedNumbers?: readonly number[]; readonly unavailable?: string };

@@ -106,7 +106,12 @@ function shellSegments(command: string): string[][] | undefined {
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
     if (c === "\\" && quote !== "'") { if (++i >= command.length) return undefined; word += command[i]; continue; }
-    if (quote !== "") { if (c === quote) quote = ""; else word += c; continue; }
+    if (quote !== "") {
+      // Double quotes still expand `$(…)`, `$VAR` and backticks; a substitution can print anything.
+      if (quote === '"' && (c === "$" || c === "`")) return undefined;
+      if (c === quote) quote = ""; else word += c;
+      continue;
+    }
     if (c === "'" || c === '"') { quote = c; continue; }
     if (c === "&" && command[i + 1] === "&") { flushSegment(); i++; continue; }
     if (c === ";" || c === "\n") { flushSegment(); continue; }

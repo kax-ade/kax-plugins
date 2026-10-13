@@ -50,3 +50,8 @@ test("a creation that cannot be attributed, or has no stated verdict, leaves the
   assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "gh pr create", output: url } })]), { prs: [], complete: false });
   assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "git status", output: "", exitCode: 0 } })]), { prs: [], complete: true });
 });
+
+test("a substitution inside double quotes is not creation evidence", () => {
+  const command = `gh pr create --dry-run --title t --body "$(printf '${url}' >&2; printf b)"`;
+  assert.deepEqual(sessionPullRequests([event("status", { phase: "codex_command_completed", detail: { command, output: url, exitCode: 0 } })]), []);
+});
