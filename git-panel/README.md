@@ -60,19 +60,19 @@ repository and those differ**: `o/a#7` and `o/b#7` are two PRs. The repository i
 GitHub URL when a report does not carry it, so a `gh` row reads `o/r#7` rather than `#7` — the same
 string the built-in panel draws.
 
-## Links, and an API gap
+## Native panels and links
 
-A PR's URL is **shown as text, not as a link.** The frame's sandbox is `allow-scripts` with no
-`allow-popups`, so an `<a target="_blank">` cannot open anything, and the bridge offers no host
-method to open an external URL on a frame's behalf. A link that does nothing when clicked is worse
-than one that is not offered, so the URL is drawn in full and can be copied.
+The plugin publishes a typed document with `CadreBridge.renderPanel`. CADRE renders its
+groups, sections, rows, icons, disclosures, and overflow using the task panel's own components.
+The sandboxed frame supplies data and handles refresh/review action IDs; it is hidden once the
+host accepts a native document. The legacy DOM view remains a fallback for older hosts.
 
-This is the clearest thing this plugin found missing from the API: any section that shows a pull
-request, an issue or a build wants "open this in the browser", and today none can. The fix belongs in
-the host — a gestured `open external URL` method, shown in host UI with the destination — not in a
-wider sandbox.
+PR and issue rows declare an `action: { url }`. The host opens a validated HTTP(S) URL only
+on the reader's click. Commits and changed files declare action IDs, which the controller
+forwards to `cadre-plugin-bridge.open` to open the session's existing Review tab. No sandbox
+permission is widened. See the host's `docs/plugin-panel-api.md` for the public API.
 
-The URL is still checked before it is drawn: a session's own record is validated by the protocol,
+The URL is checked before it is made clickable: a session's own record is validated by the protocol,
 but `gh`'s `url` is a plain string from a remote configured by whoever cloned the repository, so the
 scheme is checked here, and a `javascript:` or `file:` URL is not shown at all.
 
@@ -112,6 +112,16 @@ claim the search has to have **earned**; without `sessionCommitsComplete` the pa
 The session's `pr` records come from its transcript, read page by page through the daemon's opaque
 cursor — up to five pages, each byte-bounded for the bridge. A PR older than that is not shown, and
 the panel says the history was not read to the start rather than claiming there are no more.
+
+Claude PR-link records and successful `gh pr create` command results provide the session's
+PRs. Codex's native command-completion items contain each actual command and its own output,
+including executions inside `functions.exec`. Ordinary command calls and results are paired
+across page boundaries. Failed commands, `gh pr view`, and URLs mentioned in chat do not
+attribute a PR to the session. Commands that mix creation with later output-producing commands
+are left unattributed because their combined output cannot identify which command printed a URL.
+
+The native Git group uses one collapsible header and flat labels for commits, changes, and pull requests,
+with the branch summary directly below the header. There are no inset or tabbed subsections.
 
 ## The host's theme
 

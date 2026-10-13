@@ -199,3 +199,23 @@ test("a row that gains a repository is relabelled, in the source's own casing", 
   assert.equal(rows.length, 1);
   assert.equal(rows[0].label, "AlayaGear/gear-cadre#1053", "not lowercased, and not the URL");
 });
+
+test("forge contributions fold into the same rows as the session's own record", () => {
+  const url = "https://github.com/o/r/pull/12";
+  const rows = reconcilePrs({
+    sessionPrs: [{ number: 12, repository: "o/r", url }],
+    contributions: [
+      { applies: true, forge: "github", requests: [{ number: 12, title: "Fix", url, project: "o/r", instance: "github.com", provenance: { observedOnRemote: true, createdBySession: true } }] },
+      { applies: true, forge: "gitlab", requests: [{ number: 7, url: "https://gitlab.com/g/p/-/merge_requests/7", project: "g/p", instance: "gitlab.com", provenance: { createdBySession: true } }] },
+    ],
+  });
+  assert.equal(rows.length, 2);
+  assert.deepEqual([...rows[0].sources].sort(), ["gh", "session"]);
+  assert.equal(rows[0].title, "Fix");
+  assert.deepEqual([...rows[1].sources], ["session"]);
+  assert.equal(rows[1].number, 7);
+});
+
+test("a contributed request with no provenance is not drawn", () => {
+  assert.equal(reconcilePrs({ contributions: [{ applies: true, forge: "github", requests: [{ number: 1, url: "https://github.com/o/r/pull/1" }] }] }).length, 0);
+});

@@ -10,14 +10,16 @@
     "./model": "./model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test model.test.ts view.test.ts"
+    "test": "node --import tsx --test model.test.ts view.test.ts native.test.ts history.test.ts"
   },
   "files": [
     "manifest.json",
     "icon.svg",
     "contract.ts",
     "model.ts",
+    "history.ts",
     "view.ts",
+    "native.ts",
     "browser.ts",
     "browser.css",
     "README.md"
@@ -26,6 +28,7 @@
     "@cadre/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
+    "@cadre/protocol": "workspace:*",
     "jsdom": "^24.0.0"
   }
 }

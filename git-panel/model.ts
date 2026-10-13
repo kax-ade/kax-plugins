@@ -8,12 +8,41 @@
  * slowest and least precise way to test them.
  */
 
-import { prKey, prLabel, type PullRequest, type RemoteInfo, type SessionPrEvent } from "./contract.js";
+import { prKey, prLabel, type PullRequest, type RemoteInfo, type ReviewContribution, type ReviewRequest, type SessionPrEvent } from "./contract.js";
 
 /** What one session's git answers came back as, before anything is drawn. */
 export interface GitAnswers {
   readonly remote?: RemoteInfo;
   readonly sessionPrs?: readonly SessionPrEvent[];
+  /** Every contribution to the review-request point, from the host's extension broker. */
+  readonly contributions?: readonly ReviewContribution[];
+}
+
+/**
+ * The requests a contribution contributes, as rows the reconciliation can fold.
+ *
+ * Nothing here trusts a contribution's own claims about *now*: a row is `gh`-sourced only when the
+ * contributor says the forge observed it on the remote, and `session`-sourced when it says the
+ * session created it. A request the contributor only knows from the session's record comes with
+ * `repository` unset -- the caller fills it from `instance`/`project` -- so the row's label and key
+ * stay the same shape a single-source row had.
+ */
+export function contributedRequest(contribution: ReviewContribution, request: ReviewRequest): PullRequest {
+  const sources = new Set<"session" | "gh">();
+  if (request.provenance?.observedOnRemote === true) sources.add("gh");
+  if (request.provenance?.createdBySession === true) sources.add("session");
+  const repository = request.project === undefined || request.instance === undefined
+    ? request.project
+    : request.instance === "github.com" || request.instance === "gitlab.com" ? request.project : `${request.instance}/${request.project}`;
+  return {
+    label: "",
+    sources,
+    title: request.title,
+    repository,
+    number: request.number,
+    url: request.url,
+    branch: request.kind,
+  };
 }
 
 /**
@@ -77,6 +106,15 @@ export function reconcilePrs(answers: GitAnswers): readonly PullRequest[] {
     out[at] = { identity: identityMerged, row: { ...merged, label: labelOf(merged, identityMerged) } };
   };
 
+  // The review-request point's contributions come first: they are the same "on the remote now"
+  // claim `gh`'s list makes, from whichever forge plugin answered, and one already present from a
+  // previous source is folded into that row.
+  for (const contribution of answers.contributions ?? []) {
+    for (const request of contribution.requests ?? []) {
+      const row = contributedRequest(contribution, request);
+      if (row.sources.size > 0 && (row.number !== undefined || row.url !== undefined)) add(request, row);
+    }
+  }
   for (const pr of answers.remote?.prs ?? []) {
     add(pr, { sources: new Set(["gh"]), title: pr.title, number: pr.number, url: pr.url, branch: pr.branch });
   }

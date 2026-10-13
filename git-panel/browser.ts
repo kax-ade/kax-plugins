@@ -23,7 +23,14 @@ void bridge.connect().then(() => {
     Called after `connect` resolves, per its own contract: before that there are no tokens to read.
   */
   followHostTheme(bridge);
-  const view = new GitPanelView(document.body, bridge, bridge.sessionId);
-  window.addEventListener("pagehide", () => view.dispose(), { once: true });
+  const view = new GitPanelView(document.body, bridge, bridge.sessionId, (document) => bridge.renderPanel(document));
+  const unsubscribe = bridge.onPanelAction((id) => {
+    if (id === "refresh") { void view.refresh(); return; }
+    const target = view.reviewTarget(id);
+    if (target !== undefined) {
+      void bridge.call("cadre-plugin-bridge.open", { target }).catch(() => view.actionFailed("Could not open this review. Try again."));
+    }
+  });
+  window.addEventListener("pagehide", () => { unsubscribe(); view.dispose(); }, { once: true });
   return view.refresh();
 });

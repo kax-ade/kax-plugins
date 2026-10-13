@@ -104,6 +104,33 @@ test("reads exactly the three data methods, each with the session", async () => 
   for (const call of bridge.calls) assert.deepEqual(call.params, { sessionId: "s-1" });
 });
 
+test("native PR evidence pairs across pages, keeps reading clamped pages, and detects incomplete cursors", async () => {
+  for (const skipped of [0, 2]) {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote() });
+    const original = bridge.call;
+    let reads = 0;
+    bridge.call = async (method, params) => {
+      if (method !== READ_METHODS[2]) return original(method, params);
+      reads++;
+      return reads === 1
+        ? { ...page([{ event: { kind: "tool_result", data: { toolCallId: "pr", output: "https://github.com/o/r/pull/12", isError: false } } }], { hasMore: true, cursor: "older" }), skipped }
+        : page([{ event: { kind: "tool_call", data: { toolCallId: "pr", input: { cmd: "gh pr create" } } } }]);
+    };
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    assert.equal(reads, 2);
+    assert.equal(root.querySelector(".git-panel-pr")?.getAttribute("data-sources"), "session");
+    assert.equal(root.textContent!.includes("Only this session's recent history"), skipped > 0);
+  }
+  for (const cursor of [undefined, "stuck"]) {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([], { hasMore: true, cursor }) });
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    assert.match(root.textContent!, /Only this session's recent history/);
+    assert.ok(bridge.calls.filter((call) => call.method === READ_METHODS[2]).length <= 2);
+  }
+});
+
 test("draws the branch, ahead/behind and the change count", async () => {
   const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) });
   const { view, root } = mount(bridge);
@@ -485,4 +512,49 @@ test("a history page that errored or was clamped is not read as the end of the h
 
   const clamped = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, skipped: 3 });
   assert.match(clamped.textContent!, /recent history/, "a clamped page is not a history read to the start");
+});
+
+test("a host that brokers the review point is asked instead of vcs.remote, and a disabled forge contributes nothing", async () => {
+  const url = "https://gitlab.com/g/p/-/merge_requests/7";
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) }), {
+    extensions: async (point: string) => {
+      assert.equal(point, "cadre.git-panel.reviewRequests");
+      return [
+        { pluginId: "cadre.gitlab", pluginName: "GitLab", extensionId: "cadre.gitlab.reviews", status: "ready" as const,
+          value: { applies: true, forge: "gitlab", requests: [{ number: 7, title: "Add MR", url, project: "g/p", instance: "gitlab.com", provenance: { observedOnRemote: true } }] } },
+        { pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const, value: { applies: false, forge: "github" } },
+      ];
+    },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.ok(!bridge.calls.some((call) => call.method === READ_METHODS[1]), "vcs.remote is not asked when the host brokers");
+  assert.equal(root.querySelector(".git-panel-pr")?.getAttribute("data-sources"), "gh");
+  assert.match(root.textContent!, /Add MR/);
+});
+
+test("a host that cannot broker falls back to vcs.remote", async () => {
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) }), {
+    extensions: async () => { throw new Error("unknown method"); },
+  });
+  const { view } = mount(bridge);
+  await view.refresh();
+  assert.ok(bridge.calls.some((call) => call.method === READ_METHODS[1]));
+});
+
+test("a forge contribution that spells absent fields as null draws without a failure note", async () => {
+  const url = "https://github.com/o/r/pull/3";
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[2]]: page([]) }), {
+    extensions: async () => [{ pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const,
+      value: { applies: true, forge: "github", unavailable: null, issues: { issues: null, referencedNumbers: null, unavailable: null },
+        requests: [{ number: 3, title: "Three", url, project: "o/r", instance: "github.com", provenance: { observedOnRemote: true } }] } }],
+  });
+  const dom = new JSDOM("<!doctype html><body></body>");
+  const published: unknown[] = [];
+  const view = new GitPanelView(dom.window.document.body, bridge, "s-1", async (document) => { published.push(document); });
+  await view.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const last = JSON.stringify(published.at(-1));
+  assert.match(last, /Three/);
+  assert.doesNotMatch(last, /forgeUnavailable/);
 });
