@@ -19,6 +19,19 @@ const TOKENS = {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
+test("native panel actions use the granted port and can be unsubscribed", async (t) => {
+  const { bridge, host } = await connected(t);
+  const seen = [];
+  const unsubscribe = bridge.onPanelAction((id) => seen.push(id));
+  host.postMessage({ type: "cadre-plugin-bridge.panel.action", id: "refresh" });
+  await tick();
+  assert.deepEqual(seen, ["refresh"]);
+  unsubscribe();
+  host.postMessage({ type: "cadre-plugin-bridge.panel.action", id: "commit:abc" });
+  await tick();
+  assert.deepEqual(seen, ["refresh"]);
+});
+
 function fakeWindow() {
   const listeners = new Map();
   const win = {

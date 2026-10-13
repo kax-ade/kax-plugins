@@ -14,6 +14,8 @@
  */
 
 import { pluginLevelOf, type PluginScopeLevel } from "@cadre/protocol/plugin-anchors";
+import type { PluginPanelDocumentMsg } from "@cadre/protocol/plugin-panel";
+export type { PluginPanelDocumentMsg, PluginPanelSection, PluginPanelRow } from "@cadre/protocol/plugin-panel";
 
 /** The largest chunk one `cadre-plugin-bridge.blob` frame carries -- `PLUGIN_BRIDGE_MAX_BLOB_CHUNK_BYTES`. */
 export const BRIDGE_CHUNK_BYTES = 256 * 1024;
@@ -91,6 +93,7 @@ export class CadreBridge {
   private cancelHandshake?: () => void;
   private readonly tokensListeners = new Set<TokensListener>();
   private readonly localeListeners = new Set<LocaleListener>();
+  private readonly panelActionListeners = new Set<(id: string) => void>();
   private readonly waiting = new Map<string, Pending>();
   private readonly label: string;
   private readonly callTimeoutMs: number;
@@ -207,6 +210,16 @@ export class CadreBridge {
     return this.post({ type: "cadre-plugin-bridge.call", method, params }, [], options?.timeoutMs);
   }
 
+  /** Publish structured content for CADRE to draw with its own panel components. */
+  async renderPanel(document: PluginPanelDocumentMsg | null): Promise<void> {
+    await this.call("cadre-plugin-bridge.panel.render", document);
+  }
+
+  onPanelAction(listener: (id: string) => void): () => void {
+    this.panelActionListeners.add(listener);
+    return () => { this.panelActionListeners.delete(listener); };
+  }
+
   /** Hand a complete snapshot to an opted-in host method in this event, without chunk round trips. */
   callBinary(method: string, bytes: Uint8Array, params: unknown = {}): Promise<unknown> {
     if (!bytes.byteLength || bytes.byteLength > 32 * 1024 * 1024) {
@@ -234,6 +247,7 @@ export class CadreBridge {
   }
 
   dispose(): void {
+    this.panelActionListeners.clear();
     this.cancelHandshake?.();
     this.cancelHandshake = undefined;
     window.removeEventListener("pagehide", this.endDocument);
@@ -266,6 +280,11 @@ export class CadreBridge {
    * before any listener runs, so a listener that reads the getter sees the value it was handed.
    */
   private receivePush(raw: unknown): boolean {
+    if ((raw as { type?: unknown } | null)?.type === "cadre-plugin-bridge.panel.action") {
+      const id = (raw as { id?: unknown }).id;
+      if (typeof id === "string") for (const listener of [...this.panelActionListeners]) notify(listener, id);
+      return true;
+    }
     const push = raw as Partial<Push> | null;
     if (push?.type === "cadre-plugin-bridge.tokens") {
       const tokens = (push as { tokens?: unknown }).tokens;

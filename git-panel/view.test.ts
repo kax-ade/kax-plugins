@@ -104,6 +104,33 @@ test("reads exactly the three data methods, each with the session", async () => 
   for (const call of bridge.calls) assert.deepEqual(call.params, { sessionId: "s-1" });
 });
 
+test("native PR evidence pairs across pages, keeps reading clamped pages, and detects incomplete cursors", async () => {
+  for (const skipped of [0, 2]) {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote() });
+    const original = bridge.call;
+    let reads = 0;
+    bridge.call = async (method, params) => {
+      if (method !== READ_METHODS[2]) return original(method, params);
+      reads++;
+      return reads === 1
+        ? { ...page([{ event: { kind: "tool_result", data: { toolCallId: "pr", output: "https://github.com/o/r/pull/12", isError: false } } }], { hasMore: true, cursor: "older" }), skipped }
+        : page([{ event: { kind: "tool_call", data: { toolCallId: "pr", input: { cmd: "gh pr create" } } } }]);
+    };
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    assert.equal(reads, 2);
+    assert.equal(root.querySelector(".git-panel-pr")?.getAttribute("data-sources"), "session");
+    assert.equal(root.textContent!.includes("Only this session's recent history"), skipped > 0);
+  }
+  for (const cursor of [undefined, "stuck"]) {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([], { hasMore: true, cursor }) });
+    const { view, root } = mount(bridge);
+    await view.refresh();
+    assert.match(root.textContent!, /Only this session's recent history/);
+    assert.ok(bridge.calls.filter((call) => call.method === READ_METHODS[2]).length <= 2);
+  }
+});
+
 test("draws the branch, ahead/behind and the change count", async () => {
   const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) });
   const { view, root } = mount(bridge);

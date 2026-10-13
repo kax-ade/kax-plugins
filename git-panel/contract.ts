@@ -81,6 +81,7 @@ export interface RepoSummary {
   readonly branch?: string;
   readonly detachedSha?: string;
   readonly isWorktree?: boolean;
+  readonly mainRoot?: string;
   /** The full upstream ref (`origin/main`) when the branch tracks one. */
   readonly upstream?: string;
   readonly ahead?: number;
@@ -105,7 +106,7 @@ export interface RepoSummary {
    * an older daemon's absent flag is `false` and never `true`; see {@link searchWasExhaustive}.
    */
   readonly sessionCommitsComplete?: boolean;
-  readonly changes?: readonly { readonly path: string; readonly status: string; readonly added?: number; readonly removed?: number }[];
+  readonly changes?: readonly { readonly path: string; readonly status: string; readonly added?: number; readonly removed?: number; readonly binary?: boolean }[];
   readonly changesTruncated?: boolean;
 }
 
@@ -203,6 +204,8 @@ export interface PullRequest {
 
 /** The subset of `plugin.data.vcs.remote` this panel draws. */
 export interface RemoteInfo {
+  readonly issues?: readonly { readonly number: number; readonly title: string; readonly url: string; readonly state?: string }[];
+  readonly referencedNumbers?: readonly number[];
   readonly remoteUrl?: string;
   readonly github?: { readonly owner: string; readonly repo: string };
   readonly prs?: readonly { readonly number: number; readonly title: string; readonly branch?: string; readonly url: string }[];

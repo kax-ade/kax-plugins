@@ -24,6 +24,8 @@
  */
 
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
+import { gitPanelDocument, type NativeGitState } from "./native.js";
+import { sessionPrEvidence } from "./history.js";
 import { ghSilentWithSessionPrs, reconcilePrs, type GitAnswers } from "./model.js";
 import { forgeAnswered, isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RepoSummary, type SessionPrEvent } from "./contract.js";
 
@@ -65,28 +67,6 @@ async function read(bridge: Pick<CadreBridge, "call">, method: string, params: u
 export const MAX_EVENT_PAGES = 5;
 
 /**
- * The `pr` events out of a page of the session's transcript.
- *
- * `sessions.events` answers with the daemon's own shape — a page of events plus a `next` — and the
- * `pr` ones among them are what this reads. Deliberately tolerant: a page whose shape is not what
- * this expects yields no PRs rather than an exception, because a panel that disappears on an
- * unexpected field is worse than one that shows fewer rows.
- */
-function prEventsOf(page: unknown): SessionPrEvent[] {
-  const events = (page as { events?: unknown })?.events;
-  if (!Array.isArray(events)) return [];
-  const out: SessionPrEvent[] = [];
-  for (const event of events) {
-    const e = event as { event?: { kind?: unknown; data?: unknown } } | undefined;
-    if (e?.event?.kind !== "pr") continue;
-    const data = e.event.data as SessionPrEvent | undefined;
-    if (data === undefined || data === null || typeof data !== "object") continue;
-    out.push(data);
-  }
-  return out;
-}
-
-/**
  * The section, drawn into `host`.
  *
  * Constructed once per frame and disposed on `pagehide`; the host re-creates the frame rather than
@@ -99,8 +79,12 @@ export class GitPanelView {
   private readonly sessionId: string | undefined;
   private disposed = false;
   private loading = false;
+  private nativePainted = false;
+  private nativeState?: NativeGitState;
+  private readonly pathActions = new Map<string, string>();
+  private readonly reviewTargets = new Map<string, string>();
 
-  constructor(host: HTMLElement, bridge: Pick<CadreBridge, "call">, sessionId: string | undefined) {
+  constructor(host: HTMLElement, bridge: Pick<CadreBridge, "call">, sessionId: string | undefined, private publish?: CadreBridge["renderPanel"]) {
     this.bridge = bridge;
     this.sessionId = sessionId;
     const document = host.ownerDocument;
@@ -121,9 +105,16 @@ export class GitPanelView {
       return;
     }
     this.loading = true;
+    if (this.publish !== undefined && !this.nativePainted) {
+      this.nativePainted = true;
+      void this.publish(gitPanelDocument({ loading: true, prs: [], ghSilent: false })).catch(() => { this.publish = undefined; });
+    }
     try {
       const [summary, remote, history] = await Promise.all([
-        read(this.bridge, READ_METHODS[0], { sessionId }),
+        read(this.bridge, READ_METHODS[0], { sessionId }).then((summary) => {
+          if (this.publish !== undefined && !this.disposed && this.nativeState === undefined) this.render([], summary, false, undefined, false);
+          return summary;
+        }),
         read(this.bridge, READ_METHODS[1], { sessionId }),
         this.sessionPrs(sessionId),
       ]);
@@ -141,7 +132,7 @@ export class GitPanelView {
       // `gh` failing to answer at all is the same uncertainty as `gh` reporting itself unavailable:
       // a session-only row cannot then be read as closed, so the hedge covers both.
       const ghSilent = ghSilentWithSessionPrs(answers) || (!answered && history.prs.length > 0);
-      this.render(reconcilePrs(answers), summary, answered, history, ghSilent);
+      this.render(reconcilePrs(answers), summary, answered, history, ghSilent, answers.remote);
     } finally {
       this.loading = false;
     }
@@ -157,12 +148,17 @@ export class GitPanelView {
    * rather than implying it was.
    */
   private async sessionPrs(sessionId: string): Promise<{ prs: SessionPrEvent[]; ok: boolean; complete: boolean }> {
-    const prs: SessionPrEvent[] = [];
+    const pages: unknown[][] = [];
+    const result = (ok: boolean, complete: boolean) => {
+      const evidence = sessionPrEvidence([...pages].reverse().flat());
+      return { prs: evidence.prs, ok, complete: complete && evidence.complete };
+    };
     let cursor: string | undefined;
+    let complete = true;
     for (let page = 0; page < MAX_EVENT_PAGES; page++) {
       const answer = await read(this.bridge, READ_METHODS[2], cursor === undefined ? { sessionId } : { sessionId, cursor });
-      if (this.disposed) return { prs, ok: true, complete: false };
-      if (!answer.ok) return { prs, ok: page > 0, complete: false };
+      if (this.disposed) return result(true, false);
+      if (!answer.ok) return result(page > 0, false);
       const value = answer.value as { hasMore?: unknown; cursor?: unknown; error?: unknown; skipped?: unknown } | undefined;
       /*
         **A page that carries an `error` is a failure, not an empty page.** `session.history`'s reply
@@ -170,8 +166,9 @@ export class GitPanelView {
         without this the read would look like a clean "no PRs here" and the walk would stop on it.
         The pages already read are kept, because they are real.
       */
-      if (typeof value?.error === "string" && value.error.length > 0) return { prs, ok: page > 0, complete: false };
-      prs.push(...prEventsOf(answer.value));
+      if (typeof value?.error === "string" && value.error.length > 0) return result(page > 0, false);
+      const events = (answer.value as { events?: unknown } | undefined)?.events;
+      if (Array.isArray(events)) pages.push(events);
       /*
         **A clamped page is not the end of the history.** The bridge drops events that do not fit the
         envelope and reports how many in `skipped`; those events are never handed to any caller, so a
@@ -179,11 +176,12 @@ export class GitPanelView {
         Saying so is the point — the count is honest, and reading it as "no more PRs" would turn a
         dropped page into a confirmed absence.
       */
-      if (value?.skipped !== undefined) return { prs, ok: true, complete: false };
-      if (value?.hasMore !== true || typeof value.cursor !== "string") return { prs, ok: true, complete: true };
+      if (typeof value?.skipped === "number" && value.skipped > 0) complete = false;
+      if (value?.hasMore !== true) return result(true, complete);
+      if (typeof value.cursor !== "string" || value.cursor === cursor) return result(true, false);
       cursor = value.cursor;
     }
-    return { prs, ok: true, complete: false };
+    return result(true, false);
   }
 
   private render(
@@ -192,11 +190,29 @@ export class GitPanelView {
     remoteOk: boolean,
     history: { ok: boolean; complete: boolean } | undefined,
     ghSilent: boolean,
+    remote?: NativeGitState["remote"],
   ): void {
     // **`repo`, one level down.** `vcs.summary` answers with the daemon's `VcsSummaryResult`, whose
     // repository is nested under `repo` — reading `branch`/`changes`/`commits` off the answer
     // itself yields `undefined` for all of them, which is what the first version of this frame did.
     const summary = summaryRead?.ok === true ? summaryOf(summaryRead.value) : undefined;
+    if (this.publish !== undefined) {
+      const state: NativeGitState = history === undefined && summary !== undefined && this.nativeState !== undefined && this.nativeState.repo?.branch === summary.branch
+        ? { ...this.nativeState, repo: summary }
+        : { repo: summary, prs, remote, history, ghSilent, remoteOk };
+      if (summary === undefined && (summaryRead === undefined || !summaryRead.ok || !isNotRepo(summaryRead.value))) {
+        state.error = "Could not read this session's git information.";
+      }
+      this.nativeState = state;
+      const publish = this.publish;
+      void publish(this.nativeDocument(state)).catch(() => {
+        if (this.disposed) return;
+        this.publish = undefined;
+        void publish(null).catch(() => undefined);
+        this.render(prs, summaryRead, remoteOk, history, ghSilent, remote);
+      });
+      return;
+    }
     const document = this.root.ownerDocument;
     this.root.replaceChildren();
 
@@ -300,6 +316,30 @@ export class GitPanelView {
         `The forge could not be asked, so a pull request from this session may be open or closed.`,
       ));
     }
+  }
+
+  /** Indexed native actions keep arbitrarily long paths out of bridge IDs. */
+  reviewTarget(id: string): string | undefined {
+    if (id.startsWith("commit:")) return id;
+    return this.reviewTargets.get(id);
+  }
+
+  private nativeDocument(state: NativeGitState) {
+    return gitPanelDocument(state, (path) => {
+      let id = this.pathActions.get(path);
+      if (id === undefined) {
+        id = `change:${this.pathActions.size}`;
+        this.pathActions.set(path, id);
+        this.reviewTargets.set(id, `worktree:${path}`);
+      }
+      return id;
+    });
+  }
+
+  actionFailed(reason: string): void {
+    if (this.disposed || this.publish === undefined || this.nativeState === undefined) return;
+    this.nativeState = { ...this.nativeState, actionError: reason };
+    void this.publish(this.nativeDocument(this.nativeState)).catch(() => undefined);
   }
 
   /**
