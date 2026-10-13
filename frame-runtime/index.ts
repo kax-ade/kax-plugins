@@ -84,6 +84,11 @@ export function randomId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** One contributor's answer to {@link CadreBridge.extensions}. */
+export type PluginExtensionOutcome =
+  | { pluginId: string; pluginName: string; extensionId: string; status: "ready"; value: unknown }
+  | { pluginId: string; pluginName: string; extensionId: string; status: "error" | "unavailable"; message: string };
+
 export class CadreBridge {
   private port?: MessagePort;
   private identityValue?: BridgeIdentity;
@@ -213,6 +218,17 @@ export class CadreBridge {
   /** Publish structured content for CADRE to draw with its own panel components. */
   async renderPanel(document: PluginPanelDocumentMsg | null): Promise<void> {
     await this.call("cadre-plugin-bridge.panel.render", document);
+  }
+
+  /**
+   * Every contribution to one of **this plugin's own** extension points, each settled on its own:
+   * `ready` with the contributor's value, `error`, or `unavailable` with the reason (blocked, an
+   * incompatible contract, a write handler). The host gathers them from each contributor's service;
+   * a frame cannot ask about a point another plugin owns.
+   */
+  async extensions(point: string, params?: unknown, options?: { timeoutMs?: number }): Promise<PluginExtensionOutcome[]> {
+    const answer = await this.call("cadre-plugin-bridge.extensions.query", { point, params: params ?? null }, { timeoutMs: options?.timeoutMs ?? 25_000 }) as { contributions?: unknown } | null;
+    return Array.isArray(answer?.contributions) ? answer.contributions as PluginExtensionOutcome[] : [];
   }
 
   onPanelAction(listener: (id: string) => void): () => void {
