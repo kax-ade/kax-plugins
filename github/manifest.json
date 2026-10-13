@@ -1,0 +1,69 @@
+{
+  "id": "cadre.github",
+  "name": "GitHub",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "GitHub pull requests, checks and issue references for a session's branch, added to the Git panel.",
+  "permissions": [
+    "panel",
+    "network"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "slate"
+  },
+  "requires": {
+    "cadre.git-panel": ">=0.1.3"
+  },
+  "settings": [
+    {
+      "key": "hosts",
+      "kind": "text",
+      "label": "Additional hosts",
+      "description": "Comma-separated GitHub Enterprise hosts beyond github.com."
+    },
+    {
+      "key": "share",
+      "kind": "select",
+      "label": "Who can read review data",
+      "options": [
+        {
+          "value": "owner",
+          "label": "Only me"
+        },
+        {
+          "value": "collaborators",
+          "label": "Anyone this machine is shared with"
+        }
+      ]
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.github.service",
+      "name": "GitHub",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "runtime": "daemon",
+      "methods": [
+        {
+          "name": "reviewRequests",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "kind": "extension",
+      "id": "cadre.github.reviews",
+      "target": "cadre.git-panel.reviewRequests",
+      "version": "^1.0.0",
+      "handler": "reviewRequests",
+      "title": "Pull requests"
+    }
+  ]
+}

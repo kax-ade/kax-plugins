@@ -214,6 +214,36 @@ export interface RemoteInfo {
 }
 
 /** One `pr` event's payload, as the daemon forwards it from the session's transcript. */
+/**
+ * One contribution to `cadre.git-panel.reviewRequests`, as the host's broker reports it.
+ *
+ * The point is a **collection**: the owner merges the rows itself, so a contribution is data.
+ * `applies` says whether this forge matches the checkout's origin at all -- false is the ordinary
+ * answer for a GitLab remote asked of the GitHub plugin, not an error.
+ */
+export interface ReviewRequest {
+  readonly number: number;
+  readonly kind?: string;
+  readonly title?: string;
+  readonly url?: string;
+  readonly state?: string;
+  readonly project?: string;
+  readonly instance?: string;
+  readonly provenance?: { readonly observedOnRemote?: boolean; readonly createdBySession?: boolean };
+}
+
+export interface ReviewContribution {
+  readonly applies?: boolean;
+  readonly forge?: string;
+  readonly kind?: string;
+  readonly requests?: readonly ReviewRequest[];
+  /** The forge was asked and did not answer, so an absent request is not a confirmed absence. */
+  readonly unavailable?: string;
+  /** The session's own record was read whole. False means "there may be more", never "there are none". */
+  readonly sessionComplete?: boolean;
+  readonly issues?: { readonly issues?: readonly { readonly number: number; readonly title: string; readonly url: string; readonly state?: string }[]; readonly referencedNumbers?: readonly number[]; readonly unavailable?: string };
+}
+
 export interface SessionPrEvent {
   readonly number?: number;
   readonly url?: string;

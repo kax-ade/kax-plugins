@@ -1,5 +1,5 @@
 import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@cadre/plugin-frame-runtime";
-import { searchWasExhaustive, type Commit, type PullRequest, type RemoteInfo, type RepoSummary } from "./contract.js";
+import { searchWasExhaustive, type Commit, type PullRequest, type RemoteInfo, type RepoSummary, type ReviewContribution } from "./contract.js";
 
 const label = (key: string, values?: Record<string, string | number | boolean>) => ({ message: `summary.git.${key}`, ...(values === undefined ? {} : { values }) });
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
@@ -14,6 +14,9 @@ export interface NativeGitState {
   ghSilent: boolean;
   remoteOk?: boolean;
   actionError?: string;
+  /** Contributions from the review-request point, for the forge-unavailable note. */
+  contributions?: readonly ReviewContribution[];
+  forgeUnavailable?: boolean;
 }
 
 /** Data only: CADRE owns the components, folds, overflow, theme, language, and link gestures. */
@@ -55,9 +58,16 @@ export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: s
   const notes = [];
   if (state.history !== undefined && !(state.history.ok && state.history.complete)) notes.push(label(state.history.ok ? "prsPartial" : "prsFailed"));
   if (state.ghSilent) notes.push(label("forgeUnavailable"));
+  // A contributor that answered `unavailable` is a forge that could not be asked; a session-only
+  // row's state is then unknown rather than closed, which is what the hedge says.
+  if (state.forgeUnavailable === true && !state.ghSilent) notes.push(label("forgeUnavailable"));
   if (state.remoteOk === false && state.history !== undefined && !state.ghSilent) notes.push(label("remoteFailed"));
   if (state.prs.length > 0 || notes.length > 0) {
-    const prs: PluginPanelSection = { kind: "section", id: "prs", title: label("prsTitle"), notes,
+    // GitHub-only results are pull requests, GitLab-only ones merge requests, and a checkout whose
+    // remotes span both says so. Rows are the same native rows either way.
+    const forges = new Set((state.contributions ?? []).map((contribution) => contribution.forge));
+    const title = forges.has("gitlab") ? forges.has("github") ? "reviewsTitle" : "mrsTitle" : "prsTitle";
+    const prs: PluginPanelSection = { kind: "section", id: "prs", title: label(title), notes,
     rows: state.prs.map((pr, index) => ({ id: `pr:${index}`, text: pr.title ?? pr.label, icon: "external-link", tooltip: label("openLink", { title: pr.title ?? pr.label }),
       suffix: [{ text: pr.number === undefined ? pr.label : `#${pr.number}`, mono: true }], detail: label(pr.sources.has("session") ? pr.sources.has("gh") ? "prSourceBoth" : "prSourceSession" : "prSourceGh"),
       ...(httpUrl(pr.url) === undefined ? {} : { action: { url: httpUrl(pr.url)! } }),

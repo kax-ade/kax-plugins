@@ -27,7 +27,7 @@ import type { CadreBridge } from "@cadre/plugin-frame-runtime";
 import { gitPanelDocument, type NativeGitState } from "./native.js";
 import { sessionPrEvidence } from "./history.js";
 import { ghSilentWithSessionPrs, reconcilePrs, type GitAnswers } from "./model.js";
-import { forgeAnswered, isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RepoSummary, type SessionPrEvent } from "./contract.js";
+import { forgeAnswered, isNotRepo, searchWasExhaustive, summaryOf, type Commit, type RemoteInfo, type RepoSummary, type ReviewContribution, type SessionPrEvent } from "./contract.js";
 
 /** The three bridge methods this panel reads. Named as constants so a test can assert the set. */
 export const READ_METHODS = ["plugin.data.vcs.summary", "plugin.data.vcs.remote", "plugin.data.sessions.events"] as const;
@@ -63,6 +63,26 @@ async function read(bridge: Pick<CadreBridge, "call">, method: string, params: u
   }
 }
 
+/**
+ * The legacy `github` arm of `vcs.remote`, as a `RemoteInfo`, when no contribution supplied one.
+ *
+ * The base daemon still answers `vcs.remote` for github.com (a compatibility facade), so a machine
+ * whose GitHub plugin is off or blocked keeps drawing pull requests and issue references from it.
+ */
+function remoteFromContributions(contributions: readonly ReviewContribution[]): RemoteInfo | undefined {
+  for (const contribution of contributions) {
+    if (contribution.forge === undefined) continue;
+    const remote: RemoteInfo = {
+      ...(contribution.issues?.issues === undefined ? {} : { issues: contribution.issues.issues }),
+      ...(contribution.issues?.referencedNumbers === undefined ? {} : { referencedNumbers: contribution.issues.referencedNumbers }),
+      ...(contribution.unavailable === undefined ? {} : { unavailable: contribution.unavailable }),
+      ...(contribution.forge === "github" ? { github: { owner: "", repo: "" } } : {}),
+    };
+    return remote;
+  }
+  return undefined;
+}
+
 /** How many pages of a session's history this panel will walk for its `pr` records. */
 export const MAX_EVENT_PAGES = 5;
 
@@ -75,7 +95,7 @@ export const MAX_EVENT_PAGES = 5;
  */
 export class GitPanelView {
   readonly root: HTMLElement;
-  private readonly bridge: Pick<CadreBridge, "call">;
+  private readonly bridge: Pick<CadreBridge, "call"> & Partial<Pick<CadreBridge, "extensions">>;
   private readonly sessionId: string | undefined;
   private disposed = false;
   private loading = false;
@@ -84,7 +104,12 @@ export class GitPanelView {
   private readonly pathActions = new Map<string, string>();
   private readonly reviewTargets = new Map<string, string>();
 
-  constructor(host: HTMLElement, bridge: Pick<CadreBridge, "call">, sessionId: string | undefined, private publish?: CadreBridge["renderPanel"]) {
+  constructor(
+    host: HTMLElement,
+    bridge: Pick<CadreBridge, "call"> & Partial<Pick<CadreBridge, "extensions">>,
+    sessionId: string | undefined,
+    private publish?: CadreBridge["renderPanel"],
+  ) {
     this.bridge = bridge;
     this.sessionId = sessionId;
     const document = host.ownerDocument;
@@ -110,18 +135,25 @@ export class GitPanelView {
       void this.publish(gitPanelDocument({ loading: true, prs: [], ghSilent: false })).catch(() => { this.publish = undefined; });
     }
     try {
-      const [summary, remote, history] = await Promise.all([
+      // The review-request point first: when the host brokers it, forge data comes only from the
+      // forge plugins, and the base daemon's GitHub reader (`vcs.remote`) is not asked at all -- a
+      // forge that is off then contributes nothing, which is what turning it off means. An older
+      // host that cannot broker falls back to that reader.
+      const contributionsRead = this.reviewContributions();
+      const [summary, remote, history, contributions] = await Promise.all([
         read(this.bridge, READ_METHODS[0], { sessionId }).then((summary) => {
           if (this.publish !== undefined && !this.disposed && this.nativeState === undefined) this.render([], summary, false, undefined, false);
           return summary;
         }),
-        read(this.bridge, READ_METHODS[1], { sessionId }),
+        contributionsRead.then((answer) => answer.brokered ? { ok: false } as Read : read(this.bridge, READ_METHODS[1], { sessionId })),
         this.sessionPrs(sessionId),
+        contributionsRead,
       ]);
       if (this.disposed) return;
       const answers: GitAnswers = {
         remote: remote.ok ? (remote.value as GitAnswers["remote"]) : undefined,
         sessionPrs: history.prs,
+        contributions: contributions.contributions,
       };
       // **The forge answering, not the bridge resolving.** A resolved `vcs.remote` call only means
       // the daemon replied — which it does just as readily when it is saying `gh` is not installed.
@@ -131,10 +163,44 @@ export class GitPanelView {
       const answered = remote.ok && forgeAnswered(remote.value);
       // `gh` failing to answer at all is the same uncertainty as `gh` reporting itself unavailable:
       // a session-only row cannot then be read as closed, so the hedge covers both.
-      const ghSilent = ghSilentWithSessionPrs(answers) || (!answered && history.prs.length > 0);
-      this.render(reconcilePrs(answers), summary, answered, history, ghSilent, answers.remote);
+      const forgeUnavailable = contributions.failed || contributions.contributions.some((contribution) => contribution.unavailable !== undefined);
+      // Brokered, the forge "answered" when every contributor that applies listed its requests.
+      const remoteOk = contributions.brokered ? !forgeUnavailable : answered;
+      const ghSilent = contributions.brokered
+        ? forgeUnavailable && history.prs.length > 0
+        : ghSilentWithSessionPrs(answers) || (!answered && history.prs.length > 0);
+      const remoteInfo = answers.remote ?? remoteFromContributions(contributions.contributions);
+      this.render(reconcilePrs(answers), summary, remoteOk, history, ghSilent, remoteInfo, contributions.contributions, forgeUnavailable);
     } finally {
       this.loading = false;
+    }
+  }
+
+  /**
+   * Every contribution to the Git panel's `reviewRequests` point, from the host's broker.
+   *
+   * The host calls each enabled, unblocked contributor's read handler on its own service, with this
+   * viewer's connection, and settles each alone -- so one forge that cannot answer costs its own
+   * rows and not another's. A host that cannot broker (an older one) answers with an empty list and
+   * the panel falls back to whatever the base daemon already gave it.
+   */
+  private async reviewContributions(): Promise<{ contributions: ReviewContribution[]; brokered: boolean; failed: boolean }> {
+    if (this.bridge.extensions === undefined) return { contributions: [], brokered: false, failed: false };
+    try {
+      const outcomes = await this.bridge.extensions("cadre.git-panel.reviewRequests");
+      const contributions: ReviewContribution[] = [];
+      let failed = false;
+      for (const outcome of outcomes) {
+        // A contributor that errored is a forge that could not be asked; one reported unavailable
+        // (blocked, incompatible) is not running here at all and claims nothing either way.
+        if (outcome.status === "error") { failed = true; continue; }
+        if (outcome.status !== "ready") continue;
+        const value = outcome.value as ReviewContribution | null;
+        if (value !== null && typeof value === "object" && value.applies === true) contributions.push(value);
+      }
+      return { contributions, brokered: true, failed };
+    } catch {
+      return { contributions: [], brokered: false, failed: false };
     }
   }
 
@@ -191,6 +257,8 @@ export class GitPanelView {
     history: { ok: boolean; complete: boolean } | undefined,
     ghSilent: boolean,
     remote?: NativeGitState["remote"],
+    contributions: readonly ReviewContribution[] = [],
+    forgeUnavailable = false,
   ): void {
     // **`repo`, one level down.** `vcs.summary` answers with the daemon's `VcsSummaryResult`, whose
     // repository is nested under `repo` — reading `branch`/`changes`/`commits` off the answer
@@ -199,7 +267,7 @@ export class GitPanelView {
     if (this.publish !== undefined) {
       const state: NativeGitState = history === undefined && summary !== undefined && this.nativeState !== undefined && this.nativeState.repo?.branch === summary.branch
         ? { ...this.nativeState, repo: summary }
-        : { repo: summary, prs, remote, history, ghSilent, remoteOk };
+        : { repo: summary, prs, remote, history, ghSilent, remoteOk, contributions, forgeUnavailable };
       if (summary === undefined && (summaryRead === undefined || !summaryRead.ok || !isNotRepo(summaryRead.value))) {
         state.error = "Could not read this session's git information.";
       }
@@ -209,7 +277,7 @@ export class GitPanelView {
         if (this.disposed) return;
         this.publish = undefined;
         void publish(null).catch(() => undefined);
-        this.render(prs, summaryRead, remoteOk, history, ghSilent, remote);
+        this.render(prs, summaryRead, remoteOk, history, ghSilent, remote, contributions, forgeUnavailable);
       });
       return;
     }

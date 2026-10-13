@@ -513,3 +513,31 @@ test("a history page that errored or was clamped is not read as the end of the h
   const clamped = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, skipped: 3 });
   assert.match(clamped.textContent!, /recent history/, "a clamped page is not a history read to the start");
 });
+
+test("a host that brokers the review point is asked instead of vcs.remote, and a disabled forge contributes nothing", async () => {
+  const url = "https://gitlab.com/g/p/-/merge_requests/7";
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) }), {
+    extensions: async (point: string) => {
+      assert.equal(point, "cadre.git-panel.reviewRequests");
+      return [
+        { pluginId: "cadre.gitlab", pluginName: "GitLab", extensionId: "cadre.gitlab.reviews", status: "ready" as const,
+          value: { applies: true, forge: "gitlab", requests: [{ number: 7, title: "Add MR", url, project: "g/p", instance: "gitlab.com", provenance: { observedOnRemote: true } }] } },
+        { pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const, value: { applies: false, forge: "github" } },
+      ];
+    },
+  });
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.ok(!bridge.calls.some((call) => call.method === READ_METHODS[1]), "vcs.remote is not asked when the host brokers");
+  assert.equal(root.querySelector(".git-panel-pr")?.getAttribute("data-sources"), "gh");
+  assert.match(root.textContent!, /Add MR/);
+});
+
+test("a host that cannot broker falls back to vcs.remote", async () => {
+  const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) }), {
+    extensions: async () => { throw new Error("unknown method"); },
+  });
+  const { view } = mount(bridge);
+  await view.refresh();
+  assert.ok(bridge.calls.some((call) => call.method === READ_METHODS[1]));
+});
