@@ -9,10 +9,17 @@ export function sessionPrEvidence(events: readonly unknown[]): { prs: SessionPrE
   const prs: SessionPrEvent[] = [];
   const pending = new Map<string, string>();
   let complete = true;
-  const collect = (command: string, data: Record<string, unknown>) => {
+  const collect = (command: string, data: Record<string, unknown>, needsVerdict = false) => {
+    const attempted = createsPr(command);
+    // A native item with no stated verdict is unknown, not a success.
+    if (needsVerdict && typeof data.isError !== "boolean" && typeof data.exitCode !== "number") { if (attempted) complete = false; return; }
     const found = createdPrs(command, data.output);
-    if (successful(data)) prs.push(...found);
-    else if (found.length > 0) complete = false;
+    if (successful(data)) {
+      prs.push(...found);
+      // A creation we could not attribute (a trailing command, an unreadable output) leaves the
+      // session's own PRs possibly incomplete; say so rather than claim none were opened.
+      if (attempted && found.length === 0) complete = false;
+    } else if (attempted) complete = false;
   };
   for (const raw of events) {
     const event = object(object(raw)?.event);
@@ -22,7 +29,7 @@ export function sessionPrEvidence(events: readonly unknown[]): { prs: SessionPrE
     if (event?.kind === "status" && data.phase === "codex_command_completed") {
       const detail = object(data.detail);
       const command = commandOf(detail);
-      if (command !== undefined && detail !== undefined) collect(command, detail);
+      if (command !== undefined && detail !== undefined) collect(command, detail, true);
       continue;
     }
     const id = data.toolCallId;
@@ -56,6 +63,11 @@ function successful(data: Record<string, unknown>): boolean {
   if (data.isError === true || (typeof data.exitCode === "number" && data.exitCode !== 0)) return false;
   // Older Codex direct tool results carry the process verdict in their textual envelope.
   return typeof data.output !== "string" || !/^Process exited with code (?!0\b)-?\d+/mu.test(data.output);
+}
+
+/** Whether any `gh pr create` appears in the command at all, whatever surrounds it. */
+function createsPr(command: string): boolean {
+  return /(?:^|[\s;&|(/\\])gh(?:\s+(?:-R|--repo|--hostname)\s+\S+)*\s+pr\s+create\b/u.test(command);
 }
 
 function createdPrs(command: string, output: unknown): SessionPrEvent[] {

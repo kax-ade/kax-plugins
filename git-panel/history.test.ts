@@ -43,3 +43,10 @@ test("mixed output, argv arguments and credentials cannot claim creation provena
   assert.equal(sessionPullRequests([event("status", { phase: "codex_command_completed", detail: { command: " GH_REPO=o/r gh pr create --body 'a || b'", output: url, exitCode: 0 } })]).length, 1);
   assert.equal(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "gh pr create", output: url, exitCode: 1 } })]).complete, false);
 });
+
+test("a creation that cannot be attributed, or has no stated verdict, leaves the search incomplete", () => {
+  const native = (detail: Record<string, unknown>) => event("status", { phase: "codex_command_completed", detail: { command: "gh pr create --fill && git status --short", output: url, ...detail } });
+  assert.deepEqual(sessionPrEvidence([native({ exitCode: 0 })]), { prs: [], complete: false });
+  assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "gh pr create", output: url } })]), { prs: [], complete: false });
+  assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "git status", output: "", exitCode: 0 } })]), { prs: [], complete: true });
+});
