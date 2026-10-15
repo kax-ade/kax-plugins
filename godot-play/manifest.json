@@ -1,7 +1,7 @@
 {
   "id": "cadre.godot-play",
   "name": "Godot Play",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -33,7 +33,40 @@
         "min": "project",
         "max": "session"
       },
-      "runtime": "daemon"
+      "runtime": "daemon",
+      "tools": [
+        {
+          "name": "status",
+          "method": "status",
+          "access": "read",
+          "title": "Godot engine status",
+          "description": "Report whether a Godot engine is available on this machine, with its version and executable path. Read only. Call it before suggesting the person run a scene.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "list_projects",
+          "method": "project.list",
+          "access": "read",
+          "title": "Godot projects in this workspace",
+          "description": "List the Godot projects (folders with a project.godot) inside this chat's workspace, each with the projectId the other Godot Play tools take. Read only.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "list_scenes",
+          "method": "scene.list",
+          "access": "read",
+          "title": "Scenes in a Godot project",
+          "description": "List the scenes (.tscn files) of one Godot project in this workspace, including which one is the project's main scene. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from list_projects." }
+            },
+            "required": ["projectId"],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   ],
   "settings": [
