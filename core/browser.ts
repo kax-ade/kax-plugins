@@ -1,5 +1,6 @@
 import { CadreBridge, followHostTheme } from "@cadre/plugin-frame-runtime";
 import { CoreView } from "./view.js";
+import { REFRESH_ACTION } from "./native.js";
 import "./browser.css";
 
 /**
@@ -50,8 +51,15 @@ void bridge
     // installed on a port that is about to close.
     if (torn) return undefined;
     followHostTheme(bridge);
-    view = new CoreView(document.body, bridge, bridge.sessionId, bridge.locale);
-    return view.refresh();
+    // Drawn by the host as a native panel document, as Git is; the frame's own drawing is only the
+    // fallback for an app that refuses the document. See `native.ts`.
+    const mounted = new CoreView(document.body, bridge, bridge.sessionId, bridge.locale, (panel) => bridge.renderPanel(panel));
+    view = mounted;
+    const unsubscribe = bridge.onPanelAction((id) => {
+      if (id === REFRESH_ACTION) void mounted.refresh().catch(() => mounted.showFailure());
+    });
+    window.addEventListener("pagehide", unsubscribe, { once: true });
+    return mounted.refresh();
   })
   .catch(() => {
     // A frame that never bound, or a read that threw where this panel promised it would not. The

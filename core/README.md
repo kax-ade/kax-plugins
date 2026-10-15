@@ -9,6 +9,18 @@ is read-only and a control that changed something would need a host method that 
 only interactive element the frame draws is a fold, and that fold lives inside the frame's own
 document.
 
+## Drawn by the host
+
+The section publishes a **native panel document** (`native.ts`, `bridge.renderPanel`), the way
+`cadre.git-panel` does, and the host draws it with the built-in Subagents and Goals sections' own
+components: the same type, marks, spacing and folds. Titles and counts are the host's own
+`summary.subagents.*` and `summary.plan.*` strings, so the plugin and the built-ins say the same
+words in every language; the sentences only this plugin needs are `summary.core.*`.
+
+The frame's own drawing (`view.ts`) is kept **only as the fallback** for an app that refuses the
+document, one older than the fields it uses (row `emphasis`, section `badge`, the status icons). A
+refusal withdraws what was published and draws in the frame from then on.
+
 ## What it reads
 
 Two calls over the bridge, each with the session the host bound the frame to:
@@ -85,8 +97,8 @@ the moment the read landed, and an agent that finishes after the frame opened st
 until the host rebuilds the frame (a collapse and re-expand, or reopening the card).
 
 The data *is* current per read: the host joins the live fold, so a read taken now is right now. The
-gap is between reads. A refresh button would need a method that does not exist; saying so is better
-than a control that quietly does nothing.
+gap is between reads. Drawn natively, the section's title row carries the host's **Refresh**
+control, which re-reads both surfaces; in the frame fallback there is none.
 
 ### The plan is Claude-only today
 
@@ -152,6 +164,9 @@ reason the panel reads its own failures rather than inferring them.
 
 ## Localisation, and why the frame carries its own strings
 
+Drawn natively, the section names host translation keys and the host translates them, so a language
+change needs nothing from the frame. What follows is the **fallback's** localisation.
+
 A frame is an opaque origin that can fetch nothing, so the host pushes a **locale tag** — on `init`
 and again on `cadre-plugin-bridge.locale.changed` — and never strings. This frame therefore bundles
 its own catalogs (en, zh-CN) and re-renders when the tag moves, which is what lets a language change
@@ -159,11 +174,9 @@ take effect without reopening the pane. Its colours come the same way: `followHo
 host's own token values onto the frame's document, so the section follows a theme instead of
 carrying a palette that was current when it opened.
 
-**The section's own title is the one string this plugin cannot translate.** The host draws the
-title row from the manifest's `title`, which is a plain literal, so it reads "Core" in every locale.
-That is why this is **one section** rather than three: three English headings — "Subagents", "Goals",
-"Loop" — inside a Chinese card would be three foreign strings in host chrome, where the frame's own
-headings can at least follow the reader's language.
+**In the fallback, the section's own title is the one string this plugin cannot translate.** The
+host draws that title row from the manifest's `title`, a plain literal, so it reads "Core" in every
+locale. Drawn natively, the group's title is the host key `summary.core.groupTitle` instead.
 
 ## Building
 

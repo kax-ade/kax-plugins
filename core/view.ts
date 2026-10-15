@@ -25,6 +25,7 @@
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
 import { LOOP_IS_UNREACHABLE, readCore, type CoreData } from "./model.js";
 import { subagentGroups, groupOf, type PlanEntry, type SubagentRow, type SubagentsView } from "./contract.js";
+import { coreDocument, formatElapsed, type NativeCoreState } from "./native.js";
 
 /** The two locales this frame carries strings for, keyed by the BCP 47 tag the host pushes. */
 type Locale = "en" | "zh-CN";
@@ -126,11 +127,18 @@ export class CoreView {
   private disposed = false;
   private loading = false;
 
+  /**
+   * `publish` hands the host a native panel document (`bridge.renderPanel`), which it draws with the
+   * built-in sections' own components -- the way `cadre.git-panel` is drawn. When the host refuses
+   * one (an app older than the fields this document uses), the section falls back to drawing itself
+   * in this frame, for good: the fallback is what kept the older app showing anything at all.
+   */
   constructor(
     host: HTMLElement,
     bridge: Pick<CadreBridge, "call" | "onLocale">,
     sessionId: string | undefined,
     locale: string | undefined,
+    private publish?: CadreBridge["renderPanel"],
   ) {
     this.bridge = bridge;
     this.sessionId = sessionId;
@@ -163,6 +171,9 @@ export class CoreView {
       return;
     }
     this.loading = true;
+    // Native: say it is reading while it reads, as Git's section does -- unless there is already
+    // data on screen, which a refresh keeps rather than blanking.
+    if (this.publish !== undefined && this.data === undefined) this.paintNative({ kind: "loading" });
     try {
       // The frame's own liveness, so a walk in flight stops when the section is torn down.
       const data = await readCore(this.bridge, this.sessionId, { stopped: () => this.disposed });
@@ -178,7 +189,37 @@ export class CoreView {
     return format(STRINGS[this.locale][key] ?? STRINGS.en[key] ?? key, vars);
   }
 
+  /** The state the native document shows, or `undefined` while there is nothing to say yet. */
+  private nativeState(): NativeCoreState | undefined {
+    if (this.failed) return { kind: "failed" };
+    if (this.data === undefined) return this.sessionId === undefined ? { kind: "notBound" } : undefined;
+    return { kind: "data", data: this.data };
+  }
+
+  /**
+   * Hand the host `state` as a native document. A refusal is the host saying it cannot draw this
+   * shape: the frame stops publishing, clears what it published, and draws itself instead.
+   */
+  private paintNative(state: NativeCoreState): void {
+    const publish = this.publish;
+    if (publish === undefined) return;
+    void publish(coreDocument(state)).catch(() => {
+      if (this.disposed || this.publish !== publish) return;
+      this.publish = undefined;
+      void publish(null).catch(() => undefined);
+      this.render();
+    });
+  }
+
   private render(): void {
+    if (this.publish !== undefined) {
+      // The host draws the section; this frame draws nothing, and a locale push needs no redraw
+      // because the host translates the document's keys itself.
+      this.root.replaceChildren();
+      const state = this.nativeState();
+      if (state !== undefined) this.paintNative(state);
+      return;
+    }
     const document = this.root.ownerDocument;
     // The fold state survives a redraw: an unfold is a reader's decision about the section, not
     // about the data that happened to be on screen when they made it.
@@ -393,22 +434,5 @@ export class CoreView {
   }
 }
 
-/**
- * `1m 20s`, `45s`, `2h 5m` — the host's own units, reimplemented because a frame has no access to
- * the host's formatters.
- *
- * Floors rather than rounds, and drops a zero component above seconds, so a cadence or an elapsed
- * span reads as a duration somebody measured rather than as arithmetic.
- */
-export function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  if (hours > 0) return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
-  if (minutes > 0) return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
-}
-
 /** Re-exported so a test can assert the boundary this panel documents rather than restating it. */
-export { LOOP_IS_UNREACHABLE };
+export { LOOP_IS_UNREACHABLE, formatElapsed };
