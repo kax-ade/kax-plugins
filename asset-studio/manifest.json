@@ -1,7 +1,7 @@
 {
   "id": "cadre.asset-studio",
   "name": "2D Asset Studio",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -35,7 +35,118 @@
         "max": "session"
       },
       "runtime": "daemon",
-      "entry": "service/service.mjs"
+      "entry": "service/service.mjs",
+      "tools": [
+        {
+          "name": "list_projects",
+          "method": "listProjects",
+          "access": "read",
+          "title": "Asset Studio projects",
+          "description": "List the 2D Asset Studio projects in this chat's workspace, each with the projectId the other tools take. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "includeArchived": { "type": "boolean", "description": "Also list archived projects." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_project",
+          "method": "getProject",
+          "access": "read",
+          "title": "An Asset Studio project",
+          "description": "Read one Asset Studio project: its assets, every image version (with the versionId edit_image takes and its size and prompt), and its generation operations. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" } },
+            "required": ["projectId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "operation_status",
+          "method": "getOperation",
+          "access": "read",
+          "title": "An image generation's progress",
+          "description": "Read one generation operation started by generate_image or edit_image: queued, running, completed (with resultVersionId) or failed (with its error). Generation takes from seconds to a few minutes; poll this rather than starting the generation again. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "operationId": { "type": "string" } },
+            "required": ["projectId", "operationId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "create_project",
+          "method": "createProject",
+          "access": "write",
+          "title": "Create an Asset Studio project",
+          "description": "Create a new Asset Studio project in this chat's workspace to hold generated game art. Asks the person using CADRE first.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "name": { "type": "string", "minLength": 1 } },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generate_image",
+          "method": "createAsset",
+          "access": "write",
+          "title": "Generate a game art image",
+          "description": "Generate a new 2D game art image into an Asset Studio project with the image model configured in CADRE. This uses a paid provider, so it asks the person using CADRE first. It returns an operation at once; poll operation_status until it completes, then the new image is the operation's resultVersionId. Describe the subject in prompt; style, asset type and transparency go in spec.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "prompt": { "type": "string", "minLength": 1, "description": "What to draw." },
+              "spec": {
+                "type": "object",
+                "properties": {
+                  "style": { "type": "string", "enum": ["pixel", "hd"] },
+                  "assetType": { "type": "string", "enum": ["character", "prop", "tileset", "environment", "ui"] },
+                  "transparent": { "type": "boolean", "description": "A transparent background. Ignored for tilesets." },
+                  "pixelGrid": { "type": "integer", "enum": [32, 48, 64, 96, 128], "description": "Pixel style only: the sprite's size in pixels." }
+                },
+                "required": ["style", "assetType", "transparent"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["projectId", "prompt", "spec"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "edit_image",
+          "method": "editAsset",
+          "access": "write",
+          "title": "Edit a game art image",
+          "description": "Edit an existing image version in an Asset Studio project into a new version, with the image model configured in CADRE. This uses a paid provider, so it asks the person using CADRE first. It returns an operation at once; poll operation_status until it completes. Up to two other versions can be given as references.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "versionId": { "type": "string", "description": "The version to edit, from get_project." },
+              "prompt": { "type": "string", "description": "What to change." },
+              "referenceVersionIds": { "type": "array", "items": { "type": "string" }, "maxItems": 2 },
+              "spec": {
+                "type": "object",
+                "properties": {
+                  "style": { "type": "string", "enum": ["pixel", "hd"] },
+                  "speed": { "type": "string", "enum": ["standard", "fast"] },
+                  "backgroundRemoval": { "type": "string", "enum": ["none", "standard", "advanced"] },
+                  "pixelGrid": { "type": "integer", "enum": [32, 48, 64, 96, 128] }
+                },
+                "required": ["style", "speed", "backgroundRemoval"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["projectId", "versionId", "prompt", "spec"],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   ],
   "settings": [

@@ -1,7 +1,7 @@
 {
   "id": "cadre.gitlab",
   "name": "GitLab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
     "cadre": ">=0.2.19"
   },
@@ -54,6 +54,20 @@
         {
           "name": "reviewRequests",
           "access": "read"
+        }
+      ],
+      "tools": [
+        {
+          "name": "review_requests",
+          "method": "reviewRequests",
+          "access": "read",
+          "title": "Merge requests for this chat",
+          "description": "List the GitLab merge requests that matter to this chat's checkout: the ones open on its current branch, and the ones this chat itself opened, with their state, URL and number. Read only. Use it to check whether a merge request already exists before opening one, or to report its state.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
         }
       ]
     },
