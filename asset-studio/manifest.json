@@ -1,7 +1,7 @@
 {
   "id": "cadre.asset-studio",
   "name": "2D Asset Studio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -15,6 +15,17 @@
     "glyph": "canvas",
     "tone": "violet"
   },
+  "skills": [
+    { "name": "game-art" }
+  ],
+  "prompts": [
+    {
+      "name": "sprite",
+      "title": "Make a sprite",
+      "description": "Generate a 2D game sprite with Asset Studio.",
+      "argumentHint": "<what to draw>"
+    }
+  ],
   "contributions": [
     {
       "kind": "editor",
