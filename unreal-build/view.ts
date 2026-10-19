@@ -54,7 +54,8 @@ export class UnrealBuildView {
   private readonly doc: Document;
   private readonly win: Window;
   private strings: Record<string, string>;
-  private timer?: ReturnType<typeof setTimeout>;
+  // The window's own timer, so its handle is the DOM's `number` whichever runtime typed `setTimeout`.
+  private timer?: number;
   private disposed = false;
   private busy = false;
   private notice?: string;

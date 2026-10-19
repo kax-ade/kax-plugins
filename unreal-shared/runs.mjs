@@ -146,7 +146,8 @@ async function prune(dir) {
  * one instead of queueing a duplicate behind it.
  */
 export async function startRun(workspace, options) {
-  let { kind, label, projectId, command, args, argv0, cwd, env, windowsVerbatimArguments, exclusive, details } = options;
+  const { kind, label, projectId, cwd, env, exclusive, details } = options;
+  let { command, args, argv0, windowsVerbatimArguments } = options;
   const dir = await runsDir(workspace, { create: true });
   if (exclusive) {
     const holder = (await listRuns(dir, { limit: Number.MAX_SAFE_INTEGER })).find((run) => isActive(run) && run.details?.exclusive === exclusive);
