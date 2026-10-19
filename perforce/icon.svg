@@ -1,0 +1,7 @@
+<!-- Stroked #fff, not currentColor: the host draws this through <img>, where an SVG cannot inherit
+     the tile's colour. A changelist: stacked sheets with a hash, for Perforce. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 3h9l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+  <path d="M17 3v4h4"/>
+  <path d="M10 13h6M10 17h4"/>
+</svg>

@@ -1,0 +1,33 @@
+{
+  "name": "@cadre/perforce-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A session's Perforce context as a Summary panel section, with the changelist that chat is bound to.",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./contract": "./contract.ts",
+    "./document": "./document.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test p4.test.mjs bindings.test.mjs document.test.mjs service.test.mjs"
+  },
+  "files": [
+    "manifest.json",
+    "icon.svg",
+    "browser.ts",
+    "browser.css",
+    "document.ts",
+    "contract.ts",
+    "service.mjs",
+    "p4.mjs",
+    "bindings.mjs",
+    "README.md"
+  ],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@cadre/protocol": "workspace:*"
+  }
+}

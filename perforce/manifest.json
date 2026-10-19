@@ -1,0 +1,353 @@
+{
+  "id": "cadre.perforce",
+  "name": "Perforce",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "A session's Perforce context: the workspace and stream it is in, the changelist this chat is bound to and what is opened in it, other pending changelists, shelves, and the locks that stop two people editing one binary asset.",
+  "permissions": [
+    "panel",
+    "storage"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "slate"
+  },
+  "settings": [
+    {
+      "key": "p4Port",
+      "kind": "text",
+      "label": "Perforce server",
+      "labels": {
+        "zh-CN": "Perforce 服务器"
+      },
+      "placeholder": "perforce.example.com:1666",
+      "description": "The server (P4PORT) to use. Left empty, it is read from a .p4config in the project or a folder above it. A value here wins over that file."
+    },
+    {
+      "key": "p4User",
+      "kind": "text",
+      "label": "Perforce user",
+      "labels": {
+        "zh-CN": "Perforce 用户"
+      },
+      "placeholder": "your.perforce.user",
+      "description": "The user (P4USER) to act as. Left empty, it is read from .p4config. A value here wins over that file."
+    },
+    {
+      "key": "p4Client",
+      "kind": "text",
+      "label": "Client workspace",
+      "labels": {
+        "zh-CN": "客户端工作区"
+      },
+      "placeholder": "my_machine_myproject",
+      "description": "The client workspace (P4CLIENT) for this checkout. Left empty, it is read from .p4config. A value here wins over that file."
+    },
+    {
+      "key": "p4Path",
+      "kind": "text",
+      "label": "p4 executable",
+      "labels": {
+        "zh-CN": "p4 可执行文件"
+      },
+      "placeholder": "/usr/local/bin/p4",
+      "description": "Absolute path to the p4 command line. Leave empty to use `p4` on PATH."
+    },
+    {
+      "key": "p4Passwd",
+      "kind": "secret",
+      "label": "Perforce password or ticket",
+      "labels": {
+        "zh-CN": "Perforce 密码或票据"
+      },
+      "description": "Used only when the server requires a login and the machine has no valid ticket for this user. Stored apart from the other settings and never sent back over the wire."
+    },
+    {
+      "key": "changelistPrefix",
+      "kind": "text",
+      "label": "Changelist description prefix",
+      "labels": {
+        "zh-CN": "变更列表描述前缀"
+      },
+      "placeholder": "[cadre]",
+      "description": "Put in front of the description of a changelist this plugin creates, so a person can tell which ones came from an agent."
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "panelSection",
+      "id": "cadre.perforce.summary",
+      "title": "Perforce",
+      "panel": "summary",
+      "sizeHint": "full",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "entry": "frame/perforce.html",
+      "icon": {
+        "glyph": "library",
+        "tone": "slate"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.perforce.service",
+      "name": "Perforce",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        {
+          "name": "status",
+          "access": "read",
+          "secrets": true
+        },
+        {
+          "name": "changelists",
+          "access": "read",
+          "secrets": true
+        },
+        {
+          "name": "changelist",
+          "access": "read",
+          "secrets": true
+        },
+        {
+          "name": "shelves",
+          "access": "read",
+          "secrets": true
+        },
+        {
+          "name": "locks",
+          "access": "read",
+          "secrets": true
+        },
+        {
+          "name": "bind",
+          "access": "write",
+          "secrets": true
+        },
+        {
+          "name": "unbind",
+          "access": "write",
+          "secrets": true
+        },
+        {
+          "name": "create",
+          "access": "write",
+          "secrets": true
+        },
+        {
+          "name": "open",
+          "access": "write",
+          "secrets": true
+        },
+        {
+          "name": "revert",
+          "access": "write",
+          "secrets": true
+        }
+      ],
+      "tools": [
+        {
+          "name": "p4_status",
+          "method": "status",
+          "access": "read",
+          "title": "Perforce status for this chat",
+          "description": "Report the Perforce connection for this chat's workspace: server, user, client workspace, stream, whether the machine is logged in, and which changelist this chat is bound to. Read only. Call it first; every other Perforce tool needs its client.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_changelists",
+          "method": "changelists",
+          "access": "read",
+          "title": "Pending changelists",
+          "description": "List the pending changelists in this chat's client workspace, newest first, with their descriptions and file counts, marking the one this chat is bound to. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "How many to list. Default 20."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_changelist",
+          "method": "changelist",
+          "access": "read",
+          "title": "One changelist",
+          "description": "Read one changelist: its description, and every file opened into it with its action (edit, add, delete, move/add...), revision and type. Defaults to the changelist this chat is bound to. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "description": "A changelist number, or `default`. Omit for this chat's bound changelist."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_shelves",
+          "method": "shelves",
+          "access": "read",
+          "title": "Shelved changes",
+          "description": "List shelved changelists visible in this workspace with their descriptions and the files they carry. Read only. Use it to find work someone put aside rather than to look for pending edits.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "How many to list. Default 20."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_locks",
+          "method": "locks",
+          "access": "read",
+          "title": "Who holds a file open",
+          "description": "For one path (a workspace-relative path, or a depot path), report every user who has it opened, with the action and changelist. Read only. This is how you find out that an exclusive lock is why a file cannot be edited.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A path inside the workspace, or a //depot path. End it with /... to ask about everything beneath a folder."
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_bind",
+          "method": "bind",
+          "access": "write",
+          "title": "Bind this chat to a changelist",
+          "description": "Bind this chat to one changelist, so that later Perforce work in this chat targets it and the panel shows it. Does not move files: it records the association. Use it when a person names a changelist, or before opening files.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "description": "A changelist number, or `default`."
+              }
+            },
+            "required": [
+              "change"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_unbind",
+          "method": "unbind",
+          "access": "write",
+          "title": "Forget this chat's changelist",
+          "description": "Remove this chat's changelist binding. The changelist and its files are untouched; only the association is forgotten.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_create_changelist",
+          "method": "create",
+          "access": "write",
+          "title": "Create a changelist",
+          "description": "Create a pending changelist in this workspace and, by default, bind this chat to it. Use it instead of numbering files into the default changelist, which cannot be described or shelved before it is submitted.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "What the change is for. Write it for a reviewer."
+              },
+              "bind": {
+                "type": "boolean",
+                "description": "Bind this chat to the new changelist. Default true."
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_open",
+          "method": "open",
+          "access": "write",
+          "title": "Open a file for edit",
+          "description": "Open one file inside this chat's folder for edit, into this chat's changelist (or `default` when the chat is not bound). This is `p4 edit`: it takes the lock a binary asset needs. Name a single file: wildcards and revisions are refused. Refuses rather than retrying when another user holds the file exclusively.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A path inside the workspace, relative to its root or absolute."
+              },
+              "change": {
+                "type": "string",
+                "description": "A changelist to open into. Defaults to this chat's bound changelist."
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "p4_revert",
+          "method": "revert",
+          "access": "write",
+          "title": "Revert a file",
+          "description": "Revert one file this chat opened with p4_open, discarding its local edits and releasing its lock. Ask the person before calling it: the edits are gone. Refuses any file this chat did not open, including files another chat opened into the same changelist.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A path inside the workspace. Must be opened in this chat's bound changelist."
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "perforce-workflow"
+    }
+  ]
+}
