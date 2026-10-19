@@ -67,3 +67,6 @@ for asset in registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engi
 
 with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
     json.dump({"file": params["file"], "tables": tables}, f)
+# Written last: the run's work is done, whatever the editor's exit code says after this.
+if os.environ.get("CADRE_UE_DONE"):
+    open(os.environ["CADRE_UE_DONE"], "w").close()

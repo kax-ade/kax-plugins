@@ -173,3 +173,6 @@ if "unreferenced" in CHECKS:
 with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
     json.dump(report, f)
 progress(total, total, "done")
+# Written last: the run's work is done, whatever the editor's exit code says after this.
+if os.environ.get("CADRE_UE_DONE"):
+    open(os.environ["CADRE_UE_DONE"], "w").close()

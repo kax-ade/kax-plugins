@@ -1,0 +1,48 @@
+{
+ "mode": "commandlet",
+ "materialsBaked": false,
+ "assets": [
+  {
+   "asset": "/Game/Audit/Meshes/SM_NoLOD",
+   "format": "fbx",
+   "class": "StaticMesh",
+   "file": "{OUT}/SM_NoLOD.fbx",
+   "ok": true,
+   "bytes": 23360,
+   "seconds": 0.01
+  },
+  {
+   "asset": "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple",
+   "format": "fbx",
+   "class": "SkeletalMesh",
+   "ok": false,
+   "error": "SkeletalMesh to FBX needs the renderer; export it again with renderer: true",
+   "seconds": 0.04
+  },
+  {
+   "asset": "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01",
+   "format": "fbx",
+   "class": "AnimSequence",
+   "ok": false,
+   "error": "AnimSequence to FBX needs the renderer; export it again with renderer: true",
+   "seconds": 0.08
+  },
+  {
+   "asset": "/Game/Audit/Maps/L_Audit",
+   "format": "fbx",
+   "class": "World",
+   "ok": false,
+   "error": "World has no FBX export here; use glb",
+   "seconds": 0
+  },
+  {
+   "asset": "/Game/Audit/Textures/T_Huge",
+   "format": "png",
+   "class": "Texture2D",
+   "file": "{OUT}/T_Huge.png",
+   "ok": true,
+   "bytes": 1182539,
+   "seconds": 0.69
+  }
+ ]
+}

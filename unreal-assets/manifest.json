@@ -1,0 +1,141 @@
+{
+  "id": "cadre.unreal-assets",
+  "name": "Unreal Assets",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Export an Unreal Engine project's meshes, skeletal meshes, animations, materials and levels to GLB, glTF or FBX -- and textures to PNG -- with the editor's own exporters, so they open in the 3D Asset Studio. No .uasset is read here.",
+  "permissions": ["storage"],
+  "icon": {
+    "glyph": "canvas",
+    "tone": "violet"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root whose editor exports. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "用于导出的 Unreal Engine 根目录。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-assets.service",
+      "name": "Unreal Assets",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "assets.find", "access": "read" },
+        { "name": "assets.export", "access": "write" },
+        { "name": "exports.list", "access": "read" },
+        { "name": "export.result", "access": "read" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "find_assets",
+          "method": "assets.find",
+          "access": "read",
+          "title": "Find assets",
+          "description": "List an Unreal project's asset paths (/Game/..., and /<Plugin>/... for the project's own plugins) from the files under Content/, filtered by a name substring or a folder. Levels are marked. Read only, and instant: nothing is loaded.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." },
+              "query": { "type": "string", "description": "A case-insensitive substring of the path, e.g. SM_Chair or Characters." },
+              "folder": { "type": "string", "description": "Only under this content folder, e.g. /Game/Props." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_assets",
+          "method": "assets.export",
+          "access": "write",
+          "title": "Export assets for viewing",
+          "description": "Export assets with the editor's own exporters into the project's Saved/CadreExports/, where the 3D Asset Studio lists them: static and skeletal meshes, animations (with their preview mesh), materials (on a preview mesh) and levels to glb (default), gltf or fbx; textures always to png. Returns a run at once; poll export_status, then export_result. Without renderer the editor starts headless in seconds, but materials are not baked (glTF carries only what textures give directly) and skeletal-mesh or animation FBX is refused; renderer: true starts the editor off screen (about half a minute) and bakes materials. Prefer glb for viewing: FBX does not carry its textures.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "assets": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 50, "description": "Content paths, as find_assets gives them (object paths like /Game/X/SM_A.SM_A are accepted too)." },
+              "format": { "type": "string", "enum": ["glb", "gltf", "fbx"] },
+              "renderer": { "type": "boolean", "description": "Start the editor with a renderer: bakes materials, and is needed for skeletal-mesh and animation FBX." }
+            },
+            "required": ["assets"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "An export's progress",
+          "description": "The state of an export_assets run, its last lines, and any errors the editor logged. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "tail": { "type": "integer", "minimum": 0, "maximum": 200 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_result",
+          "method": "export.result",
+          "access": "read",
+          "title": "What an export wrote",
+          "description": "Per asset of an export run (the newest by default): its class, the workspace-relative file written and its size, or why it was refused; and whether materials were baked. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_exports",
+          "method": "exports.list",
+          "access": "read",
+          "title": "Exported files",
+          "description": "The files in the project's Saved/CadreExports/, newest first, each with the asset and run that wrote it. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_export",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel an export",
+          "description": "Stop a running export_assets run.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" }
+            },
+            "required": ["runId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
