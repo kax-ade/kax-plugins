@@ -94,6 +94,29 @@ test("test_results reads the report: failures first, with file and line", async 
   assert.equal(status.verdict, "failed", "...and the tests did not");
 });
 
+test("the verdict needs a finished editor and every test passing (review #5)", async () => {
+  const { testVerdict } = await import("./handlers.mjs");
+  const ran = (state) => ({ state });
+  const summary = (s) => ({ source: "report", summary: { total: 0, passed: 0, failed: 0, notRun: 0, inProcess: 0, ...s } });
+  assert.equal(testVerdict(ran("succeeded"), summary({ total: 2, passed: 2 })), "passed");
+  assert.equal(testVerdict(ran("succeeded"), summary({ total: 2, passed: 1, failed: 1 })), "failed", "the editor exits 0 with a failing test");
+  assert.equal(testVerdict(ran("succeeded"), summary({ total: 2, passed: 1, notRun: 1 })), "failed", "a test that did not run is not a pass");
+  // The editor crashed between two tests: one passed, nothing is interrupted, there is no report.
+  assert.equal(testVerdict(ran("failed"), { source: "log", summary: { total: 1, passed: 1, failed: 0, notRun: 0, inProcess: 0 } }), "incomplete");
+  assert.equal(testVerdict(ran("lost"), summary({ total: 1, passed: 1 })), "incomplete");
+  assert.equal(testVerdict(ran("succeeded"), summary({})), "no tests ran");
+  assert.equal(testVerdict(ran("cancelled"), summary({ total: 1, passed: 1 })), "cancelled");
+  assert.equal(testVerdict(ran("running"), summary({ total: 1, passed: 1 })), undefined);
+});
+
+test("every view of a test run carries the verdict, not just the status (review #5)", async () => {
+  const run = await recordedRun(built);
+  const results = await call(built, "tests.results", { runId: run.id, only: "passed" });
+  assert.equal(results.verdict, "failed", "computed from every test, not from the page 'only' selected");
+  const listed = await call(built, "run.list", {});
+  assert.equal(listed.runs.find((r) => r.id === run.id).verdict, "failed");
+});
+
 test("without a report, results come from the log and the note says why", async () => {
   const run = await recordedRun(built, { report: false });
   const results = await call(built, "tests.results", { runId: run.id, only: "failed" });

@@ -77,6 +77,18 @@ test("cook and package go through BuildCookRun; the archive stays in the workspa
   await assert.rejects(call("cook.start", { maps: ["a;b"] }), (e) => e.code === "INVALID_PARAMS");
 });
 
+test("a link halfway down an archive path creates nothing outside the workspace (review #1)", async () => {
+  const { mkdir, symlink } = await import("node:fs/promises");
+  const { existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const outside = join(fx.root, "outside");
+  await mkdir(outside, { recursive: true });
+  // A junction on Windows (no privilege needed), a directory symlink elsewhere.
+  await symlink(outside, join(fx.workspace, "escape"), process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(call("package.start", { archiveDirectory: "escape/new/deeper" }), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
+  assert.equal(existsSync(join(outside, "new")), false, "the refusal came before any directory was made out there");
+});
+
 test("one heavy run per project: a second start names the first", async () => {
   // A long-lived fake: Node reading a script that waits.
   const first = await call("build.start", {});

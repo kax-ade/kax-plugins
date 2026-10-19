@@ -98,6 +98,24 @@ test("config_get layers engine and project files, and keeps who did what", async
   assert.match(wrong.hint, /category: "Engine"/);
 });
 
+test("an oversized project file is refused by size, not read into memory (review #8)", async () => {
+  const { open, readFile, writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const buildCs = join(fx.workspace, "Game", "Source", "GameUtil", "GameUtil.Build.cs");
+  const original = await readFile(buildCs, "utf8");
+  // Sparse: 9 MiB on paper, a few bytes on disk.
+  const handle = await open(buildCs, "r+");
+  await handle.truncate(9 * 1024 * 1024);
+  await handle.close();
+  try {
+    const { modules } = await call("module.list");
+    const util = modules.find((m) => m.name === "GameUtil");
+    assert.match(util.error, /more than the \d+ this reads/);
+  } finally {
+    await writeFile(buildCs, original);
+  }
+});
+
 test("project_summary gathers the rest for a panel", async () => {
   const summary = await call("project.summary");
   assert.equal(summary.engine.version, "5.7.4");

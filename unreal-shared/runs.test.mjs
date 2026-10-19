@@ -164,16 +164,24 @@ test("the parser reads the end of a log too long to read whole (review #7)", asy
   assert.equal(parseDiagnostics(text).result?.outcome, "Failed");
 });
 
-test("listRuns reads only the newest run directories (review #9)", async () => {
-  const { mkdir } = await import("node:fs/promises");
+test("listRuns reads at most the newest 200 run directories, however many there are (review #9)", async () => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
   const dir = await runsDir(workspace, { create: true });
-  // Two hundred and fifty valid-looking but empty, very old directories.
-  for (let i = 0; i < 250; i += 1) await mkdir(join(dir, `run-0000${String(i).padStart(4, "0")}-00000000`), { recursive: true });
-  const t = Date.now();
-  const runs = await listRuns(dir, { limit: 3 });
-  assert.ok(runs.length >= 1 && runs.length <= 3);
-  assert.ok(runs.every((r) => !r.id.startsWith("run-0000")), "the newest come first, by the time in the name");
-  assert.ok(Date.now() - t < 5000);
+  // Started first: a start prunes to the last 30, which would delete what is written next.
+  const fresh = await startRun(workspace, { kind: "build", label: "Fresh", ...node("") });
+  // Two hundred and fifty complete, finished, very old runs -- the shape a workspace someone filled
+  // with directories would have. Each one a listing reads costs a handful of file reads.
+  for (let i = 0; i < 250; i += 1) {
+    const id = `run-0000${String(i).padStart(4, "0")}-00000000`;
+    await mkdir(join(dir, id), { recursive: true });
+    const at = new Date(Date.UTC(2020, 0, 1, 0, 0, i)).toISOString();
+    await writeFile(join(dir, id, "meta.json"), JSON.stringify({ id, kind: "build", label: "Old", command: "x", args: [], createdAt: at }));
+    await writeFile(join(dir, id, "result.json"), JSON.stringify({ exitCode: 0, finishedAt: at }));
+    await writeFile(join(dir, id, "output.log"), "");
+  }
+  const runs = await listRuns(dir, { limit: Number.MAX_SAFE_INTEGER });
+  assert.ok(runs.length <= 200, `read ${runs.length} runs; the scan stops at the newest 200 names`);
+  assert.equal(runs[0].id, fresh.id, "the newest comes first, found by the time in its name");
 });
 
 test("listRuns filters by kind and project, newest first; a malformed id is refused", async () => {
