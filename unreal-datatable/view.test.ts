@@ -19,7 +19,6 @@ const HEADER = `USTRUCT(BlueprintType) struct FItemRow : public FTableRowBase { 
 UENUM() enum class EItemRarity : uint8 { Common, Rare };`;
 const CSV = "Name,Price,bStackable,Rarity\r\nSword,100,False,Common\r\nPotion,abc,True,Common\r\n";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let fx: any;
 before(async () => {
   fx = await makeFixture();

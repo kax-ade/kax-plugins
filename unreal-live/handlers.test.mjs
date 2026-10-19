@@ -119,7 +119,7 @@ test("play: start gives a log cursor at the end; stop reads what was logged sinc
 });
 
 test("the editor's log is read only inside the workspace", async () => {
-  respond = (req) => ({ ok: true, result: { log: join(fx.root, "outside.log") } });
+  respond = () => ({ ok: true, result: { log: join(fx.root, "outside.log") } });
   await writeFile(join(fx.root, "outside.log"), "secret\n");
   await assert.rejects(call("log.read", {}), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
 });
