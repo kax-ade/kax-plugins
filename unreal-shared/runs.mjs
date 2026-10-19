@@ -252,7 +252,8 @@ const dropLock = (path, runId) => releaseLock(path, runId);
  * instead of queueing a duplicate behind it.
  */
 export async function startRun(workspace, options) {
-  const { kind, label, projectId, cwd, env, exclusive, details } = options;
+  const { kind, label, projectId, cwd, exclusive, details } = options;
+  let { env } = options;
   let { command, args, argv0, windowsVerbatimArguments } = options;
   const dir = await runsDir(workspace, { create: true });
   const id = `run-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
@@ -261,7 +262,12 @@ export async function startRun(workspace, options) {
   try {
     await mkdir(path);
     await writeFile(join(path, "output.log"), "");
-    if (typeof options.command === "function") ({ command, args, argv0, windowsVerbatimArguments } = await options.command(path));
+    if (typeof options.command === "function") {
+      const built = await options.command(path);
+      ({ command, args, argv0, windowsVerbatimArguments } = built);
+      // A tool told where to write is often told through its environment too.
+      if (built.env) env = { ...(env ?? {}), ...built.env };
+    }
     await writeJson(join(path, "meta.json"), {
       schema: 1, id, kind, label, projectId, command, args, ...(argv0 ? { argv0 } : {}), cwd, env,
       windowsVerbatimArguments: Boolean(windowsVerbatimArguments),

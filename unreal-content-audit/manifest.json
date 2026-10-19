@@ -1,0 +1,173 @@
+{
+  "id": "cadre.unreal-content-audit",
+  "name": "Unreal Content Audit",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Find ship-blocking content defects in an Unreal Engine project -- oversized or unstreamable textures, meshes with one LOD, long uncompressed sounds, leftover redirectors, assets nothing references -- by asking the editor's own asset registry in a headless run.",
+  "permissions": [
+    "storage"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "amber"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root to run the editor from. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "运行编辑器所用的 Unreal Engine 根目录。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-content-audit.service",
+      "name": "Unreal Content Audit",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "audit.start", "access": "write" },
+        { "name": "audit.summary", "access": "read" },
+        { "name": "audit.textures", "access": "read" },
+        { "name": "audit.meshes", "access": "read" },
+        { "name": "audit.sounds", "access": "read" },
+        { "name": "audit.unreferenced", "access": "read" },
+        { "name": "audit.redirectors", "access": "read" },
+        { "name": "redirectors.fix", "access": "write" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "run_audit",
+          "method": "audit.start",
+          "access": "write",
+          "title": "Audit project content",
+          "description": "Start a content audit: a headless editor (the Python commandlet) reads the project's asset registry under root and records textures (dimensions, format, mips, estimated GPU memory), meshes (LODs, triangles), sounds (compression), redirectors and unreferenced assets. Returns a run at once (seconds to minutes); poll audit_status, then read texture_budget, find_unreferenced, redirectors, mesh_lods, sound_compression or audit_summary. The other tools answer from the newest finished audit, so run it once and ask several questions.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." },
+              "root": { "type": "string", "description": "A content path to audit. Default /Game." },
+              "checks": { "type": "array", "items": { "type": "string", "enum": ["textures", "meshes", "sounds", "redirectors", "unreferenced"] }, "description": "Default: all five." },
+              "maxTextureSize": { "type": "number", "description": "Flag textures larger than this. Default 4096." },
+              "lodTriangleThreshold": { "type": "number", "description": "Flag a mesh with one LOD and at least this many triangles (Nanite meshes excepted). Default 5000." },
+              "audioSecondsThreshold": { "type": "number", "description": "Flag uncompressed (PCM) sounds at least this long. Default 10." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "audit_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "An audit's progress",
+          "description": "The state of an audit or fix_redirectors run, its last lines, and any errors the editor logged. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "runId": { "type": "string" }, "projectId": { "type": "string" }, "tail": { "type": "integer", "minimum": 0, "maximum": 200 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "audit_summary",
+          "method": "audit.summary",
+          "access": "read",
+          "title": "Audit summary",
+          "description": "Counts from the newest finished audit: assets, textures and their total estimated memory, how many textures, meshes and sounds have problems, redirectors and unreferenced assets. Read only.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "texture_budget",
+          "method": "audit.textures",
+          "access": "read",
+          "title": "Texture memory budget",
+          "description": "Textures from the newest audit, biggest estimated GPU memory first, with dimensions, format, mips, LOD group and problems (larger than the limit, not a power of two so no mips or streaming, never streams). Totals by LOD group. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" }, "runId": { "type": "string" },
+              "onlyProblems": { "type": "boolean", "description": "Only textures with a problem." },
+              "path": { "type": "string", "description": "Only under this content path." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "find_unreferenced",
+          "method": "audit.unreferenced",
+          "access": "read",
+          "title": "Unreferenced assets",
+          "description": "Assets from the newest audit that nothing in the asset registry references (maps and the project's DirectoriesToAlwaysCook excepted). Candidates, not certainties: code can load an asset by a path string. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" }, "path": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "redirectors",
+          "method": "audit.redirectors",
+          "access": "read",
+          "title": "Leftover redirectors",
+          "description": "Object redirectors from the newest audit -- what moved or renamed assets left behind -- with what they point to and what still references them. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" }, "path": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "mesh_lods",
+          "method": "audit.meshes",
+          "access": "read",
+          "title": "Meshes missing LODs",
+          "description": "Meshes from the newest audit with one LOD for many triangles (onlyProblems false lists every mesh). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" }, "onlyProblems": { "type": "boolean" }, "path": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "sound_compression",
+          "method": "audit.sounds",
+          "access": "read",
+          "title": "Uncompressed sounds",
+          "description": "Sounds from the newest audit stored as uncompressed PCM for longer than the threshold (onlyProblems false lists every sound with its compression). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" }, "onlyProblems": { "type": "boolean" }, "path": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "fix_redirectors",
+          "method": "redirectors.fix",
+          "access": "write",
+          "title": "Fix up redirectors",
+          "description": "Run the engine's ResavePackages commandlet with -fixupredirects on the project's own content: referencers are resaved to point at the real assets and the redirectors removed. Changes files on disk (with -autocheckout under source control). Returns a run; poll audit_status, then run an audit to confirm.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "cancel_audit",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel an audit",
+          "description": "Stop a running audit or fix_redirectors run.",
+          "inputSchema": { "type": "object", "properties": { "runId": { "type": "string" } }, "required": ["runId"], "additionalProperties": false }
+        }
+      ]
+    }
+  ]
+}
