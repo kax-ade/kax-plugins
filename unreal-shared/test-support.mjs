@@ -53,6 +53,7 @@ export async function makeFixture({ editorBuilt = false } = {}) {
   await nodeAs(join(engineRoot, "Engine", "Binaries", "DotNET", "AutomationTool", `AutomationTool${EXE}`));
   await nodeAs(join(engineRoot, "Engine", "Binaries", BIN, `UnrealEditor-Cmd${EXE}`));
   await nodeAs(join(engineRoot, "Engine", "Binaries", BIN, `UnrealInsights${EXE}`));
+  await nodeAs(join(engineRoot, "Engine", "Binaries", BIN, `UnrealEditor${EXE}`));
 
   await put(join(project, "Game.uproject"), `{
 \t"FileVersion": 3,

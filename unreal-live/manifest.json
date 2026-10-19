@@ -1,0 +1,280 @@
+{
+  "id": "cadre.unreal-live",
+  "name": "Unreal Live",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Drive a running Unreal editor: list, spawn and change actors, take viewport screenshots, play in editor and read what it logged, run console commands and Python. Talks to the editor through Unreal's own Python Remote Execution; nothing is built or installed into the project.",
+  "permissions": ["storage"],
+  "icon": {
+    "glyph": "play",
+    "tone": "sky"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root launch_editor starts. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "launch_editor 启动的 Unreal Engine 根目录。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-live.service",
+      "name": "Unreal Live",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "editors.list", "access": "read" },
+        { "name": "editor.launch", "access": "write" },
+        { "name": "editor.info", "access": "read" },
+        { "name": "actors.list", "access": "read" },
+        { "name": "actor.get", "access": "read" },
+        { "name": "actor.spawn", "access": "write" },
+        { "name": "actor.set", "access": "write" },
+        { "name": "actors.delete", "access": "write" },
+        { "name": "level.save", "access": "write" },
+        { "name": "level.open", "access": "write" },
+        { "name": "viewport.screenshot", "access": "write" },
+        { "name": "play.start", "access": "write" },
+        { "name": "play.stop", "access": "write" },
+        { "name": "log.read", "access": "read" },
+        { "name": "console.run", "access": "write" },
+        { "name": "python.run", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "list_editors",
+          "method": "editors.list",
+          "access": "read",
+          "title": "Running editors",
+          "description": "The Unreal editors running on this machine with Python remote execution on, each with its engine and project; the ones running this workspace's projects carry a projectId, and only those are ever driven. Read only.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "launch_editor",
+          "method": "editor.launch",
+          "access": "write",
+          "title": "Start the editor",
+          "description": "Start the Unreal editor on a project with Python remote execution on for that session (a command-line override: the project's config is not edited). Reuses an editor already running it. Returns at once; the editor takes 20 s to minutes to open -- poll list_editors. offscreen: true runs it without a window (for an agent alone; a person sees nothing).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." },
+              "map": { "type": "string", "description": "A level to open, like /Game/Maps/Main." },
+              "offscreen": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "editor_info",
+          "method": "editor.info",
+          "access": "read",
+          "title": "The editor's state",
+          "description": "The running editor's open level, actor count, selection, whether a play session is running, and its log file. Read only.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "list_actors",
+          "method": "actors.list",
+          "access": "read",
+          "title": "Actors in the open level",
+          "description": "The open level's actors: label, name, class, location, rotation, scale and outliner folder, filtered by exact class name or a label/name substring. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "class": { "type": "string", "description": "An exact class name, e.g. StaticMeshActor or PointLight." },
+              "query": { "type": "string" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_actor",
+          "method": "actor.get",
+          "access": "read",
+          "title": "One actor",
+          "description": "An actor by label or name: transform, components, static mesh, and the values of the properties named (e.g. [\"bHidden\", \"Tags\"]). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "actor": { "type": "string" },
+              "properties": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["actor"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "spawn_actor",
+          "method": "actor.spawn",
+          "access": "write",
+          "title": "Spawn an actor",
+          "description": "Spawn into the open level: a class (/Script/Engine.PointLight), a Blueprint (/Game/BP_Door) or an asset the editor places (a static mesh, /Game/Props/SM_Chair). Location in cm, rotation [pitch, yaw, roll] in degrees. Not saved until save_level.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "what": { "type": "string" },
+              "location": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "rotation": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "scale": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "label": { "type": "string" }
+            },
+            "required": ["what"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "set_actor",
+          "method": "actor.set",
+          "access": "write",
+          "title": "Change an actor",
+          "description": "Move, rotate, scale or relabel an actor, and set properties by name -- on the actor, or on a component as \"Component.Property\" (get_actor lists components), e.g. {\"LightComponent0.Intensity\": 5000}. Values take the property's own type: numbers, true/false, [x,y,z], {r,g,b,a}, an enum member's name, or an asset path. Not saved until save_level.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "actor": { "type": "string" },
+              "location": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "rotation": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "scale": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "label": { "type": "string" },
+              "properties": { "type": "object" }
+            },
+            "required": ["actor"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "delete_actors",
+          "method": "actors.delete",
+          "access": "write",
+          "title": "Delete actors",
+          "description": "Delete actors from the open level by label or name. Not saved until save_level.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "actors": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 100 }
+            },
+            "required": ["actors"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "save_level",
+          "method": "level.save",
+          "access": "write",
+          "title": "Save the open level",
+          "description": "Save the editor's open level to its package.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "open_level",
+          "method": "level.open",
+          "access": "write",
+          "title": "Open a level",
+          "description": "Open a level in the editor, replacing the open one. save_level first: with unsaved changes an editor run by a person may ask them whether to save (and this call waits for the answer), and one run unattended discards them.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "map": { "type": "string" } },
+            "required": ["map"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "screenshot",
+          "method": "viewport.screenshot",
+          "access": "write",
+          "title": "Viewport screenshot",
+          "description": "A screenshot of the level viewport, written to Saved/CadreLive/<name>.png in the project (read it as an image). focus frames an actor first (from the viewport's angle, or rotation); location and rotation place the camera. The viewport camera stays where it was put.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "name": { "type": "string" },
+              "width": { "type": "integer", "minimum": 64, "maximum": 7680 },
+              "height": { "type": "integer", "minimum": 64, "maximum": 4320 },
+              "focus": { "type": "string", "description": "An actor's label or name to frame." },
+              "location": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "rotation": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "start_play",
+          "method": "play.start",
+          "access": "write",
+          "title": "Play in editor",
+          "description": "Start a play-in-editor session. Returns a logCursor: let it run, then stop_play with that cursor to get the errors and warnings it logged. While it runs, the level-editing tools refuse; console_command goes to the game.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "stop_play",
+          "method": "play.stop",
+          "access": "write",
+          "title": "Stop playing",
+          "description": "End the play session; with the logCursor start_play gave, also what it logged: error and warning counts, the diagnostics, and the last lines.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "logCursor": { "type": "integer", "minimum": 0 } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "editor_log",
+          "method": "log.read",
+          "access": "read",
+          "title": "The editor's log",
+          "description": "The running editor's log from a cursor (bytes; omit for the end), a page at a time: lines, errors and warnings, and the cursor to continue from. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "cursor": { "type": "integer", "minimum": 0 },
+              "lines": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "console_command",
+          "method": "console.run",
+          "access": "write",
+          "title": "Console command",
+          "description": "Run one console command in the editor -- or, during play, in the game (e.g. \"stat unit\", \"t.MaxFPS 30\", a project cvar).",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "command": { "type": "string" } },
+            "required": ["command"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "run_python",
+          "method": "python.run",
+          "access": "write",
+          "title": "Run Python in the editor",
+          "description": "Run Python in the running editor with the unreal module; assign `result` to return a JSON-able value (vectors, colours, objects and enums are converted). For what the other tools do not cover -- it can change anything, so prefer them. A failure returns the traceback.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "code": { "type": "string" } },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
