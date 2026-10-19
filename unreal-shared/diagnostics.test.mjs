@@ -64,6 +64,34 @@ test("a Build.cs syntax error is a csharp record, and the stack trace under it i
   assert.ok(parsed.diagnostics.every((d) => !/^\s*at /.test(d.message)));
 });
 
+test("a missing toolchain is a toolchain error with a hint, not an empty list", () => {
+  // Real: UBT run from a plugin service before the environment fix -- it failed in 0.6s, printed
+  // no line containing "error", and build_errors answered with nothing at all.
+  const parsed = parseDiagnostics(fixture("ubt-toolchain.log"), { root: ROOT });
+  assert.ok(parsed.summary.errors >= 1);
+  const first = parsed.diagnostics.find((d) => d.severity === "error");
+  assert.equal(first.kind, "toolchain");
+  assert.match(first.message, /No valid Visual C\+\+ toolchain was found/);
+  assert.ok(first.hint);
+  assert.match(parsed.summary.firstError, /toolchain/);
+});
+
+test("a failed verdict with nothing a rule recognises still yields an error, made of the lines before it", () => {
+  const parsed = parseDiagnostics([
+    "Log file: C:\\Users\\dev\\AppData\\Local\\UnrealBuildTool\\Log.txt",
+    "Something new and unanticipated went wrong in this build.",
+    "",
+    "Result: Failed (SomeNewReason)",
+    "Total execution time: 0.5 seconds",
+  ].join("\n"));
+  assert.equal(parsed.summary.errors, 1);
+  assert.equal(parsed.diagnostics[0].kind, "result");
+  assert.equal(parsed.diagnostics[0].code, "SomeNewReason");
+  assert.equal(parsed.diagnostics[0].message, "Something new and unanticipated went wrong in this build.");
+  // ...and a success with no diagnostics stays empty.
+  assert.equal(parseDiagnostics("Result: Succeeded\n").diagnostics.length, 0);
+});
+
 test("a clean build has no diagnostics, a Succeeded verdict and its last progress counter", () => {
   const parsed = parseDiagnostics(fixture("ubt-success.log"), { root: ROOT });
   assert.equal(parsed.diagnostics.length, 0);

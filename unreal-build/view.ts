@@ -147,7 +147,13 @@ export class UnrealBuildView {
           const item = el(this.doc, "li", "ue-diag");
           item.dataset.severity = d.severity;
           const where = d.relativeFile ?? d.file;
-          if (where) item.append(el(this.doc, "div", "ue-diag-where", `${where}${d.line ? `:${d.line}` : ""}${d.column ? `:${d.column}` : ""}${d.code ? ` ${d.code}` : ""}`));
+          if (where) {
+            // The last two segments fit a narrow card; the whole path is the tooltip.
+            const short = where.split(/[\\/]/).slice(-2).join("/");
+            const line = el(this.doc, "div", "ue-diag-where", `${short}${d.line ? `:${d.line}` : ""}${d.column ? `:${d.column}` : ""}${d.code ? ` ${d.code}` : ""}`);
+            line.title = where;
+            item.append(line);
+          }
           item.append(el(this.doc, "div", "ue-diag-msg", `${d.message}${d.count && d.count > 1 ? ` (×${d.count})` : ""}`));
           list.append(item);
         }

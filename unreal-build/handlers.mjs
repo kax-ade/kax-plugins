@@ -10,6 +10,7 @@
  */
 import { join } from "node:path";
 import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
+import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { listTargets, defaultTarget } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir, startRun, isActive } from "../unreal-shared/runs.mjs";
@@ -52,7 +53,7 @@ async function start(request, { kind, label, tool, args, project, engine, detail
   const run = await startRun(request.workspace, {
     kind, label, projectId: project.id, command: spec.command, args: spec.args, argv0: spec.argv0, windowsVerbatimArguments: spec.windowsVerbatimArguments,
     cwd: project.dir, exclusive: `project:${project.id}`,
-    env: { UE_CADRE_RUN: "1" },
+    env: toolEnvironment({ UE_CADRE_RUN: "1" }),
     details: { engineRoot: engine.root, engineVersion: engine.version, ...details },
   });
   return { run, next: `Poll build_status with runId ${run.id} every 20-60 seconds; read build_errors when it finishes. Do not start it again while it runs.` };

@@ -229,7 +229,17 @@ const handlers = {
       return { ...base, sections: sections.slice(0, 400), ...(sections.length > 400 ? { truncated: sections.length - 400 } : {}) };
     }
     const sectionEntry = Object.entries(loaded.merged).find(([name]) => name.toLowerCase() === section.toLowerCase());
-    if (!sectionEntry) return { ...base, section, found: false, values: {} };
+    if (!sectionEntry) {
+      // A section asked for in the wrong category is the usual reason for "not found" (an agent
+      // reading GameMapsSettings from Game, when it lives in Engine), so the other categories are
+      // searched and named: "not found" alone reads as "not set", which it may not be.
+      const elsewhere = [];
+      for (const other of COMMON_CATEGORIES.filter((c) => c.toLowerCase() !== category.toLowerCase())) {
+        const merged = (await loadConfig({ engineRoot: engine?.root, projectDir: project.dir, category: other, platform })).merged;
+        if (Object.keys(merged).some((name) => name.toLowerCase() === section.toLowerCase())) elsewhere.push(other);
+      }
+      return { ...base, section, found: false, values: {}, ...(elsewhere.length ? { foundInCategories: elsewhere, hint: `This section is in ${elsewhere.join(", ")}, not ${category}. Pass category: "${elsewhere[0]}".` } : {}) };
+    }
     const [sectionName, keys] = sectionEntry;
     if (!key) {
       return { ...base, section: sectionName, found: true, values: Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.values.length === 1 ? v.values[0] : v.values])) };

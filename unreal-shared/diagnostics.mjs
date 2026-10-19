@@ -36,6 +36,10 @@ const UBT_SENTENCES = [
   { re: /^(?:Target|Module) '(?<name>[^']+)' (?:not found|is not a valid)(?<rest>.*)$/, kind: "rules" },
   { re: /^Missing precompiled manifest for '(?<module>[^']+)'(?<rest>.*)$/, kind: "rules", hint: "A module of an installed engine plugin was not prebuilt for this configuration; enable it only for configurations it ships for." },
   { re: /^Unhandled exception: (?<rest>.*)$/, kind: "ubt" },
+  { re: /^No valid Visual C\+\+ toolchain was found(?<rest>.*)$/, kind: "toolchain", hint: "UnrealBuildTool found no usable MSVC. Install the Visual Studio component the message names; if it is installed and the build works from a terminal, the tool was started without the environment it needs." },
+  { re: /^Visual Studio \d{4}(?: x64)? must be installed in order to build this target\.?(?<rest>.*)$/, kind: "toolchain" },
+  { re: /^(?:Unable to find|Could not find) (?:a )?(?:valid )?(?:installation of )?(?:the )?(?:Windows SDK|NetFxSDK|Xcode|clang|Android NDK|Android SDK)(?<rest>.*)$/i, kind: "toolchain" },
+  { re: /^Platform (?<name>\w+) is not a valid platform to build\.?(?<rest>.*)$/, kind: "toolchain", hint: "The platform's SDK is not installed, or the engine was installed without that platform's support." },
 ];
 /** `Result: Failed (OtherCompilationError)` / `Result: Succeeded` -- UBT's verdict. */
 const UBT_RESULT = /^Result:\s+(?<outcome>Succeeded|Failed|Cancelled)(?:\s+\((?<reason>[^)]+)\))?/;
@@ -196,6 +200,19 @@ export function parseDiagnostics(text, options = {}) {
     last = undefined;
   }
 
+  // A tool that says it failed but printed nothing a rule above reads as an error still failed:
+  // a build with no diagnostics must never read as one with nothing wrong. The verdict becomes the
+  // error, with the lines just before it -- where UBT and UAT put their explanation -- as its text.
+  if (result && result.outcome === "Failed" && !out.some((d) => d.severity === "error")) {
+    const at = lines.findIndex((l) => UBT_RESULT.test(l) || UAT_EXIT.test(l));
+    const context = lines.slice(Math.max(0, at - 6), at).map((l) => l.trim())
+      .filter((l) => l && !PROGRESS.test(l) && !/^(?:Log file|Total execution time|Trace written|Using |Creating makefile|Invalidating makefile|Determining max actions|Executing up to|Building )/i.test(l));
+    out.push(place({
+      severity: "error", kind: "result", count: 1, logLine: at + 1,
+      message: context.length ? context.join(" ") : `${result.tool} failed${result.reason ? ` (${result.reason})` : ""} without printing a diagnostic. Read the log.`,
+      ...(result.reason ? { code: result.reason } : {}),
+    }));
+  }
   const errors = out.filter((d) => d.severity === "error");
   const warnings = out.filter((d) => d.severity === "warning");
   const byKind = {};

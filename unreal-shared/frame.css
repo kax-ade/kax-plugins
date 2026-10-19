@@ -43,7 +43,7 @@ main { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; }
 .ue-diags { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ue-diag { border-left: 2px solid var(--ue-error); padding-left: 6px; }
 .ue-diag[data-severity="warning"] { border-left-color: var(--ue-warn); }
-.ue-diag-where { font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace); color: var(--ue-muted); overflow-wrap: anywhere; }
+.ue-diag-where { font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace); font-weight: 400; color: var(--ue-muted); overflow-wrap: anywhere; }
 .ue-diag-msg { overflow-wrap: anywhere; }
 
 .ue-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }

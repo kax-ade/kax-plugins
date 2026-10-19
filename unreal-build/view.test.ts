@@ -47,7 +47,8 @@ test("a running build: state, progress, counts, its first errors, and a fast pol
   assert.equal($(".ue-progress")?.getAttribute("aria-valuenow"), "3");
   assert.match($(".ue-run")?.textContent ?? "", /\[3\/10\] Compile \[x64\] Actor\.cpp/);
   assert.match($(".ue-run")?.textContent ?? "", /1m 15s/);
-  assert.equal($(".ue-diag-where")?.textContent, "Game/Source/Game/A.cpp:10:17 C2065");
+  assert.equal($(".ue-diag-where")?.textContent, "Game/A.cpp:10:17 C2065");
+  assert.equal($(".ue-diag-where")?.title, "Game/Source/Game/A.cpp");
   assert.match($(".ue-diag-msg")?.textContent ?? "", /undeclared identifier \(×3\)/);
   assert.match($(".ue-build")?.textContent ?? "", /1 more/);
   assert.equal(($("[data-action=build]") as HTMLButtonElement).disabled, true, "no second build while one runs");

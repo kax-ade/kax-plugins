@@ -12,6 +12,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
+import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { defaultTarget, listTargets } from "../unreal-shared/project.mjs";
 import { runDiagnostics, runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { isActive, listRuns, readWholeLog, runsDir, startRun } from "../unreal-shared/runs.mjs";
@@ -88,6 +89,7 @@ export const handlers = {
         ...(timeoutMinutes ? [`-TimeLimit=${timeoutMinutes * 60}`] : []),
       ]),
       cwd: project.dir,
+      env: toolEnvironment(),
       exclusive: `project:${project.id}`,
       details: { engineRoot: engine.root, engineVersion: engine.version, filter: filter ?? null, listOnly },
     });

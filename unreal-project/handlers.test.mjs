@@ -91,6 +91,11 @@ test("config_get layers engine and project files, and keeps who did what", async
   const section = await call("config.get", { section: "core.log" });
   assert.deepEqual(section.values, { LogTemp: "Verbose" });
   await assert.rejects(call("config.get", { category: "../Engine" }), (e) => e.code === "INVALID_PARAMS");
+  // Asked in the wrong category: not found, and told where it is.
+  const wrong = await call("config.get", { category: "Game", section: "/Script/EngineSettings.GameMapsSettings", key: "GameDefaultMap" });
+  assert.equal(wrong.found, false);
+  assert.deepEqual(wrong.foundInCategories, ["Engine"]);
+  assert.match(wrong.hint, /category: "Engine"/);
 });
 
 test("project_summary gathers the rest for a panel", async () => {
