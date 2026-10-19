@@ -11,7 +11,7 @@
  * read instead: `Test Completed. Result={Fail} Name={…} Path={…}` for each test that finished, and
  * the `Error:` lines between `BeginEvents:` and `EndEvents:` for its failures.
  */
-import { readFile } from "node:fs/promises";
+import { readText } from "../unreal-shared/workspace.mjs";
 import { join } from "node:path";
 
 const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
@@ -19,7 +19,7 @@ const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 /** `index.json` as `{ summary, tests }`, or `undefined` when there is none. */
 export async function readReport(reportDir) {
   let raw;
-  try { raw = await readFile(join(reportDir, "index.json"), "utf8"); } catch { return undefined; }
+  try { raw = await readText(join(reportDir, "index.json"), 64 * 1024 * 1024); } catch (error) { if (error.code === "FILE_TOO_LARGE") throw error; return undefined; }
   return parseReport(raw);
 }
 

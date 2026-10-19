@@ -14,7 +14,7 @@
  * {@link mergeIniLayers} applies them in order and keeps, per key, which file and line did what --
  * because "why is this setting what it is" is the question a person asks, and the answer is a chain.
  */
-import { readFile } from "node:fs/promises";
+import { readText } from "./workspace.mjs";
 import { join } from "node:path";
 
 /** Every operation a config file contains, in order: `{ section, key, op, value, line }`. */
@@ -116,12 +116,16 @@ export function iniLayerPaths({ engineRoot, projectDir, category, platform }) {
 export async function loadConfig(options) {
   const layers = [];
   const missing = [];
+  const unread = [];
   for (const layer of iniLayerPaths(options)) {
     try {
-      layers.push({ source: layer.source, text: await readFile(layer.path, "utf8") });
-    } catch {
-      missing.push(layer.source);
+      layers.push({ source: layer.source, text: await readText(layer.path) });
+    } catch (error) {
+      // Absent is the ordinary case (most platform layers do not exist); anything else is a layer
+      // that exists and was not applied, which changes the answer, so it is named.
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") missing.push(layer.source);
+      else unread.push({ source: layer.source, error: error.message });
     }
   }
-  return { merged: mergeIniLayers(layers), layers: layers.map((l) => l.source), missing };
+  return { merged: mergeIniLayers(layers), layers: layers.map((l) => l.source), missing, ...(unread.length ? { unread } : {}) };
 }

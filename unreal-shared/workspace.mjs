@@ -7,7 +7,7 @@
  * a symlink or junction inside the workspace that points out of it is refused, which a check on the
  * spelled path would let through.
  */
-import { opendir, readFile, realpath, stat } from "node:fs/promises";
+import { mkdir, opendir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseLenientJson } from "./text.mjs";
 
@@ -58,6 +58,41 @@ export async function fencedPath(workspace, name, { missing = false } = {}) {
   }
   if (!inside(root, real)) fail("PATH_OUTSIDE_WORKSPACE", "That path leads outside this workspace through a link.");
   return real;
+}
+
+/**
+ * Create `name` (workspace-relative) and any missing parents, **one component at a time**, each
+ * checked on its real path before the next is made. A recursive `mkdir` of the joined path would
+ * follow a link planted halfway down and create directories outside the workspace before any check
+ * ran; this refuses at the first component that resolves outside, having created nothing there.
+ */
+export async function fencedMkdir(workspace, name) {
+  const root = await workspaceRoot(workspace);
+  if (typeof name !== "string" || name === "" || name.includes("\0") || isAbsolute(name) || /^[a-zA-Z]:/.test(name)) {
+    fail("INVALID_PATH", "Use a directory path relative to the workspace.");
+  }
+  const parts = name.split(/[\\/]+/).filter((part) => part !== "" && part !== ".");
+  if (parts.some((part) => part === "..")) fail("PATH_OUTSIDE_WORKSPACE", "That path is outside this workspace.");
+  let current = root;
+  for (const part of parts) {
+    const next = join(current, part);
+    await mkdir(next).catch((error) => { if (error.code !== "EEXIST") throw error; });
+    const real = await realpath(next);
+    if (!inside(root, real)) fail("PATH_OUTSIDE_WORKSPACE", `${name} leads outside this workspace through a link.`);
+    if (!(await stat(real)).isDirectory()) fail("INVALID_PATH", `${toWorkspaceRelative(root, real)} is not a directory.`);
+    current = real;
+  }
+  return current;
+}
+
+/**
+ * A text file, refused when it is larger than `max` bytes. Every project file these plugins read
+ * is small -- a `.uproject`, a `Build.cs`, an `.ini` -- so a huge one is not one to parse in memory.
+ */
+export async function readText(path, max = 8 * 1024 * 1024) {
+  const info = await stat(path);
+  if (info.size > max) fail("FILE_TOO_LARGE", `${basename(path)} is ${info.size} bytes, more than the ${max} this reads.`);
+  return readFile(path, "utf8");
 }
 
 /** `absolute` relative to the workspace root, `/`-separated; `.` for the root itself. */
@@ -120,7 +155,7 @@ export async function listProjects(workspace) {
     const id = toWorkspaceRelative(root, file);
     const entry = { id, name: basename(file).replace(/\.uproject$/i, ""), path: id, directory: toWorkspaceRelative(root, dirname(file)) };
     try {
-      const descriptor = parseLenientJson(await readFile(file, "utf8"));
+      const descriptor = parseLenientJson(await readText(file));
       entry.engineAssociation = typeof descriptor.EngineAssociation === "string" ? descriptor.EngineAssociation : "";
       entry.modules = Array.isArray(descriptor.Modules) ? descriptor.Modules.map((m) => m?.Name).filter((n) => typeof n === "string") : [];
       entry.hasCode = entry.modules.length > 0;
@@ -153,7 +188,7 @@ export async function resolveProject(workspace, projectId) {
   if (!(await stat(file)).isFile()) fail("INVALID_PROJECT", `${projectId} is not a file.`);
   let descriptor;
   try {
-    descriptor = parseLenientJson(await readFile(file, "utf8"));
+    descriptor = parseLenientJson(await readText(file));
   } catch (error) {
     fail("INVALID_PROJECT", `${projectId} does not parse: ${error.message}`);
   }

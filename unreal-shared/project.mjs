@@ -3,11 +3,11 @@
  * `.uproject`, `Source/**`, `Plugins/**` and -- for anything the project names but does not contain --
  * the engine it builds with. No editor runs and no file is written.
  */
-import { opendir, readFile } from "node:fs/promises";
+import { opendir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseModuleRules, parseTargetRules } from "./rules.mjs";
 import { parseLenientJson } from "./text.mjs";
-import { SKIP_DIRS, toWorkspaceRelative, walk } from "./workspace.mjs";
+import { readText, SKIP_DIRS, toWorkspaceRelative, walk } from "./workspace.mjs";
 
 const rel = (from, to) => relative(from, to).split(sep).join("/");
 
@@ -17,7 +17,7 @@ export async function listTargets(project) {
   const targets = [];
   for (const file of files) {
     try {
-      targets.push({ ...parseTargetRules(await readFile(file, "utf8"), basename(file)), file: toWorkspaceRelative(project.root, file) });
+      targets.push({ ...parseTargetRules(await readText(file), basename(file)), file: toWorkspaceRelative(project.root, file) });
     } catch (error) {
       targets.push({ name: basename(file).replace(/\.Target\.cs$/i, ""), file: toWorkspaceRelative(project.root, file), error: error.message });
     }
@@ -37,7 +37,7 @@ export function defaultTarget(targets, project, kind = "Editor") {
 
 /** A `.uplugin` read: its name, what it says it is, its modules and the plugins it needs. */
 async function readPlugin(file) {
-  const descriptor = parseLenientJson(await readFile(file, "utf8"));
+  const descriptor = parseLenientJson(await readText(file));
   return {
     name: basename(file).replace(/\.uplugin$/i, ""),
     friendlyName: descriptor.FriendlyName,
@@ -60,7 +60,7 @@ export async function listModules(project) {
   const owners = [{ owner: "project", dir: join(project.dir, "Source"), descriptor: project.descriptor }];
   for (const plugin of await localPluginFiles(project)) {
     try {
-      owners.push({ owner: basename(plugin).replace(/\.uplugin$/i, ""), dir: join(dirname(plugin), "Source"), descriptor: parseLenientJson(await readFile(plugin, "utf8")) });
+      owners.push({ owner: basename(plugin).replace(/\.uplugin$/i, ""), dir: join(dirname(plugin), "Source"), descriptor: parseLenientJson(await readText(plugin)) });
     } catch { /* listed, with its error, by listPlugins */ }
   }
   const modules = [];
@@ -74,7 +74,7 @@ export async function listModules(project) {
       if (d) Object.assign(entry, { type: d.Type, loadingPhase: d.LoadingPhase });
       else entry.undeclared = true;
       try {
-        Object.assign(entry, parseModuleRules(await readFile(file, "utf8"), basename(file)));
+        Object.assign(entry, parseModuleRules(await readText(file), basename(file)));
       } catch (error) {
         entry.error = error.message;
       }
@@ -168,7 +168,7 @@ export async function engineIndex(engine) {
       const where = rel(engine.root, join(dir, pluginFile));
       let friendlyName; let category; let enabledByDefault = false;
       try {
-        const d = parseLenientJson(await readFile(join(dir, pluginFile), "utf8"));
+        const d = parseLenientJson(await readText(join(dir, pluginFile)));
         friendlyName = d.FriendlyName; category = d.Category; enabledByDefault = d.EnabledByDefault === true;
       } catch { /* the name is enough to resolve a reference */ }
       if (!plugins.has(owner.toLowerCase())) plugins.set(owner.toLowerCase(), { name: owner, file: where, location: /\/Marketplace\//i.test(where) ? "engine-marketplace" : "engine", friendlyName, category, enabledByDefault });

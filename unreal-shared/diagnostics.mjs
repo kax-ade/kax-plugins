@@ -91,6 +91,7 @@ export function parseDiagnostics(text, options = {}) {
   let snippetTarget;
   let includedFrom = [];
   let result;
+  let resultLine = -1;
   let progress;
   const norm = (path) => (path ?? "").replace(/\\/g, "/").toLowerCase();
   const root = options.root ? norm(options.root).replace(/\/$/, "") + "/" : undefined;
@@ -117,7 +118,10 @@ export function parseDiagnostics(text, options = {}) {
       }
       return;
     }
-    if (includedFrom.length) { record.includedFrom = includedFrom; includedFrom = []; }
+    // An include chain is the preamble of the compile error printed right after it, and of nothing
+    // else: a link or cook record never inherits one, and any other line in between drops it.
+    if (includedFrom.length && record.kind === "compile") record.includedFrom = includedFrom;
+    includedFrom = [];
     const key = [record.severity, norm(record.file), record.line, record.column, record.code, record.message].join("|");
     const existing = seen.get(key);
     if (existing) { existing.count += 1; last = existing; snippetTarget = undefined; return; }
@@ -132,7 +136,7 @@ export function parseDiagnostics(text, options = {}) {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (line.trim() === "") { last = undefined; continue; }
+    if (line.trim() === "") { last = undefined; includedFrom = []; continue; }
     // MSVC prints the offending source line verbatim and a caret under the column. The source line
     // is whatever the file held -- unindented, and able to look like anything -- so it is recognised
     // by the caret after it, before any rule gets to read it as a diagnostic of its own.
@@ -143,14 +147,18 @@ export function parseDiagnostics(text, options = {}) {
       continue;
     }
     let m;
-    if ((m = UBT_RESULT.exec(line))) { result = { tool: "UnrealBuildTool", outcome: m.groups.outcome, reason: m.groups.reason }; last = undefined; continue; }
+    // The verdict kept is the last one, with the line it is on: a BuildCookRun log carries UBT's
+    // `Result: Succeeded` for its compile step and AutomationTool's exit code at the very end.
+    if ((m = UBT_RESULT.exec(line))) { result = { tool: "UnrealBuildTool", outcome: m.groups.outcome, reason: m.groups.reason }; resultLine = i; last = undefined; includedFrom = []; continue; }
     if ((m = UAT_EXIT.exec(line))) {
       const code = Number(m.groups.code);
       result = { tool: "AutomationTool", outcome: code === 0 ? "Succeeded" : "Failed", reason: m.groups.reason, exitCode: code };
+      resultLine = i;
       last = undefined;
+      includedFrom = [];
       continue;
     }
-    if ((m = PROGRESS.exec(line))) { progress = { done: Number(m.groups.done), total: Number(m.groups.total), action: m.groups.action.trim() }; last = undefined; continue; }
+    if ((m = PROGRESS.exec(line))) { progress = { done: Number(m.groups.done), total: Number(m.groups.total), action: m.groups.action.trim() }; last = undefined; includedFrom = []; continue; }
     if ((m = INCLUDED_FROM.exec(line))) { includedFrom.push({ file: m.groups.file.trim(), line: Number(m.groups.line) }); continue; }
     if ((m = MSVC_LINK.exec(line))) {
       push({ severity: normalSeverity(m.groups.severity), kind: "link", code: m.groups.code.toUpperCase(), message: m.groups.message.trim(), object: m.groups.object.trim(),
@@ -204,7 +212,7 @@ export function parseDiagnostics(text, options = {}) {
   // a build with no diagnostics must never read as one with nothing wrong. The verdict becomes the
   // error, with the lines just before it -- where UBT and UAT put their explanation -- as its text.
   if (result && result.outcome === "Failed" && !out.some((d) => d.severity === "error")) {
-    const at = lines.findIndex((l) => UBT_RESULT.test(l) || UAT_EXIT.test(l));
+    const at = resultLine;
     const context = lines.slice(Math.max(0, at - 6), at).map((l) => l.trim())
       .filter((l) => l && !PROGRESS.test(l) && !/^(?:Log file|Total execution time|Trace written|Using |Creating makefile|Invalidating makefile|Determining max actions|Executing up to|Building )/i.test(l));
     out.push(place({

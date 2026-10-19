@@ -220,7 +220,7 @@ const handlers = {
     const key = str(params.key, "key", { optional: true, max: 256 });
     const { engine, engineError } = await engineOf(project, config);
     const loaded = await loadConfig({ engineRoot: engine?.root, projectDir: project.dir, category, platform });
-    const base = { projectId: project.id, category, ...(platform ? { platform } : {}), layers: loaded.layers, ...(engineError ? { engineError: `Engine layers skipped: ${engineError}` } : {}) };
+    const base = { projectId: project.id, category, ...(platform ? { platform } : {}), layers: loaded.layers, ...(loaded.unread ? { unreadLayers: loaded.unread } : {}), ...(engineError ? { engineError: `Engine layers skipped: ${engineError}` } : {}) };
     if (!section) {
       const search = str(params.search, "search", { optional: true, max: 128 })?.toLowerCase();
       const sections = Object.entries(loaded.merged)

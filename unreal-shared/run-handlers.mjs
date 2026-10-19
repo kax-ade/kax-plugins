@@ -5,7 +5,7 @@
  * pass and the other way round.
  */
 import { parseDiagnostics, selectDiagnostics } from "./diagnostics.mjs";
-import { cancelRun, isActive, listRuns, readLog, readRun, runsDir, tailLog } from "./runs.mjs";
+import { cancelRun, isActive, listRuns, readLog, readRun, readWholeLog, runsDir, tailLog } from "./runs.mjs";
 import { fail, workspaceRoot } from "./workspace.mjs";
 
 const parsedCache = new Map();
@@ -16,7 +16,6 @@ export async function runDiagnostics(workspace, run) {
   const key = `${dir}|${run.id}`;
   const cached = parsedCache.get(key);
   if (cached && cached.bytes === run.logBytes) return cached.parsed;
-  const { readWholeLog } = await import("./runs.mjs");
   const { text, truncated } = await readWholeLog(dir, run.id);
   const parsed = parseDiagnostics(text, { root: await workspaceRoot(workspace), engineRoot: run.details?.engineRoot });
   if (truncated) parsed.truncatedLog = true;

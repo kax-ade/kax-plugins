@@ -8,13 +8,12 @@
  * One heavy operation per project at a time -- a build, a cook and a test pass all lock the same
  * binaries -- so a second start is refused with the run already holding the project.
  */
-import { join } from "node:path";
 import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
 import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { listTargets, defaultTarget } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir, startRun, isActive } from "../unreal-shared/runs.mjs";
-import { fail, fencedPath, resolveProject, toWorkspaceRelative } from "../unreal-shared/workspace.mjs";
+import { fail, fencedMkdir, resolveProject, toWorkspaceRelative } from "../unreal-shared/workspace.mjs";
 
 export const KINDS = ["build", "cook", "package"];
 export const CONFIGURATIONS = ["Debug", "DebugGame", "Development", "Shipping", "Test"];
@@ -131,16 +130,11 @@ export const handlers = {
     const platform = ident(p.platform, "platform", hostPlatform());
     const configuration = pick(p.configuration, "configuration", CONFIGURATIONS, "Development");
     // The archive lands inside the workspace, under the project's Saved/ unless the caller names a
-    // workspace-relative directory -- never anywhere a caller could point outside it.
+    // workspace-relative directory -- never anywhere a caller could point outside it. Created one
+    // component at a time, each checked, so a link halfway down cannot make one outside.
+    if (p.archiveDirectory !== undefined && typeof p.archiveDirectory !== "string") fail("INVALID_PARAMS", "archiveDirectory is a workspace-relative directory.");
     const archiveRel = p.archiveDirectory ?? `${toWorkspaceRelative(project.root, project.dir)}/Saved/CadrePackages/${platform}-${configuration}`.replace(/^\.\//, "");
-    const archive = await fencedPath(request.workspace, archiveRel, { missing: true }).catch(async (error) => {
-      if (error.code === "NOT_FOUND") {
-        const { mkdir } = await import("node:fs/promises");
-        await mkdir(join(project.root, archiveRel), { recursive: true });
-        return fencedPath(request.workspace, archiveRel);
-      }
-      throw error;
-    });
+    const archive = await fencedMkdir(request.workspace, archiveRel);
     const args = [...uatBase(project, platform, configuration), "-build", "-cook", "-stage", "-pak", "-archive", `-archivedirectory=${archive}`, ...maps(p.maps)];
     if (p.shipping === true || configuration === "Shipping") args.push("-prereqs", "-distribution");
     if (p.iterative === true) args.push("-iterate");

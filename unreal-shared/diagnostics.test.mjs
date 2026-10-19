@@ -92,6 +92,35 @@ test("a failed verdict with nothing a rule recognises still yields an error, mad
   assert.equal(parseDiagnostics("Result: Succeeded\n").diagnostics.length, 0);
 });
 
+test("the fallback error is built from the last verdict, not the first", () => {
+  // BuildCookRun: UBT's own compile step succeeds, then AutomationTool fails at the end with
+  // nothing recognisable before it. The record must describe the failure, at its line.
+  const parsed = parseDiagnostics([
+    "Result: Succeeded",
+    "Total execution time: 12.00 seconds",
+    "Running UnrealEditor Cook for project",
+    "The cook gave up for a reason no rule knows.",
+    "AutomationTool exiting with ExitCode=25 (Error_UnknownCookFailure)",
+  ].join("\n"));
+  assert.equal(parsed.result.tool, "AutomationTool");
+  const [error] = parsed.diagnostics;
+  assert.equal(error.kind, "result");
+  assert.equal(error.logLine, 5);
+  assert.match(error.message, /no rule knows/);
+  assert.doesNotMatch(error.message, /Total execution time/);
+});
+
+test("an include chain attaches only to the compile error right after it", () => {
+  const parsed = parseDiagnostics([
+    "In file included from /work/Game/Source/Game/Private/A.cpp:2:",
+    "",
+    "ld.lld: error: undefined symbol: Foo",
+    "In file included from /work/Game/Source/Game/Private/B.cpp:3:",
+    "LogCook: Error: Failed to load package /Game/X.X",
+  ].join("\n"));
+  assert.ok(parsed.diagnostics.every((d) => d.includedFrom === undefined), "neither a link nor a cook record inherits an orphaned chain");
+});
+
 test("a clean build has no diagnostics, a Succeeded verdict and its last progress counter", () => {
   const parsed = parseDiagnostics(fixture("ubt-success.log"), { root: ROOT });
   assert.equal(parsed.diagnostics.length, 0);

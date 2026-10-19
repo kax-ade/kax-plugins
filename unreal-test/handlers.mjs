@@ -107,12 +107,15 @@ export const handlers = {
       run = (await listRuns(dir)).find((r) => r.kind === "test" && (!p.projectId || r.projectId === p.projectId));
       if (!run) fail("NO_RUNS", "No test run in this workspace yet. Start one with run_tests.");
     }
-    const results = selectResults(await resultsOf(request.workspace, run), {
+    const all = await resultsOf(request.workspace, run);
+    const results = selectResults(all, {
       only: ["all", "failed", "passed"].includes(p.only) ? p.only : "all",
       filter: typeof p.filter === "string" ? p.filter : undefined,
       limit: Number.isInteger(p.limit) ? p.limit : 100,
     });
-    const out = { run, ...results };
+    // The verdict comes from every test, not from the page `only`/`filter` selected.
+    const verdict = testVerdict(run, all);
+    const out = { run, ...(verdict ? { verdict } : {}), ...results };
     if (isActive(run)) out.note = "The run is still going: these are the tests finished so far.";
     else if (results.source === "log" && run.state !== "cancelled") {
       // No report means the editor did not reach the end. Its own errors say why.
@@ -140,17 +143,49 @@ export const handlers = {
   ...runHandlers(KINDS),
 };
 
-// A test run's process can succeed while its tests fail (the editor exits 0 either way), so the
-// status a caller polls carries the test verdict, not only the process's.
+// A test run's process can succeed while its tests fail (the editor exits 0 either way), so every
+// view of a test run -- the list, the status a caller polls, the results -- carries the test verdict,
+// not only the process's state.
+const genericList = handlers["run.list"];
+handlers["run.list"] = async (request) => {
+  const listed = await genericList(request);
+  for (const run of listed.runs) {
+    if (run.kind !== "test") continue;
+    const verdict = testVerdict(run, await resultsOf(request.workspace, run).catch(() => ({ summary: {}, source: "none" })));
+    if (verdict) run.verdict = verdict;
+  }
+  return listed;
+};
 const genericStatus = handlers["run.status"];
 handlers["run.status"] = async (request) => {
   const status = await genericStatus(request);
   if (status.run.kind !== "test") return status;
   const results = await resultsOf(request.workspace, status.run);
   status.tests = results.summary;
-  if (!isActive(status.run)) {
-    status.verdict = results.summary.total === 0 ? "no tests ran"
-      : results.summary.failed > 0 || results.summary.inProcess > 0 ? "failed" : "passed";
-  }
+  const verdict = testVerdict(status.run, results);
+  if (verdict) status.verdict = verdict;
   return status;
 };
+
+/**
+ * What a finished test run means, from the process **and** the tests -- the one answer every view
+ * gives, because the editor's exit code alone says nothing (it exits 0 with failing tests).
+ *
+ *   passed        the editor finished, wrote its report, ran at least one test, and every test passed
+ *   failed        a test failed, or was interrupted, or did not run
+ *   incomplete    the editor did not finish normally (it crashed, was lost, or wrote no report), so
+ *                 the tests that did pass do not make the suite pass
+ *   cancelled     someone stopped it
+ *   no tests ran  the editor finished and found nothing matching the filter
+ *
+ * `undefined` while the run is still going.
+ */
+export function testVerdict(run, results) {
+  if (isActive(run)) return undefined;
+  if (run.state === "cancelled") return "cancelled";
+  const s = results.summary;
+  if (s.failed > 0 || s.inProcess > 0 || s.notRun > 0) return "failed";
+  if (run.state !== "succeeded" || results.source !== "report") return "incomplete";
+  if (s.total === 0) return "no tests ran";
+  return "passed";
+}

@@ -113,6 +113,69 @@ test("a command that cannot start fails the run instead of leaving it running", 
   assert.ok(done.error);
 });
 
+test("two simultaneous starts on one exclusive key: exactly one runs (review #4)", async () => {
+  const start = () => startRun(workspace, { kind: "build", label: "Racer", exclusive: "ubt:Race", ...node("setTimeout(() => {}, 20000)") });
+  const outcomes = await Promise.allSettled(Array.from({ length: 6 }, start));
+  const won = outcomes.filter((o) => o.status === "fulfilled");
+  assert.equal(won.length, 1, "the lock is the operating system's create-if-absent, not a listing");
+  assert.ok(outcomes.filter((o) => o.status === "rejected").every((o) => o.reason.code === "BUSY"));
+  const dir = await runsDir(workspace);
+  assert.equal((await cancelRun(dir, won[0].value.id)).state, "cancelled");
+  // Finishing released the lock: the key is free again.
+  const next = await start();
+  await cancelRun(dir, next.id);
+});
+
+test("a run whose runner is gone reads as lost, and cancel signals nothing (review #2, #3)", async () => {
+  // A run directory as a crashed or rebooted machine leaves it: status.json names pids that are
+  // now *someone else's* -- here, a live bystander process -- and the heartbeat is old.
+  const { spawn } = await import("node:child_process");
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const bystander = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+  try {
+    const dir = await runsDir(workspace, { create: true });
+    const id = "run-aaaaaaaa-0badf00d";
+    await mkdir(join(dir, id));
+    const old = new Date(Date.now() - 10 * 60_000).toISOString();
+    await writeFile(join(dir, id, "meta.json"), JSON.stringify({ id, kind: "build", label: "Stale", command: "x", args: [], createdAt: old }));
+    await writeFile(join(dir, id, "status.json"), JSON.stringify({ runnerPid: bystander.pid, childPid: bystander.pid, startedAt: old }));
+    await writeFile(join(dir, id, "heartbeat"), JSON.stringify({ at: old, pid: bystander.pid }));
+    await writeFile(join(dir, id, "output.log"), "");
+    assert.equal((await readRun(dir, id)).state, "lost", "a live pid is not proof the runner is alive");
+    assert.equal((await cancelRun(dir, id)).state, "lost");
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(bystander.exitCode, null, "the process the stale pid now names was not touched");
+  } finally {
+    bystander.kill();
+  }
+});
+
+test("the parser reads the end of a log too long to read whole (review #7)", async () => {
+  // A long log whose verdict is at the very end: with a head-only read it would be invisible.
+  const lines = ["for (let i = 0; i < 4000; i++) console.log('[1/2] Compile [x64] Filler' + i + '.cpp');", "console.log('Result: Failed (OtherCompilationError)');"];
+  const started = await startRun(workspace, { kind: "build", label: "Long", ...node(lines.join("")) });
+  const dir = await runsDir(workspace);
+  await settle(dir, started.id);
+  const { readWholeLog } = await import("./runs.mjs");
+  const { parseDiagnostics } = await import("./diagnostics.mjs");
+  const { text, truncated } = await readWholeLog(dir, started.id, { headBytes: 4096, tailBytes: 4096 });
+  assert.equal(truncated, true);
+  assert.ok(text.length < 10_000);
+  assert.equal(parseDiagnostics(text).result?.outcome, "Failed");
+});
+
+test("listRuns reads only the newest run directories (review #9)", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const dir = await runsDir(workspace, { create: true });
+  // Two hundred and fifty valid-looking but empty, very old directories.
+  for (let i = 0; i < 250; i += 1) await mkdir(join(dir, `run-0000${String(i).padStart(4, "0")}-00000000`), { recursive: true });
+  const t = Date.now();
+  const runs = await listRuns(dir, { limit: 3 });
+  assert.ok(runs.length >= 1 && runs.length <= 3);
+  assert.ok(runs.every((r) => !r.id.startsWith("run-0000")), "the newest come first, by the time in the name");
+  assert.ok(Date.now() - t < 5000);
+});
+
 test("listRuns filters by kind and project, newest first; a malformed id is refused", async () => {
   const dir = await runsDir(workspace);
   const runs = await listRuns(dir);
