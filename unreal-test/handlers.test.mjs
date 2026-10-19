@@ -92,6 +92,9 @@ test("test_results reads the report: failures first, with file and line", async 
   const status = await call(built, "run.status", { runId: run.id });
   assert.equal(status.run.state, "succeeded", "the process succeeded...");
   assert.equal(status.verdict, "failed", "...and the tests did not");
+  assert.equal(status.tests.failed, 1);
+  assert.equal(status.errors, undefined, "log counts are not presented as test counts");
+  assert.ok(status.logErrors >= 1);
 });
 
 test("the verdict needs a finished editor and every test passing (review #5)", async () => {

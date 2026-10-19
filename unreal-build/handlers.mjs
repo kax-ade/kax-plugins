@@ -55,7 +55,7 @@ async function start(request, { kind, label, tool, args, project, engine, detail
     env: toolEnvironment({ UE_CADRE_RUN: "1" }),
     details: { engineRoot: engine.root, engineVersion: engine.version, ...details },
   });
-  return { run, next: `Poll build_status with runId ${run.id} every 20-60 seconds; read build_errors when it finishes. Do not start it again while it runs.` };
+  return { run, next: `Poll unreal_build__build_status with runId ${run.id} every 20-60 seconds; read unreal_build__build_errors when it finishes. Do not start it again while it runs.` };
 }
 
 /** BuildCookRun's common arguments: the project, the platform and configuration, never Perforce, no prompts. */

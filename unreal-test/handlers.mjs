@@ -94,7 +94,7 @@ export const handlers = {
       exclusive: `project:${project.id}`,
       details: { engineRoot: engine.root, engineVersion: engine.version, filter: filter ?? null, listOnly },
     });
-    return { run, next: `Poll test_status with runId ${run.id}; when it has finished, ${listOnly ? "list_tests" : "test_results"} reads it.` };
+    return { run, next: `Poll unreal_test__test_status with runId ${run.id} every 15-30 seconds; when it has finished, ${listOnly ? "unreal_test__list_tests" : "unreal_test__last_run"} reads it.` };
   },
 
   async "tests.results"(request) {
@@ -106,7 +106,7 @@ export const handlers = {
       if (!run || run.kind !== "test") fail("RUN_NOT_FOUND", `${p.runId} is not a test run in this workspace.`);
     } else {
       run = (await listRuns(dir)).find((r) => r.kind === "test" && (!p.projectId || r.projectId === p.projectId));
-      if (!run) fail("NO_RUNS", "No test run in this workspace yet. Start one with run_tests.");
+      if (!run) fail("NO_RUNS", "No test run in this workspace yet. Start one with unreal_test__run_tests.");
     }
     const all = await resultsOf(request.workspace, run);
     const results = selectResults(all, {
@@ -132,7 +132,7 @@ export const handlers = {
     const dir = await runsDir(request.workspace);
     const runs = (await listRuns(dir)).filter((r) => (r.kind === "test-list" || r.kind === "test") && !isActive(r) && (!p.projectId || r.projectId === p.projectId));
     const listRun = runs.find((r) => r.kind === "test-list" && r.state === "succeeded");
-    if (!listRun) fail("NO_TEST_LIST", "Tests have not been listed yet. Call run_tests with listOnly: true, wait for it, then call list_tests.");
+    if (!listRun) fail("NO_TEST_LIST", "Tests have not been listed yet. Call unreal_test__run_tests with listOnly: true, wait for it, then call unreal_test__list_tests.");
     const collected = logTestNames();
     await forEachLogLine(dir, listRun.id, (line) => collected.feed(line));
     let names = collected.finish();
@@ -164,6 +164,14 @@ handlers["run.status"] = async (request) => {
   if (status.run.kind !== "test") return status;
   const results = await resultsOf(request.workspace, status.run);
   status.tests = results.summary;
+  // The generic counts are the *editor log's* error and warning lines -- a failing test prints
+  // several. Named for what they are, so "errors: 2" beside "failed: 1" does not read as a
+  // contradiction; the test counts are `tests`.
+  status.logErrors = status.errors;
+  status.logWarnings = status.warnings;
+  delete status.errors;
+  delete status.warnings;
+  if (status.firstError) { status.firstLogError = status.firstError; delete status.firstError; }
   const verdict = testVerdict(status.run, results);
   if (verdict) status.verdict = verdict;
   return status;

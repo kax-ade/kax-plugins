@@ -30,8 +30,20 @@ one-heavy-run-per-project lock.
 ## Reading the result
 
 **Not from the exit code.** With `-TestExit` the editor exits 0 whether or not a test failed
-(`RequestExitWithStatus(1, 0, …)` in a UE 5.7 log), so `test_status` reports the process's `state`
-*and* the tests' `verdict` (`passed`, `failed`, `no tests ran`), and the verdict is the one to read.
+(`RequestExitWithStatus(1, 0, …)` in a UE 5.7 log), so every view of a test run -- `test_status`,
+`last_run`, the run list -- carries the tests' `verdict` beside the process's `state`, and the
+verdict is the one to read:
+
+| verdict | when |
+| --- | --- |
+| `passed` | the editor finished, wrote its report, ran at least one test, and all passed |
+| `failed` | a test failed, was interrupted, or did not run |
+| `incomplete` | the editor did not finish normally (crashed, lost, no report): the tests that passed do not make the suite pass |
+| `cancelled` | someone stopped it |
+| `no tests ran` | the editor finished and nothing matched the filter |
+
+`test_status` names the editor log's own counts `logErrors` / `logWarnings`, apart from the test
+counts in `tests`: a failing test prints several error lines.
 
 The authority is the report the editor writes to `-ReportExportPath`: `index.json` (UTF-8 with a
 BOM), every test with its state and an `entries` list whose events carry the message, file and

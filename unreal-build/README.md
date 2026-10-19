@@ -28,13 +28,34 @@ holds the project, and the caller polls that one.
 ## Runs
 
 A run is a directory, `<workspace>/.cadre/unreal/runs/<runId>/` (a `.gitignore` there keeps it
-out of version control): `meta.json` (what was run), `status.json` and `result.json` (written by
-the runner), `cancel.json`, and `output.log`. The tool is started by a **detached runner**
-(`unreal-shared/runner.mjs`), not by the service, because the daemon stops an idle plugin service
-after five minutes and a cook takes forty: the run outlives the service, and any service process --
-or a second person's client -- reads it back from those files. A run whose runner died without a
-result (the machine restarted) reads as `lost`. Cancel kills the whole process tree. The newest 30
-runs are kept.
+out of version control). The tool is started by a **detached runner** (`unreal-shared/runner.mjs`),
+not by the service, because the daemon stops an idle plugin service after five minutes and a cook
+takes forty: the run outlives the service, and any service process -- or a second person's client --
+reads it back from its files.
+
+| file | writer | |
+| --- | --- | --- |
+| `meta.json` | service | what to run, written once before the runner starts |
+| `status.json`, `heartbeat` | runner | its pids; a heartbeat every 2 s while it lives |
+| `result.json` | runner, only | the outcome |
+| `cancel.json` / `cancel-ack.json` | service / runner | a cancel request with a token, and the runner's answer to it |
+| `output.log` | runner | stdout and stderr, interleaved, up to 256 MiB |
+
+The rules that make it safe for several callers and an unreliable machine:
+
+- **The service never signals a process.** A persisted pid can belong to anything after a reboot,
+  so cancel is a request: the runner stops its **own** child tree (`taskkill /T`, or the process
+  group), whose pid cannot have been reused while the runner holds it, and a run is recorded as
+  `cancelled` only when a stop was sent and the child then ended -- one that finished first is
+  recorded as what it was.
+- **Liveness is the heartbeat.** No heartbeat for 15 s with the runner's pid still taken reads
+  `unresponsive` (the machine may have slept), and keeps the project's lock; ten minutes of that, or
+  the pid free, reads `lost`.
+- **One heavy run per project**, by a lock file whose every read-decide-write happens under a
+  short mutex (`unreal-shared/lockfile.mjs`), so two starts at the same moment cannot both win. The
+  runner releases it as it finishes; a lock whose run finished or was lost is taken over.
+- **The newest 30 runs are kept**; a start deletes the oldest finished ones, walking every
+  directory.
 
 ## Diagnostics
 
@@ -58,7 +79,9 @@ missing toolchain). A header error reported by every file that includes it is **
 | `result` | a tool that reported `Failed` and printed nothing the rules above read: its verdict and the lines before it |
 
 Every shape was taken from real UE 5.7.4 / MSVC 14.44 output (`unreal-shared/fixtures/`), and a run
-that failed never reports zero errors.
+that failed never reports zero errors. The parser streams the log a line at a time with bounded
+state, so a 256 MiB log is read whole -- its first error, its middle and its final verdict -- and
+keeps at most 5,000 distinct records (`summary.notKept` counts the rest).
 
 ## The tool's environment
 

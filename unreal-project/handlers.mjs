@@ -114,7 +114,7 @@ const handlers = {
     const module = modules.find((m) => m.name.toLowerCase() === name.toLowerCase());
     if (!module) {
       const suggestions = searchModules(name, modules, undefined, 10).map((m) => m.name);
-      fail("MODULE_NOT_FOUND", `${project.name} has no module ${name}.${suggestions.length ? ` Did you mean: ${suggestions.join(", ")}?` : ""} Use find_module for engine modules.`);
+      fail("MODULE_NOT_FOUND", `${project.name} has no module ${name}.${suggestions.length ? ` Did you mean: ${suggestions.join(", ")}?` : ""} Use unreal_project__find_module for engine modules.`);
     }
     const { engine, engineError } = await engineOf(project, config);
     const index = engine ? await engineIndex(engine) : undefined;
