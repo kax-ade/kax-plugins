@@ -1,0 +1,180 @@
+{
+  "id": "cadre.unreal-datatable",
+  "name": "Unreal DataTable",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Edit an Unreal Engine project's DataTable sources -- CSV and JSON -- as a grid typed by the C++ row struct they fill, with every cell checked the way the importer reads it, and push an edited file into its DataTable asset with the editor's own reimport.",
+  "permissions": [
+    "storage"
+  ],
+  "icon": {
+    "glyph": "interface",
+    "tone": "violet"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root to reimport with. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "重新导入所用的 Unreal Engine 根目录。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.unreal-datatable.editor",
+      "title": "DataTable",
+      "entry": "frame/unreal-datatable.editor.html",
+      "scope": { "min": "project", "max": "session" }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.unreal-datatable.service",
+      "name": "Unreal DataTable",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "tables.list", "access": "read" },
+        { "name": "table.read", "access": "read" },
+        { "name": "table.schema", "access": "read" },
+        { "name": "table.validate", "access": "read" },
+        { "name": "rows.add", "access": "write" },
+        { "name": "rows.update", "access": "write" },
+        { "name": "rows.delete", "access": "write" },
+        { "name": "table.reimport", "access": "write" },
+        { "name": "reimport.result", "access": "read" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "list_tables",
+          "method": "tables.list",
+          "access": "read",
+          "title": "DataTable source files",
+          "description": "List an Unreal project's DataTable source files (CSV, and JSON arrays of rows with Name) with their row count, columns, and the C++ row struct (deriving from FTableRowBase) whose fields cover the columns. Read only.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." } }, "additionalProperties": false }
+        },
+        {
+          "name": "read_table",
+          "method": "table.read",
+          "access": "read",
+          "title": "Read a table",
+          "description": "Rows of one DataTable file (paged, optionally filtered by text), with the row struct's fields, types, defaults, clamps and enum values, and every problem a cell has. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "file": { "type": "string", "description": "Workspace-relative path from list_tables." },
+              "struct": { "type": "string", "description": "Check against this row struct instead of the one matched by columns." },
+              "filter": { "type": "string" },
+              "offset": { "type": "integer", "minimum": 0 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "required": ["file"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "table_schema",
+          "method": "table.schema",
+          "access": "read",
+          "title": "Row struct fields",
+          "description": "The fields of a DataTable row struct read from the project's headers: name, C++ type, default, meta clamps, and an enum field's allowed values. Without struct, every row struct in the project. Read only.",
+          "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" }, "struct": { "type": "string" } }, "additionalProperties": false }
+        },
+        {
+          "name": "validate_table",
+          "method": "table.validate",
+          "access": "read",
+          "title": "Check a table",
+          "description": "Check every cell of a DataTable file the way the importer reads it: integers in range and above ClampMin, numbers, True/False, enum members, object paths, parenthesized structs and arrays; plus unknown columns, fields with no column, and empty or duplicate row names. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "file": { "type": "string" }, "struct": { "type": "string" } },
+            "required": ["file"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "add_row",
+          "method": "rows.add",
+          "access": "write",
+          "title": "Add a row",
+          "description": "Add a row to a DataTable file. Cells not given start from the struct's defaults. Refused, writing nothing, when a value would not import (say which and why); allowProblems writes anyway. Edits the file only -- reimport_table pushes it into the asset.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" }, "file": { "type": "string" },
+              "name": { "type": "string", "description": "The row name: unique, no commas or quotes." },
+              "cells": { "type": "object", "description": "Column -> value. Booleans are written True/False." },
+              "index": { "type": "integer", "minimum": 0, "description": "Where to insert. Default: at the end." },
+              "struct": { "type": "string" },
+              "allowProblems": { "type": "boolean" }
+            },
+            "required": ["file", "name"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_row",
+          "method": "rows.update",
+          "access": "write",
+          "title": "Change a row",
+          "description": "Change cells of one row, and optionally rename it. Refused like add_row when a value would not import. Edits the file only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" }, "file": { "type": "string" }, "name": { "type": "string" },
+              "cells": { "type": "object" }, "rename": { "type": "string" }, "struct": { "type": "string" }, "allowProblems": { "type": "boolean" }
+            },
+            "required": ["file", "name"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "delete_row",
+          "method": "rows.delete",
+          "access": "write",
+          "title": "Delete a row",
+          "description": "Remove one row from a DataTable file. Edits the file only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "file": { "type": "string" }, "name": { "type": "string" } },
+            "required": ["file", "name"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reimport_table",
+          "method": "table.reimport",
+          "access": "write",
+          "title": "Reimport into the asset",
+          "description": "Refill the DataTable assets imported from this file, with the editor's own CSV/JSON reader in a headless run, and save them. Refused when the file has problems (allowProblems overrides). Returns a run; poll reimport_status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" }, "file": { "type": "string" }, "struct": { "type": "string" }, "allowProblems": { "type": "boolean" } },
+            "required": ["file"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reimport_status",
+          "method": "reimport.result",
+          "access": "read",
+          "title": "Reimport result",
+          "description": "A reimport run (the newest by default): its state, and once finished each DataTable asset refilled with its row struct and row count. Read only.",
+          "inputSchema": { "type": "object", "properties": { "runId": { "type": "string" } }, "additionalProperties": false }
+        }
+      ]
+    }
+  ]
+}
