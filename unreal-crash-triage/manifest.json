@@ -1,0 +1,115 @@
+{
+  "id": "cadre.unreal-crash-triage",
+  "name": "Unreal Crash Triage",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Read an Unreal Engine project's crash reports: the frames in the project's own code, symbolized to function, file and line with llvm-symbolizer, the Python traceback when a script failed, and crashes grouped by signature. Read only.",
+  "permissions": [],
+  "icon": {
+    "glyph": "help",
+    "tone": "rose"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root, used to tell engine frames from the project's. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "Unreal Engine 根目录，用于区分引擎帧与项目帧。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    },
+    {
+      "key": "symbolizerPath",
+      "kind": "text",
+      "label": "Symbolizer path",
+      "labels": { "zh-CN": "符号化工具路径" },
+      "placeholder": "C:\\Program Files\\LLVM\\bin\\llvm-symbolizer.exe",
+      "description": "llvm-symbolizer, which turns module + offset into function, file and line using the .pdb beside each binary. Leave empty to find it on PATH or in LLVM's default location.",
+      "descriptions": { "zh-CN": "llvm-symbolizer，借助每个二进制文件旁的 .pdb 把“模块 + 偏移”解析为函数、文件和行号。留空则在 PATH 或 LLVM 默认位置查找。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-crash-triage.service",
+      "name": "Unreal Crash Triage",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "crash.list", "access": "read" },
+        { "name": "crash.explain", "access": "read" },
+        { "name": "crash.cluster", "access": "read" },
+        { "name": "crash.log", "access": "read" }
+      ],
+      "tools": [
+        {
+          "name": "list_crashes",
+          "method": "crash.list",
+          "access": "read",
+          "title": "Recent crash reports",
+          "description": "List an Unreal project's crash reports (Saved/Crashes), newest first: time, type (Crash, Assert, Ensure), message, the signature it shares with crashes of the same bug, and its first frame in project code (or, for a failed Python script, where it raised). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "explain_crash",
+          "method": "crash.explain",
+          "access": "read",
+          "title": "Explain a crash",
+          "description": "One crash (the newest by default) reduced to what a fix needs: projectFrames are the frames in the project's own code, symbolized to function, file and line when the binary on disk is the one that crashed (a rebuilt binary is not symbolized, because its lines would be wrong). Also the full message, the engine and system frames, the end of the crashed run's log, its logged errors, and the Python traceback when a script failed. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "crashId": { "type": "string", "description": "A crash id from list_crashes." },
+              "allFrames": { "type": "boolean", "description": "Every frame, and try to symbolize engine frames too (needs the engine's debug symbols installed)." },
+              "logLines": { "type": "integer", "minimum": 0, "maximum": 200, "description": "How many last log lines to include. Default 30." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cluster_crashes",
+          "method": "crash.cluster",
+          "access": "read",
+          "title": "Crashes grouped by bug",
+          "description": "Group a project's crash reports by signature -- the first project frames by function, or a Python script's raise site and exception, or the engine's call-stack hash -- with a count, first and last time, and an example of each. Use it to see which crash happens most. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many of the newest reports to group. Default 100." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "crash_log",
+          "method": "crash.log",
+          "access": "read",
+          "title": "A crash's log",
+          "description": "The last lines of the log of the run that crashed, with its logged errors and Python traceback. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "crashId": { "type": "string" },
+              "lines": { "type": "integer", "minimum": 1, "maximum": 500 }
+            },
+            "required": ["crashId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

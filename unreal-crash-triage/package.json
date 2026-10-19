@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-crash-triage-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unreal crash reports reduced to symbolized project frames, grouped by signature.",
+  "scripts": {
+    "test": "node --test crashes.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "crashes.mjs", "minidump.mjs", "symbolize.mjs", "README.md"]
+}

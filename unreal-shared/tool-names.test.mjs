@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // call -- which a live session found once ("test_results"). So every mention is checked against the
 // manifests here.
 const PLUGINS = fileURLToPath(new URL("..", import.meta.url));
-const PACKAGES = ["unreal-project", "unreal-build", "unreal-test"];
+const PACKAGES = readdirSync(PLUGINS).filter((d) => d.startsWith("unreal-") && d !== "unreal-shared" && statSync(join(PLUGINS, d, "manifest.json"), { throwIfNoEntry: false })).sort();
 
 function declaredTools() {
   const names = new Set();
@@ -39,7 +39,7 @@ test("every unreal_*__* tool a package mentions is a tool some package declares"
   const unknown = [];
   for (const dir of [...PACKAGES, "unreal-shared"]) {
     for (const file of textFiles(join(PLUGINS, dir))) {
-      for (const [mention] of readFileSync(file, "utf8").matchAll(/\bunreal_(?:project|build|test)__[a-z_]+\b/g)) {
+      for (const [mention] of readFileSync(file, "utf8").matchAll(/\bunreal_[a-z_]+?__[a-z_]+\b/g)) {
         if (!declared.has(mention)) unknown.push(`${file.slice(PLUGINS.length)}: ${mention}`);
       }
     }

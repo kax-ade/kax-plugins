@@ -1,0 +1,33 @@
+LogCsvProfiler: Display: Metadata set : commandline="" C:/Projects/Game/Coreward.uproject -ExecutePythonScript="C:/Projects/Game/Tools/make_materials.py blackhole" -ScriptErrorsAreFatal -unattended -nosplash -noxgeshadercompile -stdout -FullStdOutLogOutput -AllowStdOutLogVerbosity""
+LogInit: Command Line: -ExecutePythonScript="C:/Projects/Game/Tools/make_materials.py blackhole" -ScriptErrorsAreFatal -unattended -nosplash -noxgeshadercompile -stdout -FullStdOutLogOutput -AllowStdOutLogVerbosity
+[2026.08.04-22.44.19:335][  0]LogPython: Python enabled via IPythonScriptPlugin::ForceEnablePythonAtRuntime: D:\build\++UE5\Sync\Engine\Plugins\Experimental\PythonScriptPlugin\Source\PythonScriptPlugin\Private\EditorUtilities\EditorPythonExecuter.cpp(193:32) void __cdecl FEditorPythonExecuter::OnStartupModule(void)
+[2026.08.04-22.44.20:717][  0]LogPython: Using Python 3.11.8
+[2026.08.04-22.44.20:744][  0]LogPython: Display: No pip-enabled plugins with python dependencies found, skipping
+[2026.08.04-22.44.22:157][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Experimental/ToolsetRegistry/Content/Python/init_unreal.py... started...
+[2026.08.04-22.44.22:215][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Experimental/ToolsetRegistry/Content/Python/init_unreal.py... took 58.199 ms
+[2026.08.04-22.44.22:215][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py... started...
+[2026.08.04-22.44.22:217][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py... took 1.883 ms (total: 60.082 ms)
+[2026.08.04-22.44.22:217][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... started...
+[2026.08.04-22.44.22:224][  0]LogPython: registering <class 'ControlRigWorkflows.workflow_deformation_rig_preset.provider'>
+[2026.08.04-22.44.22:226][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... took 8.740 ms (total: 68.823 ms)
+[2026.08.04-22.44.22:643][  2]LogPython: [make_materials] blackhole.json: 0 spec-level parameters, 1 materials
+[2026.08.04-22.44.23:776][  2]LogPython: Warning: [make_materials] blackhole.json / M_BlackHole_Lens FAILED
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials] ==============================================================================
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials] 0 materials built, 0 material instances
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials] ------------------------------------------------------------------------------
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials] 1 material(s) FAILED:
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials]   blackhole.json         M_BlackHole_Lens               MI_BlackHole_Lens_rem-smbh: save_loaded_asset returned false for /Game/Generated/MaterialInstances/MI_BlackHole_Lens_rem-smbh.MI_BlackHole_Lens_rem-smbh -- the .uasset was NOT written. Another editor almost certainly holds the file; close it and re-run. Reporting this as a success is how a stale revision ships
+[2026.08.04-22.44.23:776][  2]LogPython: [make_materials] ==============================================================================
+[2026.08.04-22.44.23:776][  2]LogPython: Error: [make_materials] FAILED
+[2026.08.04-22.44.23:776][  2]LogPython: Error: Traceback (most recent call last):
+[2026.08.04-22.44.23:776][  2]LogPython: Error:   File "C:/Projects/Game/Tools/make_materials.py", line 894, in <module>
+[2026.08.04-22.44.23:776][  2]LogPython: Error:     main()
+[2026.08.04-22.44.23:776][  2]LogPython: Error:   File "C:/Projects/Game/Tools/make_materials.py", line 886, in main
+[2026.08.04-22.44.23:776][  2]LogPython: Error:     raise SpecError("%d of %d materials did not build"
+[2026.08.04-22.44.23:776][  2]LogPython: Error: SpecError: 1 of 1 materials did not build
+[2026.08.04-22.44.23:776][  2]LogPython: Error: During handling of the above exception, another exception occurred:
+[2026.08.04-22.44.23:776][  2]LogPython: Error: Traceback (most recent call last):
+[2026.08.04-22.44.23:776][  2]LogPython: Error:   File "C:/Projects/Game/Tools/make_materials.py", line 897, in <module>
+[2026.08.04-22.44.23:776][  2]LogPython: Error:     sys.exit(1)
+[2026.08.04-22.44.23:776][  2]LogPython: Error: SystemExit: 1
+[2026.08.04-22.44.23:776][  2]LogWindows: Error: appError called: Fatal error: [File:D:\build\++UE5\Sync\Engine\Plugins\Experimental\PythonScriptPlugin\Source\PythonScriptPlugin\Private\EditorUtilities\EditorPythonExecuter.cpp] [Line: 97] 

@@ -1,0 +1,60 @@
+[2026.10.19-21.30.38:697][  0]LogStall: Startup...
+[2026.10.19-21.30.38:699][  0]LogStall: Startup complete.
+[2026.10.19-21.30.38:701][  0]LogLoad: (Engine Initialization) Total time: 5.70 seconds
+[2026.10.19-21.30.38:984][  0]LogAssetRegistry: AssetRegistryGather time 0.1112s: AssetDataDiscovery 0.0180s, AssetDataGather 0.0558s, StoreResults 0.0374s. Wall time 3.0760s.
+	NumCachedDirectories 0. NumUncachedDirectories 1504. NumCachedFiles 7608. NumUncachedFiles 0.
+	BackgroundTickInterruptions 0.
+[2026.10.19-21.30.38:986][  0]LogAssetRegistry: Display: Starting OnFilesLoaded.Broadcast
+[2026.10.19-21.30.38:994][  0]LogPlacementMode: Display: The Asset Registry is done with its initial scan, the list of placeable classes has been updated.
+[2026.10.19-21.30.39:003][  0]LogCollectionManager: Fixed up redirectors for 0 collections in 0.000000 seconds (updated 0 objects)
+[2026.10.19-21.30.39:003][  0]LogAssetRegistry: Display: Completed OnFilesLoaded.Broadcast: -0.719s
+[2026.10.19-21.30.39:003][  0]LogSourceControl: Uncontrolled asset discovery started...
+[2026.10.19-21.30.39:013][  0]LogSlate: InvalidateAllWidgets triggered.  All widgets were invalidated
+[2026.10.19-21.30.39:015][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py... started...
+[2026.10.19-21.30.39:029][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py... took 14.170 ms
+[2026.10.19-21.30.39:029][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... started...
+[2026.10.19-21.30.39:038][  0]LogPython: registering <class 'ControlRigWorkflows.workflow_deformation_rig_preset.provider'>
+
+[2026.10.19-21.30.39:040][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... took 11.120 ms (total: 25.291 ms)
+[2026.10.19-21.30.39:040][  0]Cmd: Automation RunTests CadreProbeCrash.CheckFails
+[2026.10.19-21.30.39:040][  0]Automation: RunTests='CadreProbeCrash.CheckFails' Queued.
+[2026.10.19-21.30.39:240][  1]LogSourceControl: Uncontrolled asset discovery finished in 0.237541 seconds (Found 7584 uncontrolled assets)
+[2026.10.19-21.30.39:306][  1]LogEngineAutomationLatentCommand: FWaitForInteractiveFrameRate: FApp::CanEverRender() == false. Passing wait immediately.
+[2026.10.19-21.30.39:306][  1]LogAutomationCommandLine: Display: Ready to start automation
+[2026.10.19-21.30.39:437][ 15]LogAssetRegistry: Display: Asset registry cache written as 66.8 MiB to D:/Projects/CadreProbe/Intermediate/CachedAssetRegistry_*.bin
+[2026.10.19-21.30.39:451][ 16]LogEOSSDK: LogEOS: SDK Config Platform Update Request Successful, Time: 2.039460
+[2026.10.19-21.30.39:452][ 16]LogEOSSDK: LogEOSAnalytics: EOS SDK Analytics disabled for route [1].
+[2026.10.19-21.30.39:453][ 16]LogEOSSDK: LogEOS: Updating Product SDK Config, Time: 2.048036
+[2026.10.19-21.30.39:756][ 50]LogEOSSDK: LogEOSAnalytics: Start Session (User: ...)
+[2026.10.19-21.30.40:040][ 84]LogEOSSDK: LogEOS: SDK Config Product Update Request Successful, Time: 2.628692
+[2026.10.19-21.30.40:041][ 84]LogEOSSDK: LogEOS: SDK Config Data - Watermark: -484385625
+[2026.10.19-21.30.40:041][ 84]LogEOSSDK: LogEOS: ScheduleNextSDKConfigDataUpdate - Time: 2.628692, Update Interval: 301.569275
+[2026.10.19-21.30.44:323][598]LogAutomationWorker: Received FindWorkersMessage from EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:324][598]LogAutomationController: Received FindWorkersResponseMessage from B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:324][598]LogAutomationController: Requesting test list from B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:331][599]LogAutomationWorker: Received RequestTestsMessage from EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:354][599]LogAutomationWorker: Set 4849 tests to EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:354][599]LogAutomationController: Received RequestTestsReplyCompleteMessage from B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:356][599]LogAutomationController: 4849 tests available on B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: Found 1 automation tests based on 'CadreProbeCrash.CheckFails'
+[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: 	CadreProbeCrash.CheckFails
+[2026.10.19-21.30.44:378][599]LogAutomationController: Sending StopTests to B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:380][599]LogAutomationController: Display: Loading results html template...
+[2026.10.19-21.30.44:381][599]LogAutomationController: Display: Successfully wrote html results file!
+[2026.10.19-21.30.44:381][599]LogAutomationController: Sending StartTestSession to B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:381][599]LogAutomationController: Display: Clearing D:/Projects/CadreProbe/Saved/Automation/Logs/ and D:/Projects/CadreProbe/Saved/Automation/Tmp/
+[2026.10.19-21.30.44:381][599]AutomationTestingLog: -----Test Run 3----
+[2026.10.19-21.30.44:382][599]LogAutomationController: Sending RunTest CheckFails to B89E4B2048B8AEFA7548378DA97FD844
+[2026.10.19-21.30.44:382][600]LogAutomationController: Display: Test Started. Name={CheckFails} Path={CadreProbeCrash.CheckFails}
+[2026.10.19-21.30.44:383][600]LogAutomationWorker: Received StopTests from EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:383][600]LogAutomationWorker: Received StartTestSession from EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:383][600]LogAutomationWorker: Received RunTests CheckFails from EAEE09C74EC097E93DF8078067DB7BB8
+[2026.10.19-21.30.44:383][600]LogOutputDevice: Warning: 
+
+Script Stack (0 frames) :
+
+[2026.10.19-21.30.44:386][600]LogWindows: Error: appError called: Assertion failed: Sum == 5 [File:D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp] [Line: 32] 
+CadreProbe deliberate check failure: sum was 4
+
+[2026.10.19-21.30.44:386][600]LogWindows: Windows GetLastError: The operation completed successfully. (0)
+
