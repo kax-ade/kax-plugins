@@ -8,31 +8,9 @@
  * - **JSON**: an array of objects, each with `Name` and the fields.
  */
 
-/** RFC 4180 rows of `text`, quoting kept per field so a rewrite can keep it. */
-export function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let field = "";
-  let quoted = false;
-  let wasQuoted = false;
-  let i = 0;
-  const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const push = () => { row.push({ value: field, quoted: wasQuoted }); field = ""; wasQuoted = false; };
-  for (; i < src.length; i += 1) {
-    const c = src[i];
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') { field += '"'; i += 1; } else if (c === '"') quoted = false; else field += c;
-      continue;
-    }
-    if (c === '"' && field === "") { quoted = true; wasQuoted = true; continue; }
-    if (c === ",") { push(); continue; }
-    if (c === "\r" && src[i + 1] === "\n") continue;
-    if (c === "\n") { push(); rows.push(row); row = []; continue; }
-    field += c;
-  }
-  if (field !== "" || wasQuoted || row.length) { push(); rows.push(row); }
-  return rows;
-}
+import { parseCsv } from "../unreal-shared/csv.mjs";
+
+export { parseCsv };
 
 /** A byte-order mark, spelled so it can be seen. */
 const BOM = String.fromCharCode(0xfeff);
