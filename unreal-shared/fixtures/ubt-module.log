@@ -1,0 +1,6 @@
+Log file: C:\Users\dev\AppData\Local\UnrealBuildTool\Log.txt
+Creating makefile for CadreProbeEditor (no existing makefile)
+Could not find definition for module 'NotARealModule', (referenced via Target -> CadreProbe.Build.cs)
+
+Result: Failed (RulesError)
+Total execution time: 2.30 seconds

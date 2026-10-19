@@ -1,0 +1,20 @@
+{
+  "name": "@cadre/unreal-build-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless UnrealBuildTool and RunUAT BuildCookRun runs with structured errors.",
+  "exports": {
+    "./browser": "./browser.ts"
+  },
+  "scripts": {
+    "test": "node --test handlers.test.mjs && node --import tsx --test view.test.ts"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "browser.ts", "view.ts", "prompts", "README.md"],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

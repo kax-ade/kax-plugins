@@ -1,0 +1,215 @@
+{
+  "id": "cadre.unreal-build",
+  "name": "Unreal Build",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Build, cook and package Unreal Engine projects headlessly with UnrealBuildTool and RunUAT BuildCookRun. Runs continue in the background and are polled; the log is reduced to structured file:line:col errors an agent can act on.",
+  "permissions": [
+    "panel",
+    "storage"
+  ],
+  "icon": {
+    "glyph": "sync",
+    "tone": "amber"
+  },
+  "prompts": [
+    {
+      "name": "build-and-fix",
+      "title": "Build and fix",
+      "description": "Build the project's editor target and fix what fails, until it builds.",
+      "argumentHint": "[target or note]"
+    }
+  ],
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "placeholder": "C:\\Program Files\\Epic Games\\UE_5.7",
+      "description": "The Unreal Engine root (the folder holding Engine/) to build with. Leave empty to use the engine each project's EngineAssociation names.",
+      "descriptions": { "zh-CN": "用于构建的 Unreal Engine 根目录（包含 Engine/ 的文件夹）。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "panelSection",
+      "id": "cadre.unreal-build.summary",
+      "title": "Unreal Build",
+      "panel": "summary",
+      "sizeHint": "full",
+      "scope": { "min": "session", "max": "session" },
+      "entry": "frame/unreal-build.summary.html",
+      "icon": { "glyph": "sync", "tone": "amber" }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.unreal-build.service",
+      "name": "Unreal Build",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "status", "access": "read" },
+        { "name": "build.start", "access": "write" },
+        { "name": "cook.start", "access": "write" },
+        { "name": "package.start", "access": "write" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "build_info",
+          "method": "status",
+          "access": "read",
+          "title": "What can be built",
+          "description": "A project's engine, build targets, default target, configurations, and the build, cook or package run in progress if there is one. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build",
+          "method": "build.start",
+          "access": "write",
+          "title": "Build with UnrealBuildTool",
+          "description": "Compile a target with UnrealBuildTool. Returns a run at once; the build continues in the background (minutes, sometimes much longer). Poll build_status every 20-60 seconds until it is no longer running, then read build_errors. Never start the same build again while one is running: one build, cook or package runs per project at a time, and a second is refused with the run that holds it. The editor must be closed (or use Live Coding inside it) or the link fails on a locked DLL.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "target": { "type": "string", "description": "A target from unreal_project__list_targets. Default: the project's Editor target." },
+              "platform": { "type": "string", "description": "Win64, Mac, Linux, ... Default: this machine's." },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"], "description": "Default: Development." },
+              "mode": { "type": "string", "enum": ["build", "rebuild", "clean"], "description": "Default: build (incremental)." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cook",
+          "method": "cook.start",
+          "access": "write",
+          "title": "Cook content",
+          "description": "Cook the project's content for a platform with RunUAT BuildCookRun -cook. Returns a run at once; a cook can take a long time. Poll build_status, then read build_errors (cook errors carry the asset path).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "platform": { "type": "string", "description": "Win64, Mac, Linux, Android, ... Default: this machine's." },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
+              "maps": { "type": "array", "items": { "type": "string" }, "description": "Cook only these maps (names or /Game/... paths). Default: the project's packaging settings." },
+              "iterative": { "type": "boolean", "description": "Cook only what changed since the last cook." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "package",
+          "method": "package.start",
+          "access": "write",
+          "title": "Package a build",
+          "description": "Build, cook, stage, pak and archive the game with RunUAT BuildCookRun. Returns a run at once; packaging takes a long time. The archive is written inside the workspace (default <project>/Saved/CadrePackages/<Platform>-<Configuration>). Poll build_status, then read build_errors.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "platform": { "type": "string" },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
+              "maps": { "type": "array", "items": { "type": "string" } },
+              "archiveDirectory": { "type": "string", "description": "Workspace-relative directory to archive into." },
+              "shipping": { "type": "boolean", "description": "Add -distribution and -prereqs (implied by Shipping)." },
+              "iterative": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "A build's progress",
+          "description": "The state of a build, cook or package run (starting, running, succeeded, failed, cancelled, lost), elapsed time, UBT's [done/total] action counter, error and warning counts, the first error, the tool's own verdict, and the last lines of output. Without runId: the newest run. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "tail": { "type": "integer", "minimum": 0, "maximum": 200, "description": "How many last lines of output to include. Default 15." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_errors",
+          "method": "run.errors",
+          "access": "read",
+          "title": "A build's errors, structured",
+          "description": "A build, cook or package log reduced to records: severity, kind (compile, link, uht, csharp, rules, cook, uat, log), file, line, column, code (C2065, LNK2019, CS1002, ...), message, the source snippet and notes the compiler printed, a hint for common failures, and whether the file is in the project or the engine. Duplicates (a header error reported by every file that includes it) are one record with a count. Errors first. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "severity": { "type": "string", "enum": ["error", "warning", "all"], "description": "Default: error." },
+              "origin": { "type": "string", "enum": ["project", "engine", "other"], "description": "Only diagnostics in project files, engine files, or elsewhere." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Default 50." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_log",
+          "method": "run.log",
+          "access": "read",
+          "title": "Page through a build log",
+          "description": "Raw output of a build, cook or package run from a byte cursor, at most maxBytes (default 64 KiB) ending on a line boundary. Pass back the returned cursor to read on; more says whether output is already waiting. Prefer build_errors; read the raw log only for what it does not show. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "cursor": { "type": "integer", "minimum": 0 },
+              "maxBytes": { "type": "integer", "minimum": 1024, "maximum": 1048576 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_builds",
+          "method": "run.list",
+          "access": "read",
+          "title": "Recent builds",
+          "description": "The most recent build, cook and package runs in this workspace, newest first, with their state. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 30 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_build",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel a build",
+          "description": "Stop a running build, cook or package run and every process it started.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "runId": { "type": "string" } },
+            "required": ["runId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+Log file: C:\Users\dev\AppData\Local\UnrealBuildTool\Log.txt
+Creating makefile for CadreProbeEditor (no existing makefile)
+UHT compiled-in object format Default
+Parsing headers for CadreProbeEditor
+  Running Internal UnrealHeaderTool D:\Projects\CadreProbe\CadreProbe.uproject D:\Projects\CadreProbe\Intermediate\Build\Win64\CadreProbeEditor\Development\CadreProbeEditor.uhtmanifest -WarningsAsErrors -installed
+D:\Projects\CadreProbe\Source\CadreProbe\Public\ProbeActor.h(19): Error: Unable to find 'class', 'delegate', 'enum', or 'struct' with name 'std::vector'
+
+Result: Failed (OtherCompilationError)
+Total execution time: 3.25 seconds

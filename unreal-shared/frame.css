@@ -1,0 +1,55 @@
+/*
+ * The Unreal sections' own surface. Every selector is `ue-`-prefixed: the host draws the card and
+ * its chrome outside this document. Colours are the host's tokens (`followHostTheme` writes them
+ * here and re-sends them on a theme change); the fallbacks are the light values, for the moment
+ * before the first push lands.
+ */
+:root {
+  color-scheme: light dark;
+  --ue-fg: var(--foreground, #1a1a1a);
+  --ue-muted: var(--muted-foreground, #6b7280);
+  --ue-border: var(--border, #e5e7eb);
+  --ue-ok: var(--color-ok, #16a34a);
+  --ue-warn: var(--color-warn, #d97706);
+  --ue-error: var(--destructive, #b91c1c);
+  --ue-accent: var(--primary, #2563eb);
+}
+
+body {
+  margin: 0;
+  font: var(--text-xs, 0.75rem) / 1.5 var(--font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--ue-fg);
+  background: var(--background, transparent);
+}
+
+main { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; }
+.ue-title { font-weight: 600; }
+.ue-row { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.ue-label { flex: 0 0 64px; color: var(--ue-muted); }
+.ue-value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ue-muted { margin: 0; color: var(--ue-muted); }
+.ue-error { margin: 0; color: var(--ue-error); }
+.ue-select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--ue-border); border-radius: 4px; max-width: 100%; }
+
+.ue-run { display: flex; flex-direction: column; gap: 3px; }
+.ue-run-head { display: flex; gap: 6px; align-items: baseline; }
+.ue-state { font-weight: 600; text-transform: capitalize; }
+.ue-state[data-state="succeeded"] { color: var(--ue-ok); }
+.ue-state[data-state="failed"], .ue-state[data-state="lost"] { color: var(--ue-error); }
+.ue-state[data-state="running"], .ue-state[data-state="starting"], .ue-state[data-state="cancelling"] { color: var(--ue-accent); }
+.ue-progress { height: 3px; background: var(--ue-border); border-radius: 2px; overflow: hidden; }
+.ue-progress > span { display: block; height: 100%; background: var(--ue-accent); transition: width 0.3s; }
+
+.ue-diags { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ue-diag { border-left: 2px solid var(--ue-error); padding-left: 6px; }
+.ue-diag[data-severity="warning"] { border-left-color: var(--ue-warn); }
+.ue-diag-where { font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace); color: var(--ue-muted); overflow-wrap: anywhere; }
+.ue-diag-msg { overflow-wrap: anywhere; }
+
+.ue-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.ue-actions button {
+  font: inherit; color: inherit; cursor: pointer;
+  background: transparent; border: 1px solid var(--ue-border); border-radius: 4px; padding: 2px 8px;
+}
+.ue-actions button:hover:not(:disabled) { border-color: var(--ue-accent); }
+.ue-actions button:disabled { opacity: 0.5; cursor: default; }

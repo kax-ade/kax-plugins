@@ -1,0 +1,154 @@
+/**
+ * `cadre.unreal-test`: the editor's automation tests, run headlessly as logged runs.
+ *
+ *   UnrealEditor-Cmd <project> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty"
+ *     -ReportExportPath=<run>/report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput
+ *
+ * The run is the same shape as a build's (`unreal-shared/runs.mjs`), so a test pass is started,
+ * polled and cancelled the same way. What this adds is reading the result: per test, pass or fail,
+ * with the failure's message, file and line (`results.mjs`). That closes the loop the issue asks
+ * for -- change, build, test, read the real failure.
+ */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
+import { defaultTarget, listTargets } from "../unreal-shared/project.mjs";
+import { runDiagnostics, runHandlers } from "../unreal-shared/run-handlers.mjs";
+import { isActive, listRuns, readWholeLog, runsDir, startRun } from "../unreal-shared/runs.mjs";
+import { fail, resolveProject } from "../unreal-shared/workspace.mjs";
+import { readReport, resultsFromLog, selectResults, testNamesFromLog } from "./results.mjs";
+
+export const KINDS = ["test", "test-list"];
+const FILTER = /^[A-Za-z0-9_.+ -]{1,512}$/;
+const params = (request) => request.body?.params ?? {};
+
+/** Where the editor's build receipt for the project's Editor target would be. */
+function editorReceipt(project, targets) {
+  return join(project.dir, "Binaries", hostPlatform(), `${defaultTarget(targets, project, "Editor")}.target`);
+}
+
+async function prepare(request) {
+  const p = params(request);
+  const project = await resolveProject(request.workspace, p.projectId);
+  const engine = await resolveEngine(project, request.body?.config ?? {});
+  return { p, project, engine };
+}
+
+/** A finished or running test run read into results, from its report when it wrote one. */
+async function resultsOf(workspace, run) {
+  const dir = await runsDir(workspace);
+  const report = await readReport(join(dir, run.id, "report")).catch((error) => ({ error: error.message }));
+  if (report && !report.error) return report;
+  const { text } = await readWholeLog(dir, run.id);
+  const fromLog = resultsFromLog(text);
+  if (report?.error) fromLog.reportError = `The report could not be read: ${report.error}`;
+  return fromLog;
+}
+
+export const handlers = {
+  async status(request) {
+    const { project, engine } = await prepare(request);
+    const targets = await listTargets(project);
+    const hasCode = Array.isArray(project.descriptor.Modules) && project.descriptor.Modules.length > 0;
+    const runs = (await listRuns(await runsDir(request.workspace))).filter((r) => r.projectId === project.id);
+    return {
+      projectId: project.id,
+      engine: { version: engine.version, root: engine.root, editorCmd: engine.tools.editorCmd ?? null },
+      editorBuilt: !hasCode || existsSync(editorReceipt(project, targets)),
+      ...(runs.find(isActive) ? { activeRun: runs.find(isActive) } : {}),
+      lastTestRun: runs.find((r) => r.kind === "test" && !isActive(r)),
+    };
+  },
+
+  async "tests.run"(request) {
+    if (!request.can_write) fail("FORBIDDEN", "Running tests needs write access to this workspace: the editor runs the project's code.");
+    const { p, project, engine } = await prepare(request);
+    const editorCmd = requireTool(engine, "editorCmd");
+    const listOnly = p.listOnly === true;
+    const filter = p.filter ?? (listOnly ? undefined : project.name);
+    if (filter !== undefined && (typeof filter !== "string" || !FILTER.test(filter))) {
+      fail("INVALID_PARAMS", "filter is a test name prefix such as MyGame or Project.Functional; join several with +.");
+    }
+    const targets = await listTargets(project);
+    const hasCode = Array.isArray(project.descriptor.Modules) && project.descriptor.Modules.length > 0;
+    if (hasCode && !existsSync(editorReceipt(project, targets))) {
+      fail("EDITOR_NOT_BUILT", `${project.name}'s editor target is not built for ${hostPlatform()}, so the editor cannot load its modules unattended. Build ${defaultTarget(targets, project, "Editor")} first (unreal_build__build), then run the tests.`);
+    }
+    const timeoutMinutes = Number.isInteger(p.timeoutMinutes) ? Math.max(1, Math.min(p.timeoutMinutes, 600)) : undefined;
+    const exec = listOnly ? "Automation List;Quit" : `Automation RunTests ${filter}`;
+    const run = await startRun(request.workspace, {
+      kind: listOnly ? "test-list" : "test",
+      label: listOnly ? `List ${project.name}'s automation tests` : `Test ${filter}`,
+      projectId: project.id,
+      command: (runPath) => spawnSpec(editorCmd, [
+        project.file,
+        `-ExecCmds=${exec}`,
+        ...(listOnly ? [] : ["-TestExit=Automation Test Queue Empty", `-ReportExportPath=${join(runPath, "report")}`]),
+        "-unattended", "-nopause", "-nullrhi", "-nosplash", "-NoSound", "-stdout", "-FullStdOutLogOutput",
+        ...(timeoutMinutes ? [`-TimeLimit=${timeoutMinutes * 60}`] : []),
+      ]),
+      cwd: project.dir,
+      exclusive: `project:${project.id}`,
+      details: { engineRoot: engine.root, engineVersion: engine.version, filter: filter ?? null, listOnly },
+    });
+    return { run, next: `Poll test_status with runId ${run.id}; when it has finished, ${listOnly ? "list_tests" : "test_results"} reads it.` };
+  },
+
+  async "tests.results"(request) {
+    const p = params(request);
+    const dir = await runsDir(request.workspace);
+    let run;
+    if (p.runId !== undefined) {
+      run = (await listRuns(dir)).find((r) => r.id === p.runId);
+      if (!run || run.kind !== "test") fail("RUN_NOT_FOUND", `${p.runId} is not a test run in this workspace.`);
+    } else {
+      run = (await listRuns(dir)).find((r) => r.kind === "test" && (!p.projectId || r.projectId === p.projectId));
+      if (!run) fail("NO_RUNS", "No test run in this workspace yet. Start one with run_tests.");
+    }
+    const results = selectResults(await resultsOf(request.workspace, run), {
+      only: ["all", "failed", "passed"].includes(p.only) ? p.only : "all",
+      filter: typeof p.filter === "string" ? p.filter : undefined,
+      limit: Number.isInteger(p.limit) ? p.limit : 100,
+    });
+    const out = { run, ...results };
+    if (isActive(run)) out.note = "The run is still going: these are the tests finished so far.";
+    else if (results.source === "log" && run.state !== "cancelled") {
+      // No report means the editor did not reach the end. Its own errors say why.
+      const parsed = await runDiagnostics(request.workspace, run);
+      out.note = `The editor ended (${run.state}${run.exitCode !== undefined && run.exitCode !== null ? `, exit code ${run.exitCode}` : ""}) without writing a report; results are read from its log.`;
+      out.editorErrors = parsed.diagnostics.filter((d) => d.severity === "error").slice(0, 15);
+    }
+    return out;
+  },
+
+  async "tests.list"(request) {
+    const p = params(request);
+    const dir = await runsDir(request.workspace);
+    const runs = (await listRuns(dir)).filter((r) => (r.kind === "test-list" || r.kind === "test") && !isActive(r) && (!p.projectId || r.projectId === p.projectId));
+    const listRun = runs.find((r) => r.kind === "test-list" && r.state === "succeeded");
+    if (!listRun) fail("NO_TEST_LIST", "Tests have not been listed yet. Call run_tests with listOnly: true, wait for it, then call list_tests.");
+    const { text } = await readWholeLog(dir, listRun.id);
+    let names = testNamesFromLog(text);
+    const total = names.length;
+    if (typeof p.filter === "string" && p.filter) names = names.filter((n) => n.toLowerCase().includes(p.filter.toLowerCase()));
+    const limit = Number.isInteger(p.limit) ? Math.max(1, Math.min(p.limit, 2000)) : 200;
+    return { run: listRun, total, matching: names.length, tests: names.slice(0, limit), ...(names.length > limit ? { truncated: names.length - limit } : {}) };
+  },
+
+  ...runHandlers(KINDS),
+};
+
+// A test run's process can succeed while its tests fail (the editor exits 0 either way), so the
+// status a caller polls carries the test verdict, not only the process's.
+const genericStatus = handlers["run.status"];
+handlers["run.status"] = async (request) => {
+  const status = await genericStatus(request);
+  if (status.run.kind !== "test") return status;
+  const results = await resultsOf(request.workspace, status.run);
+  status.tests = results.summary;
+  if (!isActive(status.run)) {
+    status.verdict = results.summary.total === 0 ? "no tests ran"
+      : results.summary.failed > 0 || results.summary.inProcess > 0 ? "failed" : "passed";
+  }
+  return status;
+};
