@@ -4,21 +4,24 @@
  * `cadre.unreal-test` each take these with their own `kinds`, so a build tool never reports a test
  * pass and the other way round.
  */
-import { parseDiagnostics, selectDiagnostics } from "./diagnostics.mjs";
-import { cancelRun, isActive, listRuns, readLog, readRun, readWholeLog, runsDir, tailLog } from "./runs.mjs";
+import { DiagnosticParser, selectDiagnostics } from "./diagnostics.mjs";
+import { cancelRun, forEachLogLine, isActive, listRuns, readLog, readRun, runsDir, tailLog } from "./runs.mjs";
 import { fail, workspaceRoot } from "./workspace.mjs";
 
 const parsedCache = new Map();
 
-/** A run's log reduced to diagnostics; reparsed only when the log has grown. */
+/**
+ * A run's log reduced to diagnostics -- every line of it, streamed through the parser rather than
+ * read whole -- and reparsed only when the log has grown since.
+ */
 export async function runDiagnostics(workspace, run) {
   const dir = await runsDir(workspace);
   const key = `${dir}|${run.id}`;
   const cached = parsedCache.get(key);
   if (cached && cached.bytes === run.logBytes) return cached.parsed;
-  const { text, truncated } = await readWholeLog(dir, run.id);
-  const parsed = parseDiagnostics(text, { root: await workspaceRoot(workspace), engineRoot: run.details?.engineRoot });
-  if (truncated) parsed.truncatedLog = true;
+  const parser = new DiagnosticParser({ root: await workspaceRoot(workspace), engineRoot: run.details?.engineRoot });
+  await forEachLogLine(dir, run.id, (line) => parser.feed(line));
+  const parsed = parser.finish();
   parsedCache.set(key, { bytes: run.logBytes, parsed });
   if (parsedCache.size > 64) parsedCache.delete(parsedCache.keys().next().value);
   return parsed;
@@ -82,7 +85,7 @@ export function runHandlers(kinds) {
         ...(parsed.result ? { result: parsed.result } : {}),
         diagnostics: picked.diagnostics,
         ...(picked.truncated ? { truncated: picked.truncated } : {}),
-        ...(parsed.truncatedLog ? { truncatedLog: true } : {}),
+        ...(parsed.summary.notKept ? { notKept: parsed.summary.notKept } : {}),
         ...(isActive(run) ? { note: "The run is still going; more may follow." } : {}),
       };
     },

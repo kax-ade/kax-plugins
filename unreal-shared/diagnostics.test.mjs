@@ -119,6 +119,13 @@ test("an include chain attaches only to the compile error right after it", () =>
     "LogCook: Error: Failed to load package /Game/X.X",
   ].join("\n"));
   assert.ok(parsed.diagnostics.every((d) => d.includedFrom === undefined), "neither a link nor a cook record inherits an orphaned chain");
+  // Second pass #11: an ordinary line between a chain and a later compile error drops the chain.
+  const later = parseDiagnostics([
+    "In file included from /work/Game/Source/Game/Private/A.cpp:2:",
+    "Some unrelated line of output",
+    "/work/Game/Source/Game/Public/Z.h:3:1: error: unknown type name 'Q'",
+  ].join("\n"));
+  assert.equal(later.diagnostics[0].includedFrom, undefined);
 });
 
 test("a clean build has no diagnostics, a Succeeded verdict and its last progress counter", () => {

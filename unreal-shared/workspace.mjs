@@ -7,7 +7,7 @@
  * a symlink or junction inside the workspace that points out of it is refused, which a check on the
  * spelled path would let through.
  */
-import { mkdir, opendir, readFile, realpath, stat } from "node:fs/promises";
+import { mkdir, open, opendir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseLenientJson } from "./text.mjs";
 
@@ -90,9 +90,24 @@ export async function fencedMkdir(workspace, name) {
  * is small -- a `.uproject`, a `Build.cs`, an `.ini` -- so a huge one is not one to parse in memory.
  */
 export async function readText(path, max = 8 * 1024 * 1024) {
-  const info = await stat(path);
-  if (info.size > max) fail("FILE_TOO_LARGE", `${basename(path)} is ${info.size} bytes, more than the ${max} this reads.`);
-  return readFile(path, "utf8");
+  // One handle for the size check and the read, and never more than `max + 1` bytes asked of it: a
+  // file that grows, or is swapped, between a `stat` and a `readFile` would otherwise be read whole.
+  const handle = await open(path, "r");
+  try {
+    const size = (await handle.stat()).size;
+    if (size > max) fail("FILE_TOO_LARGE", `${basename(path)} is ${size} bytes, more than the ${max} this reads.`);
+    const bytes = Buffer.alloc(Math.min(size, max) + 1);
+    let filled = 0;
+    while (filled < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, filled, bytes.length - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    if (filled > max) fail("FILE_TOO_LARGE", `${basename(path)} grew past the ${max} bytes this reads while it was read.`);
+    return bytes.subarray(0, filled).toString("utf8");
+  } finally {
+    await handle.close();
+  }
 }
 
 /** `absolute` relative to the workspace root, `/`-separated; `.` for the root itself. */

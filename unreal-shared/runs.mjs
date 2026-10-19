@@ -6,16 +6,17 @@
  *
  * A run is a directory, `<workspace>/.cadre/unreal/runs/<runId>/`:
  *
- *   meta.json     what to run and why -- written once, here, before the runner starts
- *   status.json   the runner's pid and the tool's, once it is running     (runner.mjs writes)
- *   heartbeat     rewritten every two seconds while the runner lives      (runner.mjs writes)
- *   result.json   the outcome, once it has finished -- its only writer    (runner.mjs writes)
- *   cancel.json   a request to stop it                                    (this file writes)
- *   output.log    everything the tool printed, stdout and stderr interleaved
+ *   meta.json        what to run and why -- written once, here, before the runner starts
+ *   status.json      the runner's pid and the tool's, once it is running   (runner.mjs writes)
+ *   heartbeat        rewritten every two seconds while the runner lives    (runner.mjs writes)
+ *   result.json      the outcome -- its only writer                        (runner.mjs writes)
+ *   cancel.json      a request to stop it, with a token                    (this file writes)
+ *   cancel-ack.json  the runner's answer to that token                     (runner.mjs writes)
+ *   output.log       everything the tool printed, stdout and stderr interleaved
  *
  * Kept on disk rather than in memory because the service process does not outlive five idle
  * minutes, and because two people watching one build from two clients are two callers of the same
- * service: both read the same files. **This module never signals a process** -- see runner.mjs for
+ * service: both read the same files. **This module never signals a process**: see runner.mjs for
  * why a persisted pid is not something to act on.
  */
 import { spawn } from "node:child_process";
@@ -24,17 +25,24 @@ import { existsSync } from "node:fs";
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readLock, releaseLock, withLockMutex, writeLock } from "./lockfile.mjs";
 import { fail, workspaceRoot } from "./workspace.mjs";
 
 const RUNNER = join(dirname(fileURLToPath(import.meta.url)), "runner.mjs");
 /** Runs kept per workspace; older finished ones are deleted when a new one starts. */
 export const RUN_RETENTION = 30;
-/** Run directories a listing looks at, newest first, however many a workspace holds. */
-const LIST_SCAN_LIMIT = 200;
+/** Run directories a listing reads, newest first, however many a workspace holds. */
+const LIST_READ_BUDGET = 200;
 /** The most a single log read returns. */
 export const LOG_PAGE_BYTES = 64 * 1024;
-/** A heartbeat older than this means the runner is gone. The runner beats every 2 s. */
+/** A heartbeat older than this means the runner is not answering. It beats every 2 s. */
 export const HEARTBEAT_STALE_MS = 15_000;
+/**
+ * A runner that has not beaten for this long, whose pid is still taken, is declared lost. Until
+ * then it is `unresponsive` -- a machine that slept, a process stopped in a debugger -- and keeps
+ * its lock and its directory, because it may well wake up and carry on.
+ */
+export const UNRESPONSIVE_LOST_MS = 10 * 60_000;
 /** How long a starting run may go without a heartbeat before it reads as lost. */
 const START_GRACE_MS = 30_000;
 /** How long `cancelRun` waits for the runner to confirm. */
@@ -70,28 +78,28 @@ function runPath(dir, runId) {
   return join(dir, runId);
 }
 
-/** Milliseconds since the runner last beat, or `undefined` when it never has (or has finished). */
-async function heartbeatAge(path) {
-  try {
-    const beat = JSON.parse(await readFile(join(path, "heartbeat"), "utf8"));
-    return Math.max(0, Date.now() - Date.parse(beat.at));
-  } catch {
-    return undefined;
-  }
+/** Whether `pid` names a process at all. Used only to tell "gone" from "not answering", never to signal. */
+function pidExists(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
+
+const outcomeOf = (result) => (result.cancelled ? "cancelled" : result.exitCode === 0 ? "succeeded" : "failed");
 
 /**
  * The run as a caller sees it. `state` is derived, never stored:
  *
- *   starting    meta only; the runner has not beaten yet (within its grace period)
- *   running     a fresh heartbeat
- *   cancelling  a fresh heartbeat and a cancel request
+ *   starting      meta only; the runner has not beaten yet (within its grace period)
+ *   running       a fresh heartbeat
+ *   cancelling    a cancel request the runner has not answered yet
+ *   unresponsive  no fresh heartbeat, but the runner's pid is still taken and it has not been long:
+ *                 it may be asleep with the machine. Still holds its lock.
  *   succeeded / failed / cancelled   a result -- the runner's, and only the runner's
- *   lost        no result and no fresh heartbeat: the runner is gone (the machine restarted, or
- *               it was killed from outside), and nothing can say how the tool ended
+ *   lost          no result, and the runner is gone (its pid is free, or it has been silent too
+ *                 long): nothing can say how the tool ended
  *
- * The result is read **again** after a stale heartbeat is seen: a runner that wrote its result and
- * removed its heartbeat between the two reads finished, it was not lost.
+ * The result is read **again** before anything is called lost or unresponsive: a runner that wrote
+ * its result and removed its heartbeat between two reads finished, it was not lost.
  */
 export async function readRun(dir, runId) {
   const path = runPath(dir, runId);
@@ -100,16 +108,26 @@ export async function readRun(dir, runId) {
   const status = await readJson(join(path, "status.json"));
   let result = await readJson(join(path, "result.json"));
   const cancel = await readJson(join(path, "cancel.json"));
+  const ack = await readJson(join(path, "cancel-ack.json"));
+  // A cancel is pending until the runner acknowledges its token; a refused one is reported, and the
+  // run goes on being what it is.
+  const cancelPending = Boolean(cancel) && (ack?.token ?? null) !== (cancel.token ?? cancel.at);
   let state;
-  if (result) {
-    state = result.cancelled ? "cancelled" : result.exitCode === 0 ? "succeeded" : "failed";
-  } else {
-    const age = await heartbeatAge(path);
-    if (age !== undefined && age < HEARTBEAT_STALE_MS) state = cancel ? "cancelling" : "running";
-    else if (age === undefined && Date.now() - Date.parse(meta.createdAt) < START_GRACE_MS) state = "starting";
+  if (result) state = outcomeOf(result);
+  else {
+    let beat;
+    try { beat = JSON.parse(await readFile(join(path, "heartbeat"), "utf8")); } catch { /* none yet, or finished */ }
+    const age = beat ? Math.max(0, Date.now() - Date.parse(beat.at)) : undefined;
+    if (age !== undefined && age < HEARTBEAT_STALE_MS) state = cancelPending ? "cancelling" : "running";
+    else if (age === undefined && Date.now() - Date.parse(meta.createdAt) < START_GRACE_MS) state = cancelPending ? "cancelling" : "starting";
     else {
       result = await readJson(join(path, "result.json"));
-      state = result ? (result.cancelled ? "cancelled" : result.exitCode === 0 ? "succeeded" : "failed") : "lost";
+      if (result) state = outcomeOf(result);
+      else {
+        const pid = beat?.pid ?? status?.runnerPid;
+        const silentFor = age ?? Date.now() - Date.parse(meta.createdAt);
+        state = pidExists(pid) && silentFor < UNRESPONSIVE_LOST_MS ? "unresponsive" : "lost";
+      }
     }
   }
   const size = await stat(join(path, "output.log")).then((s) => s.size, () => 0);
@@ -128,8 +146,9 @@ export async function readRun(dir, runId) {
     details: meta.details ?? {},
   };
   if (result?.error) run.error = result.error;
-  if (result?.cancelError) run.cancelError = result.cancelError;
+  if (ack && ack.ok === false && !cancelPending) run.cancelError = ack.error;
   if (result?.logCapped) run.logCapped = true;
+  if (state === "unresponsive") run.error = "The run's runner has not answered for a while; the machine may have slept. It keeps the project until it answers or is declared lost.";
   if (state === "lost") run.error = "The run stopped without recording a result: its runner is gone (the machine may have restarted). Whatever it ran may have finished, failed, or still be running.";
   if (run.startedAt) {
     const end = run.finishedAt ? Date.parse(run.finishedAt) : Date.now();
@@ -141,27 +160,48 @@ export async function readRun(dir, runId) {
 export const FINISHED = new Set(["succeeded", "failed", "cancelled", "lost"]);
 export const isActive = (run) => !FINISHED.has(run.state);
 
-/**
- * The newest runs in the directory, newest first. A run id starts with its creation time in base 36,
- * so the newest are found from the names alone and only those are read: a workspace holding
- * thousands of directories costs one listing, not thousands of reads.
- */
-export async function listRuns(dir, { kind, projectId, limit = RUN_RETENTION } = {}) {
+/** Run directory names, newest first. A run id starts with its creation time in base 36. */
+async function runNames(dir) {
   const names = (await readdir(dir).catch(() => [])).filter((name) => RUN_ID.test(name));
-  names.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-  const runs = [];
-  for (const name of names.slice(0, LIST_SCAN_LIMIT)) {
-    try { runs.push(await readRun(dir, name)); } catch { /* a half-written run is not listed */ }
-  }
-  runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return runs.filter((r) => (!kind || r.kind === kind) && (!projectId || r.projectId === projectId)).slice(0, limit);
+  return names.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 }
 
+/**
+ * The newest runs matching `kind` and `projectId`, newest first. Reads directories newest first and
+ * stops at `limit` matches or {@link LIST_READ_BUDGET} reads, whichever comes first, so a workspace
+ * holding thousands costs a bounded amount of work -- and a match is found even when unrelated runs
+ * are newer, as long as it is within the budget.
+ */
+export async function listRuns(dir, { kind, projectId, limit = RUN_RETENTION } = {}) {
+  const runs = [];
+  let read = 0;
+  for (const name of await runNames(dir)) {
+    if (runs.length >= limit || read >= LIST_READ_BUDGET) break;
+    read += 1;
+    let run;
+    try { run = await readRun(dir, name); } catch { continue; }
+    if ((!kind || run.kind === kind) && (!projectId || run.projectId === projectId)) runs.push(run);
+  }
+  // Read newest-name first, returned newest-created first: the same order for every run this code
+  // made, and the right one for a directory that arrived by other means.
+  return runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/**
+ * Delete the oldest finished runs beyond {@link RUN_RETENTION}, walking every name -- oldest first,
+ * so nothing is left behind unseen. A run that is still active, or still holds a lock, is kept.
+ */
 async function prune(dir) {
-  const runs = await listRuns(dir, { limit: Number.MAX_SAFE_INTEGER });
-  const excess = runs.length - RUN_RETENTION;
-  if (excess <= 0) return;
-  for (const run of runs.filter((r) => !isActive(r)).slice(-excess)) await rm(join(dir, run.id), { recursive: true, force: true });
+  const names = await runNames(dir);
+  let excess = names.length - RUN_RETENTION;
+  for (const name of [...names].reverse()) {
+    if (excess <= 0) break;
+    let run;
+    try { run = await readRun(dir, name); } catch { await rm(join(dir, name), { recursive: true, force: true }); excess -= 1; continue; }
+    if (isActive(run)) continue;
+    await rm(join(dir, name), { recursive: true, force: true });
+    excess -= 1;
+  }
 }
 
 /** The lock file for an exclusive key. Hashed, so a key is never a path. */
@@ -170,35 +210,37 @@ function lockPath(dir, key) {
 }
 
 /**
- * Take the exclusive lock for `key` on behalf of `runId`, or refuse with the run that holds it.
- *
- * Created with `wx` -- the operating system's create-if-absent -- so two callers starting at the
- * same moment cannot both succeed, which a "list the runs, see none active, start one" check could.
- * A lock whose run has finished, is lost, or is gone is stale: it is removed and taken again, once.
+ * Take the exclusive lock for `key` on behalf of `runId`, or refuse with the run that holds it. The
+ * whole read-decide-write happens under the locks directory's mutex (`lockfile.mjs`), so two callers
+ * starting at once are serialised and exactly one wins. A lock whose run has finished or is lost is
+ * stale and is taken over; one written moments ago by a run whose directory is not there yet is not.
  */
 async function acquireLock(dir, key, runId, label) {
   const path = lockPath(dir, key);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const handle = await open(path, "wx");
-      try { await handle.writeFile(JSON.stringify({ runId, key, at: new Date().toISOString() })); } finally { await handle.close(); }
-      return path;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-    }
-    const holder = await readJson(path);
-    let holderRun;
-    if (holder?.runId) holderRun = await readRun(dir, holder.runId).catch(() => undefined);
-    // A lock written a moment ago whose run directory is not there yet is being taken right now.
-    const fresh = holder?.at && Date.now() - Date.parse(holder.at) < START_GRACE_MS;
-    if (holderRun ? isActive(holderRun) : fresh) {
-      const name = holderRun?.label ?? "Another run";
-      fail("BUSY", `${name} is already running as ${holder.runId} for this project. Poll it, or cancel it before starting ${label}.`, { detail: { runId: holder.runId } });
-    }
-    await rm(path, { force: true });
+  // The holder's state is read *outside* the mutex (it is async and slow), then confirmed inside
+  // against the lock as it is then: if the holder changed in between, the decision is retaken.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const seen = readLock(path);
+    const holder = seen?.runId ? await readRun(dir, seen.runId).catch(() => undefined) : undefined;
+    const outcome = withLockMutex(dirname(path), () => {
+      const now = readLock(path);
+      if ((now?.runId ?? null) !== (seen?.runId ?? null)) return "retry";
+      if (now) {
+        const fresh = Date.now() - Date.parse(now.at) < START_GRACE_MS;
+        if (holder ? isActive(holder) : fresh) return { busy: now.runId, label: holder?.label };
+      }
+      writeLock(path, { runId, key, at: new Date().toISOString() });
+      return "taken";
+    });
+    if (outcome === "taken") return path;
+    if (outcome === "retry") continue;
+    fail("BUSY", `${outcome.label ?? "Another run"} is already running as ${outcome.busy} for this project. Poll it, or cancel it before starting ${label}.`, { detail: { runId: outcome.busy } });
   }
   fail("BUSY", "The project's run lock is changing hands; try again.");
 }
+
+/** Give up a lock this process took, if it still holds it (a run that failed to start). */
+const dropLock = (path, runId) => releaseLock(path, runId);
 
 /**
  * Start a run of `command args` and return it at once. `command` may instead be a function of the
@@ -230,11 +272,26 @@ export async function startRun(workspace, options) {
     const runner = spawn(process.execPath, [RUNNER, path], { detached: true, stdio: "ignore", windowsHide: true, cwd });
     runner.unref();
   } catch (error) {
-    if (lock) await rm(lock, { force: true });
+    if (lock) dropLock(lock, id);
     throw error;
   }
   await prune(dir).catch(() => {});
   return readRun(dir, id);
+}
+
+/** `length` bytes from `from`, or fewer at end of file -- however many reads that takes. */
+async function readRange(path, from, length) {
+  const file = await open(path, "r");
+  try {
+    const bytes = Buffer.alloc(length);
+    let filled = 0;
+    while (filled < length) {
+      const { bytesRead } = await file.read(bytes, filled, length - filled, from + filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return bytes.subarray(0, filled);
+  } finally { await file.close(); }
 }
 
 /**
@@ -260,15 +317,6 @@ export async function readLog(dir, runId, cursor = 0, maxBytes = LOG_PAGE_BYTES)
   return { run, text: bytes.toString("utf8"), cursor: next, more: next < run.logBytes };
 }
 
-async function readRange(path, from, length) {
-  const file = await open(path, "r");
-  try {
-    const bytes = Buffer.alloc(length);
-    const { bytesRead } = await file.read(bytes, 0, length, from);
-    return bytes.subarray(0, bytesRead);
-  } finally { await file.close(); }
-}
-
 /** The last `lines` lines of a run's log (from its last 256 KiB). */
 export async function tailLog(dir, runId, lines = 40) {
   const run = await readRun(dir, runId);
@@ -280,43 +328,59 @@ export async function tailLog(dir, runId, lines = 40) {
   return { run, lines: all.slice(-Math.max(1, Math.min(lines, 500))) };
 }
 
-/** Bytes of a log the diagnostics parser reads: the start, and the end. */
-export const PARSE_HEAD_BYTES = 16 * 1024 * 1024;
-export const PARSE_TAIL_BYTES = 48 * 1024 * 1024;
+const STREAM_CHUNK = 1024 * 1024;
 
 /**
- * The log as text for the diagnostics parser. A log within the head and tail budgets is read whole;
- * a longer one is its first 16 MiB and its last 48 MiB, joined by a marker line -- because the
- * errors that matter are early (the first compile error) **and late** (a cook error, the tool's own
- * verdict), and reading only a prefix would miss the verdict of exactly the longest runs.
+ * Every line of a run's log, in order, to `onLine` -- read a megabyte at a time, so a log of any size
+ * is read whole without being held whole. A line split across two chunks is joined before it is
+ * handed over; a single line longer than a chunk is handed over in chunk-sized pieces.
  */
-export async function readWholeLog(dir, runId, { headBytes = PARSE_HEAD_BYTES, tailBytes = PARSE_TAIL_BYTES } = {}) {
+export async function forEachLogLine(dir, runId, onLine) {
   const run = await readRun(dir, runId);
   const path = join(runPath(dir, runId), "output.log");
-  if (run.logBytes <= headBytes + tailBytes) {
-    return { run, text: (await readRange(path, 0, run.logBytes)).toString("utf8"), truncated: false };
-  }
-  const head = (await readRange(path, 0, headBytes)).toString("utf8");
-  const tail = (await readRange(path, run.logBytes - tailBytes, tailBytes)).toString("utf8");
-  const skipped = run.logBytes - headBytes - tailBytes;
-  // The tail starts mid-line; its first partial line is dropped rather than misread.
-  return { run, text: `${head}\n\n[cadre] ${skipped} bytes of the log were not read here.\n\n${tail.slice(tail.indexOf("\n") + 1)}`, truncated: true };
+  const file = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(STREAM_CHUNK);
+    // Carried as bytes, not text: decoding only up to a newline means a multi-byte character is
+    // never cut in half between two chunks.
+    let carry = Buffer.alloc(0);
+    let position = 0;
+    while (position < run.logBytes) {
+      const { bytesRead } = await file.read(buffer, 0, Math.min(STREAM_CHUNK, run.logBytes - position), position);
+      if (bytesRead === 0) break;
+      position += bytesRead;
+      const combined = Buffer.concat([carry, buffer.subarray(0, bytesRead)]);
+      const cut = combined.lastIndexOf(0x0a);
+      if (cut < 0) {
+        if (combined.length > STREAM_CHUNK) { onLine(combined.toString("utf8")); carry = Buffer.alloc(0); } else carry = combined;
+        continue;
+      }
+      const lines = combined.subarray(0, cut).toString("utf8").split(/\r?\n/);
+      for (const line of lines) onLine(line);
+      carry = Buffer.from(combined.subarray(cut + 1));
+    }
+    if (carry.length) onLine(carry.toString("utf8"));
+  } finally { await file.close(); }
+  return run;
 }
 
 /**
- * Ask a run to stop, and wait (up to 15 s) for its runner to say it has. The runner stops its own
- * child and records the outcome; this only writes the request. A run that does not confirm in time
- * is returned as it is -- `cancelling` -- rather than declared stopped, and a lost run cannot be
- * stopped by anyone here, so it is returned unchanged.
+ * Ask a run to stop, and wait (up to 15 s) for its runner to answer. The runner stops its own child
+ * and records the outcome; this only writes the request, with a token the runner acknowledges. A run
+ * that has not answered in time is returned as it is -- `cancelling` -- rather than declared stopped;
+ * a lost run cannot be stopped by anyone here, so it is returned unchanged.
  */
 export async function cancelRun(dir, runId, { waitMs = CANCEL_WAIT_MS } = {}) {
   const before = await readRun(dir, runId);
-  if (!isActive(before)) return before;
-  await writeJson(join(runPath(dir, runId), "cancel.json"), { at: new Date().toISOString() });
+  if (!isActive(before) || before.state === "unresponsive") return before;
+  const token = randomBytes(8).toString("hex");
+  await writeJson(join(runPath(dir, runId), "cancel.json"), { token, at: new Date().toISOString() });
   const deadline = Date.now() + waitMs;
   for (;;) {
     const run = await readRun(dir, runId);
     if (!isActive(run) || Date.now() > deadline) return run;
+    const ack = await readJson(join(runPath(dir, runId), "cancel-ack.json"));
+    if (ack?.token === token && ack.ok === false) return run; // refused: `cancelError` says why
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }

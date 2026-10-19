@@ -15,6 +15,9 @@ import { readText } from "../unreal-shared/workspace.mjs";
 import { join } from "node:path";
 
 const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+const LINES = /\r?\n/;
+/** Events kept per test: a test that logs an error every frame does not grow without end. */
+const EVENTS_PER_TEST = 200;
 
 /** `index.json` as `{ summary, tests }`, or `undefined` when there is none. */
 export async function readReport(reportDir) {
@@ -42,7 +45,7 @@ export function parseReport(text) {
       duration: typeof test.duration === "number" ? Math.round(test.duration * 1000) / 1000 : undefined,
       errors: test.errors ?? events.filter((e) => e.type === "Error").length,
       warnings: test.warnings ?? events.filter((e) => e.type === "Warning").length,
-      events: events.filter((e) => e.type === "Error" || e.type === "Warning"),
+      events: events.filter((e) => e.type === "Error" || e.type === "Warning").slice(0, EVENTS_PER_TEST),
     };
   });
   return {
@@ -66,63 +69,86 @@ const BEGIN = /LogAutomationController: BeginEvents: (?<path>.+)$/;
 const END = /LogAutomationController: EndEvents: /;
 const EVENT = /LogAutomationController: (?<type>Error|Warning): (?<message>.*?)(?: \[(?<file>[^\]]+?)\((?<line>\d+)\)\])?$/;
 const STARTED = /Test Started\. Name=\{(?<name>[^}]*)\} Path=\{(?<path>[^}]*)\}/;
+const LISTING = /LogAutomationCommandLine: Display: Found \d+ (?:A|a)utomation (?:T|t)ests/;
+const LISTED = /LogAutomationCommandLine: Display: \t'?(?<name>.+?)'?$/;
 
 /**
- * Results from the log alone, as `{ summary, tests, interrupted? }`. A test that started and never
- * completed is listed as `Interrupted`: it is the one that was running when the editor went down,
- * which is usually the one to look at.
+ * Results from the log alone, as `{ summary, tests, interrupted? }`, fed one line at a time so a
+ * long editor log is read whole without being held whole. A test that started and never completed
+ * is listed as `Interrupted`: it is the one that was running when the editor went down, which is
+ * usually the one to look at.
  */
-export function resultsFromLog(text) {
+export function logResults() {
   const tests = new Map();
   let current;
-  for (const line of text.split(/\r?\n/)) {
-    let m;
-    if ((m = STARTED.exec(line))) {
-      tests.set(m.groups.path, { name: m.groups.path, displayName: m.groups.name, state: "Interrupted", passed: false, errors: 0, warnings: 0, events: [] });
-      continue;
-    }
-    if ((m = COMPLETED.exec(line))) {
-      const test = tests.get(m.groups.path) ?? { name: m.groups.path, displayName: m.groups.name, errors: 0, warnings: 0, events: [] };
-      test.state = m.groups.result;
-      test.passed = m.groups.result === "Success";
-      tests.set(m.groups.path, test);
-      continue;
-    }
-    if ((m = BEGIN.exec(line))) { current = tests.get(m.groups.path.trim()); continue; }
-    if (END.test(line)) { current = undefined; continue; }
-    if (current && (m = EVENT.exec(line))) {
-      current.events.push({ type: m.groups.type, message: m.groups.message, ...(m.groups.file ? { file: m.groups.file, line: Number(m.groups.line) } : {}) });
-      if (m.groups.type === "Error") current.errors += 1; else current.warnings += 1;
-    }
-  }
-  const list = [...tests.values()];
   return {
-    source: "log",
-    summary: {
-      passed: list.filter((t) => t.state === "Success").length,
-      passedWithWarnings: 0,
-      failed: list.filter((t) => t.state === "Fail").length,
-      notRun: list.filter((t) => t.state === "NotRun").length,
-      inProcess: list.filter((t) => t.state === "Interrupted").length,
-      total: list.length,
+    feed(line) {
+      let m;
+      if ((m = STARTED.exec(line))) {
+        tests.set(m.groups.path, { name: m.groups.path, displayName: m.groups.name, state: "Interrupted", passed: false, errors: 0, warnings: 0, events: [] });
+        return;
+      }
+      if ((m = COMPLETED.exec(line))) {
+        const test = tests.get(m.groups.path) ?? { name: m.groups.path, displayName: m.groups.name, errors: 0, warnings: 0, events: [] };
+        test.state = m.groups.result;
+        test.passed = m.groups.result === "Success";
+        tests.set(m.groups.path, test);
+        return;
+      }
+      if ((m = BEGIN.exec(line))) { current = tests.get(m.groups.path.trim()); return; }
+      if (END.test(line)) { current = undefined; return; }
+      if (current && (m = EVENT.exec(line))) {
+        if (current.events.length < EVENTS_PER_TEST) current.events.push({ type: m.groups.type, message: m.groups.message, ...(m.groups.file ? { file: m.groups.file, line: Number(m.groups.line) } : {}) });
+        if (m.groups.type === "Error") current.errors += 1; else current.warnings += 1;
+      }
     },
-    tests: list,
-    ...(list.some((t) => t.state === "Interrupted") ? { interrupted: list.filter((t) => t.state === "Interrupted").map((t) => t.name) } : {}),
+    finish() {
+      const list = [...tests.values()];
+      return {
+        source: "log",
+        summary: {
+          passed: list.filter((t) => t.state === "Success").length,
+          passedWithWarnings: 0,
+          failed: list.filter((t) => t.state === "Fail").length,
+          notRun: list.filter((t) => t.state === "NotRun").length,
+          inProcess: list.filter((t) => t.state === "Interrupted").length,
+          total: list.length,
+        },
+        tests: list,
+        ...(list.some((t) => t.state === "Interrupted") ? { interrupted: list.filter((t) => t.state === "Interrupted").map((t) => t.name) } : {}),
+      };
+    },
   };
 }
 
-/** The test names an `Automation List` or `Automation RunTests` printed, in order. */
-export function testNamesFromLog(text) {
+/** {@link logResults} over a log already in memory. */
+export function resultsFromLog(text) {
+  const results = logResults();
+  for (const line of text.split(LINES)) results.feed(line);
+  return results.finish();
+}
+
+/** The test names an `Automation List` or `Automation RunTests` printed, in order, fed a line at a time. */
+export function logTestNames() {
   const names = [];
   let listing = false;
-  for (const line of text.split(/\r?\n/)) {
-    if (/LogAutomationCommandLine: Display: Found \d+ (?:A|a)utomation (?:T|t)ests/.test(line)) { listing = true; continue; }
-    if (!listing) continue;
-    const m = /LogAutomationCommandLine: Display: \t'?(?<name>.+?)'?$/.exec(line);
-    if (m) names.push(m.groups.name);
-    else if (!/^\s*$/.test(line)) listing = false;
-  }
-  return names;
+  return {
+    feed(line) {
+      if (LISTING.test(line)) { listing = true; return; }
+      if (!listing) return;
+      const m = LISTED.exec(line);
+      if (m) names.push(m.groups.name);
+      else if (line.trim() !== "") listing = false;
+    },
+    finish: () => names,
+  };
+}
+
+/** {@link logTestNames} over a log already in memory. */
+export function testNamesFromLog(text) {
+  const names = logTestNames();
+  for (const line of text.split(LINES)) names.feed(line);
+  return names.finish();
 }
 
 /** `results` with only what a caller asked for: failures first, `filter`ed by name, at most `limit`. */

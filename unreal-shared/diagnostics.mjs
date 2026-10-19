@@ -69,168 +69,242 @@ function kindOf(file, code, fallback) {
   return fallback;
 }
 
+/** The most distinct records a parse keeps; past it, records are counted rather than kept. */
+export const MAX_RECORDS = 5_000;
+/** Lines kept in hand for the fallback error built from a verdict's preamble. */
+const RECENT_LINES = 8;
+const FALLBACK_NOISE = /^(?:Log file|Total execution time|Trace written|Using |Creating makefile|Invalidating makefile|Determining max actions|Executing up to|Building )/i;
+
 /**
- * `{ diagnostics, summary, result, progress }` for a log.
+ * A streaming parser: `feed` it one line at a time, `finish` for `{ diagnostics, summary, result,
+ * progress }`. Its state is bounded -- the records (at most {@link MAX_RECORDS}), one line of
+ * lookahead, and the last few lines -- so a 256 MiB log is read **whole**, a line at a time, rather
+ * than through a window that would miss whatever falls outside it.
  *
  * - `diagnostics` are errors and warnings, in log order, de-duplicated: the same error from the
  *   same place is one record with `count`, because a unity build or a header included by thirty
  *   files reports it thirty times.
  * - `result` is the tool's own verdict when it printed one (`Result: Failed (RulesError)`, an
  *   AutomationTool exit code), which is the line that says *why* a build with no compiler errors
- *   still failed.
+ *   still failed. The last one wins: a BuildCookRun log carries UBT's verdict for its compile step
+ *   and AutomationTool's at the very end.
  * - `progress` is the last `[n/total]` action counter, for a status line.
  *
  * `options.root` (the workspace) and `options.engineRoot` let each record say where it is:
  * `relativeFile` inside the workspace, and `origin` `project` / `engine` / `other`.
  */
-export function parseDiagnostics(text, options = {}) {
-  const lines = text.split(/\r?\n/);
-  const out = [];
-  const seen = new Map();
-  let last;
-  let snippetTarget;
-  let includedFrom = [];
-  let result;
-  let resultLine = -1;
-  let progress;
-  const norm = (path) => (path ?? "").replace(/\\/g, "/").toLowerCase();
-  const root = options.root ? norm(options.root).replace(/\/$/, "") + "/" : undefined;
-  const engineRoot = options.engineRoot ? norm(options.engineRoot).replace(/\/$/, "") + "/" : undefined;
+export class DiagnosticParser {
+  constructor(options = {}) {
+    const norm = (path) => (path ?? "").replace(/\\/g, "/").toLowerCase();
+    this.norm = norm;
+    this.root = options.root ? norm(options.root).replace(/\/$/, "") + "/" : undefined;
+    this.engineRoot = options.engineRoot ? norm(options.engineRoot).replace(/\/$/, "") + "/" : undefined;
+    this.out = [];
+    this.seen = new Map();
+    this.dropped = 0;
+    this.last = undefined;
+    this.snippetTarget = undefined;
+    this.includedFrom = [];
+    this.result = undefined;
+    this.resultLine = -1;
+    this.resultContext = [];
+    this.progress = undefined;
+    this.recent = [];
+    this.pending = undefined;
+    this.index = 0;
+  }
 
-  const place = (record) => {
+  place(record) {
     if (record.file) {
-      const n = norm(record.file);
-      if (root && n.startsWith(root)) {
-        record.relativeFile = record.file.slice(root.length).replace(/\\/g, "/");
+      const n = this.norm(record.file);
+      if (this.root && n.startsWith(this.root)) {
+        record.relativeFile = record.file.slice(this.root.length).replace(/\\/g, "/");
         record.origin = "project";
-      } else if (engineRoot && n.startsWith(engineRoot)) record.origin = "engine";
+      } else if (this.engineRoot && n.startsWith(this.engineRoot)) record.origin = "engine";
       else record.origin = /[\\/]Engine[\\/](?:Source|Plugins)[\\/]/i.test(record.file) ? "engine" : "other";
     }
     return record;
-  };
+  }
 
-  const push = (record, lineIndex) => {
+  push(record, lineIndex) {
     if (record.severity === "note") {
-      if (last) {
+      if (this.last) {
         const note = { file: record.file, line: record.line, column: record.column, message: record.message };
-        (last.notes ??= []).push(note);
-        snippetTarget = note;
+        (this.last.notes ??= []).push(note);
+        this.snippetTarget = note;
       }
       return;
     }
     // An include chain is the preamble of the compile error printed right after it, and of nothing
     // else: a link or cook record never inherits one, and any other line in between drops it.
-    if (includedFrom.length && record.kind === "compile") record.includedFrom = includedFrom;
-    includedFrom = [];
-    const key = [record.severity, norm(record.file), record.line, record.column, record.code, record.message].join("|");
-    const existing = seen.get(key);
-    if (existing) { existing.count += 1; last = existing; snippetTarget = undefined; return; }
+    if (this.includedFrom.length && record.kind === "compile") record.includedFrom = this.includedFrom;
+    this.includedFrom = [];
+    const key = [record.severity, this.norm(record.file), record.line, record.column, record.code, record.message].join("|");
+    const existing = this.seen.get(key);
+    if (existing) { existing.count += 1; this.last = existing; this.snippetTarget = undefined; return; }
+    if (this.out.length >= MAX_RECORDS) {
+      this.dropped += 1;
+      this.last = undefined;
+      this.snippetTarget = undefined;
+      return;
+    }
     record.count = 1;
     record.logLine = lineIndex + 1;
-    place(record);
-    seen.set(key, record);
-    out.push(record);
-    last = record;
-    snippetTarget = record;
-  };
+    this.place(record);
+    this.seen.set(key, record);
+    this.out.push(record);
+    this.last = record;
+    this.snippetTarget = record;
+  }
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line.trim() === "") { last = undefined; includedFrom = []; continue; }
+  /** One line of the log, in order. */
+  feed(line) {
+    if (this.pending === undefined) { this.pending = line; return; }
+    const consumedNext = this.process(this.pending, line, this.index);
+    this.remember(this.pending);
+    this.index += 1;
+    if (consumedNext) {
+      this.remember(line);
+      this.index += 1;
+      this.pending = undefined;
+    } else {
+      this.pending = line;
+    }
+  }
+
+  remember(line) {
+    this.recent.push(line);
+    if (this.recent.length > RECENT_LINES) this.recent.shift();
+  }
+
+  /** Handle `line`, with `next` as lookahead. Returns whether `next` was consumed too. */
+  process(line, next, i) {
+    if (line.trim() === "") { this.last = undefined; this.includedFrom = []; return false; }
     // MSVC prints the offending source line verbatim and a caret under the column. The source line
     // is whatever the file held -- unindented, and able to look like anything -- so it is recognised
     // by the caret after it, before any rule gets to read it as a diagnostic of its own.
-    if (snippetTarget && CARET.test(lines[i + 1] ?? "") && !CARET.test(line)) {
-      snippetTarget.snippet ??= [];
-      snippetTarget.snippet.push(line.replace(/\s+$/, ""), lines[i + 1].replace(/\s+$/, ""));
-      i += 1;
-      continue;
+    if (this.snippetTarget && next !== undefined && CARET.test(next) && !CARET.test(line)) {
+      this.snippetTarget.snippet ??= [];
+      this.snippetTarget.snippet.push(line.replace(/\s+$/, ""), next.replace(/\s+$/, ""));
+      return true;
     }
     let m;
-    // The verdict kept is the last one, with the line it is on: a BuildCookRun log carries UBT's
-    // `Result: Succeeded` for its compile step and AutomationTool's exit code at the very end.
-    if ((m = UBT_RESULT.exec(line))) { result = { tool: "UnrealBuildTool", outcome: m.groups.outcome, reason: m.groups.reason }; resultLine = i; last = undefined; includedFrom = []; continue; }
+    if ((m = UBT_RESULT.exec(line))) {
+      this.verdict({ tool: "UnrealBuildTool", outcome: m.groups.outcome, reason: m.groups.reason }, i);
+      return false;
+    }
     if ((m = UAT_EXIT.exec(line))) {
       const code = Number(m.groups.code);
-      result = { tool: "AutomationTool", outcome: code === 0 ? "Succeeded" : "Failed", reason: m.groups.reason, exitCode: code };
-      resultLine = i;
-      last = undefined;
-      includedFrom = [];
-      continue;
+      this.verdict({ tool: "AutomationTool", outcome: code === 0 ? "Succeeded" : "Failed", reason: m.groups.reason, exitCode: code }, i);
+      return false;
     }
-    if ((m = PROGRESS.exec(line))) { progress = { done: Number(m.groups.done), total: Number(m.groups.total), action: m.groups.action.trim() }; last = undefined; includedFrom = []; continue; }
-    if ((m = INCLUDED_FROM.exec(line))) { includedFrom.push({ file: m.groups.file.trim(), line: Number(m.groups.line) }); continue; }
+    if ((m = PROGRESS.exec(line))) {
+      this.progress = { done: Number(m.groups.done), total: Number(m.groups.total), action: m.groups.action.trim() };
+      this.last = undefined;
+      this.includedFrom = [];
+      return false;
+    }
+    if ((m = INCLUDED_FROM.exec(line))) { this.includedFrom.push({ file: m.groups.file.trim(), line: Number(m.groups.line) }); return false; }
     if ((m = MSVC_LINK.exec(line))) {
-      push({ severity: normalSeverity(m.groups.severity), kind: "link", code: m.groups.code.toUpperCase(), message: m.groups.message.trim(), object: m.groups.object.trim(),
+      this.push({ severity: normalSeverity(m.groups.severity), kind: "link", code: m.groups.code.toUpperCase(), message: m.groups.message.trim(), object: m.groups.object.trim(),
         ...(/LNK1104/i.test(m.groups.code) ? { hint: "The file is locked or missing -- usually the editor or game still running with the module loaded. Close it and build again." } : {}),
         ...(/LNK2019|LNK2001/i.test(m.groups.code) ? { hint: "Declared but not defined, or defined in a module this one does not depend on: add the defining module to the Build.cs dependencies, or check the *_API export macro." } : {}),
       }, i);
-      continue;
+      return false;
     }
     if ((m = PAREN_FORM.exec(line))) {
       const file = m.groups.file.trim();
       const code = m.groups.code?.toUpperCase();
       const uht = !code && /^(?:error|warning)$/i.test(m.groups.severity) && /^[A-Z]/.test(m.groups.severity) && /\.(h|hpp|inl)$/i.test(file);
-      push({ severity: normalSeverity(m.groups.severity), kind: uht ? "uht" : kindOf(file, code, "compile"), file, line: Number(m.groups.line),
+      this.push({ severity: normalSeverity(m.groups.severity), kind: uht ? "uht" : kindOf(file, code, "compile"), file, line: Number(m.groups.line),
         ...(m.groups.column ? { column: Number(m.groups.column) } : {}), ...(code ? { code } : {}), message: m.groups.message.trim() }, i);
-      continue;
+      return false;
     }
     if ((m = COLON_FORM.exec(line)) && !/^https?$/i.test(m.groups.file)) {
-      push({ severity: normalSeverity(m.groups.severity), kind: "compile", file: m.groups.file.trim(), line: Number(m.groups.line),
+      this.push({ severity: normalSeverity(m.groups.severity), kind: "compile", file: m.groups.file.trim(), line: Number(m.groups.line),
         ...(m.groups.column ? { column: Number(m.groups.column) } : {}), ...(m.groups.flag ? { code: m.groups.flag } : {}), message: m.groups.message.trim() }, i);
-      continue;
+      return false;
     }
-    if ((m = LD_FORM.exec(line))) { push({ severity: m.groups.severity, kind: "link", message: m.groups.message.trim() }, i); continue; }
-    if ((m = UBT_PREFIX.exec(line))) { push({ severity: m.groups.severity.toLowerCase(), kind: "ubt", message: m.groups.message.trim() }, i); continue; }
-    const sentence = UBT_SENTENCES.find((rule) => rule.re.test(line.trim()));
+    if ((m = LD_FORM.exec(line))) { this.push({ severity: m.groups.severity, kind: "link", message: m.groups.message.trim() }, i); return false; }
+    if ((m = UBT_PREFIX.exec(line))) { this.push({ severity: m.groups.severity.toLowerCase(), kind: "ubt", message: m.groups.message.trim() }, i); return false; }
+    const trimmed = line.trim();
+    const sentence = UBT_SENTENCES.find((rule) => rule.re.test(trimmed));
     if (sentence) {
-      const groups = sentence.re.exec(line.trim()).groups ?? {};
-      push({ severity: "error", kind: sentence.kind, message: line.trim(), ...(groups.module ? { module: groups.module } : {}), ...(groups.plugin ? { plugin: groups.plugin } : {}), ...(sentence.hint ? { hint: sentence.hint } : {}) }, i);
-      continue;
+      const groups = sentence.re.exec(trimmed).groups ?? {};
+      this.push({ severity: "error", kind: sentence.kind, message: trimmed, ...(groups.module ? { module: groups.module } : {}), ...(groups.plugin ? { plugin: groups.plugin } : {}), ...(sentence.hint ? { hint: sentence.hint } : {}) }, i);
+      return false;
     }
     if ((m = UE_LOG.exec(line))) {
       const asset = ASSET_PATH.exec(m.groups.message)?.[1];
-      push({ severity: normalSeverity(m.groups.severity), kind: /cook/i.test(m.groups.category) ? "cook" : "log", category: m.groups.category, message: m.groups.message.trim(), ...(asset ? { asset } : {}) }, i);
-      continue;
+      this.push({ severity: normalSeverity(m.groups.severity), kind: /cook/i.test(m.groups.category) ? "cook" : "log", category: m.groups.category, message: m.groups.message.trim(), ...(asset ? { asset } : {}) }, i);
+      return false;
     }
-    if ((m = UAT_PREFIX.exec(line))) { push({ severity: m.groups.severity.toLowerCase(), kind: "uat", message: m.groups.message.trim() }, i); continue; }
+    if ((m = UAT_PREFIX.exec(line))) { this.push({ severity: m.groups.severity.toLowerCase(), kind: "uat", message: m.groups.message.trim() }, i); return false; }
     // A compiler's source excerpt and caret, or a template's "with [ … ]" context, follow the error
     // they belong to, indented. Kept with it, up to a few lines; anything else ends the record.
-    if (last && /^[\t ]/.test(line) && !/^\s+at\s/.test(line)) {
+    if (this.last && /^[\t ]/.test(line) && !/^\s+at\s/.test(line)) {
       // The excerpt goes to whatever printed last: the error, or the `note:` under it.
-      if (snippetTarget) {
-        snippetTarget.snippet ??= [];
-        if (snippetTarget.snippet.length < 6) snippetTarget.snippet.push(line.replace(/\s+$/, ""));
+      if (this.snippetTarget) {
+        this.snippetTarget.snippet ??= [];
+        if (this.snippetTarget.snippet.length < 6) this.snippetTarget.snippet.push(line.replace(/\s+$/, ""));
       }
-      continue;
+      return false;
     }
-    if (last && /^\s+at\s/.test(line)) continue; // a .NET stack trace under an exception
-    last = undefined;
+    if (this.last && /^\s+at\s/.test(line)) return false; // a .NET stack trace under an exception
+    // A line no rule reads ends the record it followed, and any include chain waiting for one.
+    this.last = undefined;
+    this.includedFrom = [];
+    return false;
   }
 
-  // A tool that says it failed but printed nothing a rule above reads as an error still failed:
-  // a build with no diagnostics must never read as one with nothing wrong. The verdict becomes the
-  // error, with the lines just before it -- where UBT and UAT put their explanation -- as its text.
-  if (result && result.outcome === "Failed" && !out.some((d) => d.severity === "error")) {
-    const at = resultLine;
-    const context = lines.slice(Math.max(0, at - 6), at).map((l) => l.trim())
-      .filter((l) => l && !PROGRESS.test(l) && !/^(?:Log file|Total execution time|Trace written|Using |Creating makefile|Invalidating makefile|Determining max actions|Executing up to|Building )/i.test(l));
-    out.push(place({
-      severity: "error", kind: "result", count: 1, logLine: at + 1,
-      message: context.length ? context.join(" ") : `${result.tool} failed${result.reason ? ` (${result.reason})` : ""} without printing a diagnostic. Read the log.`,
-      ...(result.reason ? { code: result.reason } : {}),
-    }));
+  verdict(result, i) {
+    this.result = result;
+    this.resultLine = i;
+    // `recent` holds the lines before this one: the verdict's own line is not in it yet.
+    this.resultContext = this.recent.slice(-6);
+    this.last = undefined;
+    this.includedFrom = [];
   }
-  const errors = out.filter((d) => d.severity === "error");
-  const warnings = out.filter((d) => d.severity === "warning");
-  const byKind = {};
-  for (const d of out) byKind[d.kind] = (byKind[d.kind] ?? 0) + 1;
-  return {
-    diagnostics: out,
-    summary: { errors: errors.length, warnings: warnings.length, byKind, firstError: errors[0] ? describe(errors[0]) : undefined },
-    ...(result ? { result } : {}),
-    ...(progress ? { progress } : {}),
-  };
+
+  /** Everything parsed, with the fallback error for a failed verdict nothing else explained. */
+  finish() {
+    if (this.pending !== undefined) {
+      this.process(this.pending, undefined, this.index);
+      this.remember(this.pending);
+      this.index += 1;
+      this.pending = undefined;
+    }
+    const out = this.out;
+    // A tool that says it failed but printed nothing a rule above reads as an error still failed:
+    // a build with no diagnostics must never read as one with nothing wrong. The verdict becomes the
+    // error, with the lines just before it -- where UBT and UAT put their explanation -- as its text.
+    if (this.result && this.result.outcome === "Failed" && !out.some((d) => d.severity === "error")) {
+      const context = this.resultContext.map((l) => l.trim()).filter((l) => l && !PROGRESS.test(l) && !FALLBACK_NOISE.test(l));
+      out.push(this.place({
+        severity: "error", kind: "result", count: 1, logLine: this.resultLine + 1,
+        message: context.length ? context.join(" ") : `${this.result.tool} failed${this.result.reason ? ` (${this.result.reason})` : ""} without printing a diagnostic. Read the log.`,
+        ...(this.result.reason ? { code: this.result.reason } : {}),
+      }));
+    }
+    const errors = out.filter((d) => d.severity === "error");
+    const warnings = out.filter((d) => d.severity === "warning");
+    const byKind = {};
+    for (const d of out) byKind[d.kind] = (byKind[d.kind] ?? 0) + 1;
+    return {
+      diagnostics: out,
+      summary: { errors: errors.length, warnings: warnings.length, byKind, firstError: errors[0] ? describe(errors[0]) : undefined, ...(this.dropped ? { notKept: this.dropped } : {}) },
+      lines: this.index,
+      ...(this.result ? { result: this.result } : {}),
+      ...(this.progress ? { progress: this.progress } : {}),
+    };
+  }
+}
+
+/** A whole log already in memory, parsed: `DiagnosticParser` fed every line. */
+export function parseDiagnostics(text, options = {}) {
+  const parser = new DiagnosticParser(options);
+  for (const line of text.split(/\r?\n/)) parser.feed(line);
+  return parser.finish();
 }
 
 /** One line for a person: `Source/X/Private/A.cpp:10:17 error C2065: 'Y': undeclared identifier`. */

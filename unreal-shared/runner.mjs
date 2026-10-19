@@ -9,25 +9,27 @@
  *
  * # One writer per file, and this is the writer of the outcome
  *
- * `status.json`, `heartbeat` and `result.json` are this process's alone; the service writes only
- * `meta.json` (before this starts) and `cancel.json` (a request). So nothing can overwrite a real
- * exit result with a guess, and every file is written whole and renamed into place.
+ * `status.json`, `heartbeat`, `cancel-ack.json` and `result.json` are this process's alone; the
+ * service writes only `meta.json` (before this starts) and `cancel.json` (a request). So nothing can
+ * overwrite a real exit result with a guess, and every file is written whole and renamed into place.
  *
  * # Liveness is a heartbeat, not a pid
  *
- * `heartbeat` is rewritten every few seconds while this runs. A reader decides "still running" from
- * its age, never from whether a recorded pid exists: after a reboot that pid can belong to anything,
- * and a cancel that trusted it would kill an unrelated process tree.
+ * `heartbeat` is rewritten every two seconds while this runs. A reader decides "still running" from
+ * its age, and only consults a pid to tell "gone" from "not answering" -- never to signal it.
  *
- * # Cancel is a request this process carries out
+ * # Cancel is a request this process carries out, on its own child
  *
- * The service never signals a process. It writes `cancel.json`; this process sees it and stops its
- * **own child**, whose pid cannot have been reused while this process has not yet reaped it, then
- * records the outcome as cancelled -- or records that it could not stop it.
+ * The service never signals a process. It writes `cancel.json` with a token; this process sees a
+ * token it has not handled, stops its **own child** -- whose pid cannot have been reused, because this
+ * process has not reaped it -- and acknowledges the token in `cancel-ack.json`. A run is recorded as
+ * cancelled only when a stop was actually sent and the child then ended; a run that finished on its
+ * own first is recorded as what it was.
  */
 import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { releaseLock } from "./lockfile.mjs";
 
 const runDir = process.argv[2];
 if (!runDir) {
@@ -37,7 +39,7 @@ if (!runDir) {
 
 /** A log that runs away stops growing here; the run goes on, and the cut is recorded. */
 const LOG_CAP = 256 * 1024 * 1024;
-export const HEARTBEAT_MS = 2_000;
+const HEARTBEAT_MS = 2_000;
 const CANCEL_POLL_MS = 500;
 
 function writeJson(name, value) {
@@ -46,6 +48,8 @@ function writeJson(name, value) {
   writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
   renameSync(tmp, path);
 }
+
+const readJson = (name) => { try { return JSON.parse(readFileSync(join(runDir, name), "utf8")); } catch { return undefined; } };
 
 const meta = JSON.parse(readFileSync(join(runDir, "meta.json"), "utf8"));
 const log = openSync(join(runDir, "output.log"), "a");
@@ -66,33 +70,35 @@ const append = (chunk) => {
 const beat = () => writeJson("heartbeat", { at: new Date().toISOString(), pid: process.pid });
 beat();
 const heartbeat = setInterval(beat, HEARTBEAT_MS);
+// Declared before `finish`, which clears it: a spawn that throws synchronously finishes the run
+// before the watch below would otherwise exist.
+let cancelWatch;
 
 let finished = false;
-let cancelRequested = false;
-let cancelFailure;
+/** A stop was sent to the child and accepted -- the only thing that makes a run "cancelled". */
+let stopSent = false;
+let stopping = false;
+let handledToken;
+let child;
+
 function finish(result) {
   if (finished) return;
   finished = true;
   clearInterval(heartbeat);
-  clearInterval(cancelWatch);
-  writeJson("result.json", {
-    ...result,
-    ...(cancelRequested ? { cancelled: true } : {}),
-    ...(cancelFailure ? { cancelError: cancelFailure } : {}),
-    finishedAt: new Date().toISOString(),
-    logCapped: capped,
-  });
+  if (cancelWatch) clearInterval(cancelWatch);
+  // `close` can arrive before taskkill's own callback says the stop was sent: the kill is what ended
+  // the child. So a stop in flight counts too -- unless the child exited 0, which means it finished
+  // on its own just before the stop reached it.
+  const cancelled = stopSent || (stopping && result.exitCode !== 0);
+  writeJson("result.json", { ...result, ...(cancelled ? { cancelled: true } : {}), finishedAt: new Date().toISOString(), logCapped: capped });
   closeSync(log);
   // The exclusive lock names this run; releasing it is part of finishing, so a second run can start.
   if (meta.lockPath) {
-    try {
-      if (JSON.parse(readFileSync(meta.lockPath, "utf8")).runId === meta.id) rmSync(meta.lockPath, { force: true });
-    } catch { /* already released, or taken by a later run */ }
+    try { releaseLock(meta.lockPath, meta.id); } catch { /* reclaimed by the next start once this run reads as finished */ }
   }
   rmSync(join(runDir, "heartbeat"), { force: true });
 }
 
-let child;
 try {
   child = spawn(meta.command, meta.args, {
     cwd: meta.cwd,
@@ -119,30 +125,43 @@ child.on("error", (error) => {
 });
 child.on("close", (code, signal) => finish({ exitCode: code, signal: signal ?? null }));
 
-/** Stop the child and everything it started. Resolves with an error sentence, or nothing. */
-function stopTree(pid) {
+/** Whether the child has been reaped -- after which its pid is not ours to signal. */
+const reaped = () => child.exitCode !== null || child.signalCode !== null || finished;
+
+/**
+ * Stop the child and everything it started. Resolves with an error sentence, or nothing when the
+ * stop was sent. Off Windows the follow-up `SIGKILL` is sent only while the child is still unreaped:
+ * a timer that outlived the child would signal whatever process group took its number.
+ */
+function stopTree() {
   return new Promise((done) => {
+    if (reaped()) { done("the run had already ended"); return; }
     if (process.platform === "win32") {
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, (error, _stdout, stderr) => {
-        done(error && !/not found|no running instance/i.test(String(stderr)) ? `taskkill failed: ${String(stderr).trim() || error.message}` : undefined);
+      execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, (error, _stdout, stderr) => {
+        done(error ? `taskkill failed: ${String(stderr).trim() || error.message}` : undefined);
       });
       return;
     }
-    try { process.kill(-pid, "SIGTERM"); } catch (error) { if (error.code !== "ESRCH") { done(`SIGTERM failed: ${error.message}`); return; } }
-    setTimeout(() => { try { process.kill(-pid, "SIGKILL"); } catch { /* gone */ } done(undefined); }, 3000);
+    try { process.kill(-child.pid, "SIGTERM"); } catch (error) { done(`SIGTERM failed: ${error.message}`); return; }
+    const escalate = setTimeout(() => { if (!reaped()) { try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } } }, 3000);
+    child.once("close", () => clearTimeout(escalate));
+    done(undefined);
   });
 }
 
-const cancelWatch = setInterval(() => {
-  if (cancelRequested || finished || !existsSync(join(runDir, "cancel.json"))) return;
-  cancelRequested = true;
+cancelWatch = setInterval(() => {
+  if (finished || stopping || !existsSync(join(runDir, "cancel.json"))) return;
+  const request = readJson("cancel.json");
+  const token = request?.token ?? request?.at;
+  if (token === undefined || token === handledToken) return;
+  handledToken = token;
+  stopping = true;
   append(Buffer.from("\n[cadre] cancel requested; stopping the run.\n"));
-  void stopTree(child.pid).then((error) => {
-    if (error === undefined) return; // `close` follows and finishes the run as cancelled
-    cancelFailure = error;
-    append(Buffer.from(`[cadre] ${error}\n`));
-    // The child could not be stopped. Say so, and keep the run alive: it is still running.
-    cancelRequested = false;
-    rmSync(join(runDir, "cancel.json"), { force: true });
+  void stopTree().then((error) => {
+    stopping = false;
+    if (error === undefined) stopSent = true;
+    else append(Buffer.from(`[cadre] could not stop the run: ${error}\n`));
+    // Acknowledged either way, by token, so a reader can tell a refused cancel from a pending one.
+    writeJson("cancel-ack.json", { token, at: new Date().toISOString(), ok: error === undefined, ...(error ? { error } : {}) });
   });
 }, CANCEL_POLL_MS);

@@ -15,9 +15,9 @@ import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-s
 import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { defaultTarget, listTargets } from "../unreal-shared/project.mjs";
 import { runDiagnostics, runHandlers } from "../unreal-shared/run-handlers.mjs";
-import { isActive, listRuns, readWholeLog, runsDir, startRun } from "../unreal-shared/runs.mjs";
+import { forEachLogLine, isActive, listRuns, runsDir, startRun } from "../unreal-shared/runs.mjs";
 import { fail, resolveProject } from "../unreal-shared/workspace.mjs";
-import { readReport, resultsFromLog, selectResults, testNamesFromLog } from "./results.mjs";
+import { logResults, logTestNames, readReport, selectResults } from "./results.mjs";
 
 export const KINDS = ["test", "test-list"];
 const FILTER = /^[A-Za-z0-9_.+ -]{1,512}$/;
@@ -40,8 +40,9 @@ async function resultsOf(workspace, run) {
   const dir = await runsDir(workspace);
   const report = await readReport(join(dir, run.id, "report")).catch((error) => ({ error: error.message }));
   if (report && !report.error) return report;
-  const { text } = await readWholeLog(dir, run.id);
-  const fromLog = resultsFromLog(text);
+  const results = logResults();
+  await forEachLogLine(dir, run.id, (line) => results.feed(line));
+  const fromLog = results.finish();
   if (report?.error) fromLog.reportError = `The report could not be read: ${report.error}`;
   return fromLog;
 }
@@ -132,8 +133,9 @@ export const handlers = {
     const runs = (await listRuns(dir)).filter((r) => (r.kind === "test-list" || r.kind === "test") && !isActive(r) && (!p.projectId || r.projectId === p.projectId));
     const listRun = runs.find((r) => r.kind === "test-list" && r.state === "succeeded");
     if (!listRun) fail("NO_TEST_LIST", "Tests have not been listed yet. Call run_tests with listOnly: true, wait for it, then call list_tests.");
-    const { text } = await readWholeLog(dir, listRun.id);
-    let names = testNamesFromLog(text);
+    const collected = logTestNames();
+    await forEachLogLine(dir, listRun.id, (line) => collected.feed(line));
+    let names = collected.finish();
     const total = names.length;
     if (typeof p.filter === "string" && p.filter) names = names.filter((n) => n.toLowerCase().includes(p.filter.toLowerCase()));
     const limit = Number.isInteger(p.limit) ? Math.max(1, Math.min(p.limit, 2000)) : 200;

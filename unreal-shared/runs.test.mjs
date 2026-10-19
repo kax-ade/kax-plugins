@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cancelRun, listRuns, readLog, readRun, runsDir, startRun, tailLog } from "./runs.mjs";
+import { cancelRun, isActive, listRuns, readLog, readRun, runsDir, startRun, tailLog } from "./runs.mjs";
 
 let workspace;
 before(async () => { workspace = await mkdtemp(join(tmpdir(), "cadre-unreal-runs-")); });
@@ -150,18 +150,37 @@ test("a run whose runner is gone reads as lost, and cancel signals nothing (revi
   }
 });
 
-test("the parser reads the end of a log too long to read whole (review #7)", async () => {
-  // A long log whose verdict is at the very end: with a head-only read it would be invisible.
-  const lines = ["for (let i = 0; i < 4000; i++) console.log('[1/2] Compile [x64] Filler' + i + '.cpp');", "console.log('Result: Failed (OtherCompilationError)');"];
-  const started = await startRun(workspace, { kind: "build", label: "Long", ...node(lines.join("")) });
+test("every line of a multi-megabyte log is read, in megabyte chunks (review #7, second pass #4)", async () => {
+  // Over three 1 MiB chunks: filler, a compile error in the middle, multi-byte text on every filler
+  // line (so some line is cut by a chunk boundary inside a character), and the verdict at the end.
+  // A window, a prefix, or a decode that splits a character would each lose one of these.
+  const script = [
+    "const out = [];",
+    "for (let i = 0; i < 40000; i++) out.push('[1/2] Compile [x64] Filler' + i + '.cpp \\u00e9\\u4e2d');",
+    "out.push('D:\\\\Projects\\\\Game\\\\Source\\\\Game\\\\Private\\\\Middle.cpp(7,3): error C2065: \\'Mid\\': undeclared identifier');",
+    "for (let i = 0; i < 40000; i++) out.push('[2/2] Compile [x64] Filler' + i + '.cpp \\u00e9\\u4e2d');",
+    "out.push('Result: Failed (OtherCompilationError)');",
+    "process.stdout.write(out.join('\\n') + '\\n');",
+  ].join("");
+  const started = await startRun(workspace, { kind: "build", label: "Long", ...node(script) });
   const dir = await runsDir(workspace);
-  await settle(dir, started.id);
-  const { readWholeLog } = await import("./runs.mjs");
-  const { parseDiagnostics } = await import("./diagnostics.mjs");
-  const { text, truncated } = await readWholeLog(dir, started.id, { headBytes: 4096, tailBytes: 4096 });
-  assert.equal(truncated, true);
-  assert.ok(text.length < 10_000);
-  assert.equal(parseDiagnostics(text).result?.outcome, "Failed");
+  const done = await settle(dir, started.id);
+  assert.ok(done.logBytes > 3 * 1024 * 1024, `the log is ${done.logBytes} bytes`);
+  const { forEachLogLine } = await import("./runs.mjs");
+  const { DiagnosticParser } = await import("./diagnostics.mjs");
+  const parser = new DiagnosticParser();
+  let lines = 0;
+  let mangled = 0;
+  await forEachLogLine(dir, started.id, (line) => {
+    lines += 1;
+    if (line.includes("\uFFFD")) mangled += 1;
+    parser.feed(line);
+  });
+  const parsed = parser.finish();
+  assert.equal(lines, 80002, "every line, none joined and none split");
+  assert.equal(mangled, 0, "no character was cut in half at a chunk boundary");
+  assert.equal(parsed.diagnostics.find((d) => d.code === "C2065")?.line, 7, "the error in the middle was read");
+  assert.equal(parsed.result?.outcome, "Failed", "and so was the verdict at the end");
 });
 
 test("listRuns reads at most the newest 200 run directories, however many there are (review #9)", async () => {
@@ -182,6 +201,87 @@ test("listRuns reads at most the newest 200 run directories, however many there 
   const runs = await listRuns(dir, { limit: Number.MAX_SAFE_INTEGER });
   assert.ok(runs.length <= 200, `read ${runs.length} runs; the scan stops at the newest 200 names`);
   assert.equal(runs[0].id, fresh.id, "the newest comes first, found by the time in its name");
+});
+
+test("starts from six separate processes at once: exactly one wins (second pass #1)", async () => {
+  const runsModule = new URL("./runs.mjs", import.meta.url).href;
+  const racer = `
+    import { startRun } from ${JSON.stringify(runsModule)};
+    try {
+      const run = await startRun(${JSON.stringify(workspace)}, { kind: "build", label: "Proc", exclusive: "ubt:Procs", command: process.execPath, args: ["-e", "setTimeout(()=>{},20000)"], cwd: ${JSON.stringify(workspace)} });
+      process.stdout.write("WON " + run.id);
+    } catch (error) { process.stdout.write("LOST " + error.code); }`;
+  const { spawn } = await import("node:child_process");
+  const outcomes = await Promise.all(Array.from({ length: 6 }, () => new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", racer]);
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.on("close", () => resolve(out.trim()));
+  })));
+  const won = outcomes.filter((o) => o.startsWith("WON"));
+  assert.equal(won.length, 1, outcomes.join(" | "));
+  assert.ok(outcomes.filter((o) => !o.startsWith("WON")).every((o) => o === "LOST BUSY"), outcomes.join(" | "));
+  await cancelRun(await runsDir(workspace), won[0].slice(4));
+});
+
+async function fabricate(dir, id, { createdAt, heartbeatAt, pid, cancel }) {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir(join(dir, id), { recursive: true });
+  await writeFile(join(dir, id, "meta.json"), JSON.stringify({ id, kind: "build", label: "Made", command: "x", args: [], createdAt }));
+  await writeFile(join(dir, id, "output.log"), "");
+  if (heartbeatAt) await writeFile(join(dir, id, "heartbeat"), JSON.stringify({ at: heartbeatAt, pid }));
+  if (pid) await writeFile(join(dir, id, "status.json"), JSON.stringify({ runnerPid: pid, startedAt: createdAt }));
+  if (cancel) await writeFile(join(dir, id, "cancel.json"), JSON.stringify({ token: "t", at: createdAt }));
+}
+
+test("a runner silent for a minute with its pid still taken is unresponsive, not lost (second pass #2)", async () => {
+  const { spawn } = await import("node:child_process");
+  const dir = await runsDir(workspace, { create: true });
+  const minuteAgo = new Date(Date.now() - 60_000).toISOString();
+  const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+  try {
+    await fabricate(dir, "run-aaaaaaab-0badf00d", { createdAt: minuteAgo, heartbeatAt: minuteAgo, pid: sleeper.pid });
+    const run = await readRun(dir, "run-aaaaaaab-0badf00d");
+    assert.equal(run.state, "unresponsive", "as after a machine slept: it may carry on");
+    assert.ok(isActive(run), "so it keeps its lock and is not pruned");
+  } finally { sleeper.kill(); }
+  // The same silence with the pid free: the runner is gone.
+  const gone = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((r) => gone.on("close", r));
+  await fabricate(dir, "run-aaaaaaac-0badf00d", { createdAt: minuteAgo, heartbeatAt: minuteAgo, pid: gone.pid });
+  assert.equal((await readRun(dir, "run-aaaaaaac-0badf00d")).state, "lost");
+});
+
+test("a cancel sent before the runner's first heartbeat reads as cancelling (second pass #13)", async () => {
+  const dir = await runsDir(workspace, { create: true });
+  await fabricate(dir, "run-aaaaaaad-0badf00d", { createdAt: new Date().toISOString(), cancel: true });
+  assert.equal((await readRun(dir, "run-aaaaaaad-0badf00d")).state, "cancelling");
+});
+
+test("a spawn that throws at once still records a failed result (second pass #7)", async () => {
+  // A NUL in an argument makes spawn throw synchronously -- the path that once reached a variable
+  // before its declaration and died without writing anything.
+  const started = await startRun(workspace, { kind: "build", label: "Throws", command: process.execPath, args: ["a\u0000b"], cwd: workspace });
+  const dir = await runsDir(workspace);
+  const done = await settle(dir, started.id, 10_000);
+  assert.equal(done.state, "failed");
+  assert.match(done.error ?? "", /null bytes|NUL|\\0|invalid/i);
+});
+
+test("a start prunes every finished run beyond the newest 30, however many there are (second pass #9)", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const dir = await runsDir(workspace, { create: true });
+  const old = new Date(Date.UTC(2021, 0, 1)).toISOString();
+  for (let i = 0; i < 260; i += 1) {
+    const id = `run-0001${String(i).padStart(4, "0")}-00000000`;
+    await fabricate(dir, id, { createdAt: old });
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(dir, id, "result.json"), JSON.stringify({ exitCode: 0, finishedAt: old }));
+  }
+  const fresh = await startRun(workspace, { kind: "build", label: "Pruner", ...node("") });
+  await settle(dir, fresh.id);
+  const left = (await readdir(dir)).filter((n) => n.startsWith("run-"));
+  assert.ok(left.length <= 32, `${left.length} run directories are left`);
 });
 
 test("listRuns filters by kind and project, newest first; a malformed id is refused", async () => {
