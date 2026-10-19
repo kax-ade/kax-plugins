@@ -1,0 +1,29 @@
+/*
+ * The section's own surface, for the fallback path only.
+ *
+ * Every selector is `perforce-`-prefixed: the host draws the card and its chrome outside this
+ * document. Colours are the host's tokens, forwarded in the bridge's `init`, so the section follows
+ * the active theme without knowing which one it is; the fallbacks are the light values.
+ */
+:root {
+  color-scheme: light dark;
+  --perforce-fg: var(--foreground, #1a1a1a);
+  --perforce-muted: var(--muted-foreground, #6b7280);
+  --perforce-accent: var(--primary, #2563eb);
+  --perforce-negative: var(--destructive, #b91c1c);
+}
+
+body {
+  margin: 0;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--perforce-fg);
+  background: var(--background, transparent);
+}
+
+.perforce { display: flex; flex-direction: column; gap: 6px; }
+.perforce-ref { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.perforce-muted { margin: 0; color: var(--perforce-muted); }
+.perforce-error { margin: 0; color: var(--perforce-negative); }
+.perforce-heading { margin: 8px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--perforce-muted); }
+.perforce-row { display: flex; align-items: baseline; gap: 6px; }
+.perforce-row-suffix { color: var(--perforce-muted); font-variant-numeric: tabular-nums; }
