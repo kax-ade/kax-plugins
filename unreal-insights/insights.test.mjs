@@ -132,6 +132,17 @@ test("capture_trace: -game with -trace and -benchmarkseconds, into Saved/Profili
   await assert.rejects(call("trace.capture", {}, { canWrite: false }), (e) => e.code === "FORBIDDEN");
 });
 
+test("capture_trace: a name whose trace file already exists is refused, not reported as a capture", async () => {
+  // The engine does not overwrite a trace: it logs that the file exists, fails to connect, and runs
+  // to the end with exit 0. A run started here would be green and hold the old trace.
+  await writeFile(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre", "taken.utrace"), "an older trace");
+  await assert.rejects(call("trace.capture", { name: "taken", seconds: 5 }),
+    (e) => e.code === "TRACE_EXISTS" && /taken\.utrace/.test(e.message) && /another name/.test(e.message));
+  // A directory in the way is refused the same way -- the engine cannot write there either.
+  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre", "folder.utrace"), { recursive: true });
+  await assert.rejects(call("trace.capture", { name: "folder", seconds: 5 }), (e) => e.code === "TRACE_EXISTS");
+});
+
 test("an analysis is of one frame timer, and a comparison needs frames on both sides", async () => {
   const file = "Game/Saved/Profiling/custom.utrace";
   await writeFile(join(fx.workspace, file), "fake trace with its own frame scope");

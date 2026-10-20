@@ -220,6 +220,10 @@ export const handlers = {
     const outDir = await fencedMkdir(request.workspace, toWorkspaceRelative(project.root, join(project.dir, "Saved", "Profiling", "Cadre")));
     const out = join(outDir, `${name}.utrace`);
     if (existsSync(out) && (await lstat(out)).isSymbolicLink()) fail("PATH_OUTSIDE_WORKSPACE", `${name}.utrace is a link; pick another name.`);
+    // The engine will not write over an existing trace: it logs "Trace file ... already exists",
+    // fails to connect, and runs to the end anyway -- exit 0, so the run would read as a capture
+    // that worked while the file still holds the old trace. Refuse here, where it can be said.
+    if (existsSync(out)) fail("TRACE_EXISTS", `${name}.utrace already holds a trace. Pick another name: the engine will not overwrite one, and a capture under this name would leave the old trace in place.`);
     const args = [project.file, ...(p.map ? [p.map] : []), "-game", "-nullrhi", "-nosound", "-unattended", "-nosplash",
       `-trace=${channels.join(",")}`, `-tracefile=${out}`, "-benchmark", `-benchmarkseconds=${seconds}`,
       ...(commands.length ? [`-ExecCmds=${commands.join(",")}`] : []), "-stdout"];
