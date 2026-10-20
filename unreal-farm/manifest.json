@@ -85,8 +85,8 @@
               "platform": { "type": "string" },
               "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
               "maps": { "type": "array", "items": { "type": "string" } },
-              "archiveDirectory": { "type": "string", "description": "Where to archive, on that machine. Default: inside the project's Saved folder." },
-              "shipping": { "type": "boolean", "description": "Strip the archive for shipping. Default: true." },
+              "archiveDirectory": { "type": "string", "description": "Where to archive, as a path relative to the workspace on that machine (an absolute path or one leading outside it is refused). Default: <project>/Saved/CadrePackages/<Platform>-<Configuration>." },
+              "shipping": { "type": "boolean", "description": "Add -distribution and -prereqs. Default: false, but implied by the Shipping configuration." },
               "iterative": { "type": "boolean" },
               "remoteWorkspace": { "type": "string", "description": "The checkout's directory on that machine. See build." }
             },
