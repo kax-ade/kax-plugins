@@ -16,9 +16,9 @@
  * root), or `system`.
  */
 import { createHash } from "node:crypto";
-import { open, opendir, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { readText } from "../unreal-shared/workspace.mjs";
+import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
+import { join, posix, win32 } from "node:path";
+import { inside, readText } from "../unreal-shared/workspace.mjs";
 
 /** .NET ticks (100 ns since 0001-01-01) at the Unix epoch. */
 const TICKS_AT_EPOCH = 621355968000000000n;
@@ -63,7 +63,9 @@ export function crashTime(ticks) {
   return ms > 0 && ms < 4102444800000 ? new Date(ms).toISOString() : undefined;
 }
 
-const norm = (path) => path.replace(/\\/g, "/").toLowerCase();
+/** A path as the minidump spells it, `..` folded away first, so `Project\..\..\x.dll` is not "in" Project. */
+const normal = (path) => (/^[A-Za-z]:[\\/]/.test(path) || path.includes("\\") ? win32.normalize(path) : posix.normalize(path));
+const norm = (path) => normal(path).replace(/\\/g, "/").toLowerCase();
 
 /** `project` / `engine` / `system` for a module path. */
 export function originOf(path, { root, engineRoot } = {}) {
@@ -76,7 +78,9 @@ export function originOf(path, { root, engineRoot } = {}) {
 }
 
 const PY_FRAME = /^\s*File "(?<file>[^"]+)", line (?<line>\d+), in (?<function>.+)$/;
-const PY_EXCEPTION = /^(?<type>[A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning)|Exception|SystemExit|KeyboardInterrupt)(?::\s*(?<message>.*))?$/;
+// The exception line: the first unindented line after the frames -- any class name, a project's own
+// `BuildFailure` as much as `ValueError` -- with its message after the colon.
+const PY_EXCEPTION = /^(?<type>[A-Za-z_][\w.]*)(?::\s*(?<message>.*))?$/;
 
 /**
  * The editor's Python traceback, from `LogPython: Error:` lines: the **first** traceback of a chain,
@@ -93,7 +97,10 @@ export function parsePythonTraceback(lines) {
     if (!current) continue;
     let m;
     if ((m = PY_FRAME.exec(line))) { current.frames.push({ file: m.groups.file, line: Number(m.groups.line), function: m.groups.function.trim() }); continue; }
-    if (!current.exception && (m = PY_EXCEPTION.exec(line.trim()))) current.exception = { type: m.groups.type, message: (m.groups.message ?? "").trim() };
+    // Source lines under a frame are indented; the exception line is not.
+    if (!current.exception && current.frames.length && !/^\s/.test(line) && (m = PY_EXCEPTION.exec(line))) {
+      current.exception = { type: m.groups.type, message: (m.groups.message ?? "").trim() };
+    }
   }
   const first = tracebacks.find((t) => t.frames.length && t.exception);
   if (!first) return undefined;
@@ -104,23 +111,38 @@ export function parsePythonTraceback(lines) {
  * The signature two crashes share when they are the same bug: the crash type and the first three
  * frames in project code (by function when symbolized, by module and offset when not). With none,
  * a Python script's failure is told apart by where it raised and what -- a fatal "Python script
- * executed with errors" is otherwise one engine call stack for every broken script. Last, the
- * engine's own `PCallStackHash`.
+ * executed with errors" is otherwise one engine call stack for every broken script -- by the script's
+ * workspace-relative path, function and exception, not its line, so an edit above the raise does not
+ * split one bug in two. Last, the engine's own `PCallStackHash`; a report with none of these is its
+ * own group, because nothing says it is the same bug as any other.
  */
-export function crashSignature(crash) {
+export function crashSignature(crash, { root } = {}) {
   const own = crash.frames.filter((f) => f.origin === "project").slice(0, 3);
   const raise = crash.python?.frames.at(-1);
+  const script = (file) => {
+    // Windows paths are compared as Windows paths on any host (a Linux CI reads the same reports).
+    const rel = root ? (/^[A-Za-z]:[\\/]/.test(root) ? win32 : posix).relative(root, file) : "";
+    return rel && !rel.startsWith("..") && !/^[A-Za-z]:/.test(rel) ? rel.replace(/\\/g, "/") : file.split(/[\\/]/).pop();
+  };
   const key = own.length
     ? own.map((f) => (f.function ? `${f.module}!${f.function.replace(/\(.*$/, "")}` : `${f.module}+${f.offset}`)).join(" > ")
     : raise
-      ? `python:${raise.file.split(/[\\/]/).pop()}:${raise.function}:${crash.python.exception.type}`
-      : `hash:${crash.callStackHash ?? "none"}`;
+      ? `python:${script(raise.file)}:${raise.function}:${crash.python.exception.type}`
+      : crash.callStackHash ? `hash:${crash.callStackHash}` : `report:${crash.id}`;
   return { key: `${crash.type}|${key}`, id: createHash("sha256").update(`${crash.type}|${key}`).digest("hex").slice(0, 12) };
 }
 
-/** Every `Saved/Crashes/*` directory of a project, newest first: `[{ id, dir, mtime }]`. */
-export async function crashDirectories(projectDir, limit = 200) {
-  const base = join(projectDir, "Saved", "Crashes");
+/**
+ * Every `Saved/Crashes/*` directory of a project, newest first: `[{ id, dir, mtime }]`. With `root`
+ * (the workspace), a `Saved/Crashes` that is a link out of it is not followed; the entries under it
+ * that are links are skipped too (`Dirent.isDirectory()` is false for them).
+ */
+export async function crashDirectories(projectDir, limit = 200, { root } = {}) {
+  let base = join(projectDir, "Saved", "Crashes");
+  if (root) {
+    try { base = await realpath(base); } catch { return []; }
+    if (!inside(await realpath(root), base)) return [];
+  }
   const found = [];
   let handle;
   try { handle = await opendir(base); } catch { return []; }
@@ -179,14 +201,21 @@ export async function logEvidence(path, size, { tail = 30, windowBytes = 1024 * 
 
 /** One crash directory read whole: context, frames (classified, unsymbolized), modules, log. */
 export async function readCrash(entry, { root, engineRoot, readMinidump }) {
+  // The two files are read by name; one planted as a link is not followed.
+  const regular = async (path) => (await lstat(path).catch(() => undefined))?.isFile() === true;
   const contextPath = join(entry.dir, "CrashContext.runtime-xml");
   let context = {};
-  try { context = parseCrashContext(await readText(contextPath, 16 * 1024 * 1024)); } catch { /* a crash folder with no context is still listed */ }
-  const modules = (await readMinidump(join(entry.dir, "UEMinidump.dmp"))) ?? [];
-  const byName = new Map(modules.map((m) => [m.name.toLowerCase(), m]));
+  try { if (await regular(contextPath)) context = parseCrashContext(await readText(contextPath, 16 * 1024 * 1024)); } catch { /* a crash folder with no context is still listed */ }
+  const dumpPath = join(entry.dir, "UEMinidump.dmp");
+  const modules = ((await regular(dumpPath)) ? await readMinidump(dumpPath) : undefined) ?? [];
+  // A frame is tied to its module by load address first: two loaded DLLs can share a name.
+  const byBase = new Map(modules.map((m) => [m.base, m]));
+  const byName = new Map();
+  for (const m of modules) byName.set(m.name.toLowerCase(), byName.has(m.name.toLowerCase()) ? null : m);
   const frames = parseCallStack(context.PCallStack).map((frame) => {
     if (!frame.module) return { ...frame, origin: "unknown" };
-    const module = byName.get(frame.module.toLowerCase());
+    const base = frame.base ? byBase.get(BigInt(frame.base)) : undefined;
+    const module = base && base.name.toLowerCase() === frame.module.toLowerCase() ? base : byName.get(frame.module.toLowerCase()) ?? undefined;
     return { ...frame, ...(module ? { path: module.path, timestamp: module.timestamp } : {}), origin: originOf(module?.path, { root, engineRoot }) };
   });
   const log = await crashLog(entry.dir);

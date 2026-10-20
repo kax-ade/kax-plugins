@@ -19,7 +19,8 @@ ROOT = params.get("root") or "/Game"
 CHECKS = set(params.get("checks") or ["textures", "meshes", "sounds", "redirectors", "unreferenced"])
 MAX_TEXTURE = int(params.get("maxTextureSize") or 4096)
 LOD_TRIANGLES = int(params.get("lodTriangleThreshold") or 5000)
-AUDIO_SECONDS = float(params.get("audioSecondsThreshold") or 10.0)
+# Not `or`: 0 is a threshold someone can mean ("every PCM sound").
+AUDIO_SECONDS = float(params["audioSecondsThreshold"]) if params.get("audioSecondsThreshold") is not None else 10.0
 ALWAYS_COOK = [p.rstrip("/") for p in (params.get("alwaysCook") or [])]
 LIMIT = int(params.get("limit") or 2000)
 
@@ -59,7 +60,13 @@ options = unreal.AssetRegistryDependencyOptions(include_soft_package_references=
                                                 include_searchable_names=False, include_soft_management_references=True,
                                                 include_hard_management_references=True)
 
-report = {"root": ROOT, "assetCount": len(assets), "engine": unreal.SystemLibrary.get_engine_version(), "checks": sorted(CHECKS)}
+report = {"root": ROOT, "assetCount": len(assets), "engine": unreal.SystemLibrary.get_engine_version(), "checks": sorted(CHECKS), "counts": {}}
+
+
+def keep(name, items):
+    """At most LIMIT of a category's items, with the whole category's counts beside them."""
+    report["counts"][name] = {"total": len(items), "withProblems": sum(1 for x in items if x.get("problems")), "kept": min(len(items), LIMIT)}
+    return items[:LIMIT]
 total = len(assets)
 
 if "textures" in CHECKS:
@@ -68,14 +75,23 @@ if "textures" in CHECKS:
         if class_name(a) not in ("Texture2D", "TextureCube", "Texture2DArray", "VolumeTexture"):
             continue
         dims = tag(a, "Dimensions") or ""
-        m = re.match(r"^(\d+)x(\d+)", dims)
+        m = re.match(r"^(\d+)x(\d+)(?:x(\d+))?", dims)
         if not m:
             continue
         w, h = int(m.group(1)), int(m.group(2))
         fmt = tag(a, "Format") or "unknown"
         mips = tag(a, "MipGenSettings") != "TMGS_NoMipmaps"
         bpp = BPP.get(fmt.replace("PF_", ""))
-        bytes_ = int(w * h * (bpp or 32) / 8 * (4 / 3 if mips else 1))
+        # A cube is six faces; an array or a volume is as many surfaces as its third dimension. When
+        # the registry does not give that third number, the estimate says so rather than undercount.
+        cls = class_name(a)
+        layers, layers_known = 1, True
+        if cls == "TextureCube":
+            layers = 6
+        elif cls in ("Texture2DArray", "VolumeTexture"):
+            layers_known = m.group(3) is not None
+            layers = int(m.group(3)) if layers_known else 1
+        bytes_ = int(w * h * layers * (bpp or 32) / 8 * (4 / 3 if mips else 1))
         problems = []
         if max(w, h) > MAX_TEXTURE:
             problems.append("larger than %d" % MAX_TEXTURE)
@@ -86,14 +102,17 @@ if "textures" in CHECKS:
         if tag(a, "NeverStream") == "True" and max(w, h) >= 2048:
             problems.append("never streams")
         textures.append({"path": package(a), "class": class_name(a), "width": w, "height": h, "format": fmt,
-                         "mips": mips, "bytes": bytes_, "estimated": bpp is None, "lodGroup": tag(a, "LODGroup"),
+                         "mips": mips, "bytes": bytes_, "estimated": bpp is None or not layers_known, "lodGroup": tag(a, "LODGroup"),
                          "problems": problems})
         if i % 200 == 0:
             progress(i, total, "textures")
     textures.sort(key=lambda t: -t["bytes"])
-    report["textures"] = textures[:LIMIT]
+    report["textures"] = keep("textures", textures)
+    by_group = {}
+    for t in textures:
+        by_group[t["lodGroup"] or "none"] = by_group.get(t["lodGroup"] or "none", 0) + t["bytes"]
     report["textureTotals"] = {"count": len(textures), "bytes": sum(t["bytes"] for t in textures),
-                               "withProblems": sum(1 for t in textures if t["problems"])}
+                               "withProblems": sum(1 for t in textures if t["problems"]), "bytesByLodGroup": by_group}
 
 if "meshes" in CHECKS:
     meshes = []
@@ -109,7 +128,7 @@ if "meshes" in CHECKS:
         meshes.append({"path": package(a), "class": class_name(a), "lods": lods, "triangles": tris,
                        "nanite": nanite, "problems": problems})
     meshes.sort(key=lambda m: (-len(m["problems"]), -m["triangles"]))
-    report["meshes"] = meshes[:LIMIT]
+    report["meshes"] = keep("meshes", meshes)
 
 if "sounds" in CHECKS:
     sounds = []
@@ -133,7 +152,7 @@ if "sounds" in CHECKS:
             except Exception as error:  # an engine without the property
                 entry["compression"] = "unknown (%s)" % error
         sounds.append(entry)
-    report["sounds"] = sounds[:LIMIT]
+    report["sounds"] = keep("sounds", sounds)
 
 if "redirectors" in CHECKS:
     redirectors = []
@@ -149,7 +168,7 @@ if "redirectors" in CHECKS:
             except Exception:
                 target = None
         redirectors.append({"path": package(a), "referencers": refs, "target": target})
-    report["redirectors"] = redirectors[:LIMIT]
+    report["redirectors"] = keep("redirectors", redirectors)
 
 if "unreferenced" in CHECKS:
     unreferenced = []
@@ -166,7 +185,7 @@ if "unreferenced" in CHECKS:
             unreferenced.append({"path": path, "class": cls})
         if i % 500 == 0:
             progress(i, total, "references")
-    report["unreferenced"] = unreferenced[:LIMIT]
+    report["unreferenced"] = keep("unreferenced", unreferenced)
     report["unreferencedNote"] = ("Nothing in the asset registry references these. A game can still load one by path "
                                   "at run time (a soft path built in code, a data table string), so check before deleting.")
 

@@ -48,6 +48,10 @@ def sources_of(asset):
 
 tables = []
 for asset in registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engine", "DataTable"), True):
+    # Only the project's own content: an engine or plugin DataTable is not this project's to resave,
+    # and its import path is not this script's to look up.
+    if not str(asset.package_name).startswith("/Game/"):
+        continue
     if source not in sources_of(asset):
         continue
     table = unreal.EditorAssetLibrary.load_asset(str(asset.package_name))
@@ -67,6 +71,10 @@ for asset in registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engi
 
 with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
     json.dump({"file": params["file"], "tables": tables}, f)
+failed = [t["path"] for t in tables if not (t["filled"] and t["saved"])]
+if failed:
+    # The run must not read as succeeded when an asset kept its old rows.
+    raise RuntimeError("not refilled and saved: " + ", ".join(failed))
 # Written last: the run's work is done, whatever the editor's exit code says after this.
 if os.environ.get("CADRE_UE_DONE"):
     open(os.environ["CADRE_UE_DONE"], "w").close()

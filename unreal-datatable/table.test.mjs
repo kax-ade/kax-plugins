@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { makeFixture, request, runMeta } from "../unreal-shared/test-support.mjs";
-import { handlers } from "./handlers.mjs";
+import { defaultCell, handlers } from "./handlers.mjs";
 import { matchStruct, parseHeader } from "./schema.mjs";
 import { checkCell, parseCsv, readCsvTable, readJsonTable, validateTable, writeCsvTable, writeJsonTable } from "./table.mjs";
 
@@ -168,4 +168,33 @@ test("reimport_table: refuses a file with problems, else starts the editor's rei
   assert.ok(meta.args.some((a) => /reimport\.py/.test(a)));
   const input = JSON.parse(await readFile(meta.env.CADRE_UE_IN, "utf8"));
   assert.match(input.file, /DT_Items\.csv$/);
+});
+
+test("review fixes: concurrent edits all land, int64 bounds, string defaults, no struct, lossy JSON", async () => {
+  // Ten edits at once, as a grid sends them: none may be lost to another's stale read.
+  const file = "Game/Content/Data/DT_Concurrent.csv";
+  await writeFile(join(fx.workspace, file), CSV);
+  await Promise.all(["Sword", "Potion", "Crown"].flatMap((name, i) => [
+    call("rows.update", { file, name, cells: { Price: 10 + i } }),
+    call("rows.update", { file, name, cells: { Weight: 2 + i } }),
+  ]));
+  const rows = (await call("table.read", { file })).rows;
+  assert.deepEqual(rows.map((r) => [r.name, r.cells.Price, r.cells.Weight]), [["Sword", "10", "2"], ["Potion", "11", "3"], ["Crown", "12", "4"]]);
+
+  assert.equal(checkCell({ type: "int64", meta: {} }, "9223372036854775807"), undefined);
+  assert.match(checkCell({ type: "int64", meta: {} }, "9223372036854775808"), /outside int64/);
+  assert.match(checkCell({ type: "uint64", meta: {} }, "18446744073709551616"), /outside uint64/);
+
+  assert.equal(defaultCell({ type: "FString", default: "TEXT(\"General\")" }, new Map(), "json"), "General");
+  assert.equal(defaultCell({ type: "FText", default: "NSLOCTEXT(\"Ns\", \"Key\", \"Hello\")" }, new Map(), "csv"), "Hello");
+  assert.equal(defaultCell({ type: "FName" }, new Map(), "json"), "", "a string field is empty, not null");
+
+  await writeFile(join(fx.workspace, "Game/Content/Data/DT_Loose.csv"), "Name,Mystery\r\nA,1\r\n");
+  await assert.rejects(call("rows.update", { file: "Game/Content/Data/DT_Loose.csv", name: "A", cells: { Mystery: "x" } }), (e) => e.code === "NO_STRUCT");
+  await assert.rejects(call("table.reimport", { file: "Game/Content/Data/DT_Loose.csv" }), (e) => e.code === "NO_STRUCT");
+
+  const json = "[\n\t{\n\t\t\"Name\": \"Big\",\n\t\t\"Price\": 9223372036854775807\n\t}\n]\n";
+  await writeFile(join(fx.workspace, "Game/Content/Data/DT_Big.json"), json);
+  await assert.rejects(call("rows.update", { file: "Game/Content/Data/DT_Big.json", name: "Big", cells: { Price: 1 }, struct: "ProbeItemRow", allowProblems: true }), (e) => e.code === "LOSSY_JSON");
+  assert.equal(await readFile(join(fx.workspace, "Game/Content/Data/DT_Big.json"), "utf8"), json, "untouched");
 });

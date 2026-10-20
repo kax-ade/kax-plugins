@@ -9,19 +9,19 @@ an agent working *inside* the editor a person has open.
 
 | Tool | Access | What |
 | --- | --- | --- |
-| `list_editors` | read | Editors on this machine with remote execution on; this workspace's carry a `projectId` |
+| `list_editors` | read | This workspace's editors with remote execution on; other projects' are only counted |
 | `launch_editor` | write | Start the editor with remote execution on for that session; reuses a running one |
 | `editor_info` | read | Open level, actor count, selection, play state, log file |
 | `list_actors` / `get_actor` | read | Actors with transforms; one actor's components and named properties |
 | `spawn_actor` | write | A class, a Blueprint, or an asset the editor places (a static mesh) |
 | `set_actor` | write | Transform, label, and properties -- on the actor or `Component.Property` |
 | `delete_actors` | write | By label or name |
-| `save_level` / `open_level` | write | The editor's open level |
+| `save_level` / `open_level` | write | The project's own levels (`/Game`, its plugins) |
 | `screenshot` | write | The level viewport to `Saved/CadreLive/<name>.png`, optionally framing an actor |
 | `start_play` / `stop_play` | write | Play in editor; stop returns the errors and warnings it logged |
 | `editor_log` | read | The editor's log from a cursor, a page at a time |
 | `console_command` | write | One console command, in the game during play |
-| `run_python` | write | Anything else, with `unreal`; `result` is returned, a failure returns the traceback |
+| `run_python` | write | Anything else, with `unreal` -- with the user's full rights, not the workspace's |
 
 ## How
 
@@ -46,6 +46,12 @@ an agent working *inside* the editor a person has open.
   editor's actor calls log an error per call while one is), `editor_info` names the play world, and
   `console_command` goes to the game. The plugin's own calls add nothing to the log a play is judged
   by -- `get_editor_world()` itself logs an error during play, so it is not called then.
+- **What stays inside.** Levels are opened and saved only under the project's own mounts; a save the
+  editor refuses is a failure, not `saved: false`. `set_actor` converts every value before applying
+  any, so a refused call changes nothing. The editor's log is read only where it really is inside the
+  workspace, a page at a time on byte boundaries, with machine and account identifiers redacted.
+  `run_python` is the exception, deliberately: Python in the editor runs with the user's rights, and
+  the tool says so.
 - **Screenshots** are the editor's high-resolution screenshot of the level viewport, written on a
   later frame; the call waits for the file (20 s at most). `focus` moves the viewport camera to frame
   an actor, as pressing F would, and leaves it there.

@@ -21,7 +21,9 @@ import { fileURLToPath } from "node:url";
 import { parseDiagnostics, selectDiagnostics, describe as describeDiagnostic } from "../unreal-shared/diagnostics.mjs";
 import { requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
 import { toolEnvironment } from "../unreal-shared/environment.mjs";
-import { fail, fencedMkdir, listProjects, resolveProject, toWorkspaceRelative, workspaceRoot } from "../unreal-shared/workspace.mjs";
+import { localPluginFiles } from "../unreal-shared/project.mjs";
+import { redact } from "../unreal-shared/redact.mjs";
+import { fail, fencedMkdir, inside, listProjects, resolveProject, toWorkspaceRelative, workspaceRoot } from "../unreal-shared/workspace.mjs";
 import { discover as discoverEditors, runCommand } from "./remote.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +66,12 @@ async function editorFor(request) {
   return { project, editor: mine[0], others: mine.length - 1 };
 }
 
+/** The content mounts that are the project's own: /Game, and its own plugins'. */
+async function projectMounts(request) {
+  const project = await resolveProject(request.workspace, params(request).projectId);
+  return ["/Game", ...(await localPluginFiles(project)).map((file) => `/${file.split(/[\\/]/).pop().replace(/\.uplugin$/i, "")}`)];
+}
+
 /** A Python string literal for `text`: JSON's double-quoted form is one. */
 const pyString = (text) => JSON.stringify(text);
 
@@ -102,23 +110,55 @@ const vector = (value, name) => {
 };
 
 /** The editor's log from `cursor` (bytes), whole lines only, at most a page: `{ text, cursor, more }`. */
-async function readEditorLog(request, logPath, cursor) {
+async function editorLogPath(request, logPath) {
   const root = await workspaceRoot(request.workspace);
   const real = await realpath(logPath).catch(() => fail("NO_LOG", `The editor's log ${logPath} does not exist.`));
-  if (!norm(real).startsWith(norm(root))) fail("PATH_OUTSIDE_WORKSPACE", "The editor writes its log outside this workspace.");
+  if (!inside(root, real)) fail("PATH_OUTSIDE_WORKSPACE", "The editor writes its log outside this workspace.");
+  return { root, real };
+}
+
+/** Where the editor's log ends now: the cursor a later read starts from to see only what follows. */
+async function editorLogEnd(request, logPath) {
+  const { real } = await editorLogPath(request, logPath);
+  return (await stat(real)).size;
+}
+
+/**
+ * The editor's log from `cursor` (bytes), at most a page: `{ text, cursor, more }`, the text
+ * redacted. Without a cursor, the last page. A cursor past the end means the editor restarted and
+ * began a new log, so reading starts again at its beginning. A page ends at a line break -- or,
+ * for a line longer than a page, never inside a UTF-8 character -- and the next cursor counts the
+ * bytes consumed, so nothing is skipped or read twice.
+ */
+async function readEditorLog(request, logPath, cursor) {
+  const { root, real } = await editorLogPath(request, logPath);
   const size = (await stat(real)).size;
-  // A cursor past the end means the editor restarted and began a new log.
-  const from = Number.isInteger(cursor) && cursor >= 0 && cursor <= size ? cursor : size;
-  const length = Math.min(LOG_PAGE, size - from);
+  let from = !Number.isInteger(cursor) || cursor < 0 ? Math.max(0, size - LOG_PAGE) : cursor > size ? 0 : cursor;
   const handle = await open(real, "r");
   try {
+    const length = Math.min(LOG_PAGE, size - from);
     const bytes = Buffer.alloc(length);
     const { bytesRead } = await handle.read(bytes, 0, length, from);
-    let text = bytes.subarray(0, bytesRead).toString("utf8");
+    let start = 0;
+    // A tail page starts after its first line break: the line before it is cut.
+    if (!Number.isInteger(cursor) && from > 0) start = Math.min(bytesRead, bytes.indexOf(0x0a) + 1);
+    let end = bytesRead;
     const more = from + bytesRead < size;
-    const last = text.lastIndexOf("\n");
-    if (more && last !== -1) text = text.slice(0, last + 1);
-    return { file: toWorkspaceRelative(root, real), text, cursor: from + Buffer.byteLength(text), more, size };
+    if (more) {
+      const lastBreak = bytes.lastIndexOf(0x0a, bytesRead - 1);
+      if (lastBreak >= start) end = lastBreak + 1;
+      else {
+        // No break in the page: end before the last character if the page cut it short. Its lead
+        // byte is the last one that is not a continuation byte (10xxxxxx), and says how long it is.
+        let lead = end - 1;
+        while (lead > start && (bytes[lead] & 0xc0) === 0x80) lead -= 1;
+        const width = bytes[lead] >= 0xf0 ? 4 : bytes[lead] >= 0xe0 ? 3 : bytes[lead] >= 0xc0 ? 2 : 1;
+        if (lead + width > end) end = lead;
+      }
+    }
+    const text = redact(bytes.subarray(start, end).toString("utf8"));
+    from += end;
+    return { file: toWorkspaceRelative(root, real), text, cursor: from, more: from < size, size };
   } finally {
     await handle.close();
   }
@@ -133,8 +173,12 @@ function logSummary(text) {
 export const handlers = {
   async "editors.list"(request) {
     const editors = await editorsFor(request);
+    // Another project's editor is someone else's: its user, machine and paths are not this session's
+    // to see, so it is only counted.
+    const others = editors.filter((e) => !e.project).length;
     return {
-      editors: editors.map(({ project, ...e }) => ({ ...e, ...(project ? { projectId: project.id } : { inWorkspace: false }) })),
+      editors: editors.filter((e) => e.project).map(({ project, ...e }) => ({ ...e, projectId: project.id })),
+      ...(others ? { otherEditors: others } : {}),
       ...(editors.some((e) => e.project) ? {} : { hint: "No editor of this workspace's projects answered. unreal_live__launch_editor starts one with remote execution on." }),
     };
   },
@@ -211,12 +255,12 @@ export const handlers = {
 
   async "level.save"(request) {
     if (!request.can_write) fail("FORBIDDEN", "Saving writes the level's package; it needs write access.");
-    return (await call(request, "save")).result;
+    return (await call(request, "save", { mounts: await projectMounts(request) })).result;
   },
 
   async "level.open"(request) {
     if (!request.can_write) fail("FORBIDDEN", "Opening a level replaces the editor's open one; it needs write access.");
-    return (await call(request, "open", { map: params(request).map }, { timeoutMs: 120_000 })).result;
+    return (await call(request, "open", { map: params(request).map, mounts: await projectMounts(request) }, { timeoutMs: 120_000 })).result;
   },
 
   async "viewport.screenshot"(request) {
@@ -250,9 +294,20 @@ export const handlers = {
   async "play.start"(request) {
     if (!request.can_write) fail("FORBIDDEN", "Playing runs the game's code; it needs write access.");
     const info = (await call(request, "info")).result;
-    const log = info.log ? await readEditorLog(request, info.log, Number.MAX_SAFE_INTEGER).catch(() => undefined) : undefined;
+    const logCursor = info.log ? await editorLogEnd(request, info.log).catch(() => undefined) : undefined;
     await call(request, "pie_start");
-    return { playing: true, logCursor: log?.cursor, next: `Let it run, then call unreal_live__stop_play with logCursor ${log?.cursor ?? "(none)"} for what it logged.` };
+    // Play begins on a later tick, and can be refused (a Blueprint that does not compile, a dialog):
+    // say it is playing only once the editor says so.
+    let playing = false;
+    for (let waited = 0; waited < 10_000 && !playing; waited += 500) {
+      await new Promise((r) => setTimeout(r, 500));
+      playing = (await call(request, "info")).result.playing === true;
+    }
+    return {
+      playing, logCursor,
+      ...(playing ? {} : { note: "Play was requested but had not started after 10 s; read unreal_live__editor_log for why (a compile error, a dialog)." }),
+      next: `Let it run, then call unreal_live__stop_play with logCursor ${logCursor ?? "(none)"} for what it logged.`,
+    };
   },
 
   async "play.stop"(request) {

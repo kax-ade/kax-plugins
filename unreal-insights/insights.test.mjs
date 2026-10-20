@@ -66,17 +66,17 @@ async function settle(runId) {
 }
 
 /** An analysis whose exports are the fixtures, as if Insights had written them. */
-async function recordedAnalysis(file, w) {
+async function recordedAnalysis(file, w, { frameTimer = "FEngineLoop::Tick", frames = true } = {}) {
   const { stat } = await import("node:fs/promises");
   const info = await stat(join(fx.workspace, file));
   const run = await startRun(fx.workspace, {
     kind: "trace-analysis", label: "Recorded", projectId: fx.projectId, cwd: fx.workspace,
     command: async (runPath) => {
       await writeFile(join(runPath, "timers.csv"), await fixture(`stats-${w}.csv`));
-      await writeFile(join(runPath, "frames.csv"), await fixture(`frames-${w}.csv`));
+      if (frames) await writeFile(join(runPath, "frames.csv"), await fixture(`frames-${w}.csv`));
       return { command: process.execPath, args: ["-e", ""] };
     },
-    details: { file, size: info.size, mtimeMs: Math.round(info.mtimeMs), thread: "GameThread", frameTimer: "FEngineLoop::Tick" },
+    details: { file, size: info.size, mtimeMs: Math.round(info.mtimeMs), thread: "GameThread", frameTimer },
   });
   await settle(run.id);
   return run;
@@ -95,8 +95,10 @@ test("analyze_trace: Insights headless, its own export commands, outputs in the 
   assert.ok(args.some((a) => a.startsWith("-OpenTraceFile=") && a.endsWith("work2000.utrace")));
   const cmdArg = args.find((a) => a.startsWith("-ExecOnAnalysisCompleteCmd=@="));
   const commands = await readFile(cmdArg.slice("-ExecOnAnalysisCompleteCmd=@=".length), "utf8");
-  assert.match(commands, /^TimingInsights\.ExportTimerStatistics .*timers\.csv -threads=GameThread$/m);
-  assert.match(commands, /TimingInsights\.ExportTimingEvents .*frames\.csv -threads=GameThread -timers=FEngineLoop::Tick/);
+  // Quoted: a workspace under "D:\Unreal Projects" splits an unquoted path, and Insights then wrote
+  // no CSV at all (seen on UE 5.7.4).
+  assert.match(commands, /^TimingInsights\.ExportTimerStatistics "[^"]*\/timers\.csv" -threads=GameThread$/m);
+  assert.match(commands, /TimingInsights\.ExportTimingEvents "[^"]*\/frames\.csv" -threads=GameThread -timers=FEngineLoop::Tick/);
   await settle(run.id);
   await assert.rejects(call("trace.analyze", { file: "Game/Saved/Profiling/work2000.utrace", thread: "Game;Thread" }), (e) => e.code === "INVALID_PARAMS");
   await assert.rejects(call("trace.analyze", { file: "../x.utrace" }), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
@@ -128,4 +130,14 @@ test("capture_trace: -game with -trace and -benchmarkseconds, into Saved/Profili
     await assert.rejects(call("trace.capture", bad), (e) => e.code === "INVALID_PARAMS", JSON.stringify(bad));
   }
   await assert.rejects(call("trace.capture", {}, { canWrite: false }), (e) => e.code === "FORBIDDEN");
+});
+
+test("an analysis is of one frame timer, and a comparison needs frames on both sides", async () => {
+  const file = "Game/Saved/Profiling/custom.utrace";
+  await writeFile(join(fx.workspace, file), "fake trace with its own frame scope");
+  await recordedAnalysis(file, 2000, { frameTimer: "MyGame::Frame", frames: false });
+  // Asked about the default frame timer, the MyGame::Frame analysis is not the answer.
+  await assert.rejects(call("trace.summary", { file }), (e) => e.code === "NOT_ANALYZED");
+  assert.equal((await call("trace.summary", { file, frameTimer: "MyGame::Frame" })).frames.frames, 0);
+  await assert.rejects(call("trace.compare", { baseline: file, candidate: file, frameTimer: "MyGame::Frame" }), (e) => e.code === "NO_FRAMES");
 });

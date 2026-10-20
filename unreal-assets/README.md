@@ -2,7 +2,7 @@
 
 An Unreal Engine project's assets exported to GLB, glTF or FBX by **the editor's own exporters**, so
 they can be looked at in the existing 3D Asset Studio (`cadre.3d-previewer`) rather than a second
-renderer (gear-cadre-plugins#15, Tier 2). Nothing here reads or writes a `.uasset`.
+renderer (gear-cadre-plugins#15, Tier 2). The editor reads the assets; nothing here parses or writes a `.uasset` itself.
 
 ## Tools
 

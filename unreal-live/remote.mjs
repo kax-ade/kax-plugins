@@ -40,14 +40,21 @@ async function groupSocket(options, onMessage) {
     const m = parseMessage(bytes.toString("utf8"));
     if (m) onMessage(m);
   });
-  await new Promise((resolve, reject) => {
-    socket.once("error", reject);
-    socket.bind(options.port, options.bind, () => { socket.off("error", reject); resolve(); });
-  });
-  socket.setMulticastLoopback(true);
-  socket.setMulticastTTL(options.ttl);
-  socket.setMulticastInterface(options.bind);
-  socket.addMembership(options.group, options.bind);
+  try {
+    await new Promise((resolve, reject) => {
+      socket.once("error", reject);
+      socket.bind(options.port, options.bind, () => { socket.off("error", reject); resolve(); });
+    });
+    socket.setMulticastLoopback(true);
+    socket.setMulticastTTL(options.ttl);
+    socket.setMulticastInterface(options.bind);
+    socket.addMembership(options.group, options.bind);
+  } catch (error) {
+    // A socket half set up (bound, but no membership on an interface that went away) is closed,
+    // not left holding the port for the life of the service.
+    try { socket.close(); } catch { /* never bound */ }
+    throw error;
+  }
   return socket;
 }
 
@@ -95,10 +102,15 @@ export async function runCommand(nodeId, command, { execMode = "ExecuteFile", ti
   const self = randomUUID();
   const udp = await groupSocket(options, () => {});
   const server = createServer();
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, options.bind, () => { server.off("error", reject); resolve(); });
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, options.bind, () => { server.off("error", reject); resolve(); });
+    });
+  } catch (error) {
+    udp.close();
+    throw error;
+  }
   const { port } = server.address();
   const broadcast = (type, data) => udp.send(message(type, self, nodeId, data), options.port, options.group);
   let opener;

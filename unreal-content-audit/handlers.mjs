@@ -9,12 +9,13 @@
  * textures, then about references, without starting the editor twice. `.uasset` is never parsed here
  * (gear-cadre-plugins#15); fixing redirectors is the engine's own `ResavePackages -fixupredirects`.
  */
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readScriptOutput, startEditorScript } from "../unreal-shared/editor-script.mjs";
 import { requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
 import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { loadConfig } from "../unreal-shared/ini.mjs";
+import { localPluginFiles } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir, startRun } from "../unreal-shared/runs.mjs";
 import { fail, resolveProject } from "../unreal-shared/workspace.mjs";
@@ -68,6 +69,12 @@ export const handlers = {
     const { project, engine } = await prepare(request);
     const root = p.root ?? "/Game";
     if (typeof root !== "string" || !CONTENT_PATH.test(root)) fail("INVALID_PARAMS", "root is a content path like /Game or /Game/Characters.");
+    // The project's own content only: /Game, and the project's own plugins' mounts -- not /Engine or
+    // an installed plugin, which are not this workspace's.
+    const mounts = ["Game", ...(await localPluginFiles(project)).map((file) => basename(file).replace(/\.uplugin$/i, ""))];
+    if (!mounts.some((m) => root.toLowerCase() === `/${m.toLowerCase()}` || root.toLowerCase().startsWith(`/${m.toLowerCase()}/`))) {
+      fail("INVALID_PARAMS", `root is under the project's own content: ${mounts.map((m) => `/${m}`).join(", ")}.`);
+    }
     const checks = p.checks ?? CHECKS;
     if (!Array.isArray(checks) || checks.length === 0 || !checks.every((c) => CHECKS.includes(c))) fail("INVALID_PARAMS", `checks is a list from ${CHECKS.join(", ")}.`);
     const number = (value, name, lo, hi) => {
@@ -91,15 +98,19 @@ export const handlers = {
 
   async "audit.summary"(request) {
     const { run, report } = await latestAudit(request);
-    const problems = (list) => (list ?? []).filter((x) => x.problems?.length).length;
+    // The whole category's counts, which the script keeps beside the at-most-2000 items it lists
+    // (an older report without them is counted from its list).
+    const count = (name) => report.counts?.[name] ?? { total: report[name].length, withProblems: report[name].filter((x) => x.problems?.length).length, kept: report[name].length };
+    const capped = Object.entries(report.counts ?? {}).filter(([, c]) => c.kept < c.total).map(([name, c]) => `${name}: ${c.kept} of ${c.total} listed`);
     return {
       run: { id: run.id, finishedAt: run.finishedAt, root: report.root, engine: report.engine },
       assets: report.assetCount,
       ...(report.textureTotals ? { textures: { count: report.textureTotals.count, totalMiB: mib(report.textureTotals.bytes), withProblems: report.textureTotals.withProblems } } : {}),
-      ...(report.meshes ? { meshes: { count: report.meshes.length, withProblems: problems(report.meshes) } } : {}),
-      ...(report.sounds ? { sounds: { count: report.sounds.length, withProblems: problems(report.sounds) } } : {}),
-      ...(report.redirectors ? { redirectors: report.redirectors.length } : {}),
-      ...(report.unreferenced ? { unreferenced: report.unreferenced.length } : {}),
+      ...(report.meshes ? { meshes: { count: count("meshes").total, withProblems: count("meshes").withProblems } } : {}),
+      ...(report.sounds ? { sounds: { count: count("sounds").total, withProblems: count("sounds").withProblems } } : {}),
+      ...(report.redirectors ? { redirectors: count("redirectors").total } : {}),
+      ...(report.unreferenced ? { unreferenced: count("unreferenced").total } : {}),
+      ...(capped.length ? { capped: `The audit lists at most 2000 of a kind, the largest or first: ${capped.join("; ")}. Audit a narrower root for the rest.` } : {}),
     };
   },
 
@@ -110,8 +121,10 @@ export const handlers = {
     // A budget: every texture, biggest first, by default; onlyProblems narrows it to the flagged ones.
     const list = p.onlyProblems === true ? report.textures.filter((t) => t.problems.length) : report.textures;
     const paged = page(list, p, 30);
+    // Over every texture when the script counted them all; an older report has only its list.
     const byGroup = {};
-    for (const t of report.textures) byGroup[t.lodGroup ?? "none"] = Math.round(((byGroup[t.lodGroup ?? "none"] ?? 0) + t.bytes / (1024 * 1024)) * 10) / 10;
+    if (report.textureTotals.bytesByLodGroup) for (const [group, bytes] of Object.entries(report.textureTotals.bytesByLodGroup)) byGroup[group] = mib(bytes);
+    else for (const t of report.textures) byGroup[t.lodGroup ?? "none"] = Math.round(((byGroup[t.lodGroup ?? "none"] ?? 0) + t.bytes / (1024 * 1024)) * 10) / 10;
     return {
       runId: run.id,
       totalMiB: mib(report.textureTotals.bytes),
@@ -120,7 +133,8 @@ export const handlers = {
       mibByLodGroup: byGroup,
       textures: paged.items.map((t) => ({ ...t, mib: mib(t.bytes) })),
       ...(paged.truncated ? { truncated: paged.truncated } : {}),
-      note: "Sizes are the GPU memory of the top mip chain estimated from dimensions and pixel format (estimated: true where the format was unknown), not the cooked size on disk.",
+      ...(report.counts?.textures && report.counts.textures.kept < report.counts.textures.total ? { capped: `Only the largest ${report.counts.textures.kept} of ${report.counts.textures.total} textures are listed; the totals cover all of them.` } : {}),
+      note: "Sizes are the GPU memory of the mip chain estimated from dimensions, pixel format, and a cube's six faces or an array's or volume's layers (estimated: true where the format or layer count was unknown), not the cooked size on disk.",
     };
   },
 

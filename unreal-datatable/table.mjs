@@ -53,8 +53,12 @@ export function readJsonTable(text) {
   if (!Array.isArray(data)) throw Object.assign(new Error("A DataTable JSON file is an array of rows."), { code: "INVALID_TABLE" });
   const columns = [];
   for (const row of data) for (const key of Object.keys(row ?? {})) if (key !== "Name" && !columns.includes(key)) columns.push(key);
+  // JSON.parse turns 9223372036854775807 into the nearest double: an int64 past 2^53 is already gone,
+  // and writing the table back would write the wrong number. Such a table is read, never rewritten.
+  const lossy = (value) => (typeof value === "number" ? Number.isInteger(value) && !Number.isSafeInteger(value)
+    : value && typeof value === "object" ? Object.values(value).some(lossy) : false);
   return {
-    format: "json", nameColumn: "Name", columns,
+    format: "json", nameColumn: "Name", columns, ...(data.some(lossy) ? { lossy: true } : {}),
     rows: data.map((row) => ({ name: String(row?.Name ?? ""), cells: Object.fromEntries(columns.map((c) => [c, row?.[c]])) })),
     style: { indent: /\n(\t| +)/.exec(text)?.[1] ?? "\t", eol: /\r\n/.test(text) ? "\r\n" : "\n" },
   };
@@ -65,9 +69,10 @@ export function writeJsonTable(table) {
   return `${JSON.stringify(rows, null, table.style.indent).replace(/\n/g, table.style.eol)}${table.style.eol}`;
 }
 
+// BigInt, because int64 and uint64 bounds are past what a double holds exactly.
 const INT_RANGES = {
-  int8: [-128, 127], uint8: [0, 255], int16: [-32768, 32767], uint16: [0, 65535],
-  int32: [-2147483648, 2147483647], uint32: [0, 4294967295], int64: [-(2 ** 63), 2 ** 63], uint64: [0, 2 ** 64], int: [-2147483648, 2147483647],
+  int8: [-128n, 127n], uint8: [0n, 255n], int16: [-32768n, 32767n], uint16: [0n, 65535n],
+  int32: [-2147483648n, 2147483647n], uint32: [0n, 4294967295n], int64: [-(2n ** 63n), 2n ** 63n - 1n], uint64: [0n, 2n ** 64n - 1n], int: [-2147483648n, 2147483647n],
 };
 
 function balanced(text) {
@@ -89,10 +94,10 @@ export function checkCell(field, value, enums) {
   const type = field.type.replace(/^TEnumAsByte<(.+)>$/, "$1");
   if (INT_RANGES[type]) {
     if (!/^[+-]?\d+$/.test(text.trim())) return `"${text}" is not a whole number (${type})`;
-    const n = Number(text);
+    const n = BigInt(text.trim().replace(/^\+/, ""));
     const [lo, hi] = INT_RANGES[type];
     if (n < lo || n > hi) return `${n} is outside ${type}`;
-    return clampProblem(field, n);
+    return clampProblem(field, Number(n));
   }
   if (type === "float" || type === "double") {
     if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text.trim())) return `"${text}" is not a number (${type})`;

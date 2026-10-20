@@ -9,14 +9,15 @@
  * reads those CSVs. A capture runs the project in `-game` with `-trace=` for a set time.
  */
 import { existsSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { hostPlatform, requireTool, resolveEngine, spawnSpec } from "../unreal-shared/engine.mjs";
 import { toolEnvironment } from "../unreal-shared/environment.mjs";
 import { defaultTarget, listTargets } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir, startRun } from "../unreal-shared/runs.mjs";
-import { fail, fencedPath, resolveProject, SKIP_DIRS, toWorkspaceRelative, walk } from "../unreal-shared/workspace.mjs";
+import { csvObjects } from "../unreal-shared/csv.mjs";
+import { fail, fencedMkdir, fencedPath, resolveProject, SKIP_DIRS, toWorkspaceRelative, walk } from "../unreal-shared/workspace.mjs";
 import { compare, frameStats, hotFunctions, timerStats } from "./analysis.mjs";
 
 export const KINDS = ["trace-analysis", "trace-capture"];
@@ -42,10 +43,21 @@ async function traceFile(request, name) {
   return { path, rel: name, size: info.size, mtimeMs: Math.round(info.mtimeMs) };
 }
 
-/** The finished analysis of exactly this trace content and thread, if there is one. */
-async function existingAnalysis(request, trace, thread) {
+/** The finished analysis of exactly this trace content, thread and frame timer, if there is one. */
+async function existingAnalysis(request, trace, thread, frameTimer = "FEngineLoop::Tick") {
   const runs = await listRuns(await runsDir(request.workspace), { kind: "trace-analysis", limit: 30 });
-  return runs.find((r) => r.state === "succeeded" && r.details.file === trace.rel && r.details.size === trace.size && r.details.mtimeMs === trace.mtimeMs && r.details.thread === thread);
+  return runs.find((r) => r.state === "succeeded" && r.details.file === trace.rel && r.details.size === trace.size && r.details.mtimeMs === trace.mtimeMs
+    && r.details.thread === thread && (r.details.frameTimer ?? "FEngineLoop::Tick") === frameTimer);
+}
+
+/**
+ * A path in an Insights console command. The command is split on spaces unless quoted, so a
+ * workspace under "D:\Unreal Projects" needs the quotes; a quote or a line break cannot be carried.
+ */
+function commandPath(path) {
+  const forward = path.replace(/\\/g, "/");
+  if (/["\r\n]/.test(forward)) fail("UNSUPPORTED_PATH", "The workspace path has a quote or a line break, which an Insights command cannot carry.");
+  return `"${forward}"`;
 }
 
 /** Start Insights on `trace`, exporting into the run's directory. */
@@ -58,9 +70,9 @@ async function startAnalysis(request, engine, project, trace, thread, frameTimer
     cwd: project.dir,
     command: async (runPath) => {
       const commands = [
-        `TimingInsights.ExportTimerStatistics ${join(runPath, "timers.csv").replace(/\\/g, "/")} -threads=${thread}`,
-        `TimingInsights.ExportTimingEvents ${join(runPath, "frames.csv").replace(/\\/g, "/")} -threads=${thread} -timers=${frameTimer} -columns=ThreadId,TimerName,StartTime,EndTime,Duration,Depth`,
-        `TimingInsights.ExportThreads ${join(runPath, "threads.csv").replace(/\\/g, "/")}`,
+        `TimingInsights.ExportTimerStatistics ${commandPath(join(runPath, "timers.csv"))} -threads=${thread}`,
+        `TimingInsights.ExportTimingEvents ${commandPath(join(runPath, "frames.csv"))} -threads=${thread} -timers=${frameTimer} -columns=ThreadId,TimerName,StartTime,EndTime,Duration,Depth`,
+        `TimingInsights.ExportThreads ${commandPath(join(runPath, "threads.csv"))}`,
       ];
       await writeFile(join(runPath, "commands.txt"), `${commands.join("\n")}\n`);
       return spawnSpec(insights, [
@@ -80,19 +92,22 @@ async function readAnalysis(request, run, { hitchMs } = {}) {
   const [timersCsv, framesCsv, threadsCsv] = await Promise.all([read("timers.csv"), read("frames.csv"), read("threads.csv")]);
   if (!timersCsv) fail("NO_EXPORT", `Insights wrote no timer statistics for ${run.details.file}; read the run's log (analysis_status) -- the thread "${run.details.thread}" may not be in this trace.`);
   const frames = framesCsv ? frameStats(framesCsv, { hitchMs }) : { frames: 0, avg: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0, fps: 0, hitches: [], hitchCount: 0 };
-  const threads = threadsCsv ? threadsCsv.split(/\r?\n/).slice(1).map((l) => l.split(",")[1]).filter(Boolean) : [];
+  const threads = threadsCsv ? csvObjects(threadsCsv).map((row) => row.Name ?? Object.values(row)[1]).filter(Boolean) : [];
   return { run, file: run.details.file, thread: run.details.thread, frameTimer: run.details.frameTimer, frames, timers: timerStats(timersCsv), threads };
 }
 
-/** The analysis a read tool means: of `file` (started if missing), or the newest. */
-async function analysisFor(request, file, thread = "GameThread") {
+/** The analysis a read tool means: of `file`, or the newest of the project and thread asked about. */
+async function analysisFor(request, file, thread = "GameThread", frameTimer = "FEngineLoop::Tick") {
   if (file === undefined) {
-    const run = (await listRuns(await runsDir(request.workspace), { kind: "trace-analysis" })).find((r) => r.state === "succeeded");
+    const projectId = params(request).projectId;
+    const project = projectId !== undefined ? await resolveProject(request.workspace, projectId) : undefined;
+    const run = (await listRuns(await runsDir(request.workspace), { kind: "trace-analysis" }))
+      .find((r) => r.state === "succeeded" && r.details.thread === thread && (!project || r.projectId === project.id));
     if (!run) fail("NOT_ANALYZED", "No trace has been analysed yet. Call unreal_insights__analyze_trace with a file from unreal_insights__list_traces.");
     return readAnalysis(request, run);
   }
   const trace = await traceFile(request, file);
-  const run = await existingAnalysis(request, trace, thread);
+  const run = await existingAnalysis(request, trace, thread, frameTimer);
   if (!run) fail("NOT_ANALYZED", `${file} has not been analysed for ${thread} (or changed since). Call unreal_insights__analyze_trace first and wait for it.`);
   return readAnalysis(request, run);
 }
@@ -124,7 +139,7 @@ export const handlers = {
     if (typeof thread !== "string" || !THREAD.test(thread)) fail("INVALID_PARAMS", "thread is a thread name like GameThread or RenderThread.");
     const frameTimer = p.frameTimer ?? "FEngineLoop::Tick";
     if (typeof frameTimer !== "string" || !TIMER.test(frameTimer)) fail("INVALID_PARAMS", "frameTimer is a timer name like FEngineLoop::Tick.");
-    const done = p.force === true ? undefined : await existingAnalysis(request, trace, thread);
+    const done = p.force === true ? undefined : await existingAnalysis(request, trace, thread, frameTimer);
     if (done) return { run: done, cached: true, next: "Already analysed; read unreal_insights__trace_summary, unreal_insights__hot_functions or unreal_insights__frame_times." };
     const run = await startAnalysis(request, engine, project, trace, thread, frameTimer);
     return { run, next: `Poll unreal_insights__analysis_status with runId ${run.id} (seconds for a small trace, minutes for a large one).` };
@@ -132,7 +147,7 @@ export const handlers = {
 
   async "trace.summary"(request) {
     const p = params(request);
-    const a = await analysisFor(request, p.file, p.thread);
+    const a = await analysisFor(request, p.file, p.thread, p.frameTimer);
     return {
       file: a.file, thread: a.thread, frames: { ...a.frames, hitches: a.frames.hitches.slice(0, 5) },
       hottest: hotFunctions(a.timers, { top: 10, frames: a.frames.frames || undefined }),
@@ -142,7 +157,7 @@ export const handlers = {
 
   async "trace.hot"(request) {
     const p = params(request);
-    const a = await analysisFor(request, p.file, p.thread);
+    const a = await analysisFor(request, p.file, p.thread, p.frameTimer);
     const sort = ["exclusive", "inclusive", "count"].includes(p.sort) ? p.sort : "exclusive";
     let timers = a.timers;
     if (typeof p.filter === "string" && p.filter) timers = timers.filter((t) => t.name.toLowerCase().includes(p.filter.toLowerCase()));
@@ -151,7 +166,7 @@ export const handlers = {
 
   async "trace.frames"(request) {
     const p = params(request);
-    const a = await analysisFor(request, p.file, p.thread);
+    const a = await analysisFor(request, p.file, p.thread, p.frameTimer);
     if (typeof p.hitchMs === "number" && p.hitchMs > 0) {
       const again = await readAnalysis(request, a.run, { hitchMs: p.hitchMs });
       return { file: a.file, frameTimer: a.frameTimer, ...again.frames };
@@ -165,12 +180,15 @@ export const handlers = {
     const missing = [];
     const sides = {};
     for (const side of ["baseline", "candidate"]) {
-      try { sides[side] = await analysisFor(request, p[side], thread); } catch (error) {
+      try { sides[side] = await analysisFor(request, p[side], thread, p.frameTimer); } catch (error) {
         if (error.code !== "NOT_ANALYZED") throw error;
         missing.push(p[side]);
       }
     }
     if (missing.length) fail("NOT_ANALYZED", `Analyse ${missing.join(" and ")} first (unreal_insights__analyze_trace, then wait for it), then compare.`);
+    // Per-frame costs need frames: a side whose frame timer matched nothing would divide by one.
+    const frameless = ["baseline", "candidate"].filter((side) => sides[side].frames.frames === 0);
+    if (frameless.length) fail("NO_FRAMES", `${frameless.map((side) => p[side]).join(" and ")} has no frames for ${sides[frameless[0]].frameTimer}; analyse it with the frame timer the game uses (frameTimer), then compare.`);
     const result = compare(sides.baseline, sides.candidate, {
       minMs: typeof p.minMs === "number" ? p.minMs : undefined,
       minPercent: typeof p.minPercent === "number" ? p.minPercent : undefined,
@@ -197,7 +215,10 @@ export const handlers = {
     if (hasCode && !existsSync(join(project.dir, "Binaries", hostPlatform(), `${defaultTarget(targets, project, "Editor")}.target`))) {
       fail("EDITOR_NOT_BUILT", `${project.name}'s editor target is not built; build it first (unreal_build__build).`);
     }
-    const out = join(project.dir, "Saved", "Profiling", "Cadre", `${name}.utrace`);
+    // Created a component at a time on its real path: a link planted in Saved/ cannot send the trace out.
+    const outDir = await fencedMkdir(request.workspace, toWorkspaceRelative(project.root, join(project.dir, "Saved", "Profiling", "Cadre")));
+    const out = join(outDir, `${name}.utrace`);
+    if (existsSync(out) && (await lstat(out)).isSymbolicLink()) fail("PATH_OUTSIDE_WORKSPACE", `${name}.utrace is a link; pick another name.`);
     const args = [project.file, ...(p.map ? [p.map] : []), "-game", "-nullrhi", "-nosound", "-unattended", "-nosplash",
       `-trace=${channels.join(",")}`, `-tracefile=${out}`, "-benchmark", `-benchmarkseconds=${seconds}`,
       ...(commands.length ? [`-ExecCmds=${commands.join(",")}`] : []), "-stdout"];

@@ -32,13 +32,37 @@ function looksLikeJsonTable(text) {
   return /^\s*\[\s*\{[^{}]*"Name"\s*:/.test(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 }
 
+/** A table and the exact text it was read from, so a write can tell whether the file moved on since. */
 async function loadTable(path) {
   const text = await readText(path, TABLE_MAX);
+  let table;
   if (/\.json$/i.test(path)) {
     if (!looksLikeJsonTable(text)) fail("NOT_A_TABLE", "This JSON file is not a DataTable source (an array of rows with Name).");
-    try { return readJsonTable(text); } catch (error) { fail("INVALID_TABLE", `The JSON does not parse: ${error.message}`); }
+    try { table = readJsonTable(text); } catch (error) { fail("INVALID_TABLE", `The JSON does not parse: ${error.message}`); }
+  } else table = readCsvTable(text);
+  Object.defineProperty(table, "source", { value: text, enumerable: false });
+  return table;
+}
+
+/**
+ * One change at a time per file. The service answers calls concurrently, and two quick cell edits
+ * that both read the file before either wrote would each write the file without the other's change.
+ */
+const fileLocks = new Map();
+async function withFileLock(path, fn) {
+  const key = process.platform === "win32" ? path.toLowerCase() : path;
+  const prior = fileLocks.get(key) ?? Promise.resolve();
+  let release;
+  const gate = new Promise((resolveLock) => { release = resolveLock; });
+  const mine = prior.then(() => gate);
+  fileLocks.set(key, mine);
+  await prior;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (fileLocks.get(key) === mine) fileLocks.delete(key);
   }
-  return readCsvTable(text);
 }
 
 async function context(request) {
@@ -77,6 +101,12 @@ const schemaView = (struct, enums) => struct && {
 
 /** Write `table` back to `path` whole and atomically, in its own format and style. */
 async function saveTable(path, table) {
+  if (table.lossy) fail("LOSSY_JSON", "This JSON table has integers past 2^53, which JSON cannot carry exactly into an edit here; writing it back would change them. Edit it in the editor, or as CSV.");
+  // Someone else -- the editor, a person in another tab -- wrote the file since it was read: their
+  // change would be lost under this one.
+  if (table.source !== undefined && (await readText(path, TABLE_MAX)) !== table.source) {
+    fail("CONFLICT", "The file changed since it was read. Read it again (read_table) and redo the change.");
+  }
   const text = table.format === "json" ? writeJsonTable(table) : writeCsvTable(table);
   const tmp = `${path}.${randomBytes(4).toString("hex")}.tmp`;
   await writeFile(tmp, text);
@@ -90,6 +120,11 @@ async function saveTable(path, table) {
 export function defaultCell(field, enums, format) {
   if (!field) return format === "json" ? null : "";
   const type = field.type.replace(/^TEnumAsByte<(.+)>$/, "$1");
+  if (/^(FString|FName|FText)$/.test(type)) {
+    // TEXT("General"), "General", NSLOCTEXT("Ns", "Key", "General"), INVTEXT("General"): the last literal.
+    const literal = [...(field.default ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].at(-1)?.[1];
+    return literal ?? "";
+  }
   const declared = field.default?.replace(/[fF]$/, "").replace(/^TEXT\("(.*)"\)$/, "$1");
   const en = enums.get(type);
   if (en) return declared?.replace(new RegExp(`^${type}::`), "") ?? en.members[0] ?? "";
@@ -101,7 +136,7 @@ export function defaultCell(field, enums, format) {
     const n = declared !== undefined && Number.isFinite(Number(declared)) ? Number(declared) : 0;
     return format === "json" ? n : String(n);
   }
-  return format === "json" ? null : "";
+  return "";
 }
 
 function rowName(value) {
@@ -130,19 +165,23 @@ async function edit(request, change) {
   if (!request.can_write) fail("FORBIDDEN", "Editing a table needs write access to this workspace.");
   const { p, project, schemas } = await context(request);
   const path = await tableFile(request, project, p.file);
-  const table = await loadTable(path);
-  const { struct } = structFor(table, schemas, p.struct);
-  const key = (x) => `${x.name ?? ""}|${x.column ?? ""}|${x.message}`;
-  const before = new Set(validateTable(table, struct, schemas.enums).filter((x) => x.severity === "error").map(key));
-  const summary = change(table, { struct, enums: schemas.enums });
-  const after = validateTable(table, struct, schemas.enums).filter((x) => x.severity === "error");
-  const introduced = after.filter((x) => !before.has(key(x)));
-  if (introduced.length && p.allowProblems !== true) {
-    fail("INVALID_ROW", `The change was not written: ${introduced.map((x) => `${x.name ?? ""}${x.column ? `.${x.column}` : ""}: ${x.message}`).join("; ")}. Fix the values, or pass allowProblems to write anyway.`, { detail: { problems: introduced } });
-  }
-  await saveTable(path, table);
-  return { file: toWorkspaceRelative(project.root, path), ...summary, rows: table.rows.length, ...(introduced.length ? { writtenWithProblems: introduced } : {}),
-    next: "The DataTable asset still holds the old rows; unreal_datatable__reimport_table pushes the file into it." };
+  return withFileLock(path, async () => {
+    const table = await loadTable(path);
+    const { struct, how } = structFor(table, schemas, p.struct);
+    // Without a struct nothing can be checked, and "no problems" would be a lie that writes anything.
+    if (!struct && p.allowProblems !== true) fail("NO_STRUCT", `Nothing can be checked: ${how}. Name one with struct, or pass allowProblems to write unchecked.`);
+    const key = (x) => `${x.name ?? ""}|${x.column ?? ""}|${x.message}`;
+    const before = new Set(validateTable(table, struct, schemas.enums).filter((x) => x.severity === "error").map(key));
+    const summary = change(table, { struct, enums: schemas.enums });
+    const after = validateTable(table, struct, schemas.enums).filter((x) => x.severity === "error");
+    const introduced = after.filter((x) => !before.has(key(x)));
+    if (introduced.length && p.allowProblems !== true) {
+      fail("INVALID_ROW", `The change was not written: ${introduced.map((x) => `${x.name ?? ""}${x.column ? `.${x.column}` : ""}: ${x.message}`).join("; ")}. Fix the values, or pass allowProblems to write anyway.`, { detail: { problems: introduced } });
+    }
+    await saveTable(path, table);
+    return { file: toWorkspaceRelative(project.root, path), ...summary, rows: table.rows.length, ...(introduced.length ? { writtenWithProblems: introduced } : {}),
+      next: "The DataTable asset still holds the old rows; unreal_datatable__reimport_table pushes the file into it." };
+  });
 }
 
 export const handlers = {
@@ -246,7 +285,8 @@ export const handlers = {
     const { p, project, schemas } = await context(request);
     const path = await tableFile(request, project, p.file);
     const table = await loadTable(path);
-    const { struct } = structFor(table, schemas, p.struct);
+    const { struct, how } = structFor(table, schemas, p.struct);
+    if (!struct && p.allowProblems !== true) fail("NO_STRUCT", `The file cannot be checked before it is imported: ${how}. Name the row struct with struct, or pass allowProblems.`);
     const errors = validateTable(table, struct, schemas.enums).filter((x) => x.severity === "error");
     if (errors.length && p.allowProblems !== true) fail("INVALID_TABLE", `The file has ${errors.length} problem(s); the import would drop or mangle those cells. Fix them (unreal_datatable__validate_table lists them), or pass allowProblems.`);
     const engine = await resolveEngine(project, request.body?.config ?? {});
@@ -265,7 +305,10 @@ export const handlers = {
     if (!run) fail("NO_RUNS", "No reimport has run in this workspace.");
     if (["starting", "running", "cancelling", "unresponsive"].includes(run.state)) return { run, note: "Still running." };
     const output = await readScriptOutput(request.workspace, run);
-    return { run, tables: output.tables, ...(output.tables.length === 0 ? { note: "No DataTable asset in /Game was imported from this file. Import it once in the editor (as a DataTable of its row struct), then reimports find it." } : {}) };
+    const failed = output.tables.filter((t) => !t.filled || !t.saved);
+    return { run, ok: failed.length === 0, tables: output.tables,
+      ...(failed.length ? { note: `${failed.map((t) => t.path).join(", ")} ${failed.length === 1 ? "was" : "were"} not ${failed.some((t) => !t.filled) ? "refilled" : "saved"} -- a package that is read-only or checked in may need checking out first.` } : {}),
+      ...(output.tables.length === 0 ? { note: "No DataTable asset in /Game was imported from this file. Import it once in the editor (as a DataTable of its row struct), then reimports find it." } : {}) };
   },
 
   ...runHandlers(KINDS),

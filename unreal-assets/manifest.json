@@ -5,7 +5,7 @@
   "engines": {
     "cadre": ">=0.2.19"
   },
-  "description": "Export an Unreal Engine project's meshes, skeletal meshes, animations, materials and levels to GLB, glTF or FBX -- and textures to PNG -- with the editor's own exporters, so they open in the 3D Asset Studio. No .uasset is read here.",
+  "description": "Export an Unreal Engine project's meshes, skeletal meshes, animations, materials and levels to GLB, glTF or FBX -- and textures to PNG -- with the editor's own exporters, so they open in the 3D Asset Studio. The editor reads the assets; this plugin parses and writes no .uasset itself.",
   "permissions": ["storage"],
   "icon": {
     "glyph": "canvas",

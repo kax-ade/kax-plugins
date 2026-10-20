@@ -8,9 +8,9 @@
  * not have: baking a material into glTF textures, and FBX of a skeletal mesh or animation (the
  * exporter builds a skinned component, which asserts without one and kills the run). Files land in the project's `Saved/CadreExports/`, flat, by
  * asset name: inside the workspace, so the previewer's own workspace scan lists them, and in
- * `Saved/`, which source control ignores. No `.uasset` is read or written here.
+ * `Saved/`, which source control ignores. The editor reads the assets; nothing here parses or writes a `.uasset`.
  */
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readScriptOutput, startEditorScript } from "../unreal-shared/editor-script.mjs";
@@ -18,7 +18,7 @@ import { resolveEngine } from "../unreal-shared/engine.mjs";
 import { localPluginFiles } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir } from "../unreal-shared/runs.mjs";
-import { fail, fencedMkdir, resolveProject, toWorkspaceRelative, walk } from "../unreal-shared/workspace.mjs";
+import { fail, fencedMkdir, inside, resolveProject, toWorkspaceRelative, walk, workspaceRoot } from "../unreal-shared/workspace.mjs";
 
 export const KINDS = ["asset-export"];
 export const FORMATS = ["glb", "gltf", "fbx"];
@@ -114,6 +114,15 @@ export const handlers = {
     const outRel = toWorkspaceRelative(project.root, join(project.dir, ...EXPORT_DIR));
     const out = await fencedMkdir(request.workspace, outRel);
     const items = exportStems(assets).map(({ asset, stem }) => ({ asset, format, base: join(out, stem) }));
+    // The editor writes where it is told and follows links on the way: a target that is already a
+    // link -- `X.glb`, or the `X/` directory a glTF goes into -- could send it out of the workspace.
+    for (const { base } of items) {
+      for (const target of [base, ...["glb", "gltf", "fbx", "png"].map((ext) => `${base}.${ext}`)]) {
+        if ((await lstat(target).catch(() => undefined))?.isSymbolicLink()) {
+          fail("PATH_OUTSIDE_WORKSPACE", `${toWorkspaceRelative(project.root, target)} is a link; remove it before exporting there.`);
+        }
+      }
+    }
     const run = await startEditorScript(request.workspace, {
       project, engine, kind: "asset-export", script: EXPORT_SCRIPT, mode: renderer ? "editor" : "commandlet",
       label: `Export ${assets.length === 1 ? assets[0] : `${assets.length} assets`} to ${format}${renderer ? " (renderer)" : ""}`,
@@ -141,11 +150,14 @@ export const handlers = {
       }
     }
     const files = [];
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    // Listed only where it really is inside the workspace, and no link under it is followed.
+    const real = await realpath(dir).catch(() => undefined);
+    const entries = real && inside(await workspaceRoot(request.workspace), real) ? await readdir(real, { withFileTypes: true }).catch(() => []) : [];
     for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
       const path = entry.isDirectory() ? join(dir, entry.name, `${entry.name}.gltf`) : join(dir, entry.name);
-      const info = await stat(path).catch(() => undefined);
-      if (!info?.isFile()) continue;
+      if (!(await lstat(path).catch(() => undefined))?.isFile()) continue;
+      const info = await stat(path);
       files.push({ file: toWorkspaceRelative(project.root, path), bytes: info.size, modified: new Date(info.mtimeMs).toISOString(), ...(source.get(fileKey(path)) ?? {}) });
     }
     files.sort((a, b) => b.modified.localeCompare(a.modified));

@@ -13,6 +13,8 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { realpath } from "node:fs/promises";
+import { inside } from "../unreal-shared/workspace.mjs";
 import { readPeTimestamp } from "./minidump.mjs";
 
 /** The symbolizer: the `symbolizerPath` setting, else `llvm-symbolizer` on PATH or in LLVM's default place. */
@@ -59,15 +61,30 @@ export function runSymbolizer(symbolizer, requests, { timeoutMs = 60_000 } = {})
  * `all` tries engine frames too). Each frame gains `function`/`file`/`line` (and `inlinedBy` for the
  * frames the compiler folded into it), or a `symbols` note saying why it could not.
  */
-export async function symbolizeCrash(crash, { symbolizer, which = "project", run = runSymbolizer, peTimestamp = readPeTimestamp } = {}) {
-  const wanted = crash.frames.filter((f) => !f.symbolized && f.offset && f.path && (which === "all" || f.origin === "project"));
+export async function symbolizeCrash(crash, { symbolizer, which = "project", run = runSymbolizer, peTimestamp = readPeTimestamp, roots = [] } = {}) {
+  // Only project and engine binaries: a module path is whatever the minidump says, and a file is
+  // opened here only when its real path is inside the workspace or the engine (`roots`).
+  const wanted = crash.frames.filter((f) => !f.symbolized && f.offset && f.path && (f.origin === "project" || (which === "all" && f.origin === "engine")));
   const requests = [];
   const stamps = new Map();
+  const realRoots = await Promise.all(roots.filter(Boolean).map((r) => realpath(r).catch(() => undefined)));
+  const allowed = async (path) => {
+    const real = await realpath(path).catch(() => undefined);
+    return real !== undefined && realRoots.some((r) => r && inside(r, real));
+  };
   for (const frame of wanted) {
-    if (!stamps.has(frame.path)) stamps.set(frame.path, existsSync(frame.path) ? await peTimestamp(frame.path) : null);
+    if (!stamps.has(frame.path)) {
+      stamps.set(frame.path, !existsSync(frame.path) ? null : (await allowed(frame.path)) ? await peTimestamp(frame.path) : "outside");
+    }
     const onDisk = stamps.get(frame.path);
     if (onDisk === null) { frame.symbols = "binary not found"; continue; }
-    if (onDisk !== undefined && frame.timestamp !== undefined && onDisk !== frame.timestamp) {
+    if (onDisk === "outside") { frame.symbols = "not symbolized: the binary is outside the workspace and the engine"; continue; }
+    // Lines are only right for the very binary that crashed, so both stamps must be known and equal.
+    if (onDisk === undefined || frame.timestamp === undefined) {
+      frame.symbols = "not symbolized: the binary that crashed cannot be confirmed (no timestamp in the minidump or the file)";
+      continue;
+    }
+    if (onDisk !== frame.timestamp) {
       frame.symbols = "binary rebuilt since the crash; not symbolized, the lines would be wrong";
       continue;
     }

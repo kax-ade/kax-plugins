@@ -242,15 +242,12 @@ def op_spawn(args):
 def op_set(args):
     not_playing()
     actor = find_actor(args.get("actor"))
-    if "location" in args:
-        actor.set_actor_location(to_vector(args["location"], "location"), False, False)
-    if "rotation" in args:
-        actor.set_actor_rotation(to_rotator(args["rotation"]), False)
-    if "scale" in args:
-        actor.set_actor_scale3d(to_vector(args["scale"], "scale"))
-    if "label" in args:
-        actor.set_actor_label(str(args["label"]))
-    changed = {}
+    # Everything is resolved and converted first, so a bad value anywhere changes nothing at all --
+    # a refused call that had already moved the actor would leave a retry to move it twice.
+    location = to_vector(args["location"], "location") if "location" in args else None
+    rotation = to_rotator(args["rotation"]) if "rotation" in args else None
+    scale = to_vector(args["scale"], "scale") if "scale" in args else None
+    updates = []
     for name, value in (args.get("properties") or {}).items():
         target = actor
         if "." in name:
@@ -264,7 +261,18 @@ def op_set(args):
             current = target.get_editor_property(name)
         except Exception:
             raise Refusal("%s has no property %s" % (target.get_name(), name))
-        target.set_editor_property(name, to_property_value(current, value, name))
+        updates.append((target, name, to_property_value(current, value, name)))
+    if location is not None:
+        actor.set_actor_location(location, False, False)
+    if rotation is not None:
+        actor.set_actor_rotation(rotation, False)
+    if scale is not None:
+        actor.set_actor_scale3d(scale)
+    if "label" in args:
+        actor.set_actor_label(str(args["label"]))
+    changed = {}
+    for target, name, converted in updates:
+        target.set_editor_property(name, converted)
         changed[name] = to_json(target.get_editor_property(name))
     out = describe(actor)
     if changed:
@@ -282,10 +290,21 @@ def op_delete(args):
     return {"deleted": labels}
 
 
+def in_project(path, mounts):
+    """Whether a package path is under the project's own content (/Game, its own plugins)."""
+    lower = path.lower()
+    return any(lower == m.lower() or lower.startswith(m.lower() + "/") for m in (mounts or ["/Game"]))
+
+
 def op_save(args):
     not_playing()
-    ok = level_sub().save_current_level()
-    return {"saved": bool(ok), "map": package_of(editor_world())}
+    current = package_of(editor_world())
+    # An engine or installed plugin's level is not the project's to overwrite.
+    if not current or not in_project(current, args.get("mounts")):
+        raise Refusal("the open level %s is not in the project's content; only the project's own levels are saved" % current)
+    if not level_sub().save_current_level():
+        raise Refusal("the editor did not save %s (a read-only or checked-in package may need checking out)" % current)
+    return {"saved": True, "map": current}
 
 
 def op_open(args):
@@ -293,6 +312,8 @@ def op_open(args):
     path = args.get("map")
     if not isinstance(path, str) or not path.startswith("/"):
         raise Refusal("map is a content path like /Game/Maps/Main")
+    if not in_project(path, args.get("mounts")):
+        raise Refusal("%s is not in the project's content (%s)" % (path, ", ".join(args.get("mounts") or ["/Game"])))
     ok = level_sub().load_level(path)
     if not ok:
         raise Refusal("the editor could not open %s (unsaved changes in the current level block it)" % path)

@@ -98,3 +98,22 @@ test("fix_redirectors runs the engine's ResavePackages commandlet on the project
   await settle(run.id);
   void runsDir;
 });
+
+test("review fixes: the root is the project's own content; a capped list still reports its whole count", async () => {
+  for (const root of ["/Engine", "/Engine/Basic", "/SomeInstalledPlugin"]) {
+    await assert.rejects(call("audit.start", { root }), (e) => e.code === "INVALID_PARAMS" && /\/Game/.test(e.message), root);
+  }
+  const textures = Array.from({ length: 3 }, (_, i) => ({ path: `/Game/T${i}`, class: "Texture2D", width: 64, height: 64, format: "DXT1", mips: true, bytes: 1048576, estimated: false, lodGroup: "TEXTUREGROUP_World", problems: [] }));
+  await recordedAudit({
+    root: "/Game", assetCount: 5003, checks: ["textures", "redirectors"], textures,
+    textureTotals: { count: 5000, bytes: 5000 * 1048576, withProblems: 0, bytesByLodGroup: { TEXTUREGROUP_World: 5000 * 1048576 } },
+    redirectors: [{ path: "/Game/R0", referencers: [], target: "/Game/X" }],
+    counts: { textures: { total: 5000, withProblems: 0, kept: 3 }, redirectors: { total: 2500, withProblems: 0, kept: 1 } },
+  });
+  const summary = await call("audit.summary", {});
+  assert.equal(summary.redirectors, 2500, "the whole count, not the listed one");
+  assert.match(summary.capped, /redirectors: 1 of 2500 listed/);
+  const budget = await call("audit.textures", {});
+  assert.equal(budget.mibByLodGroup.TEXTUREGROUP_World, 5000, "every texture's bytes, not only the listed ones'");
+  assert.match(budget.capped, /3 of 5000/);
+});

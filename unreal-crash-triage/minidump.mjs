@@ -77,12 +77,14 @@ export async function readPeTimestamp(path) {
   let handle;
   try {
     handle = await open(path, "r");
-    const head = Buffer.alloc(4096);
-    const { bytesRead } = await handle.read(head, 0, head.length, 0);
-    if (bytesRead < 0x40 || head.toString("latin1", 0, 2) !== "MZ") return undefined;
-    const pe = head.readUInt32LE(0x3c);
-    if (pe + 12 > bytesRead || head.toString("latin1", pe, pe + 4) !== "PE\0\0") return undefined;
-    return head.readUInt32LE(pe + 8);
+    const dos = Buffer.alloc(0x40);
+    if ((await handle.read(dos, 0, dos.length, 0)).bytesRead < 0x40 || dos.toString("latin1", 0, 2) !== "MZ") return undefined;
+    // The PE header is wherever e_lfanew says, not necessarily in the first page.
+    const pe = dos.readUInt32LE(0x3c);
+    if (pe > 16 * 1024 * 1024) return undefined;
+    const head = Buffer.alloc(12);
+    if ((await handle.read(head, 0, head.length, pe)).bytesRead < 12 || head.toString("latin1", 0, 4) !== "PE\0\0") return undefined;
+    return head.readUInt32LE(8);
   } catch {
     return undefined;
   } finally {

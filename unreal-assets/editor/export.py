@@ -10,6 +10,7 @@
 # every asset so a run that dies halfway still says what it finished.
 import json
 import os
+import shutil
 import time
 import traceback
 
@@ -127,6 +128,13 @@ def export_one(item):
         stem = os.path.basename(base)
         out = os.path.join(base, stem + ".gltf") if fmt == "gltf" else base + "." + fmt
         entry["file"] = out
+        # The previous export of this name goes first, so a file found afterwards is this export's:
+        # an exporter that fails without writing must not leave an old file reading as success.
+        if fmt == "gltf":
+            if os.path.isdir(base) and not os.path.islink(base):
+                shutil.rmtree(base)
+        elif os.path.lexists(out):
+            os.remove(out)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if kind == "Texture":
             entry["messages"] = export_task(obj, out, "TextureExporterPNG")

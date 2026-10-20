@@ -41,11 +41,12 @@ transport.runCommand = async (nodeId, command) => {
 };
 const call = (op, params, options) => handlers[op](request(fx, op, params, options));
 
-test("list_editors: this workspace's editors carry their projectId, others are marked", async () => {
-  nodes.push({ nodeId: "N2", projectRoot: "C:/Elsewhere/Other/", projectName: "Other" });
-  const { editors } = await call("editors.list", {});
-  assert.equal(editors.find((e) => e.nodeId === "N1").projectId, "Game/Game.uproject");
-  assert.equal(editors.find((e) => e.nodeId === "N2").inWorkspace, false);
+test("list_editors: this workspace's editors carry their projectId; another project's are only counted", async () => {
+  nodes.push({ nodeId: "N2", projectRoot: "C:/Users/someone/Secret/", projectName: "Secret", user: "someone", machine: "THEIRS" });
+  const listed = await call("editors.list", {});
+  assert.equal(listed.editors.find((e) => e.nodeId === "N1").projectId, "Game/Game.uproject");
+  assert.equal(listed.otherEditors, 1);
+  assert.doesNotMatch(JSON.stringify(listed), /Secret|someone|THEIRS/);
 });
 
 test("a call goes only to the editor of this workspace's project, and says how to get one", async () => {
@@ -113,9 +114,13 @@ test("play: start gives a log cursor at the end; stop reads what was logged sinc
   assert.equal(stopped.log.errors, 1);
   assert.equal(stopped.log.warnings, 1);
   assert.ok(stopped.log.tail.every((line) => !line.includes("before play")), "only what play logged");
-  // A cursor past the end (a new log after an editor restart) starts at the end, not at a garbage offset.
+  // A cursor past the end is a new log after an editor restart: read from its start.
   const fresh = await call("log.read", { cursor: 10 ** 9 });
-  assert.equal(fresh.lines.length, 0);
+  assert.match(fresh.lines[0], /before play/);
+  // An identifier the editor logged does not come back.
+  await appendFile(log, "[2026.10.19-23.03.27:000][ 51]LogInit: Error: LoginId: PII-SECRET-LOGIN\n");
+  const tail = await call("log.read", {});
+  assert.ok(tail.lines.some((l) => /LoginId: <redacted>/.test(l)) && !JSON.stringify(tail).includes("PII-SECRET"));
 });
 
 test("the editor's log is read only inside the workspace", async () => {
@@ -144,4 +149,24 @@ test("launch_editor: an editor already running is reused; otherwise the editor s
   for (const a of ["/Game/Maps/Main", "-RenderOffScreen", "-noxgeshadercompile"]) assert.ok(spawned.args.includes(a), a);
   assert.equal(spawned.options.detached, true);
   assert.equal(existsSync(ini) ? await readFile(ini, "utf8") : undefined, before, "the project's config is not edited");
+});
+
+test("a log line longer than a page, in multi-byte characters, reads back whole across pages", async () => {
+  const log = join(fx.workspace, "Game", "Saved", "Logs", "Long.log");
+  const long = `[2026.10.19-23.03.30:000][ 60]LogTemp: ${"日本語のログ".repeat(9000)}\n`;
+  await writeFile(log, `first line\n${long}last line\n`);
+  respond = () => ({ ok: true, result: { log } });
+  let cursor = 0;
+  let text = "";
+  for (let page = 0; page < 20; page += 1) {
+    const read = await call("log.read", { cursor, lines: 1000 });
+    text += read.lines.map((l) => `${l}\n`).join("");
+    cursor = read.cursor;
+    if (!read.more) break;
+  }
+  // Each character exactly once (a page cut mid-line comes back as a line of its own), none mangled.
+  assert.equal([...text].filter((c) => c === "日").length, 9000, "nothing skipped or read twice");
+  assert.ok(!text.includes("�"), "no character split across pages");
+  assert.match(text, /^first line\n/);
+  assert.match(text, /last line\n$/);
 });

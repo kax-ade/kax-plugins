@@ -7,6 +7,7 @@
  * file. Crash folders are found under the project the daemon authorised, never named by a caller.
  */
 import { resolveEngine } from "../unreal-shared/engine.mjs";
+import { redactDeep } from "../unreal-shared/redact.mjs";
 import { fail, resolveProject } from "../unreal-shared/workspace.mjs";
 import { crashDirectories, crashSignature, logEvidence, readCrash } from "./crashes.mjs";
 import { readMinidumpFile } from "./minidump.mjs";
@@ -18,11 +19,13 @@ const CRASH_ID = /^[A-Za-z0-9._-]{1,200}$/;
 
 /** Crashes read per call: a project with hundreds of reports is summarised from its newest. */
 const SCAN_LIMIT = 100;
+/** How long one call may spend symbolizing; the crashes after it are listed unsymbolized, and say so. */
+const SYMBOLIZE_BUDGET_MS = 45_000;
 
 async function context(request) {
   const project = await resolveProject(request.workspace, params(request).projectId);
   const engine = await resolveEngine(project, config(request)).catch(() => undefined);
-  return { project, engine, options: { root: project.root, engineRoot: engine?.root, readMinidump: readMinidumpFile } };
+  return { project, engine, options: { root: project.root, engineRoot: engine?.root, readMinidump: readMinidumpFile }, roots: [project.root, engine?.root] };
 }
 
 /** The first frame in project code -- where triage starts -- or the top frame when none is. */
@@ -36,8 +39,8 @@ function headline(crash) {
   return `${frame.module}${frame.function ? `!${frame.function}` : ` + ${frame.offset}`}${where}`;
 }
 
-function summary(crash) {
-  const sig = crashSignature(crash);
+function summary(crash, root) {
+  const sig = crashSignature(crash, { root });
   return {
     id: crash.id,
     time: crash.time,
@@ -46,6 +49,7 @@ function summary(crash) {
     executable: crash.executable,
     signature: sig.id,
     projectFrames: crash.frames.filter((f) => f.origin === "project").length,
+    ...(crash.unsymbolized ? { unsymbolized: crash.unsymbolized } : {}),
     ...(headline(crash) ? { firstFrame: headline(crash) } : {}),
   };
 }
@@ -54,11 +58,14 @@ function summary(crash) {
  * The newest crashes, read and their project frames symbolized -- always, because the signature is
  * computed from those frames: a crash must carry one signature whichever tool reports it.
  */
-async function newestCrashes(project, options, limit, symbolizer) {
-  const entries = await crashDirectories(project.dir, limit);
+async function newestCrashes(project, options, roots, limit, symbolizer) {
+  const entries = await crashDirectories(project.dir, limit, { root: options.root });
   const crashes = [];
+  const deadline = Date.now() + SYMBOLIZE_BUDGET_MS;
   for (const entry of entries) {
-    const crash = await symbolizeCrash(await readCrash(entry, options), { symbolizer });
+    const within = Date.now() < deadline;
+    const crash = await symbolizeCrash(await readCrash(entry, options), { symbolizer: within ? symbolizer : undefined, roots });
+    if (!within) crash.unsymbolized = "the call's time for symbolizing ran out; explain_crash symbolizes this one";
     // No frame of the project's own: a script may be what failed. Its traceback (from the end of
     // the log, at most 256 KiB of it) is what tells one broken script from another.
     if (crash.log && !crash.frames.some((f) => f.origin === "project")) {
@@ -73,16 +80,16 @@ async function newestCrashes(project, options, limit, symbolizer) {
 export const handlers = {
   async "crash.list"(request) {
     const p = params(request);
-    const { project, options } = await context(request);
+    const { project, options, roots } = await context(request);
     const limit = Number.isInteger(p.limit) ? Math.max(1, Math.min(p.limit, SCAN_LIMIT)) : 20;
-    const crashes = await newestCrashes(project, options, limit, await findSymbolizer(config(request)));
-    return { projectId: project.id, crashes: crashes.map(summary), ...(crashes.length === 0 ? { note: `No crash reports under ${project.name}/Saved/Crashes.` } : {}) };
+    const crashes = await newestCrashes(project, options, roots, limit, await findSymbolizer(config(request)));
+    return redactDeep({ projectId: project.id, crashes: crashes.map((c) => summary(c, options.root)), ...(crashes.length === 0 ? { note: `No crash reports under ${project.name}/Saved/Crashes.` } : {}) });
   },
 
   async "crash.explain"(request) {
     const p = params(request);
-    const { project, options } = await context(request);
-    const entries = await crashDirectories(project.dir, SCAN_LIMIT * 5);
+    const { project, options, roots } = await context(request);
+    const entries = await crashDirectories(project.dir, SCAN_LIMIT * 5, { root: options.root });
     if (entries.length === 0) fail("NO_CRASHES", `${project.name} has no crash reports under Saved/Crashes.`);
     let entry;
     if (p.crashId !== undefined) {
@@ -92,7 +99,7 @@ export const handlers = {
     } else entry = entries[0];
     const crash = await readCrash(entry, options);
     const symbolizer = await findSymbolizer(config(request));
-    await symbolizeCrash(crash, { symbolizer, which: p.allFrames === true ? "all" : "project" });
+    await symbolizeCrash(crash, { symbolizer, which: p.allFrames === true ? "all" : "project", roots });
     const projectFrames = crash.frames.filter((f) => f.origin === "project");
     const evidence = crash.log ? await logEvidence(crash.log.path, crash.log.size, { tail: Number.isInteger(p.logLines) ? Math.max(0, Math.min(p.logLines, 200)) : 30 }) : undefined;
     if (evidence?.python && !projectFrames.length) crash.python = evidence.python;
@@ -104,9 +111,9 @@ export const handlers = {
       ...(f.symbols && f.symbols !== "noSymbols" ? { symbols: f.symbols } : {}),
     });
     const frames = crash.frames.filter((f) => f.module);
-    return {
+    return redactDeep({
       projectId: project.id,
-      crash: { ...summary(crash), engineVersion: crash.engineVersion, configuration: crash.configuration, secondsSinceStart: crash.secondsSinceStart, unattended: crash.unattended, fullMessage: crash.message.slice(0, 4000) },
+      crash: { ...summary(crash, options.root), engineVersion: crash.engineVersion, configuration: crash.configuration, secondsSinceStart: crash.secondsSinceStart, unattended: crash.unattended, fullMessage: crash.message.slice(0, 4000) },
       // The answer the issue asks for: the frames in project source rather than engine code.
       projectFrames: projectFrames.map(frameView),
       frames: (p.allFrames === true ? frames : frames.slice(0, 25)).map(frameView),
@@ -114,35 +121,35 @@ export const handlers = {
       ...(evidence ? { log: evidence } : {}),
       ...(!symbolizer ? { note: "llvm-symbolizer was not found, so frames are module + offset. Install LLVM or set the Symbolizer path setting." } : {}),
       ...(!crash.hasMinidump ? { note: "The report has no readable minidump, so frames could not be tied to binaries on disk." } : {}),
-    };
+    });
   },
 
   async "crash.cluster"(request) {
     const p = params(request);
-    const { project, options } = await context(request);
+    const { project, options, roots } = await context(request);
     // Symbolized (in newestCrashes) so two builds of one bug, at different offsets, fold together by function.
-    const crashes = await newestCrashes(project, options, Number.isInteger(p.limit) ? Math.max(1, Math.min(p.limit, SCAN_LIMIT)) : SCAN_LIMIT, await findSymbolizer(config(request)));
+    const crashes = await newestCrashes(project, options, roots, Number.isInteger(p.limit) ? Math.max(1, Math.min(p.limit, SCAN_LIMIT)) : SCAN_LIMIT, await findSymbolizer(config(request)));
     const groups = new Map();
     for (const crash of crashes) {
-      const sig = crashSignature(crash);
-      const group = groups.get(sig.id) ?? { signature: sig.id, key: sig.key, count: 0, first: crash.time, last: crash.time, crashIds: [], example: summary(crash) };
+      const sig = crashSignature(crash, { root: options.root });
+      const group = groups.get(sig.id) ?? { signature: sig.id, key: sig.key, count: 0, first: crash.time, last: crash.time, crashIds: [], example: summary(crash, options.root) };
       group.count += 1;
       if (crash.time < group.first) group.first = crash.time;
-      if (crash.time > group.last) { group.last = crash.time; group.example = summary(crash); }
+      if (crash.time > group.last) { group.last = crash.time; group.example = summary(crash, options.root); }
       if (group.crashIds.length < 20) group.crashIds.push(crash.id);
       groups.set(sig.id, group);
     }
-    return { projectId: project.id, scanned: crashes.length, clusters: [...groups.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)) };
+    return redactDeep({ projectId: project.id, scanned: crashes.length, clusters: [...groups.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)) });
   },
 
   async "crash.log"(request) {
     const p = params(request);
     const { project, options } = await context(request);
     if (typeof p.crashId !== "string" || !CRASH_ID.test(p.crashId)) fail("INVALID_PARAMS", "crashId is a crash folder name, as list_crashes gives it.");
-    const entry = (await crashDirectories(project.dir, SCAN_LIMIT * 5)).find((e) => e.id === p.crashId);
+    const entry = (await crashDirectories(project.dir, SCAN_LIMIT * 5, { root: options.root })).find((e) => e.id === p.crashId);
     if (!entry) fail("CRASH_NOT_FOUND", `There is no crash ${p.crashId} under ${project.name}/Saved/Crashes.`);
     const crash = await readCrash(entry, options);
     if (!crash.log) fail("NO_LOG", `Crash ${p.crashId} has no log.`);
-    return { crashId: crash.id, ...(await logEvidence(crash.log.path, crash.log.size, { tail: Number.isInteger(p.lines) ? Math.max(1, Math.min(p.lines, 500)) : 100 })) };
+    return redactDeep({ crashId: crash.id, ...(await logEvidence(crash.log.path, crash.log.size, { tail: Number.isInteger(p.lines) ? Math.max(1, Math.min(p.lines, 500)) : 100 })) });
   },
 };

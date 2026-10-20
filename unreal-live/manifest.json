@@ -53,7 +53,7 @@
           "method": "editors.list",
           "access": "read",
           "title": "Running editors",
-          "description": "The Unreal editors running on this machine with Python remote execution on, each with its engine and project; the ones running this workspace's projects carry a projectId, and only those are ever driven. Read only.",
+          "description": "The Unreal editors running this workspace's projects with Python remote execution on, each with its engine and projectId; editors of other projects are only counted. Read only.",
           "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         },
         {
@@ -139,7 +139,7 @@
           "method": "actor.set",
           "access": "write",
           "title": "Change an actor",
-          "description": "Move, rotate, scale or relabel an actor, and set properties by name -- on the actor, or on a component as \"Component.Property\" (get_actor lists components), e.g. {\"LightComponent0.Intensity\": 5000}. Values take the property's own type: numbers, true/false, [x,y,z], {r,g,b,a}, an enum member's name, or an asset path. Not saved until save_level.",
+          "description": "Move, rotate, scale or relabel an actor, and set properties by name -- on the actor, or on a component as \"Component.Property\" (get_actor lists components), e.g. {\"LightComponent0.Intensity\": 5000}. Values take the property's own type: numbers, true/false, [x,y,z], {r,g,b,a}, an enum member's name, or an asset path. Every value is checked before any is applied, so a refused call changes nothing. Not saved until save_level.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -176,7 +176,7 @@
           "method": "level.save",
           "access": "write",
           "title": "Save the open level",
-          "description": "Save the editor's open level to its package.",
+          "description": "Save the editor's open level to its package -- only a level in the project's own content (/Game, the project's plugins); a save the editor refuses (a read-only or checked-in package) is reported as a failure.",
           "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
         },
         {
@@ -184,7 +184,7 @@
           "method": "level.open",
           "access": "write",
           "title": "Open a level",
-          "description": "Open a level in the editor, replacing the open one. save_level first: with unsaved changes an editor run by a person may ask them whether to save (and this call waits for the answer), and one run unattended discards them.",
+          "description": "Open one of the project's own levels (/Game, the project's plugins) in the editor, replacing the open one. save_level first: with unsaved changes an editor run by a person may ask them whether to save (and this call waits for the answer), and one run unattended discards them.",
           "inputSchema": {
             "type": "object",
             "properties": { "projectId": { "type": "string" }, "map": { "type": "string" } },
@@ -217,7 +217,7 @@
           "method": "play.start",
           "access": "write",
           "title": "Play in editor",
-          "description": "Start a play-in-editor session. Returns a logCursor: let it run, then stop_play with that cursor to get the errors and warnings it logged. While it runs, the level-editing tools refuse; console_command goes to the game.",
+          "description": "Start a play-in-editor session and wait (up to 10 s) for it to begin. Returns a logCursor and playing (false, with a note, when the editor did not start play): let it run, then stop_play with that cursor for the errors and warnings it logged. While it runs, the level-editing tools refuse; console_command goes to the game.",
           "inputSchema": { "type": "object", "properties": { "projectId": { "type": "string" } }, "additionalProperties": false }
         },
         {
@@ -237,7 +237,7 @@
           "method": "log.read",
           "access": "read",
           "title": "The editor's log",
-          "description": "The running editor's log from a cursor (bytes; omit for the end), a page at a time: lines, errors and warnings, and the cursor to continue from. Read only.",
+          "description": "The running editor's log from a cursor (bytes; omit for the last page), a page at a time: lines, errors and warnings, and the cursor to continue from. Machine and account identifiers are redacted. Read only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -266,7 +266,7 @@
           "method": "python.run",
           "access": "write",
           "title": "Run Python in the editor",
-          "description": "Run Python in the running editor with the unreal module; assign `result` to return a JSON-able value (vectors, colours, objects and enums are converted). For what the other tools do not cover -- it can change anything, so prefer them. A failure returns the traceback.",
+          "description": "Run Python in the running editor with the unreal module; assign `result` to return a JSON-able value (vectors, colours, objects and enums are converted). It runs with the editor's -- the user's -- full rights, not confined to this workspace: use the other tools where they serve, and this for what they do not cover. A failure returns the traceback.",
           "inputSchema": {
             "type": "object",
             "properties": { "projectId": { "type": "string" }, "code": { "type": "string" } },

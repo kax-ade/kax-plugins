@@ -144,3 +144,18 @@ test("export_result and list_exports: what was written, what was refused and why
   assert.equal(glb.class, "SkeletalMesh");
   assert.equal(files.find((f) => f.file.endsWith("SM_NoLOD.fbx")).asset, "/Game/Audit/Meshes/SM_NoLOD");
 });
+
+test("an export target or listed entry that is a link out of the workspace is refused or skipped", async () => {
+  const outside = join(fx.root, "outside-exports");
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, "Secret.glb"), "not yours");
+  const out = join(fx.workspace, "Game", "Saved", "CadreExports");
+  await mkdir(out, { recursive: true });
+  let linked = true;
+  await symlink(outside, join(out, "SM_Linked"), "junction").catch(() => { linked = false; });
+  if (!linked) return;
+  // A glTF goes into SM_Linked/ -- which leads outside.
+  await assert.rejects(call("assets.export", { assets: ["/Game/Props/SM_Linked"], format: "gltf" }), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
+  const { files } = await call("exports.list", {});
+  assert.ok(!files.some((f) => f.file.includes("SM_Linked") || f.file.includes("Secret")), JSON.stringify(files));
+});
