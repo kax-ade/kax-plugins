@@ -306,3 +306,15 @@ test("listRuns filters by kind and project, newest first; a malformed id is refu
   await assert.rejects(readRun(dir, "../../etc"), (error) => error.code === "INVALID_RUN");
   void fileURLToPath;
 });
+
+test("a run that wrote its done marker succeeded, whatever its exit code; one that did not, failed", async () => {
+  const dir = await runsDir(workspace);
+  // The editor off screen can crash in its own shutdown after the script finished (0xC0000005).
+  const finished = await startRun(workspace, { kind: "asset-export", label: "Finished, then crashed", doneMarker: "done",
+    command: async (runPath) => node(`require("fs").writeFileSync(${JSON.stringify(join(runPath, "done"))}, ""); process.exit(3)`) });
+  const ok = await settle(dir, finished.id);
+  assert.equal(ok.state, "succeeded");
+  assert.equal(ok.exitCode, 3, "the exit code is kept");
+  const crashed = await startRun(workspace, { kind: "asset-export", label: "Crashed halfway", doneMarker: "done", ...node("process.exit(3)") });
+  assert.equal((await settle(dir, crashed.id)).state, "failed");
+});

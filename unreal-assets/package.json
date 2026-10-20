@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-assets-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unreal assets exported to GLB, glTF or FBX by the editor, for the 3D Asset Studio.",
+  "scripts": {
+    "test": "node --test handlers.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "editor/export.py", "README.md"]
+}

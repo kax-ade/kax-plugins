@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-insights-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unreal Insights traces reduced to frame times, hot functions and regression deltas.",
+  "scripts": {
+    "test": "node --test insights.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "analysis.mjs", "README.md"]
+}

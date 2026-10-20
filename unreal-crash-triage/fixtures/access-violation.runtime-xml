@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FGenericCrashContext>
+	<RuntimeProperties>
+		<CrashVersion>3</CrashVersion>
+		<ExecutionGuid>7BA6B1514D83ABC35D9C01A503D731ED</ExecutionGuid>
+		<CrashGUID>UECC-Windows-6EAEF83F4AF617059CE4A9BE4293AAE0_0000</CrashGUID>
+		<IsEnsure>false</IsEnsure>
+		<IsStall>false</IsStall>
+		<IsAssert>false</IsAssert>
+		<CrashType>Crash</CrashType>
+		<ErrorMessage>Unhandled Exception: EXCEPTION_ACCESS_VIOLATION writing address 0x0000000000000000</ErrorMessage>
+		<CrashReporterMessage />
+		<CrashReporterMessage>Unattended</CrashReporterMessage>
+		<ProcessId>76756</ProcessId>
+		<SecondsSinceStart>10</SecondsSinceStart>
+		<IsInternalBuild>false</IsInternalBuild>
+		<IsPerforceBuild>false</IsPerforceBuild>
+		<IsWithDebugInfo>true</IsWithDebugInfo>
+		<IsSourceDistribution>false</IsSourceDistribution>
+		<GameName>UE-CadreProbe</GameName>
+		<ExecutableName>UnrealEditor-Cmd</ExecutableName>
+		<BuildConfiguration>Development</BuildConfiguration>
+		<GameSessionID />
+		<PlatformName>WindowsEditor</PlatformName>
+		<PlatformFullName>Win64 [Windows 11 (25H2) [10.0.26200.9457]  64b]</PlatformFullName>
+		<PlatformNameIni>Windows</PlatformNameIni>
+		<EngineMode>Editor</EngineMode>
+		<EngineModeEx>Dirty</EngineModeEx>
+		<DeploymentName />
+		<EngineVersion>5.7.4-51494982+++UE5+Release-5.7</EngineVersion>
+		<EngineCompatibleVersion>5.7.4-51494982+++UE5+Release-5.7</EngineCompatibleVersion>
+		<CommandLine>CommandLineRemoved</CommandLine>
+		<LanguageLCID>9</LanguageLCID>
+		<AppDefaultLocale>en-US</AppDefaultLocale>
+		<BuildVersion>++UE5+Release-5.7-CL-51494982</BuildVersion>
+		<Symbols>**UE5*Release-5.7-CL-51494982-Win64-Development</Symbols>
+		<IsUERelease>true</IsUERelease>
+		<IsRequestingExit>false</IsRequestingExit>
+		<UserName />
+		<BaseDir>C:/Program Files/Epic Games/UE_5.7/Engine/Binaries/Win64/</BaseDir>
+		<RootDir>C:/Program Files/Epic Games/UE_5.7/</RootDir>
+		<MachineId>PII-MACHINE-ID</MachineId>
+		<LoginId>PII-LOGIN-ID</LoginId>
+		<EpicAccountId>PII-EPIC-ACCOUNT</EpicAccountId>
+		<SourceContext />
+		<UserDescription>Sent in the unattended mode</UserDescription>
+		<UserActivityHint>Layout=&quot;LevelEditorViewport&quot; Label=&quot;Viewport 1&quot; Content=SAssetE</UserActivityHint>
+		<CrashDumpMode>0</CrashDumpMode>
+		<GameStateName />
+		<Misc.NumberOfCores>16</Misc.NumberOfCores>
+		<Misc.NumberOfCoresIncludingHyperthreads>32</Misc.NumberOfCoresIncludingHyperthreads>
+		<Misc.Is64bitOperatingSystem>1</Misc.Is64bitOperatingSystem>
+		<Misc.CPUVendor>AuthenticAMD</Misc.CPUVendor>
+		<Misc.CPUBrand>AMD Ryzen 9 9950X3D 16-Core Processor</Misc.CPUBrand>
+		<Misc.CPUModelID>107584</Misc.CPUModelID>
+		<Misc.CPUMicrocodeRevision>188760117</Misc.CPUMicrocodeRevision>
+		<Misc.PrimaryGPUBrand>NVIDIA GeForce RTX 5090 D v2</Misc.PrimaryGPUBrand>
+		<Misc.OSVersionMajor>Windows 11 (25H2) [10.0.26200.9457]</Misc.OSVersionMajor>
+		<Misc.OSVersionMinor />
+		<Misc.AnticheatProvider />
+		<MemoryStats.TotalPhysical>100560805888</MemoryStats.TotalPhysical>
+		<MemoryStats.TotalVirtual>141362995200</MemoryStats.TotalVirtual>
+		<MemoryStats.PageSize>4096</MemoryStats.PageSize>
+		<MemoryStats.TotalPhysicalGB>94</MemoryStats.TotalPhysicalGB>
+		<MemoryStats.AvailablePhysical>0</MemoryStats.AvailablePhysical>
+		<MemoryStats.AvailableVirtual>0</MemoryStats.AvailableVirtual>
+		<MemoryStats.UsedPhysical>0</MemoryStats.UsedPhysical>
+		<MemoryStats.PeakUsedPhysical>0</MemoryStats.PeakUsedPhysical>
+		<MemoryStats.UsedVirtual>0</MemoryStats.UsedVirtual>
+		<MemoryStats.PeakUsedVirtual>0</MemoryStats.PeakUsedVirtual>
+		<MemoryStats.bIsOOM>0</MemoryStats.bIsOOM>
+		<MemoryStats.OOMAllocationSize>0</MemoryStats.OOMAllocationSize>
+		<MemoryStats.OOMAllocationAlignment>0</MemoryStats.OOMAllocationAlignment>
+		<NumMinidumpFramesToIgnore>0</NumMinidumpFramesToIgnore>
+		<CallStack>UnrealEditor_CadreProbe!CadreProbeCrash::WriteThroughNull() [D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp:12]
+UnrealEditor_CadreProbe!FProbeNullCrashTest::RunTest() [D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp:23]
+UnrealEditor_Core
+UnrealEditor_Core
+UnrealEditor_AutomationWorker
+UnrealEditor_AutomationWorker
+UnrealEditor_AutomationWorker
+UnrealEditor_AutomationWorker
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+kernel32
+ntdll</CallStack>
+		<PCallStack>
+
+UnrealEditor-CadreProbe 0x0000025b2d500000 + 4188 
+UnrealEditor-CadreProbe 0x0000025b2d500000 + 36d1 
+UnrealEditor-Core 0x00007ffd75d00000 + 463b86 
+UnrealEditor-Core 0x00007ffd75d00000 + 46df5f 
+UnrealEditor-AutomationWorker 0x0000025b59d00000 + fd61 
+UnrealEditor-AutomationWorker 0x0000025b59d00000 + eccb 
+UnrealEditor-AutomationWorker 0x0000025b59d00000 + 131fa 
+UnrealEditor-AutomationWorker 0x0000025b59d00000 + 150c 
+UnrealEditor-Cmd 0x00007ff60a360000 + 5872 
+UnrealEditor-Cmd 0x00007ff60a360000 + 20bfe 
+UnrealEditor-Cmd 0x00007ff60a360000 + 20d0a 
+UnrealEditor-Cmd 0x00007ff60a360000 + 24590 
+UnrealEditor-Cmd 0x00007ff60a360000 + 35be4 
+UnrealEditor-Cmd 0x00007ff60a360000 + 382f6 
+KERNEL32 0x00007ffde0bd0000 + 2cd87 
+ntdll 0x00007ffde1780000 + acaec 
+</PCallStack>
+		<PCallStackHash>E9FF1A05F9BFD4B0FA29869133922FC3A30AC9DC</PCallStackHash>
+				<MachineId>PII-MACHINE-ID</MachineId>
+		<LoginId>PII-LOGIN-ID</LoginId>
+		<EpicAccountId>PII-EPIC-ACCOUNT</EpicAccountId>
+		<TimeOfCrash>639280422244740000</TimeOfCrash>
+	</RuntimeProperties>
+</FGenericCrashContext>

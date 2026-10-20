@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FGenericCrashContext>
+	<RuntimeProperties>
+		<CrashVersion>3</CrashVersion>
+		<ExecutionGuid>A5D2231C4FC67CD0A233AEBEBD4FFE68</ExecutionGuid>
+		<CrashGUID>UECC-Windows-5DCB2D8B434AF484297E82BA2AB17D38_0000</CrashGUID>
+		<IsEnsure>false</IsEnsure>
+		<IsStall>false</IsStall>
+		<IsAssert>true</IsAssert>
+		<CrashType>Assert</CrashType>
+		<ErrorMessage>Fatal error: [File:D:\build\++UE5\Sync\Engine\Plugins\Experimental\PythonScriptPlugin\Source\PythonScriptPlugin\Private\EditorUtilities\EditorPythonExecuter.cpp] [Line: 97] 
+Python script executed with errors
+
+
+</ErrorMessage>
+		<CrashReporterMessage />
+		<CrashReporterMessage>Unattended</CrashReporterMessage>
+		<ProcessId>115664</ProcessId>
+		<SecondsSinceStart>0</SecondsSinceStart>
+		<IsInternalBuild>false</IsInternalBuild>
+		<IsPerforceBuild>false</IsPerforceBuild>
+		<IsWithDebugInfo>true</IsWithDebugInfo>
+		<IsSourceDistribution>false</IsSourceDistribution>
+		<GameName>UE-Coreward</GameName>
+		<ExecutableName>UnrealEditor-Cmd</ExecutableName>
+		<BuildConfiguration>Development</BuildConfiguration>
+		<GameSessionID />
+		<PlatformName>WindowsEditor</PlatformName>
+		<PlatformFullName>Win64 [Windows 11 (25H2) [10.0.26200.8875]  64b]</PlatformFullName>
+		<PlatformNameIni>Windows</PlatformNameIni>
+		<EngineMode>Editor</EngineMode>
+		<EngineModeEx>Dirty</EngineModeEx>
+		<DeploymentName />
+		<EngineVersion>5.8.0-55116800+++UE5+Release-5.8</EngineVersion>
+		<EngineCompatibleVersion>5.8.0-55116800+++UE5+Release-5.8</EngineCompatibleVersion>
+		<CommandLine>CommandLineRemoved</CommandLine>
+		<LanguageLCID>9</LanguageLCID>
+		<AppDefaultLocale>en-US</AppDefaultLocale>
+		<BuildVersion>++UE5+Release-5.8-CL-55116800</BuildVersion>
+		<Symbols>**UE5*Release-5.8-CL-55116800-Win64-Development</Symbols>
+		<IsUERelease>true</IsUERelease>
+		<IsRequestingExit>false</IsRequestingExit>
+		<UserName />
+		<BaseDir>C:/Program Files/Epic Games/UE_5.8/Engine/Binaries/Win64/</BaseDir>
+		<RootDir>C:/Program Files/Epic Games/UE_5.8/</RootDir>
+		<MachineId>PII-MACHINE-ID</MachineId>
+		<LoginId>PII-LOGIN-ID</LoginId>
+		<EpicAccountId>PII-EPIC-ACCOUNT</EpicAccountId>
+		<SourceContext />
+		<UserDescription>Sent in the unattended mode</UserDescription>
+		<UserActivityHint>Layout=&quot;LevelEditorViewport&quot; Label=&quot;Viewport 1&quot; Content=SAssetE</UserActivityHint>
+		<CrashDumpMode>0</CrashDumpMode>
+		<GameStateName />
+		<Misc.NumberOfCores>16</Misc.NumberOfCores>
+		<Misc.NumberOfCoresIncludingHyperthreads>32</Misc.NumberOfCoresIncludingHyperthreads>
+		<Misc.Is64bitOperatingSystem>1</Misc.Is64bitOperatingSystem>
+		<Misc.CPUVendor>AuthenticAMD</Misc.CPUVendor>
+		<Misc.CPUBrand>AMD Ryzen 9 9950X3D 16-Core Processor</Misc.CPUBrand>
+		<Misc.CPUModelID>107584</Misc.CPUModelID>
+		<Misc.CPUMicrocodeRevision>188760117</Misc.CPUMicrocodeRevision>
+		<Misc.PrimaryGPUBrand>NVIDIA GeForce RTX 5090 D v2</Misc.PrimaryGPUBrand>
+		<Misc.OSVersionMajor>Windows 11 (25H2) [10.0.26200.8875]</Misc.OSVersionMajor>
+		<Misc.OSVersionMinor />
+		<Misc.AnticheatProvider />
+		<MemoryStats.TotalPhysical>100560805888</MemoryStats.TotalPhysical>
+		<MemoryStats.TotalVirtual>141362995200</MemoryStats.TotalVirtual>
+		<MemoryStats.PageSize>4096</MemoryStats.PageSize>
+		<MemoryStats.TotalPhysicalGB>94</MemoryStats.TotalPhysicalGB>
+		<MemoryStats.AvailablePhysical>30619131904</MemoryStats.AvailablePhysical>
+		<MemoryStats.AvailableVirtual>25662345216</MemoryStats.AvailableVirtual>
+		<MemoryStats.UsedPhysical>3609948160</MemoryStats.UsedPhysical>
+		<MemoryStats.PeakUsedPhysical>3751972864</MemoryStats.PeakUsedPhysical>
+		<MemoryStats.UsedVirtual>4449558528</MemoryStats.UsedVirtual>
+		<MemoryStats.PeakUsedVirtual>4450029568</MemoryStats.PeakUsedVirtual>
+		<MemoryStats.bIsOOM>0</MemoryStats.bIsOOM>
+		<MemoryStats.OOMAllocationSize>0</MemoryStats.OOMAllocationSize>
+		<MemoryStats.OOMAllocationAlignment>0</MemoryStats.OOMAllocationAlignment>
+		<NumMinidumpFramesToIgnore>5</NumMinidumpFramesToIgnore>
+		<CallStack>UnrealEditor_PythonScriptPlugin
+UnrealEditor_UnrealEd
+UnrealEditor_Engine
+UnrealEditor_UnrealEd
+UnrealEditor_UnrealEd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+UnrealEditor_Cmd
+kernel32
+ntdll</CallStack>
+		<PCallStack>
+
+UnrealEditor-PythonScriptPlugin 0x00007ff8081e0000 + 808b1 
+UnrealEditor-UnrealEd 0x00007ff8c4150000 + 1e294b 
+UnrealEditor-Engine 0x00007ff8c87d0000 + 249d295 
+UnrealEditor-UnrealEd 0x00007ff8c4150000 + 7abefa 
+UnrealEditor-UnrealEd 0x00007ff8c4150000 + 1316b16 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 32779 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 1c4ac 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 1c5ba 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 21256 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 35c74 
+UnrealEditor-Cmd 0x00007ff6fbe60000 + 3838a 
+KERNEL32 0x00007ffa34f10000 + 2e957 
+ntdll 0x00007ffa36480000 + aad6c 
+</PCallStack>
+		<PCallStackHash>95049B0907196AC788803F533055953FB5208DDB</PCallStackHash>
+				<MachineId>PII-MACHINE-ID</MachineId>
+		<LoginId>PII-LOGIN-ID</LoginId>
+		<EpicAccountId>PII-EPIC-ACCOUNT</EpicAccountId>
+		<TimeOfCrash>639214802654380000</TimeOfCrash>
+	</RuntimeProperties>
+</FGenericCrashContext>

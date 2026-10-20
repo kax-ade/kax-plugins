@@ -1,0 +1,20 @@
+{
+  "name": "@cadre/unreal-datatable-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unreal DataTable CSV/JSON sources, typed by their row struct, with a grid editor.",
+  "exports": {
+    "./browser": "./browser.ts"
+  },
+  "scripts": {
+    "test": "node --test table.test.mjs && node --import tsx --test view.test.ts"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "schema.mjs", "table.mjs", "editor/reimport.py", "browser.ts", "view.ts", "table.css", "README.md"],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+/* The grid. Colours are the host's tokens, through frame.css's --ue-* names. */
+main.ue-table { padding: 8px; gap: 6px; }
+.ue-table-head { display: flex; gap: 10px; align-items: center; }
+.ue-grid-scroll { overflow: auto; max-height: calc(100vh - 140px); border: 1px solid var(--ue-border); border-radius: 4px; }
+.ue-grid { border-collapse: collapse; width: max-content; min-width: 100%; }
+.ue-grid th, .ue-grid td { border-bottom: 1px solid var(--ue-border); padding: 1px 4px; text-align: left; white-space: nowrap; }
+.ue-grid thead th { position: sticky; top: 0; background: var(--background, #fff); color: var(--ue-muted); font-weight: 600; }
+.ue-row-name { font-weight: 600; }
+.ue-cell-input { font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 1px 3px; min-width: 60px; }
+.ue-cell-input:hover, .ue-cell-input:focus { border-color: var(--ue-border); outline: none; }
+.ue-cell-bad { background: color-mix(in srgb, var(--ue-error) 14%, transparent); }
+.ue-row-delete { font: inherit; color: var(--ue-muted); background: transparent; border: none; cursor: pointer; }
+.ue-row-delete:hover { color: var(--ue-error); }

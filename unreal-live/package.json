@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-live-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A running Unreal editor driven through its own Python Remote Execution.",
+  "scripts": {
+    "test": "node --test --test-force-exit remote.test.mjs handlers.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "remote.mjs", "editor/cadre_live.py", "README.md"]
+}

@@ -25,7 +25,7 @@ async function settle(runId) {
 test("status: engine tools, targets, and the Editor target as the default", async () => {
   const status = await call("status");
   assert.equal(status.engine.version, "5.7.4");
-  assert.deepEqual(status.engine.tools.sort(), ["editorCmd", "uat", "ubt"]);
+  assert.deepEqual(status.engine.tools.sort(), ["editor", "editorCmd", "insights", "uat", "ubt"]);
   assert.equal(status.defaultTarget, "GameEditor");
   assert.equal(status.platform, host);
 });

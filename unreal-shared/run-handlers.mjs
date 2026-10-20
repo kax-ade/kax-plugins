@@ -5,6 +5,7 @@
  * pass and the other way round.
  */
 import { DiagnosticParser, selectDiagnostics } from "./diagnostics.mjs";
+import { redactDeep } from "./redact.mjs";
 import { cancelRun, forEachLogLine, isActive, listRuns, readLog, readRun, runsDir, tailLog } from "./runs.mjs";
 import { fail, workspaceRoot } from "./workspace.mjs";
 
@@ -58,7 +59,9 @@ export async function runSummary(workspace, run, { tail = 0 } = {}) {
 
 export function runHandlers(kinds) {
   const params = (request) => request.body?.params ?? {};
-  return {
+  // A tool's log carries whatever the tool printed -- an editor that crashed prints the machine's
+  // and account's identifiers -- so every answer here is redacted on its way out.
+  const handlers = {
     async "run.list"(request) {
       const p = params(request);
       const dir = await runsDir(request.workspace);
@@ -103,4 +106,5 @@ export function runHandlers(kinds) {
       return { run: await cancelRun(await runsDir(request.workspace), run.id) };
     },
   };
+  return Object.fromEntries(Object.entries(handlers).map(([op, handle]) => [op, async (request) => redactDeep(await handle(request))]));
 }

@@ -1,0 +1,7 @@
+<!-- Stroked #fff, not currentColor: the host draws this through <img>, where an SVG cannot inherit
+     the tile's colour, and every tile behind a plugin icon is a dark tone. A cube leaving a box. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 3l7 4v8l-7 4-7-4V7z"/>
+  <path d="M5 7l7 4 7-4M12 11v8"/>
+  <path d="M17 21h4v-4"/>
+</svg>

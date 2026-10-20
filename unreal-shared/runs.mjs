@@ -84,7 +84,9 @@ function pidExists(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
 
-const outcomeOf = (result) => (result.cancelled ? "cancelled" : result.exitCode === 0 ? "succeeded" : "failed");
+// `finishedWork`: the runner found the run's completion marker (`doneMarker`), so the work was done
+// whatever the exit code says -- an editor that crashes in its own shutdown after a script finished.
+const outcomeOf = (result) => (result.cancelled ? "cancelled" : result.exitCode === 0 || result.finishedWork ? "succeeded" : "failed");
 
 /**
  * The run as a caller sees it. `state` is derived, never stored:
@@ -141,6 +143,7 @@ export async function readRun(dir, runId) {
     startedAt: status?.startedAt,
     finishedAt: result?.finishedAt,
     exitCode: result?.exitCode ?? undefined,
+    ...(result?.finishedWork ? { note: "The work finished; the process then exited abnormally (an editor crashing in its own shutdown), which does not undo it." } : {}),
     logBytes: size,
     command: [meta.command, ...meta.args].join(" "),
     details: meta.details ?? {},
@@ -252,7 +255,8 @@ const dropLock = (path, runId) => releaseLock(path, runId);
  * instead of queueing a duplicate behind it.
  */
 export async function startRun(workspace, options) {
-  const { kind, label, projectId, cwd, env, exclusive, details } = options;
+  const { kind, label, projectId, cwd, exclusive, details, doneMarker } = options;
+  let { env } = options;
   let { command, args, argv0, windowsVerbatimArguments } = options;
   const dir = await runsDir(workspace, { create: true });
   const id = `run-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
@@ -261,12 +265,18 @@ export async function startRun(workspace, options) {
   try {
     await mkdir(path);
     await writeFile(join(path, "output.log"), "");
-    if (typeof options.command === "function") ({ command, args, argv0, windowsVerbatimArguments } = await options.command(path));
+    if (typeof options.command === "function") {
+      const built = await options.command(path);
+      ({ command, args, argv0, windowsVerbatimArguments } = built);
+      // A tool told where to write is often told through its environment too.
+      if (built.env) env = { ...(env ?? {}), ...built.env };
+    }
     await writeJson(join(path, "meta.json"), {
       schema: 1, id, kind, label, projectId, command, args, ...(argv0 ? { argv0 } : {}), cwd, env,
       windowsVerbatimArguments: Boolean(windowsVerbatimArguments),
       createdAt: new Date().toISOString(),
       ...(lock ? { lockPath: lock } : {}),
+      ...(doneMarker ? { doneMarker } : {}),
       details: { ...(details ?? {}), ...(exclusive ? { exclusive } : {}) },
     });
     const runner = spawn(process.execPath, [RUNNER, path], { detached: true, stdio: "ignore", windowsHide: true, cwd });

@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-content-audit-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unreal content defects found through the editor's own asset registry.",
+  "scripts": {
+    "test": "node --test handlers.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "editor/audit.py", "README.md"]
+}

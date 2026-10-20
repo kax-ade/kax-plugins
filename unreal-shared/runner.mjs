@@ -90,7 +90,10 @@ function finish(result) {
   // the child. So a stop in flight counts too -- unless the child exited 0, which means it finished
   // on its own just before the stop reached it.
   const cancelled = stopSent || (stopping && result.exitCode !== 0);
-  writeJson("result.json", { ...result, ...(cancelled ? { cancelled: true } : {}), finishedAt: new Date().toISOString(), logCapped: capped });
+  // A run that says when its work is done (a file in the run's directory, written last) has done it
+  // even if the process then dies: Unreal's editor crashes in its own shutdown often enough.
+  const finishedWork = !cancelled && result.exitCode !== 0 && Boolean(meta.doneMarker) && existsSync(join(runDir, meta.doneMarker));
+  writeJson("result.json", { ...result, ...(cancelled ? { cancelled: true } : {}), ...(finishedWork ? { finishedWork: true } : {}), finishedAt: new Date().toISOString(), logCapped: capped });
   closeSync(log);
   // The exclusive lock names this run; releasing it is part of finishing, so a second run can start.
   if (meta.lockPath) {

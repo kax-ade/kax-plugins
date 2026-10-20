@@ -1,0 +1,206 @@
+{
+  "id": "cadre.unreal-insights",
+  "name": "Unreal Insights",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Unreal Insights traces (.utrace) turned into what an agent can reason about for \"why is this level slow\": frame times and hitches, the hottest functions, and a regression delta between two traces. Analysis is UnrealInsights itself, headless; captures run the project with -trace.",
+  "permissions": ["storage"],
+  "icon": {
+    "glyph": "volume",
+    "tone": "sky"
+  },
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "description": "The Unreal Engine root whose UnrealInsights analyses traces. Leave empty to use each project's EngineAssociation.",
+      "descriptions": { "zh-CN": "用其 UnrealInsights 分析追踪文件的 Unreal Engine 根目录。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-insights.service",
+      "name": "Unreal Insights",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "traces.list", "access": "read" },
+        { "name": "trace.analyze", "access": "read" },
+        { "name": "trace.summary", "access": "read" },
+        { "name": "trace.hot", "access": "read" },
+        { "name": "trace.frames", "access": "read" },
+        { "name": "trace.compare", "access": "read" },
+        { "name": "trace.capture", "access": "write" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "list_traces",
+          "method": "traces.list",
+          "access": "read",
+          "title": "Trace files",
+          "description": "List the Unreal Insights traces (.utrace) in a project, newest first, with size and whether each has been analysed. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "analyze_trace",
+          "method": "trace.analyze",
+          "access": "read",
+          "title": "Analyse a trace",
+          "description": "Analyse a .utrace with UnrealInsights, headless: it exports the thread's timer statistics and the frame scope's timings. Returns a run at once (seconds for a small trace, minutes for a large one); poll analysis_status, then read trace_summary, hot_functions, frame_times or compare_traces. A trace already analysed, unchanged, is not analysed again. Writes nothing in the project.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "file": { "type": "string", "description": "A workspace-relative .utrace path, as list_traces gives it." },
+              "thread": { "type": "string", "description": "The thread to analyse. Default GameThread; RenderThread and RHIThread are the others worth asking about." },
+              "frameTimer": { "type": "string", "description": "The timer one frame is. Default FEngineLoop::Tick." },
+              "force": { "type": "boolean", "description": "Analyse again even if an analysis exists." }
+            },
+            "required": ["file"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "analysis_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "An analysis or capture's progress",
+          "description": "The state of an analyze_trace or capture_trace run, its last lines, and any errors logged. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "tail": { "type": "integer", "minimum": 0, "maximum": 200 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "trace_summary",
+          "method": "trace.summary",
+          "access": "read",
+          "title": "A trace at a glance",
+          "description": "An analysed trace's frame times (average, p50/p95/p99, max, fps, worst hitches) and its ten hottest functions by exclusive time with their per-frame cost. Without file, the newest analysis. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "file": { "type": "string" },
+              "thread": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "hot_functions",
+          "method": "trace.hot",
+          "access": "read",
+          "title": "Hottest functions",
+          "description": "An analysed trace's timers sorted by exclusive time (time in the function itself, which is what to fix), inclusive time, or call count -- each with total, average and max ms, calls per frame and ms per frame. filter narrows by name substring. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "file": { "type": "string" },
+              "thread": { "type": "string" },
+              "sort": { "type": "string", "enum": ["exclusive", "inclusive", "count"] },
+              "filter": { "type": "string" },
+              "top": { "type": "integer", "minimum": 1, "maximum": 500 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "frame_times",
+          "method": "trace.frames",
+          "access": "read",
+          "title": "Frame times and hitches",
+          "description": "An analysed trace's frame-time distribution (the first frame, which carries startup, left out) and its hitches: frames over twice the median and over hitchMs (default 16.7), worst first, with when they happened. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "file": { "type": "string" },
+              "thread": { "type": "string" },
+              "hitchMs": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "compare_traces",
+          "method": "trace.compare",
+          "access": "read",
+          "title": "Compare two traces",
+          "description": "Baseline against candidate, both analysed: frame times side by side, and per function the change in exclusive ms per frame -- per frame, so traces of different lengths compare. regressions and improvements are functions that run every frame and changed by at least minMs and minPercent; oneOffChanges are startup, shutdown and load costs, kept apart because they are not per-frame. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "baseline": { "type": "string" },
+              "candidate": { "type": "string" },
+              "thread": { "type": "string" },
+              "minMs": { "type": "number", "minimum": 0, "description": "Default 0.05 ms per frame." },
+              "minPercent": { "type": "number", "minimum": 0, "description": "Default 10." },
+              "top": { "type": "integer", "minimum": 1, "maximum": 200 }
+            },
+            "required": ["baseline", "candidate"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "capture_trace",
+          "method": "trace.capture",
+          "access": "write",
+          "title": "Capture a trace",
+          "description": "Run the project as a game (no window, no sound) on a map for a set number of seconds with Unreal Insights tracing on, writing Saved/Profiling/Cadre/<name>.utrace. Runs the project's game code, so the editor target must be built. Returns a run at once; poll analysis_status, then analyze_trace the file. consoleCommands run at startup, e.g. \"t.MaxFPS 60\".",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "map": { "type": "string", "description": "A content path like /Game/Maps/Main. Default: the project's game default map." },
+              "seconds": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Default 10." },
+              "channels": { "type": "array", "items": { "type": "string", "enum": ["cpu", "frame", "gpu", "log", "bookmark", "counters", "loadtime", "memory", "task", "stats", "file", "net", "object", "animation"] }, "description": "Default cpu, frame, log, bookmark." },
+              "consoleCommands": { "type": "array", "items": { "type": "string" }, "maxItems": 20 },
+              "name": { "type": "string", "description": "The trace's file name, without extension." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_trace_run",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel an analysis or capture",
+          "description": "Stop a running analyze_trace or capture_trace run.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" }
+            },
+            "required": ["runId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
