@@ -1,0 +1,194 @@
+{
+  "id": "cadre.unreal-farm",
+  "name": "Unreal Farm",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Cook, package and build an Unreal Engine project on another machine of the same account. Each tool names a machineId from list_machines and forwards to that machine's Unreal Build service over the relay, so a cook runs on the build box and its log is read back here. Owner only: the other machine acts as this machine's account.",
+  "permissions": [
+    "network"
+  ],
+  "icon": {
+    "glyph": "sync",
+    "tone": "violet"
+  },
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-farm.service",
+      "name": "Unreal Farm Service",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "daemon",
+      "tools": [
+        {
+          "name": "list_machines",
+          "method": "machines",
+          "access": "read",
+          "title": "Machines this account can cook on",
+          "description": "Every machine on this account's relay, with its machineId, name and whether it is online. Use it to pick the machineId the other farm tools take. Read only. A machine listed here still needs this account to be able to read it there, or the call is refused.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "build",
+          "method": "build.start",
+          "access": "write",
+          "title": "Build on another machine",
+          "description": "Compile a target with UnrealBuildTool on the named machine. Returns that machine's run at once; the build continues there. Poll build_status with the same machineId, then read build_errors. The projectId is resolved on that machine, so it must be a project that machine can see. Owner only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string", "description": "A machineId from list_machines." },
+              "projectId": { "type": "string", "description": "A projectId as that machine's Unreal Build service names it. May be omitted when the machine has a single project." },
+              "target": { "type": "string", "description": "A target on that machine. Default: the project's Editor target." },
+              "platform": { "type": "string", "description": "Win64, Mac, Linux, ... Default: that machine's." },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
+              "mode": { "type": "string", "enum": ["build", "rebuild", "clean"], "description": "Default: build." },
+              "remoteWorkspace": { "type": "string", "description": "The checkout's directory on that machine. Default: this session's workspace path, which is right when both machines hold the same checkout at the same path. The machine must be able to read it." }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cook",
+          "method": "cook.start",
+          "access": "write",
+          "title": "Cook on another machine",
+          "description": "Cook the project's content for a platform on the named machine with RunUAT BuildCookRun -cook. Returns that machine's run at once; a cook can take a long time. Poll build_status with the same machineId, then read build_errors (cook errors carry the asset path). Owner only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string", "description": "A machineId from list_machines." },
+              "projectId": { "type": "string" },
+              "platform": { "type": "string", "description": "Win64, Mac, Linux, Android, ... Default: that machine's." },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
+              "maps": { "type": "array", "items": { "type": "string" }, "description": "Cook only these maps. Default: the project's packaging settings." },
+              "iterative": { "type": "boolean", "description": "Cook only what changed since the last cook on that machine." },
+              "remoteWorkspace": { "type": "string", "description": "The checkout's directory on that machine. See build." }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "package",
+          "method": "package.start",
+          "access": "write",
+          "title": "Package on another machine",
+          "description": "Build, cook, stage, pak and archive the game on the named machine with RunUAT BuildCookRun. Returns that machine's run at once. The archive is written inside that machine's workspace (default <project>/Saved/CadrePackages/<Platform>-<Configuration>). Poll build_status, then read build_errors. Owner only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string", "description": "A machineId from list_machines." },
+              "projectId": { "type": "string" },
+              "platform": { "type": "string" },
+              "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
+              "maps": { "type": "array", "items": { "type": "string" } },
+              "archiveDirectory": { "type": "string", "description": "Where to archive, on that machine. Default: inside the project's Saved folder." },
+              "shipping": { "type": "boolean", "description": "Strip the archive for shipping. Default: true." },
+              "iterative": { "type": "boolean" },
+              "remoteWorkspace": { "type": "string", "description": "The checkout's directory on that machine. See build." }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_runs",
+          "method": "run.list",
+          "access": "read",
+          "title": "Runs on another machine",
+          "description": "The build, cook and package runs the named machine remembers for a project, newest first. Read only. Use it to find a runId you did not start, or to see what is running there now.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string" },
+              "projectId": { "type": "string", "description": "Omit for every project on that machine." },
+              "limit": { "type": "number", "description": "Default: 20." },
+              "remoteWorkspace": { "type": "string" }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "Status of a run on another machine",
+          "description": "One run on the named machine: state, exit code, the current phase, and the counts of errors and warnings. Read only. Poll it every 20-60 seconds while the run is running; a run that is no longer running has its final state here.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string" },
+              "runId": { "type": "string", "description": "A runId from build, cook, package or list_runs." },
+              "projectId": { "type": "string" },
+              "tail": { "type": "number", "description": "Lines of log to include. Default: the service's own." },
+              "remoteWorkspace": { "type": "string" }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_errors",
+          "method": "run.errors",
+          "access": "read",
+          "title": "Errors of a run on another machine",
+          "description": "The errors and warnings a run on the named machine produced, each with its file, line and column where it has them. Read only. Call it after build_status says the run is no longer running, or while it is to watch a failing build.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string" },
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "severity": { "type": "string", "enum": ["error", "warning", "all"], "description": "Default: all." },
+              "origin": { "type": "string", "description": "Only diagnostics from this origin, e.g. UBT or UAT." },
+              "limit": { "type": "number" },
+              "remoteWorkspace": { "type": "string" }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "build_log",
+          "method": "run.log",
+          "access": "read",
+          "title": "Log of a run on another machine",
+          "description": "A page of a run's log from the named machine, with a cursor to ask for the next page. Read only. Use build_errors instead when you want the failures rather than the raw text.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string" },
+              "runId": { "type": "string" },
+              "cursor": { "type": "number", "description": "The cursor the previous page returned. Omit for the start." },
+              "maxBytes": { "type": "number", "description": "Upper bound on this page. Default: the service's own." },
+              "remoteWorkspace": { "type": "string" }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_build",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel a run on another machine",
+          "description": "Stop a running build, cook or package on the named machine. Owner only. The run stops and keeps the log it produced; it is not removed from the list.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "machineId": { "type": "string" },
+              "runId": { "type": "string" },
+              "remoteWorkspace": { "type": "string" }
+            },
+            "required": ["machineId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
