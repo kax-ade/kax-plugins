@@ -1,0 +1,10 @@
+<!-- Stroked #fff, not currentColor: the host draws this through <img>, where an SVG cannot inherit
+     the tile's colour, and every tile behind a plugin icon is a dark tone. Two stacked build boxes,
+     with an arrow reaching across to them. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="11" y="3" width="10" height="7" rx="1.5"/>
+  <rect x="11" y="14" width="10" height="7" rx="1.5"/>
+  <path d="M14 6.5h.01M14 17.5h.01"/>
+  <path d="M3 12h5"/>
+  <path d="m6 9 3 3-3 3"/>
+</svg>
