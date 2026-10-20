@@ -16,6 +16,18 @@ source = os.path.normcase(os.path.abspath(params["file"]))
 registry = unreal.AssetRegistryHelpers.get_asset_registry()
 registry.search_all_assets(True)
 content_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+# The project's own content roots: /Game, and each of the project's own plugins (the service names
+# them); an engine or installed plugin's DataTable is not this project's to resave.
+ROOTS = {"Game": content_dir}
+ROOTS.update(params.get("mounts") or {})
+
+
+def root_of(package):
+    """(mount content folder, path under it) for a package in the project's own content, else None."""
+    parts = package.strip("/").split("/", 1)
+    if len(parts) == 2 and parts[0] in ROOTS:
+        return ROOTS[parts[0]], parts[1]
+    return None
 
 
 def sources_of(asset):
@@ -30,15 +42,15 @@ def sources_of(asset):
     found = []
     package = str(asset.package_name)
     # The editor stores the source relative to the asset's own folder: /Game/Data/DT_X imported
-    # from Content/Data/DT_X.csv records "DT_X.csv". Only the project's /Game content is resolved.
-    package_dir = os.path.join(content_dir, os.path.dirname(package[len("/Game/"):])) if package.startswith("/Game/") else None
+    # from Content/Data/DT_X.csv records "DT_X.csv".
+    root, rest = root_of(package)
+    package_dir = os.path.join(root, os.path.dirname(rest))
     for entry in entries:
         rel = entry.get("RelativeFilename") or ""
         if os.path.isabs(rel):
             candidates = [rel]
         else:
-            candidates = [os.path.join(package_dir, rel)] if package_dir else []
-            candidates.append(os.path.join(content_dir, rel))
+            candidates = [os.path.join(package_dir, rel), os.path.join(root, rel)]
         for c in candidates:
             if c and os.path.exists(c):
                 found.append(os.path.normcase(os.path.abspath(c)))
@@ -48,9 +60,9 @@ def sources_of(asset):
 
 tables = []
 for asset in registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engine", "DataTable"), True):
-    # Only the project's own content: an engine or plugin DataTable is not this project's to resave,
-    # and its import path is not this script's to look up.
-    if not str(asset.package_name).startswith("/Game/"):
+    # Only the project's own content: an engine or installed plugin's DataTable is not this project's
+    # to resave, and its import path is not this script's to look up.
+    if root_of(str(asset.package_name)) is None:
         continue
     if source not in sources_of(asset):
         continue

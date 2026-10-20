@@ -169,4 +169,8 @@ test("a log line longer than a page, in multi-byte characters, reads back whole 
   assert.ok(!text.includes("�"), "no character split across pages");
   assert.match(text, /^first line\n/);
   assert.match(text, /last line\n$/);
+  // The last page, inside one line longer than a page: it starts at a whole character.
+  await writeFile(log, `x\n${"日".repeat(30000)}`);
+  const tail = await call("log.read", {});
+  assert.ok(tail.lines.length > 0 && !tail.lines.join("").includes("�"), "the tail starts at a whole character");
 });

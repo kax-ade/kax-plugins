@@ -16,6 +16,7 @@ test("the identifiers a crash report or log carries are replaced, in every form 
   // A game's own data is not Epic's to hide.
   assert.equal(redact("AccountId=42 Login id"), "AccountId=42 Login id");
   assert.deepEqual(redactDeep({ a: ["LoginId=1"], b: { c: "MachineId: 2" }, n: 3 }), { a: ["LoginId=<redacted>"], b: { c: "MachineId: <redacted>" }, n: 3 });
+  assert.deepEqual(redactDeep({ MachineId: "secret", nested: { epicAccountId: 7 } }), { MachineId: "<redacted>", nested: { epicAccountId: "<redacted>" } }, "a key that is one");
 });
 
 test("the run tools never hand out an identifier a tool printed", async () => {

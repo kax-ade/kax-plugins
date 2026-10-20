@@ -24,12 +24,14 @@ export function redact(text) {
   });
 }
 
-/** Every string in `value` (arrays and plain objects, recursively) redacted. */
+const KEY = new RegExp(`^(?:${KEYS})$`, "i");
+
+/** Every string in `value` (arrays and plain objects, recursively) redacted, and the value of any key that is one. */
 export function redactDeep(value) {
   if (typeof value === "string") return redact(value);
   if (Array.isArray(value)) return value.map(redactDeep);
   if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, KEY.test(k) && v !== null && v !== undefined ? "<redacted>" : redactDeep(v)]));
   }
   return value;
 }

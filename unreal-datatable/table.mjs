@@ -97,7 +97,7 @@ export function checkCell(field, value, enums) {
     const n = BigInt(text.trim().replace(/^\+/, ""));
     const [lo, hi] = INT_RANGES[type];
     if (n < lo || n > hi) return `${n} is outside ${type}`;
-    return clampProblem(field, Number(n));
+    return clampProblem(field, n);
   }
   if (type === "float" || type === "double") {
     if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text.trim())) return `"${text}" is not a number (${type})`;
@@ -120,11 +120,18 @@ export function checkCell(field, value, enums) {
   return undefined;
 }
 
+/** `n` against the field's ClampMin/ClampMax -- in BigInt when both are whole numbers, so int64 stays exact. */
 function clampProblem(field, n) {
-  const min = field.meta?.ClampMin !== undefined ? Number(field.meta.ClampMin) : undefined;
-  const max = field.meta?.ClampMax !== undefined ? Number(field.meta.ClampMax) : undefined;
-  if (min !== undefined && Number.isFinite(min) && n < min) return `${n} is below ClampMin ${min}`;
-  if (max !== undefined && Number.isFinite(max) && n > max) return `${n} is above ClampMax ${max}`;
+  const bound = (text) => {
+    if (text === undefined) return undefined;
+    if (typeof n === "bigint") return /^[+-]?\d+$/.test(String(text).trim()) ? BigInt(String(text).trim().replace(/^\+/, "")) : undefined;
+    const value = Number(text);
+    return Number.isFinite(value) ? value : undefined;
+  };
+  const min = bound(field.meta?.ClampMin);
+  const max = bound(field.meta?.ClampMax);
+  if (min !== undefined && n < min) return `${n} is below ClampMin ${min}`;
+  if (max !== undefined && n > max) return `${n} is above ClampMax ${max}`;
   return undefined;
 }
 

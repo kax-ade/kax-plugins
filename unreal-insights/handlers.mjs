@@ -102,7 +102,8 @@ async function analysisFor(request, file, thread = "GameThread", frameTimer = "F
     const projectId = params(request).projectId;
     const project = projectId !== undefined ? await resolveProject(request.workspace, projectId) : undefined;
     const run = (await listRuns(await runsDir(request.workspace), { kind: "trace-analysis" }))
-      .find((r) => r.state === "succeeded" && r.details.thread === thread && (!project || r.projectId === project.id));
+      .find((r) => r.state === "succeeded" && r.details.thread === thread && (r.details.frameTimer ?? "FEngineLoop::Tick") === frameTimer
+        && (!project || r.projectId === project.id));
     if (!run) fail("NOT_ANALYZED", "No trace has been analysed yet. Call unreal_insights__analyze_trace with a file from unreal_insights__list_traces.");
     return readAnalysis(request, run);
   }

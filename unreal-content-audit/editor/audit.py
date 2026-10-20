@@ -91,7 +91,10 @@ if "textures" in CHECKS:
         elif cls in ("Texture2DArray", "VolumeTexture"):
             layers_known = m.group(3) is not None
             layers = int(m.group(3)) if layers_known else 1
-        bytes_ = int(w * h * layers * (bpp or 32) / 8 * (4 / 3 if mips else 1))
+        # A full mip chain adds a third for a 2D surface (each mip a quarter of the last), but a seventh
+        # for a volume, whose mips halve in depth too (each an eighth).
+        chain = (8 / 7 if cls == "VolumeTexture" else 4 / 3) if mips else 1
+        bytes_ = int(w * h * layers * (bpp or 32) / 8 * chain)
         problems = []
         if max(w, h) > MAX_TEXTURE:
             problems.append("larger than %d" % MAX_TEXTURE)

@@ -132,16 +132,22 @@ async function editorLogEnd(request, logPath) {
  */
 async function readEditorLog(request, logPath, cursor) {
   const { root, real } = await editorLogPath(request, logPath);
-  const size = (await stat(real)).size;
-  let from = !Number.isInteger(cursor) || cursor < 0 ? Math.max(0, size - LOG_PAGE) : cursor > size ? 0 : cursor;
   const handle = await open(real, "r");
   try {
+    // The size of the file this handle reads, not of whatever the name pointed at a moment before.
+    const size = (await handle.stat()).size;
+    let from = !Number.isInteger(cursor) || cursor < 0 ? Math.max(0, size - LOG_PAGE) : cursor > size ? 0 : cursor;
     const length = Math.min(LOG_PAGE, size - from);
     const bytes = Buffer.alloc(length);
     const { bytesRead } = await handle.read(bytes, 0, length, from);
     let start = 0;
-    // A tail page starts after its first line break: the line before it is cut.
-    if (!Number.isInteger(cursor) && from > 0) start = Math.min(bytesRead, bytes.indexOf(0x0a) + 1);
+    if (!Number.isInteger(cursor) && from > 0) {
+      // A tail page starts after its first line break, the line before it being cut -- or, inside one
+      // line longer than the page, at the first whole character.
+      const firstBreak = bytes.indexOf(0x0a);
+      if (firstBreak !== -1 && firstBreak < bytesRead) start = firstBreak + 1;
+      else while (start < bytesRead && (bytes[start] & 0xc0) === 0x80) start += 1;
+    }
     let end = bytesRead;
     const more = from + bytesRead < size;
     if (more) {

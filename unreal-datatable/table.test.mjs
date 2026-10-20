@@ -168,6 +168,9 @@ test("reimport_table: refuses a file with problems, else starts the editor's rei
   assert.ok(meta.args.some((a) => /reimport\.py/.test(a)));
   const input = JSON.parse(await readFile(meta.env.CADRE_UE_IN, "utf8"));
   assert.match(input.file, /DT_Items\.csv$/);
+  // The project's own plugins are its content too: the fixture's Tools plugin, mounted at /Tools.
+  assert.deepEqual(Object.keys(input.mounts), ["Tools"]);
+  assert.match(input.mounts.Tools, /[\\/]Game[\\/]Plugins[\\/]Tools[\\/]Content$/);
 });
 
 test("review fixes: concurrent edits all land, int64 bounds, string defaults, no struct, lossy JSON", async () => {
@@ -197,4 +200,10 @@ test("review fixes: concurrent edits all land, int64 bounds, string defaults, no
   await writeFile(join(fx.workspace, "Game/Content/Data/DT_Big.json"), json);
   await assert.rejects(call("rows.update", { file: "Game/Content/Data/DT_Big.json", name: "Big", cells: { Price: 1 }, struct: "ProbeItemRow", allowProblems: true }), (e) => e.code === "LOSSY_JSON");
   assert.equal(await readFile(join(fx.workspace, "Game/Content/Data/DT_Big.json"), "utf8"), json, "untouched");
+});
+
+test("an int64 clamp is compared exactly", () => {
+  const field = { type: "int64", meta: { ClampMax: "9007199254740992" } };
+  assert.equal(checkCell(field, "9007199254740992"), undefined);
+  assert.match(checkCell(field, "9007199254740993"), /above ClampMax/);
 });

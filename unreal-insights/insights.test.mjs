@@ -140,4 +140,7 @@ test("an analysis is of one frame timer, and a comparison needs frames on both s
   await assert.rejects(call("trace.summary", { file }), (e) => e.code === "NOT_ANALYZED");
   assert.equal((await call("trace.summary", { file, frameTimer: "MyGame::Frame" })).frames.frames, 0);
   await assert.rejects(call("trace.compare", { baseline: file, candidate: file, frameTimer: "MyGame::Frame" }), (e) => e.code === "NO_FRAMES");
+  // Without a file, the newest analysis of the asked-for frame timer -- not the newest of any.
+  assert.equal((await call("trace.summary", { frameTimer: "MyGame::Frame" })).file, file);
+  assert.notEqual((await call("trace.summary", {})).file, file);
 });

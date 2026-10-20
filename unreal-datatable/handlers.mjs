@@ -10,10 +10,11 @@
  */
 import { randomBytes } from "node:crypto";
 import { rename, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readScriptOutput, startEditorScript } from "../unreal-shared/editor-script.mjs";
 import { resolveEngine } from "../unreal-shared/engine.mjs";
+import { localPluginFiles } from "../unreal-shared/project.mjs";
 import { runHandlers } from "../unreal-shared/run-handlers.mjs";
 import { listRuns, runsDir } from "../unreal-shared/runs.mjs";
 import { fail, fencedPath, readText, resolveProject, SKIP_DIRS, toWorkspaceRelative, walk } from "../unreal-shared/workspace.mjs";
@@ -292,7 +293,10 @@ export const handlers = {
     const engine = await resolveEngine(project, request.body?.config ?? {});
     const run = await startEditorScript(request.workspace, {
       project, engine, kind: "reimport", label: `Reimport ${toWorkspaceRelative(project.root, path)}`,
-      script: REIMPORT_SCRIPT, input: { file: path }, details: { file: toWorkspaceRelative(project.root, path) },
+      // The project's own plugins' content is the project's too: each mount with its Content/ folder.
+      script: REIMPORT_SCRIPT,
+      input: { file: path, mounts: Object.fromEntries((await localPluginFiles(project)).map((f) => [basename(f, ".uplugin"), join(dirname(f), "Content")])) },
+      details: { file: toWorkspaceRelative(project.root, path) },
     });
     return { run, next: `Poll unreal_datatable__reimport_status with runId ${run.id}; it lists the DataTable assets refilled.` };
   },
@@ -308,7 +312,7 @@ export const handlers = {
     const failed = output.tables.filter((t) => !t.filled || !t.saved);
     return { run, ok: failed.length === 0, tables: output.tables,
       ...(failed.length ? { note: `${failed.map((t) => t.path).join(", ")} ${failed.length === 1 ? "was" : "were"} not ${failed.some((t) => !t.filled) ? "refilled" : "saved"} -- a package that is read-only or checked in may need checking out first.` } : {}),
-      ...(output.tables.length === 0 ? { note: "No DataTable asset in /Game was imported from this file. Import it once in the editor (as a DataTable of its row struct), then reimports find it." } : {}) };
+      ...(output.tables.length === 0 ? { note: "No DataTable asset in the project's content was imported from this file. Import it once in the editor (as a DataTable of its row struct), then reimports find it." } : {}) };
   },
 
   ...runHandlers(KINDS),

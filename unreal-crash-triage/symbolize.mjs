@@ -68,13 +68,18 @@ export async function symbolizeCrash(crash, { symbolizer, which = "project", run
   const requests = [];
   const stamps = new Map();
   const realRoots = await Promise.all(roots.filter(Boolean).map((r) => realpath(r).catch(() => undefined)));
+  // The real path, when it is inside a root: the one opened from here on, so what was checked is
+  // what is read -- not a name that could resolve somewhere else by the time it is opened.
   const allowed = async (path) => {
     const real = await realpath(path).catch(() => undefined);
-    return real !== undefined && realRoots.some((r) => r && inside(r, real));
+    return real !== undefined && realRoots.some((r) => r && inside(r, real)) ? real : undefined;
   };
+  const realOf = new Map();
   for (const frame of wanted) {
     if (!stamps.has(frame.path)) {
-      stamps.set(frame.path, !existsSync(frame.path) ? null : (await allowed(frame.path)) ? await peTimestamp(frame.path) : "outside");
+      const real = existsSync(frame.path) ? await allowed(frame.path) : undefined;
+      if (real) realOf.set(frame.path, real);
+      stamps.set(frame.path, !existsSync(frame.path) ? null : real ? await peTimestamp(real) : "outside");
     }
     const onDisk = stamps.get(frame.path);
     if (onDisk === null) { frame.symbols = "binary not found"; continue; }
@@ -91,7 +96,7 @@ export async function symbolizeCrash(crash, { symbolizer, which = "project", run
     if (!symbolizer) { frame.symbols = "no llvm-symbolizer found; set the plugin's Symbolizer path"; continue; }
     requests.push(frame);
   }
-  const answers = await run(symbolizer, requests.map((f) => ({ obj: f.path, offset: f.offset })));
+  const answers = await run(symbolizer, requests.map((f) => ({ obj: realOf.get(f.path) ?? f.path, offset: f.offset })));
   requests.forEach((frame, i) => {
     const answer = answers[i];
     if (!answer) { frame.symbols = frame.origin === "engine" ? "noSymbols" : "no symbols for this address (is the .pdb beside the binary?)"; return; }

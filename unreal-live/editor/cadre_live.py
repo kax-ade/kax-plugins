@@ -262,18 +262,39 @@ def op_set(args):
         except Exception:
             raise Refusal("%s has no property %s" % (target.get_name(), name))
         updates.append((target, name, to_property_value(current, value, name)))
-    if location is not None:
-        actor.set_actor_location(location, False, False)
-    if rotation is not None:
-        actor.set_actor_rotation(rotation, False)
-    if scale is not None:
-        actor.set_actor_scale3d(scale)
-    if "label" in args:
-        actor.set_actor_label(str(args["label"]))
+    # A setter can still refuse (a read-only property, a move the actor's mobility forbids): what was
+    # applied before it is put back, so the call changes everything or nothing.
+    undo = []
     changed = {}
-    for target, name, converted in updates:
-        target.set_editor_property(name, converted)
-        changed[name] = to_json(target.get_editor_property(name))
+    try:
+        if location is not None:
+            undo.append(lambda old=actor.get_actor_location(): actor.set_actor_location(old, False, False))
+            if not actor.set_actor_location(location, False, False):
+                raise Refusal("the editor did not move %s" % actor.get_actor_label())
+        if rotation is not None:
+            undo.append(lambda old=actor.get_actor_rotation(): actor.set_actor_rotation(old, False))
+            if not actor.set_actor_rotation(rotation, False):
+                raise Refusal("the editor did not rotate %s" % actor.get_actor_label())
+        if scale is not None:
+            undo.append(lambda old=actor.get_actor_scale3d(): actor.set_actor_scale3d(old))
+            actor.set_actor_scale3d(scale)
+        if "label" in args:
+            undo.append(lambda old=actor.get_actor_label(): actor.set_actor_label(old))
+            actor.set_actor_label(str(args["label"]))
+        for target, name, converted in updates:
+            undo.append(lambda t=target, n=name, old=target.get_editor_property(name): t.set_editor_property(n, old))
+            try:
+                target.set_editor_property(name, converted)
+            except Exception as e:
+                raise Refusal("%s cannot be set: %s" % (name, e))
+            changed[name] = to_json(target.get_editor_property(name))
+    except Exception:
+        for restore in reversed(undo):
+            try:
+                restore()
+            except Exception:
+                pass
+        raise
     out = describe(actor)
     if changed:
         out["changed"] = changed
