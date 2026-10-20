@@ -1,9 +1,11 @@
 # gear-cadre-plugins
 
 The official CADRE plugins: `cadre.asset-studio`, `cadre.3d-previewer`, `cadre.ui-studio`,
-`cadre.godot-play`, `cadre.desktop-pet`, `cadre.zero-theme`, and the Gear Zero plugins
-(`cadre.gear-zero-sync`, `cadre.gear-zero-assets`, `cadre.gear-zero-help`), plus the shared frame
-runtime (`frame-runtime/`) and Gear Zero capture code (`gear-zero-shared/`) they build against.
+`cadre.godot-play`, `cadre.desktop-pet`, `cadre.zero-theme`, the Gear Zero plugins
+(`cadre.gear-zero-sync`, `cadre.gear-zero-assets`, `cadre.gear-zero-help`), and the Unreal Engine
+plugins (`cadre.unreal-project`, `cadre.unreal-build`, `cadre.unreal-test`), plus the shared frame
+runtime (`frame-runtime/`), Gear Zero capture code (`gear-zero-shared/`) and Unreal code
+(`unreal-shared/`) they build against.
 
 History up to the split was carried over from `plugins/` in
 [AlayaGear/gear-cadre](https://github.com/AlayaGear/gear-cadre) with `git subtree split`.

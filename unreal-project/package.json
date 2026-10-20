@@ -1,0 +1,20 @@
+{
+  "name": "@cadre/unreal-project-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An Unreal Engine project's targets, modules, plugins and config, for agents and the Summary panel.",
+  "exports": {
+    "./browser": "./browser.ts"
+  },
+  "scripts": {
+    "test": "node --test handlers.test.mjs ../unreal-shared/diagnostics.test.mjs ../unreal-shared/parsers.test.mjs ../unreal-shared/runs.test.mjs ../unreal-shared/environment.test.mjs ../unreal-shared/tool-names.test.mjs && node --import tsx --test view.test.ts"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "browser.ts", "view.ts", "skills", "README.md"],
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

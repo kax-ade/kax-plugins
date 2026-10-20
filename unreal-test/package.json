@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/unreal-test-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless Unreal automation test runs with per-test results.",
+  "scripts": {
+    "test": "node --test handlers.test.mjs results.test.mjs"
+  },
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "results.mjs", "prompts", "README.md"]
+}

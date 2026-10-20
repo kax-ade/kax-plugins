@@ -1,0 +1,8 @@
+Log file: C:\Users\dev\AppData\Local\UnrealBuildTool\Log.txt
+Using 'git status' to determine working set for adaptive non-unity build (D:\Projects).
+Invalidating makefile for CadreProbeEditor (DefaultEngine.ini modified)
+No valid Visual C++ toolchain was found (minimum version 14.38.33130, preferred version 14.44.35207). Please download and install Visual Studio 2022 17.8 or later and verify that the "MSVC v143 - VS 2022 C++ x64/x86 build tools (v14.44-17.14)" component is selected in the Visual Studio 2022 installation options.
+Visual Studio 2022 x64 must be installed in order to build this target.
+
+Result: Failed (OtherCompilationError)
+Total execution time: 0.58 seconds

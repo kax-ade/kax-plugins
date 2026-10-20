@@ -1,0 +1,185 @@
+{
+  "id": "cadre.unreal-project",
+  "name": "Unreal Project",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "An Unreal Engine project's ground truth for agents and people: its targets, modules and their dependencies, plugins and config, read from .uproject, Build.cs, .uplugin and .ini files and checked against the engine it builds with. No editor required.",
+  "permissions": [
+    "panel"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "sky"
+  },
+  "skills": [
+    { "name": "unreal-cpp" }
+  ],
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "placeholder": "C:\\Program Files\\Epic Games\\UE_5.7",
+      "description": "The Unreal Engine root (the folder holding Engine/) to use for every project. Leave empty to use the engine each project's EngineAssociation names.",
+      "descriptions": { "zh-CN": "所有项目使用的 Unreal Engine 根目录（包含 Engine/ 的文件夹）。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "panelSection",
+      "id": "cadre.unreal-project.summary",
+      "title": "Unreal Project",
+      "panel": "summary",
+      "sizeHint": "compact",
+      "scope": { "min": "session", "max": "session" },
+      "entry": "frame/unreal-project.summary.html",
+      "icon": { "glyph": "library", "tone": "sky" }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.unreal-project.service",
+      "name": "Unreal Project",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "status", "access": "read" },
+        { "name": "project.list", "access": "read" },
+        { "name": "project.summary", "access": "read" },
+        { "name": "target.list", "access": "read" },
+        { "name": "module.list", "access": "read" },
+        { "name": "module.dependencies", "access": "read" },
+        { "name": "module.find", "access": "read" },
+        { "name": "plugin.list", "access": "read" },
+        { "name": "config.get", "access": "read" }
+      ],
+      "tools": [
+        {
+          "name": "engines",
+          "method": "status",
+          "access": "read",
+          "title": "Unreal engines on this machine",
+          "description": "List the Unreal Engine installations on this machine (launcher installs and registered source builds) with their versions and which tools each has (UnrealBuildTool, AutomationTool, UnrealEditor-Cmd, UnrealInsights). Read only.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "list_projects",
+          "method": "project.list",
+          "access": "read",
+          "title": "Unreal projects in this workspace",
+          "description": "List the Unreal projects (.uproject files) in this chat's workspace, each with the projectId every other Unreal tool takes, its modules, and the engine it resolves to. Call this first. Read only.",
+          "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+          "name": "project_summary",
+          "method": "project.summary",
+          "access": "read",
+          "title": "An Unreal project at a glance",
+          "description": "One project's engine, targets, modules, and which plugins it enables, disables, owns, or references but cannot find. Read only. projectId may be omitted when the workspace has a single project.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string", "description": "A projectId from list_projects (the .uproject's workspace-relative path)." } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_targets",
+          "method": "target.list",
+          "access": "read",
+          "title": "Build targets",
+          "description": "List a project's build targets (Source/*.Target.cs): name, type (Game, Editor, Client, Server, Program) and the modules each adds. The target names are what unreal_build__build takes. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string" } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_modules",
+          "method": "module.list",
+          "access": "read",
+          "title": "Code modules",
+          "description": "List the C++ modules of a project and of its own plugins (every Build.cs under Source/ and Plugins/), with the owner, the type and loading phase the descriptor declares, and how many dependencies each list holds. A module with a Build.cs that the .uproject/.uplugin does not declare is marked undeclared. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "owner": { "type": "string", "description": "Only modules owned by this: \"project\" or a project plugin's name." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "module_dependencies",
+          "method": "module.dependencies",
+          "access": "read",
+          "title": "A module's dependencies, checked",
+          "description": "Read one module's Build.cs: every Public/Private/DynamicallyLoaded dependency with its line, the if-conditions it sits under, and where it resolves (project, project plugin, engine, engine plugin, or missing), plus which project modules depend on it. 'problems' lists what UBT would reject before you spend a build on it: a module that does not exist, a name with the wrong case, a module whose engine plugin is not enabled. Use it before and after editing a Build.cs. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "module": { "type": "string", "description": "The module's name, as list_modules gives it." },
+              "transitive": { "type": "boolean", "description": "Also list the project modules it reaches through its public and private dependencies." }
+            },
+            "required": ["module"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "find_module",
+          "method": "module.find",
+          "access": "read",
+          "title": "Find a module by name",
+          "description": "Look up a module name in this project and in the engine it builds with: where it is, which engine plugin provides it and whether that plugin is enabled for the project, and similar names when it does not exist. Check a name here before adding it to PublicDependencyModuleNames or PrivateDependencyModuleNames. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "name": { "type": "string", "description": "A module name, or part of one." }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_plugins",
+          "method": "plugin.list",
+          "access": "read",
+          "title": "Plugins",
+          "description": "List the plugins a project has (Plugins/**/*.uplugin) and the ones its .uproject enables or disables, resolved against the engine: location project, engine, engine-marketplace or missing. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "filter": { "type": "string", "enum": ["all", "project", "referenced", "problems"], "description": "problems: plugins that do not parse, or are enabled but installed nowhere." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "config_get",
+          "method": "config.get",
+          "access": "read",
+          "title": "Read project config",
+          "description": "Read a config value the way the engine layers it: Base.ini, Base<Category>.ini, the project's Default<Category>.ini and (with platform) the platform files, applying +, -, . and ! operators. With a key, returns its effective values and the history of which file and line set each. With only a section, every key in it. With neither, the sections (search filters them). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "category": { "type": "string", "description": "Engine (default), Game, Input, Editor, Scalability, DeviceProfiles, ..." },
+              "section": { "type": "string", "description": "e.g. /Script/EngineSettings.GameMapsSettings" },
+              "key": { "type": "string" },
+              "platform": { "type": "string", "description": "Also apply this platform's layers: Windows, Mac, Linux, Android, IOS." },
+              "search": { "type": "string", "description": "Without a section: only sections whose name contains this." }
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

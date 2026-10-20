@@ -1,0 +1,166 @@
+{
+  "id": "cadre.unreal-test",
+  "name": "Unreal Test",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Run an Unreal Engine project's automation tests headlessly with UnrealEditor-Cmd and read the results per test: pass or fail, with the failure's message, file and line.",
+  "permissions": [
+    "storage"
+  ],
+  "icon": {
+    "glyph": "play",
+    "tone": "emerald"
+  },
+  "prompts": [
+    {
+      "name": "test-and-fix",
+      "title": "Test and fix",
+      "description": "Run the project's automation tests and fix the failures, rebuilding as needed.",
+      "argumentHint": "[test filter]"
+    }
+  ],
+  "settings": [
+    {
+      "key": "enginePath",
+      "kind": "text",
+      "label": "Engine path",
+      "labels": { "zh-CN": "引擎路径" },
+      "placeholder": "C:\\Program Files\\Epic Games\\UE_5.7",
+      "description": "The Unreal Engine root (the folder holding Engine/) to run tests with. Leave empty to use the engine each project's EngineAssociation names.",
+      "descriptions": { "zh-CN": "运行测试使用的 Unreal Engine 根目录（包含 Engine/ 的文件夹）。留空则使用各项目 EngineAssociation 指定的引擎。" }
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.unreal-test.service",
+      "name": "Unreal Test",
+      "scope": { "min": "project", "max": "session" },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        { "name": "status", "access": "read" },
+        { "name": "tests.run", "access": "write" },
+        { "name": "tests.results", "access": "read" },
+        { "name": "tests.list", "access": "read" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "test_info",
+          "method": "status",
+          "access": "read",
+          "title": "Can tests run",
+          "description": "Whether a project's tests can run here: its engine, whether UnrealEditor-Cmd exists, whether the editor target is built, and the test run in progress if there is one. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "projectId": { "type": "string", "description": "A projectId from unreal_project__list_projects; may be omitted with a single project." } },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "run_tests",
+          "method": "tests.run",
+          "access": "write",
+          "title": "Run automation tests",
+          "description": "Run automation tests whose names start with filter in a headless editor (UnrealEditor-Cmd -nullrhi -unattended, Automation RunTests). Returns a run at once; poll test_status every 15-30 seconds, then read last_run for each test's result. The editor target must be built first (unreal_build__build). With listOnly, the editor lists every test instead (then read list_tests). One heavy run per project at a time.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "filter": { "type": "string", "description": "Test name prefix, e.g. MyGame or Project.Functional; join several with +. Default: the project's name." },
+              "listOnly": { "type": "boolean", "description": "List the tests instead of running them." },
+              "timeoutMinutes": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Stop the editor after this long." }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "test_status",
+          "method": "run.status",
+          "access": "read",
+          "title": "A test run's progress",
+          "description": "The state of a test run, the tests passed and failed so far, and once it has finished a verdict (passed, failed, no tests ran). The process can succeed while tests fail: read verdict, not the run state. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "tail": { "type": "integer", "minimum": 0, "maximum": 200 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "last_run",
+          "method": "tests.results",
+          "access": "read",
+          "title": "Test results",
+          "description": "Each test of a test run (the newest by default) with its state and, for a failure, the error message, source file and line the test reported. Failures first. From the editor's report, or from its log when the editor stopped before writing one (then editorErrors says why). Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "projectId": { "type": "string" },
+              "only": { "type": "string", "enum": ["all", "failed", "passed"], "description": "Default: all." },
+              "filter": { "type": "string", "description": "Only tests whose name contains this." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_tests",
+          "method": "tests.list",
+          "access": "read",
+          "title": "Available tests",
+          "description": "The automation test names the newest successful listOnly run found. If tests have not been listed yet, call run_tests with listOnly: true and wait for it. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string" },
+              "filter": { "type": "string", "description": "Only names containing this." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 2000 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "test_log",
+          "method": "run.log",
+          "access": "read",
+          "title": "Page through a test run's log",
+          "description": "Raw editor output of a test run from a byte cursor, ending on a line boundary. Pass back the returned cursor to read on. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "runId": { "type": "string" },
+              "cursor": { "type": "integer", "minimum": 0 },
+              "maxBytes": { "type": "integer", "minimum": 1024, "maximum": 1048576 }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_tests",
+          "method": "run.cancel",
+          "access": "write",
+          "title": "Cancel a test run",
+          "description": "Stop a running test run and the editor it started.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "runId": { "type": "string" } },
+            "required": ["runId"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+﻿{
+	"devices": [
+		{
+			"deviceName": "BUILD-PC",
+			"instance": "BBC3A9D240B4D55073099987BBBCCFAB",
+			"instanceName": "BUILD-PC-55488",
+			"platform": "WindowsEditor",
+			"oSVersion": "Windows 11 (25H2) [10.0.26200.9457] ",
+			"model": "Default",
+			"gPU": "GPU",
+			"cPUModel": "CPU",
+			"rAMInGB": 94,
+			"renderMode": "SM6",
+			"rHI": "",
+			"appInstanceLog": ""
+		}
+	],
+	"reportCreatedOn": "2026.10.19-18.33.40",
+	"succeeded": 1,
+	"succeededWithWarnings": 0,
+	"failed": 1,
+	"notRun": 0,
+	"inProcess": 0,
+	"totalDuration": 0.032207898795604706,
+	"comparisonExported": false,
+	"comparisonExportDirectory": "",
+	"tests": [
+		{
+			"testDisplayName": "AddPasses",
+			"fullTestPath": "CadreProbe.Math.AddPasses",
+			"tags": [],
+			"state": "Success",
+			"deviceInstance": [
+				"BBC3A9D240B4D55073099987BBBCCFAB"
+			],
+			"duration": 0.008299700915813446,
+			"dateTime": "2026.10.19-18.33.39",
+			"entries": [],
+			"warnings": 0,
+			"errors": 0,
+			"artifacts": []
+		},
+		{
+			"testDisplayName": "DeliberateFailure",
+			"fullTestPath": "CadreProbe.Math.DeliberateFailure",
+			"tags": [],
+			"state": "Fail",
+			"deviceInstance": [
+				"BBC3A9D240B4D55073099987BBBCCFAB"
+			],
+			"duration": 0.02390819787979126,
+			"dateTime": "2026.10.19-18.33.39",
+			"entries": [
+				{
+					"event":
+					{
+						"type": "Error",
+						"message": "Expected '2 + 3 should be 6 (deliberately wrong)' to be 6, but it was 5.",
+						"context": "",
+						"artifact": "00000000000000000000000000000000"
+					},
+					"filename": "D:\\Projects\\CadreProbe\\Source\\CadreProbe\\Private\\Tests\\ProbeTests.cpp",
+					"lineNumber": 25,
+					"timestamp": "2026.10.19-18.33.39"
+				}
+			],
+			"warnings": 0,
+			"errors": 1,
+			"artifacts": []
+		}
+	]
+}

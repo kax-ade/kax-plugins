@@ -1,0 +1,8 @@
+<!-- Stroked #fff, not currentColor: the host draws this through <img>, where an SVG cannot inherit
+     the tile's colour, and every tile behind a plugin icon is a dark tone. A project tree. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3" y="3" width="7" height="5" rx="1"/>
+  <rect x="14" y="10" width="7" height="5" rx="1"/>
+  <rect x="14" y="17" width="7" height="4" rx="1"/>
+  <path d="M6.5 8v10.5H14M6.5 12.5H14"/>
+</svg>
