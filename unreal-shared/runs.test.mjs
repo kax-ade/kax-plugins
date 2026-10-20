@@ -183,6 +183,19 @@ test("every line of a multi-megabyte log is read, in megabyte chunks (review #7,
   assert.equal(parsed.result?.outcome, "Failed", "and so was the verdict at the end");
 });
 
+test("a CRLF log's lines come back without their carriage return, the last one before a newline included", async () => {
+  // What an editor on Windows writes. The chunk is cut at its last `\n`, so the line just before
+  // that cut used to keep its `\r` -- and a parser anchored on `$` (the test-name listing) dropped it.
+  const script = "process.stdout.write(['one', 'two', 'three'].join('\\r\\n') + '\\r\\n');";
+  const started = await startRun(workspace, { kind: "build", label: "Crlf", ...node(script) });
+  const dir = await runsDir(workspace);
+  await settle(dir, started.id);
+  const { forEachLogLine } = await import("./runs.mjs");
+  const lines = [];
+  await forEachLogLine(dir, started.id, (line) => lines.push(line));
+  assert.deepEqual(lines, ["one", "two", "three"]);
+});
+
 test("listRuns reads at most the newest 200 run directories, however many there are (review #9)", async () => {
   const { mkdir, writeFile } = await import("node:fs/promises");
   const dir = await runsDir(workspace, { create: true });

@@ -335,6 +335,8 @@ const STREAM_CHUNK = 1024 * 1024;
  * is read whole without being held whole. A line split across two chunks is joined before it is
  * handed over; a single line longer than a chunk is handed over in chunk-sized pieces.
  */
+const withoutCr = (line) => (line.endsWith("\r") ? line.slice(0, -1) : line);
+
 export async function forEachLogLine(dir, runId, onLine) {
   const run = await readRun(dir, runId);
   const path = join(runPath(dir, runId), "output.log");
@@ -355,11 +357,14 @@ export async function forEachLogLine(dir, runId, onLine) {
         if (combined.length > STREAM_CHUNK) { onLine(combined.toString("utf8")); carry = Buffer.alloc(0); } else carry = combined;
         continue;
       }
-      const lines = combined.subarray(0, cut).toString("utf8").split(/\r?\n/);
-      for (const line of lines) onLine(line);
+      // The text stops *before* the last `\n`, so on a CRLF log its final line still ends in the
+      // `\r` that preceded it; `split` alone would hand that line over with it, and a parser anchored
+      // on `$` drops it. Every line is stripped of one trailing `\r`, the carried tail included.
+      const lines = combined.subarray(0, cut).toString("utf8").split("\n");
+      for (const line of lines) onLine(withoutCr(line));
       carry = Buffer.from(combined.subarray(cut + 1));
     }
-    if (carry.length) onLine(carry.toString("utf8"));
+    if (carry.length) onLine(withoutCr(carry.toString("utf8")));
   } finally { await file.close(); }
   return run;
 }
