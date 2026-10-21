@@ -101,6 +101,9 @@ function planSection(data: CoreData): PluginPanelSection | undefined {
   if (entries === undefined || entries.length === 0) {
     // An empty or absent plan is nothing to draw -- unless the reason to doubt it is.
     if (data.planStale) return { kind: "section", id: "plan", title, empty: core("planStale") };
+    // Still being read: say so where the plan will be drawn, rather than hiding the section and
+    // having it appear a moment later.
+    if (entries === undefined && data.planReading) return { kind: "section", id: "plan", title, empty: core("planReading") };
     if (entries === undefined && data.planPartial) return { kind: "section", id: "plan", title, empty: core("planPartial") };
     return undefined;
   }
@@ -112,7 +115,9 @@ function planSection(data: CoreData): PluginPanelSection | undefined {
     kind: "section", id: "plan", title,
     badge: label("summary.plan.progress", { done, total: entries.length }),
     rows: entries.map((entry, index) => planRow(entry, index, index === current)),
-    ...(data.planStale ? { notes: [core("planStale")] } : {}),
+    ...(data.planStale || data.planTruncated
+      ? { notes: [...(data.planStale ? [core("planStale")] : []), ...(data.planTruncated ? [core("planTruncated")] : [])] }
+      : {}),
   };
 }
 
