@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { connect } from "node:net";
 import { test } from "node:test";
-import { discover, message, parseMessage, runCommand } from "./remote.mjs";
+import { DEFAULTS, discover, groupBindAddress, message, parseMessage, runCommand } from "./remote.mjs";
 
 // A fake editor speaking the engine's protocol, on its own port so no real editor answers -- the
 // same exchange UE 5.7.4 had with this client: pong to a ping; on open_connection, connect back,
@@ -40,7 +40,7 @@ async function fakeEditor({ nodeId = "FAKE-NODE", projectRoot = "D:/Game/", answ
       });
     }
   });
-  await new Promise((resolve) => socket.bind(PORT, "127.0.0.1", resolve));
+  await new Promise((resolve) => socket.bind(PORT, groupBindAddress(DEFAULTS), resolve));
   socket.setMulticastLoopback(true);
   socket.setMulticastTTL(0);
   socket.setMulticastInterface("127.0.0.1");
@@ -53,6 +53,12 @@ test("messages: the protocol's envelope, and anything else ignored", () => {
   assert.equal(parseMessage(JSON.stringify({ version: 2, magic: "ue_py", type: "ping", source: "x" })), undefined);
   assert.equal(parseMessage(JSON.stringify({ version: 1, magic: "other", type: "ping", source: "x" })), undefined);
   assert.equal(parseMessage("{\"version\":1"), undefined);
+});
+
+test("the discovery socket binds the wildcard on POSIX and the interface on Windows", () => {
+  assert.equal(groupBindAddress(DEFAULTS, "linux"), "0.0.0.0");
+  assert.equal(groupBindAddress(DEFAULTS, "darwin"), "0.0.0.0");
+  assert.equal(groupBindAddress(DEFAULTS, "win32"), "127.0.0.1");
 });
 
 test("discover finds an editor by its pong, and stops as soon as the wanted one answers", async () => {
