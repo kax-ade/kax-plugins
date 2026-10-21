@@ -10,7 +10,7 @@
     "./model": "./model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test model.test.ts view.test.ts native.test.ts history.test.ts"
+    "test": "node --import tsx --test status.test.mjs model.test.ts view.test.ts native.test.ts history.test.ts"
   },
   "files": [
     "manifest.json",
@@ -22,7 +22,10 @@
     "native.ts",
     "browser.ts",
     "browser.css",
-    "README.md"
+    "README.md",
+    "service.mjs",
+    "status.mjs",
+    "cadre-ipc.mjs"
   ],
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*"

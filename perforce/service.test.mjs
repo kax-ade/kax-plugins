@@ -408,3 +408,52 @@ live("a missing p4 executable is reported as such", async () => {
   assert.equal(status.connected, false);
   assert.equal(status.code, "P4_NOT_FOUND");
 });
+
+/*
+ * `cadre.vcsStatusProvider@1` (owner, 2026-10-21): the daemon's file badges come from this plugin.
+ * Opened files (any changelist), files changed on disk without `p4 edit` (`p4 status`), and files
+ * waiting on a resolve -- which win over both.
+ */
+live("fileStatus reports opened, reconcile and resolve files relative to the workspace", async () => {
+  const at = (path) => `${workspace.replace(/\\/g, "/")}/${path}`;
+  await script({
+    opened: [
+      { depotFile: WALK, clientFile: "//dev_client/Content/AS_Walk.uasset", action: "edit", change: "4792" },
+      { depotFile: "//game/main/Content/New.uasset", clientFile: "//dev_client/Content/New.uasset", action: "add", change: "default" },
+      { depotFile: "//game/main/Content/Gone.uasset", clientFile: "//dev_client/Content/Gone.uasset", action: "delete", change: "default" },
+      { depotFile: "//game/main/Content/Moved.uasset", clientFile: "//dev_client/Content/Moved.uasset", action: "move/add", change: "default" },
+    ],
+    [`status ${workspace.replace(/\\/g, "/")}/...`]: [
+      { depotFile: "//game/main/Content/Stray.txt", clientFile: at("Content/Stray.txt"), action: "add" },
+      { depotFile: "//game/main/Content/Touched.ini", clientFile: at("Content/Touched.ini"), action: "edit" },
+    ],
+    "resolve -n": [{ clientFile: at("Content/AS_Walk.uasset"), fromFile: WALK }],
+    // With the ignore rules off, a reconcile would also add the build output: that is what is ignored.
+    [`status -I ${workspace.replace(/\\/g, "/")}/...`]: [
+      { depotFile: "//game/main/Content/Stray.txt", clientFile: at("Content/Stray.txt"), action: "add" },
+      { depotFile: "//game/main/Binaries/Game.exe", clientFile: at("Binaries/Game.exe"), action: "add" },
+    ],
+  });
+  // Codex review, P2: asked for ignored files, Perforce reports them too.
+  const withIgnored = await call("fileStatus", { params: { ignored: true } });
+  assert.equal(Object.fromEntries(withIgnored.files.map((file) => [file.path, file.status]))["Binaries/Game.exe"], "ignored");
+  const answer = await call("fileStatus", { params: { ignored: false } });
+  assert.equal(answer.applies, true);
+  const byPath = Object.fromEntries(answer.files.map((file) => [file.path, file.status]));
+  assert.deepEqual(byPath, {
+    "Content/AS_Walk.uasset": "conflicted",
+    "Content/New.uasset": "added",
+    "Content/Gone.uasset": "deleted",
+    "Content/Moved.uasset": "renamed",
+    "Content/Stray.txt": "untracked",
+    "Content/Touched.ini": "modified",
+  });
+});
+
+live("fileStatus says a folder that is not a Perforce client is not its to answer", async () => {
+  const unknown = await mkdtemp(join(tmpdir(), "cadre-perforce-nostatus-"));
+  await writeFile(join(unknown, ".fake-p4.json"), JSON.stringify({ info: [{ ...INFO[0], clientName: "*unknown*" }] }));
+  const answer = await call("fileStatus", { workspace: unknown, config: { p4Path: FAKE_P4 } });
+  assert.deepEqual(answer, { applies: false });
+  await rm(unknown, { recursive: true, force: true });
+});

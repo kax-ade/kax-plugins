@@ -279,6 +279,75 @@ export function workspacePathOf(depotFile, clientFile) {
   return at === -1 ? undefined : clientFile.slice(at + 1);
 }
 
+/**
+ * A `p4 opened` action as a `FileEntryStatus` (owner, 2026-10-21: file status is the VCS plugin's).
+ * `move/add` is where a renamed file now is, `move/delete` where it was; `branch` and `import` bring a
+ * file into the client the way `add` does.
+ */
+export function openedStatus(action) {
+  switch (action) {
+    case "add":
+    case "branch":
+    case "import":
+      return "added";
+    case "move/add":
+      return "renamed";
+    case "delete":
+    case "move/delete":
+    case "purge":
+    case "archive":
+      return "deleted";
+    default:
+      return "modified";
+  }
+}
+
+/**
+ * A `p4 status` (reconcile preview) row: a file changed on disk that is **not** opened. An unopened
+ * new file is `untracked` -- the same word git uses for the same thing -- and the rest keep their
+ * meaning.
+ */
+export function reconcileStatus(action) {
+  if (action === "add") return "untracked";
+  if (action === "delete") return "deleted";
+  return "modified";
+}
+
+/**
+ * `path` (relative to the client root, `/`-separated) as relative to `under` (also relative to the
+ * root), or `undefined` when it lies outside it. `under` empty means the client root itself.
+ */
+export function underFolder(path, under) {
+  if (under === "") return path;
+  const prefix = under.endsWith("/") ? under : `${under}/`;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+}
+
+/**
+ * A record's file as a path relative to the client root, `/`-separated: `clientFile` in client
+ * syntax (`//client/dir/a.txt`, what `p4 opened` prints) or as a local path (what `p4 status` and
+ * `p4 resolve -n` print), or `undefined` when it is neither or lies outside the root.
+ *
+ * `roots` is every spelling of the client root: a local path may come back through a symlinked
+ * prefix (`/var/folders` on macOS is `/private/var/folders`), so the root as configured and as
+ * resolved are both tried.
+ */
+export function clientPathOf(record, roots) {
+  const clientFile = record?.clientFile;
+  if (typeof clientFile !== "string" || clientFile === "") return undefined;
+  if (clientFile.startsWith("//")) return workspacePathOf(record.depotFile, clientFile);
+  const norm = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const file = norm(clientFile);
+  for (const root of [roots].flat()) {
+    if (typeof root !== "string" || root === "") continue;
+    const base = norm(root);
+    const fold = /^[a-z]:\//i.test(base);
+    const [a, b] = fold ? [file.toLowerCase(), base.toLowerCase()] : [file, base];
+    if (a.startsWith(`${b}/`)) return file.slice(base.length + 1);
+  }
+  return undefined;
+}
+
 /** A changelist row from `p4 changes`. */
 export function changeRow(record) {
   return {
@@ -391,6 +460,71 @@ export function handlers() {
   };
 
   return {
+    /**
+     * `cadre.vcsStatusProvider@1`: every changed file under the workspace. Opened files (every
+     * changelist in this client), files changed on disk without being opened (`p4 status`), and
+     * files waiting on a resolve, which win over both. `applies: false` when the folder is not a
+     * Perforce client, so the daemon can ask another provider.
+     */
+    async fileStatus(request) {
+      const { body } = context(request);
+      let state;
+      try {
+        state = await connected(body);
+      } catch {
+        return { applies: false };
+      }
+      try {
+        const root = state.client.root;
+        if (typeof root !== "string" || root === "") return { applies: false };
+        const rel = relative(await canonical(root), await canonical(body.workspace)).split(sep).join("/");
+        if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return { applies: false };
+        const under = rel === "." ? "" : rel;
+        // Every spelling of the client root, plus the workspace's own with its place under the root:
+        // a local path may come back through either side of a symlinked prefix.
+        const workspaceRoots = [...new Set([body.workspace, await canonical(body.workspace)])];
+        const roots = [...new Set([root, await canonical(root)])];
+        const localPath = (record) => {
+          const fromRoot = clientPathOf(record, roots);
+          if (fromRoot !== undefined) return fromRoot;
+          const fromWorkspace = clientPathOf(record, workspaceRoots);
+          return fromWorkspace === undefined ? undefined : under === "" ? fromWorkspace : `${under}/${fromWorkspace}`;
+        };
+        const files = new Map();
+        const add = (clientPath, status) => {
+          const path = clientPath === undefined ? undefined : underFolder(clientPath, under);
+          if (path !== undefined && path !== "") files.set(path, status);
+        };
+        const opened = await run(state.connection, ["opened"], { absentIsEmpty: true });
+        for (const row of openedRows(opened.records)) add(row.path, openedStatus(row.action));
+        // A reconcile preview: what changed on disk without `p4 edit`. Opened files are not listed.
+        const scope = `${body.workspace.replace(/[\\/]+$/, "")}/...`;
+        const changed = await run(state.connection, ["status", scope], { absentIsEmpty: true });
+        for (const record of changed.records) {
+          const clientPath = localPath(record);
+          if (clientPath !== undefined && !files.has(underFolder(clientPath, under) ?? "")) {
+            add(clientPath, reconcileStatus(typeof record.action === "string" ? record.action : "edit"));
+          }
+        }
+        const conflicts = await run(state.connection, ["resolve", "-n"], { absentIsEmpty: true });
+        for (const record of conflicts.records) add(localPath(record), "conflicted");
+        // Ignored files, when asked: what a reconcile would add **without** the P4IGNORE rules
+        // (`-I`) but does not add with them. Only new files can be ignored, so only `add` rows count.
+        if (body.params?.ignored === true) {
+          const all = await run(state.connection, ["status", "-I", scope], { absentIsEmpty: true });
+          for (const record of all.records) {
+            if (record.action !== "add") continue;
+            const clientPath = localPath(record);
+            const path = clientPath === undefined ? undefined : underFolder(clientPath, under);
+            if (path !== undefined && path !== "" && !files.has(path)) files.set(path, "ignored");
+          }
+        }
+        return { applies: true, files: [...files].map(([path, status]) => ({ path, status })) };
+      } catch (error) {
+        return { applies: true, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+
     async status(request) {
       const { sessionId, body } = context(request);
       try {
