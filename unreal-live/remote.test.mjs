@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 import { test } from "node:test";
-import { DEFAULTS, discover, groupBindAddress, message, parseMessage, runCommand } from "./remote.mjs";
+import { DEFAULTS, discover, fromThisHost, groupBindAddress, message, parseMessage, runCommand } from "./remote.mjs";
 
 // A fake editor speaking the engine's protocol, on its own port so no real editor answers -- the
 // same exchange UE 5.7.4 had with this client: pong to a ping; on open_connection, connect back,
@@ -59,6 +60,29 @@ test("the discovery socket binds the wildcard on POSIX and the interface on Wind
   assert.equal(groupBindAddress(DEFAULTS, "linux"), "0.0.0.0");
   assert.equal(groupBindAddress(DEFAULTS, "darwin"), "0.0.0.0");
   assert.equal(groupBindAddress(DEFAULTS, "win32"), "127.0.0.1");
+});
+
+test("a datagram from another host is dropped: the group is loopback-only, the wildcard bind is not", () => {
+  assert.equal(fromThisHost("127.0.0.1", DEFAULTS), true);
+  assert.equal(fromThisHost("127.1.2.3", DEFAULTS), true);
+  assert.equal(fromThisHost("192.0.2.7", DEFAULTS), false);
+  assert.equal(fromThisHost("192.0.2.7", { ...DEFAULTS, bind: "192.0.2.7" }), true);
+});
+
+test("discover ignores a pong sent straight to its port from a non-loopback address", async (t) => {
+  // This host's own LAN address stands in for another host: the datagram arrives by unicast, not on
+  // the loopback group, which is what the wildcard bind would otherwise let in.
+  const lan = Object.values(networkInterfaces()).flat().find((i) => i?.family === "IPv4" && !i.internal)?.address;
+  if (!lan) return t.skip("no non-loopback IPv4 address on this machine to send from");
+  const forger = createSocket({ type: "udp4" });
+  await new Promise((resolve) => forger.bind(0, lan, resolve));
+  const forge = setInterval(() => forger.send(message("pong", "FORGED", undefined, { project_name: "Game" }), PORT, lan), 100);
+  try {
+    assert.deepEqual(await discover({ port: PORT, waitMs: 1200 }), []);
+  } finally {
+    clearInterval(forge);
+    forger.close();
+  }
 });
 
 test("discover finds an editor by its pong, and stops as soon as the wanted one answers", async () => {
