@@ -33,17 +33,35 @@ export function parseMessage(text) {
   }
 }
 
+/**
+ * The address a discovery socket binds. Linux and macOS deliver a multicast datagram only to a socket
+ * bound to the group or to the wildcard, so one bound to `127.0.0.1` hears nothing; and a socket bound
+ * to the group sends from it, which the loopback drops. So POSIX binds the wildcard, as the engine's
+ * own client does -- membership and the multicast interface stay on `options.bind`, and with TTL 0 the
+ * group never leaves the host. Windows delivers by membership and binds the interface.
+ */
+export const groupBindAddress = (options, platform = process.platform) => (platform === "win32" ? options.bind : "0.0.0.0");
+
+/**
+ * Whether a datagram came from this host. The wildcard bind lets unicast from any host that can reach
+ * the port in too, and a forged `pong` would list an editor that is not there or end a discovery
+ * early; the group itself is loopback-only (TTL 0, membership on `options.bind`), so anything else is
+ * dropped.
+ */
+export const fromThisHost = (address, options) => address === options.bind || address.startsWith("127.");
+
 /** A UDP socket on the discovery group, as the engine's own client sets one up. */
 async function groupSocket(options, onMessage) {
   const socket = createSocket({ type: "udp4", reuseAddr: true });
-  socket.on("message", (bytes) => {
+  socket.on("message", (bytes, rinfo) => {
+    if (!fromThisHost(rinfo.address, options)) return;
     const m = parseMessage(bytes.toString("utf8"));
     if (m) onMessage(m);
   });
   try {
     await new Promise((resolve, reject) => {
       socket.once("error", reject);
-      socket.bind(options.port, options.bind, () => { socket.off("error", reject); resolve(); });
+      socket.bind(options.port, groupBindAddress(options), () => { socket.off("error", reject); resolve(); });
     });
     socket.setMulticastLoopback(true);
     socket.setMulticastTTL(options.ttl);
