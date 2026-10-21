@@ -1,7 +1,7 @@
 {
   "id": "cadre.git-panel",
   "name": "Git",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -38,6 +38,30 @@
       "version": "1.0.0",
       "mode": "collection",
       "title": "Review requests"
+    },
+    {
+      "kind": "service",
+      "id": "cadre.git-panel.status",
+      "name": "Git status",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        {
+          "name": "fileStatus",
+          "access": "read"
+        }
+      ]
     }
-  ]
+  ],
+  "vcsStatus": {
+    "kinds": [
+      "git"
+    ],
+    "method": "fileStatus",
+    "version": "^1.0.0"
+  }
 }
