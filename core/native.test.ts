@@ -21,6 +21,8 @@ function data(overrides: Partial<CoreData> = {}): CoreData {
     plan: { ok: true, value: undefined },
     planPartial: false,
     planStale: false,
+    planReading: false,
+    planTruncated: false,
     ...overrides,
   };
 }
@@ -98,6 +100,19 @@ test("only the doubts about a missing plan are said", () => {
   assert.deepEqual(stale.map((section) => section.empty), [{ message: "summary.core.planStale" }]);
   const staleWithPlan = sectionsOf(coreDocument({ kind: "data", data: data({ plan: { ok: true, value: [goal("A", "pending")] }, planStale: true }) }));
   assert.deepEqual(staleWithPlan[0].notes, [{ message: "summary.core.planStale" }]);
+});
+
+test("a plan the host shortened carries a note saying so", () => {
+  const [section] = sectionsOf(coreDocument({ kind: "data", data: data({ plan: { ok: true, value: [goal("A", "pending")] }, planTruncated: true }) }));
+  assert.deepEqual(section.notes, [{ message: "summary.core.planTruncated" }]);
+});
+
+test("a plan still being read says so where the plan will be drawn", () => {
+  const reading = sectionsOf(coreDocument({ kind: "data", data: data({ planReading: true, planPartial: true }) }));
+  assert.deepEqual(reading.map((section) => section.empty), [{ message: "summary.core.planReading" }]);
+  // A plan already found is drawn as a plan, whatever the reading state.
+  const found = sectionsOf(coreDocument({ kind: "data", data: data({ planReading: true, plan: { ok: true, value: [goal("A", "pending")] } }) }));
+  assert.equal(found[0].empty, undefined);
 });
 
 test("loading, unbound and failed are one hidden-heading line each", () => {

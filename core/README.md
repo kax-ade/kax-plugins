@@ -23,12 +23,19 @@ refusal withdraws what was published and draws in the frame from then on.
 
 ## What it reads
 
-Two calls over the bridge, each with the session the host bound the frame to:
+Up to three calls over the bridge, each with the session the host bound the frame to:
 
 | method | what it answers |
 |---|---|
 | `plugin.data.sessions.subagents` | the session's subagents, with the live fold joined in by the host |
-| `plugin.data.sessions.events` | the session's transcript, paged, for its newest `plan` |
+| `plugin.data.sessions.plan` | the newest plan the host holds, and how much of the history that is (`complete`, `reading`, `partial`, `unread`) |
+| `plugin.data.sessions.events` | the session's transcript, paged, for its newest `plan` — only when the host's answer does not settle it |
+
+The host reads every open chat's history in the background (within a memory budget), so
+`sessions.plan` is normally the whole answer: the same plan the built-in Goals list draws. While the
+host is still reading, the section says *"Reading this session's history for its plan…"* and asks
+again every 1.5 s. It walks the transcript itself only when the host is not reading that session
+(`unread`) or predates the member.
 
 The manifest declares `panel` and `data:sessions`. Nothing declares `data:git`, `data:files` or
 `network`: this section reads no repository, opens no file and makes no request.
@@ -63,9 +70,10 @@ the truth than no plan:
 - page read whole → the checklist, no caveat;
 - page clamped (the host reports `skipped`) → the checklist **plus** *"This plan may have been
   superseded: the host dropped events from the page it was read from."*;
-- past this panel's five-page bound with no plan found → *"…so an older plan may exist"*, and it does
-  **not** also claim there is no plan. Those are two different statements and the earlier version
-  made both at once.
+- the host still reading → *"Reading this session's history for its plan…"*, then the answer;
+- the host's memory budget stopped short of the start (`partial`), or this panel's own five-page walk
+  ran out, with no plan found → *"…so an older plan may exist"*, and it does **not** also claim there
+  is no plan. Those are two different statements and the earlier version made both at once.
 
 ### Loop: absent, and the reason is worth stating precisely
 

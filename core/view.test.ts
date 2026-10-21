@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { CoreView, formatElapsed } from "./view.ts";
-import { READ_METHODS } from "./model.ts";
+import { PLAN_READING_RETRY_MS, READ_METHODS } from "./model.ts";
 
 type Answer = unknown | Error;
 
@@ -62,7 +62,7 @@ function subagent(over: Record<string, unknown> = {}) {
   return { sessionId: "child-1", name: "child", status: "running", ...over };
 }
 
-test("reads exactly the two data methods, each with the session", async () => {
+test("reads exactly the three data methods, each with the session", async () => {
   // The whole of this frame's reach. A method outside the manifest's `data:sessions` is refused by
   // the host, so the set is also the set the manifest must declare.
   const bridge = fakeBridge({ [READ_METHODS[0]]: [], [READ_METHODS[1]]: emptyPlan });
@@ -70,7 +70,7 @@ test("reads exactly the two data methods, each with the session", async () => {
   await view.refresh();
   assert.deepEqual(
     [...new Set(bridge.calls.map((call) => call.method))].sort(),
-    ["plugin.data.sessions.events", "plugin.data.sessions.subagents"],
+    ["plugin.data.sessions.events", "plugin.data.sessions.plan", "plugin.data.sessions.subagents"],
   );
   for (const call of bridge.calls) assert.deepEqual(call.params, { sessionId: "s-1" });
 });
@@ -383,21 +383,47 @@ test("the walk stops when the frame is torn down", async () => {
   // A frame disposed between two pages must not keep asking: the requests would cross the bridge
   // for a document nothing will draw, up to the five-page bound.
   const calls: string[] = [];
+  let view: CoreView | undefined;
   const bridge = {
     calls,
     async call(method: string) {
       calls.push(method);
+      // An older host: no plan member, so the panel walks the transcript itself.
+      if (method === READ_METHODS[2]) throw new Error("unknown method");
       // The first page has no plan and says there is more, so the walk wants a second page; the
       // frame is disposed in the meantime.
+      if (method === READ_METHODS[1]) view?.dispose();
       return { events: [], hasMore: true, cursor: "c1" };
     },
     onLocale: () => () => {},
   };
   const dom = new JSDOM("<!doctype html><body></body>");
-  const view = new CoreView(dom.window.document.body, bridge as never, "s-1", "en");
-  const refresh = view.refresh();
-  view.dispose();
-  await refresh;
+  view = new CoreView(dom.window.document.body, bridge as never, "s-1", "en");
+  await view.refresh();
   // One events call, then the walk saw the frame was gone and stopped.
   assert.equal(calls.filter((method) => method === READ_METHODS[1]).length, 1);
+});
+
+test("says the history is being read, and asks again until it is done", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let history = "reading";
+  const bridge = fakeBridge({ [READ_METHODS[0]]: [] });
+  const base = bridge.call.bind(bridge);
+  bridge.call = async (method: string, params?: unknown) => {
+    if (method === READ_METHODS[2]) {
+      bridge.calls.push({ method, params });
+      return { sessionId: "s-1", history };
+    }
+    return base(method, params);
+  };
+  const { view, root } = mount(bridge);
+  await view.refresh();
+  assert.match(root.textContent!, /Reading this session's history for its plan/);
+  history = "complete";
+  t.mock.timers.tick(PLAN_READING_RETRY_MS);
+  // Let the re-read's promise chain settle.
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  assert.equal(bridge.calls.filter((call) => call.method === READ_METHODS[2]).length, 2);
+  assert.doesNotMatch(root.textContent!, /Reading this session's history/);
+  view.dispose();
 });

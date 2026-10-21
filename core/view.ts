@@ -23,7 +23,7 @@
  */
 
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
-import { LOOP_IS_UNREACHABLE, readCore, type CoreData } from "./model.js";
+import { LOOP_IS_UNREACHABLE, PLAN_READING_RETRY_MS, readCore, type CoreData } from "./model.js";
 import { subagentGroups, groupOf, type PlanEntry, type SubagentRow, type SubagentsView } from "./contract.js";
 import { coreDocument, formatElapsed, type NativeCoreState } from "./native.js";
 
@@ -54,6 +54,8 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     noPlan: "This session has no plan.",
     planRefused: "The plan of this session could not be read.",
     planPartial: "The session's history was not read to the start, so an older plan may exist.",
+    planReading: "Reading this session's history for its plan…",
+    planTruncated: "This plan was shortened to fit this section; the full plan is in the chat.",
     planStale: "This plan may have been superseded: the host dropped events from the page it was read from.",
     notBound: "This section is not bound to a session yet.",
     unreadable: "The host answered with a shape this section cannot read.",
@@ -77,6 +79,8 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     noPlan: "此会话没有计划。",
     planRefused: "无法读取此会话的计划。",
     planPartial: "未读取到此会话历史的最前面，可能还有更早的计划。",
+    planReading: "正在读取此会话的历史以查找计划…",
+    planTruncated: "此计划为适应本区块已被截短，完整计划见对话。",
     planStale: "此计划可能已被取代：宿主机在返回该页时丢弃了部分事件。",
     notBound: "此区块尚未绑定到会话。",
     unreadable: "宿主机返回了本区块无法读取的数据结构。",
@@ -180,10 +184,21 @@ export class CoreView {
       if (this.disposed) return;
       this.data = data;
       this.render();
+      // The host is still reading this session's history: ask again shortly rather than leaving the
+      // "reading" line up until somebody presses refresh. One timer at a time, cleared on dispose.
+      if (data?.planReading === true && this.retry === undefined) {
+        this.retry = setTimeout(() => {
+          this.retry = undefined;
+          void this.refresh().catch(() => this.showFailure());
+        }, PLAN_READING_RETRY_MS);
+      }
     } finally {
       this.loading = false;
     }
   }
+
+  /** The pending re-read while the host is still reading history. See {@link refresh}. */
+  private retry: ReturnType<typeof setTimeout> | undefined;
 
   private t(key: string, vars?: Record<string, string | number>): string {
     return format(STRINGS[this.locale][key] ?? STRINGS.en[key] ?? key, vars);
@@ -361,7 +376,7 @@ export class CoreView {
         not know whether one exists, so it must not say "there is no plan" — an earlier version drew
         both sentences together, which reads as certainty and hedge at once.
       */
-      this.root.append(this.line(document, "core-muted", this.t(data.planPartial ? "planPartial" : "noPlan")));
+      this.root.append(this.line(document, "core-muted", this.t(data.planReading ? "planReading" : data.planPartial ? "planPartial" : "noPlan")));
       return;
     }
     const done = entries.filter((entry) => entry.status === "completed").length;
@@ -378,6 +393,7 @@ export class CoreView {
     entries.forEach((entry, index) => list.append(this.planRow(document, entry, index === current)));
     this.root.append(list);
     if (data.planStale) this.root.append(this.line(document, "core-note", this.t("planStale")));
+    if (data.planTruncated) this.root.append(this.line(document, "core-note", this.t("planTruncated")));
   }
 
   private planRow(document: Document, entry: PlanEntry, isCurrent: boolean): HTMLElement {
@@ -429,6 +445,8 @@ export class CoreView {
 
   dispose(): void {
     this.disposed = true;
+    if (this.retry !== undefined) clearTimeout(this.retry);
+    this.retry = undefined;
     this.unsubscribe();
     this.root.remove();
   }

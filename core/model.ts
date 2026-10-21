@@ -34,7 +34,14 @@ import {
 export const READ_METHODS = [
   "plugin.data.sessions.subagents",
   "plugin.data.sessions.events",
+  "plugin.data.sessions.plan",
 ] as const;
+
+/**
+ * How long the section waits before asking again while the host is still reading the session's
+ * history. The host reads a page every quarter second or so, so this is a few pages' worth.
+ */
+export const PLAN_READING_RETRY_MS = 1500;
 
 /** The minimal bridge this model needs: one method call, exactly as `CadreBridge` exposes it. */
 export interface Callable {
@@ -89,6 +96,18 @@ export interface CoreData {
    * did read. See issue #1162 — a superseded plan reads exactly like the current one.
    */
   readonly planStale: boolean;
+  /**
+   * No plan yet, and the host is still reading this session's history in the background
+   * (`plugin.data.sessions.plan` answered `history: "reading"`), so one may still turn up. The view
+   * says so and asks again after {@link PLAN_READING_RETRY_MS}.
+   */
+  readonly planReading: boolean;
+  /**
+   * The host cut the plan to fit the bridge (`truncated` on `plugin.data.sessions.plan`): long
+   * entries are shortened and entries past the budget left out, so the checklist and its count are
+   * not the whole plan. Drawn as a note under it.
+   */
+  readonly planTruncated: boolean;
 }
 
 /**
@@ -106,7 +125,7 @@ export async function readCore(
   if (sessionId === undefined) return undefined;
   const stopped = options.stopped ?? (() => false);
   const [subagents, plan] = await Promise.all([readSubagents(bridge, sessionId), readPlan(bridge, sessionId, stopped)]);
-  return { subagents, plan: plan.plan, planPartial: plan.partial, planStale: plan.stale };
+  return { subagents, plan: plan.plan, planPartial: plan.partial, planStale: plan.stale, planReading: plan.reading === true, planTruncated: plan.truncated === true };
 }
 
 async function call(bridge: Callable, method: string, params: unknown): Promise<Read<unknown>> {
@@ -161,6 +180,53 @@ async function readSubagents(bridge: Callable, sessionId: string): Promise<Read<
  * - **a page refused** — a fact about the machine, reported as a failure rather than as an answer.
  */
 async function readPlan(
+  bridge: Callable,
+  sessionId: string,
+  stopped: () => boolean,
+): Promise<{ plan: Read<readonly PlanEntry[] | undefined>; partial: boolean; stale: boolean; reading?: boolean; truncated?: boolean }> {
+  /*
+    **The host's own answer first.** `plugin.data.sessions.plan` reads the plan from what the host
+    holds — the live stream and the history its background reader pages in — and says how much of the
+    history that is. That is the same plan the built-in Goals list draws, and it is not bounded by
+    this panel's page walk. Only when the host cannot answer (a build that predates the member, or a
+    session nothing is reading) does the panel walk the transcript itself.
+  */
+  const hosted = await call(bridge, READ_METHODS[2], { sessionId });
+  if (hosted.ok) {
+    const answer = hostedPlan(hosted.value);
+    if (answer !== undefined) return answer;
+  }
+  return walkPlan(bridge, sessionId, stopped);
+}
+
+/**
+ * Read a `plugin.data.sessions.plan` answer, or `undefined` when it does not settle the question —
+ * an unreadable shape, or a session the host is not reading (`history: "unread"`), where the walk
+ * is the better answer.
+ */
+export function hostedPlan(value: unknown): { plan: Read<readonly PlanEntry[] | undefined>; partial: boolean; stale: boolean; reading?: boolean; truncated?: boolean } | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const answer = value as { entries?: unknown; history?: unknown; truncated?: unknown };
+  if (answer.entries !== undefined) {
+    // A plan the host holds is the newest the session has, whatever the history coverage.
+    const entries = planFromPage({ events: [{ event: { kind: "plan", data: { entries: answer.entries } } }], hasMore: false });
+    if (entries?.kind !== "plan") return undefined;
+    return { plan: { ok: true, value: entries.entries }, partial: false, stale: false, ...(answer.truncated === true ? { truncated: true } : {}) };
+  }
+  switch (answer.history) {
+    case "complete":
+      return { plan: { ok: true, value: undefined }, partial: false, stale: false };
+    case "reading":
+      return { plan: { ok: true, value: undefined }, partial: false, stale: false, reading: true };
+    case "partial":
+      return { plan: { ok: true, value: undefined }, partial: true, stale: false };
+    default:
+      return undefined;
+  }
+}
+
+/** The page walk: the newest plan in at most {@link MAX_EVENT_PAGES} pages of the transcript. */
+async function walkPlan(
   bridge: Callable,
   sessionId: string,
   stopped: () => boolean,
