@@ -15,7 +15,9 @@ Settle it with the person first, in a minute, before you write the implementatio
 Go straight to building, without a brief, when any of these is true:
 
 - The person says to skip it: "just build it", "no brief", "don't ask, go", "直接做", "不用确认".
-- They already gave the core loop, controls and win/lose, or agreed to a brief earlier in this chat.
+- The request is already covered by a design they gave (core loop, controls and win/lose) or by a
+  brief they agreed earlier in this chat. A new mechanic or mode that the agreed design does not
+  cover -- combat added to a farming game -- needs its own short brief.
 - The change does not alter how the game plays: a bug fix, a refactor, an asset swap, a build or
   export problem, a performance fix, or a tweak to a number they named.
 
@@ -55,12 +57,16 @@ into the game.
 
 ## Then wait
 
-End the brief by asking the person to confirm or change it, and **stop** -- do not write the
-implementation in the same turn. Once they answer:
+End the brief, or the prototype, by asking the person to confirm or change the direction, and
+**stop** -- do not write the implementation in the same turn. A prototype ends this step just as a
+brief does: hand it over for them to play, and wait. Once they answer:
 
 - **Confirmed** -- build what the brief says. If you discover the design has to change while
   building, say so and ask before changing direction.
-- **Changed** -- update the brief, show only what changed, and confirm again if the change is large.
+- **Confirmed with changes** that settle themselves ("yes, but top-down") -- restate the changes in
+  a line and build.
+- **Changed in a way that reopens the design** (a different core loop, a new win condition, or a
+  question back to you) -- update the brief, show only what changed, and wait again.
 - **"Just build it"** -- build, using the options you said you would pick.
 
 If the chat is in plan mode, the brief is your plan: present it there.
