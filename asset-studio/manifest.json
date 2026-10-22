@@ -1,7 +1,7 @@
 {
   "id": "cadre.asset-studio",
   "name": "2D Asset Studio",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -197,9 +197,9 @@
         "zh-CN": "接口地址"
       },
       "placeholder": "https://api.openai.com/v1",
-      "description": "Leave empty for the provider's default.",
+      "description": "Leave empty for OpenAI. Another service works only if it offers the OpenAI Images API; OpenRouter does not, yet.",
       "descriptions": {
-        "zh-CN": "留空则使用该服务的默认地址。"
+        "zh-CN": "留空即使用 OpenAI。其他服务须提供与 OpenAI 相同的图片接口才能使用；OpenRouter 目前不支持。"
       }
     },
     {
@@ -209,7 +209,11 @@
       "labels": {
         "zh-CN": "模型"
       },
-      "placeholder": "gpt-image-1"
+      "placeholder": "gpt-image-2",
+      "description": "The default model. 2D Asset Studio's Check key lists the image models your key can call, with their prices, and lets you pick one per generation.",
+      "descriptions": {
+        "zh-CN": "默认模型。在 2D Asset Studio 中点“检查密钥”可列出这个密钥能调用的图片模型及价格，并可为每次生成单独选择。"
+      }
     },
     {
       "key": "apiKey",
@@ -218,9 +222,22 @@
       "labels": {
         "zh-CN": "API 密钥"
       },
-      "description": "Stored on this machine only, and never shown again.",
+      "description": "A secret key from your image provider (for OpenAI: platform.openai.com → API keys). Stored on this machine only, and never shown again. Press Check key in 2D Asset Studio to test it.",
       "descriptions": {
-        "zh-CN": "只保存在这台机器上，保存后不再显示。"
+        "zh-CN": "图片服务商提供的密钥（OpenAI 在 platform.openai.com → API keys 创建）。只保存在这台机器上，保存后不再显示。保存后可在 2D Asset Studio 中点“检查密钥”验证。"
+      }
+    },
+    {
+      "key": "confirmAboveUsd",
+      "kind": "text",
+      "label": "Ask before generations costing more than (USD)",
+      "labels": {
+        "zh-CN": "单次生成预估超过多少美元时先确认"
+      },
+      "placeholder": "0",
+      "description": "Every paid generation shows its estimated cost first. Generations estimated at or below this amount start without asking. Empty or 0 asks every time; a model without a known price always asks.",
+      "descriptions": {
+        "zh-CN": "每次付费生成前都会显示预估费用。预估不超过这个金额的生成直接开始，不再询问。留空或填 0 表示每次都询问；价格未知的模型始终询问。"
       }
     }
   ]
