@@ -137,6 +137,35 @@ test('readiness reports the model, base URL and threshold the frame needs, and s
   assert.equal(unset.reason, 'missing-credential'); assert.ok(unset.guidance.length > 0);
 });
 
+test('readiness lists every provider with how it signs in and whether it is set up, and 即梦 is never a website login', async (t) => {
+  const call = await service(t);
+  const rows = async (config) => Object.fromEntries((await call('readiness', { config, can_write: false })).ok.value.providers.map((row) => [row.id, row]));
+  const keyed = await rows({ credentialPresent: true });
+  assert.deepEqual(Object.keys(keyed), ['openai-compatible', 'deterministic', 'jimeng']);
+  assert.deepEqual([keyed['openai-compatible'].signIn, keyed['openai-compatible'].selected, keyed['openai-compatible'].configured], ['api-key', true, true]);
+  assert.deepEqual([keyed.deterministic.signIn, keyed.deterministic.selected], ['none', false]);
+  assert.deepEqual([keyed.jimeng.supported, keyed.jimeng.configured, keyed.jimeng.signIn], [false, false, 'api-key']);
+  assert.match(keyed.jimeng.message, /website login cannot be used/);
+  assert.ok(keyed.jimeng.guidance.some((line) => /never reads browser cookies/.test(line)));
+  assert.ok(keyed.jimeng.guidance.some((line) => /Volcengine.*API Key/.test(line)));
+  const none = await rows({});
+  assert.equal(none['openai-compatible'].configured, false);
+  // The placeholder selected: its row is the one in use, and a saved key is still reported as saved.
+  const offline = await rows({ provider: 'deterministic', credentialPresent: true });
+  assert.deepEqual([offline.deterministic.selected, offline['openai-compatible'].selected, offline['openai-compatible'].configured], [true, false, true]);
+});
+
+test('a key pointed at 即梦 / Volcengine is answered with the official route, without sending the key', async (t) => {
+  const { seen } = await provider(t); const call = await service(t);
+  for (const baseUrl of ['https://ark.cn-beijing.volces.com/api/v3', 'https://visual.volcengineapi.com', 'https://jimeng.jianying.com/ai-tool']) {
+    const answer = (await call('providerModels', { config: { baseUrl }, secret: 'ark-key' })).ok.value;
+    assert.deepEqual([answer.valid, answer.reason], [false, 'unsupported-provider'], baseUrl);
+    assert.match(answer.message, /即梦/);
+    assert.ok(answer.guidance.some((line) => /website login is not an API sign-in/.test(line)));
+  }
+  assert.equal(seen.length, 0);
+});
+
 test('a generation runs on the model the person picked, and the operation records it', async (t) => {
   const { baseUrl, seen } = await provider(t); const call = await service(t);
   const config = { baseUrl, model: 'gpt-image-2' };
