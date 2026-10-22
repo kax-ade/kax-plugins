@@ -86,6 +86,8 @@ const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_MODEL = "gpt-image-2";
 const baseUrlOf = (config) => (config.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
 const configuredModel = (config) => config.model || DEFAULT_MODEL;
+// A base URL as shown to a frame: no query or user info, which can carry a credential.
+const shownUrl = (url) => { try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch { return ""; } };
 const SETTINGS_PATH = "Plugin Store → 2D Asset Studio → Settings";
 
 /**
@@ -117,12 +119,16 @@ export const PRICES = {
 function priceRow(id) {
   let best;
   for (const row of PRICES.models) {
-    if ((id === row.id || id.startsWith(`${row.id}-`)) && (!best || row.id.length > best.id.length)) best = row;
+    // The family itself, or a dated snapshot of it -- never any other suffix: `gpt-image-2-pro`
+    // priced as `gpt-image-2` would under-price and could skip the question.
+    if ((id === row.id || new RegExp(`^${row.id.replace(/\./g, "\\.")}-\\d{4}-\\d{2}-\\d{2}$`).test(id)) && (!best || row.id.length > best.id.length)) best = row;
   }
   return best;
 }
 
-const IMAGE_MODEL = /(^|[/:._-])(gpt-image|chatgpt-image|dall-e|image|imagen|flux|stable-diffusion|sdxl|seedream|recraft|ideogram)/i;
+// Only the families the upstream request shape works with: it always sends `output_format` and
+// `background` and edits through `/images/edits`, which DALL·E and most other image models refuse.
+const IMAGE_MODEL = /^(gpt-image|chatgpt-image)/i;
 
 /** One model the key can call, described for the picker. Unknown models keep `usd: null`. */
 function describeModel(id, today = new Date().toISOString().slice(0, 10)) {
@@ -216,32 +222,41 @@ async function providerModels(config, secret) {
   const base = { provider: config.provider || "openai-compatible", configuredModel: configuredModel(config), prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency }, models: [] };
   if (config.provider === "deterministic") return { ...base, valid: true, reason: "offline", message: "The built-in placeholder needs no key and costs nothing.", guidance: [] };
   const baseUrl = baseUrlOf(config);
-  let host; try { host = new URL(baseUrl).hostname; } catch { return { ...base, valid: false, reason: "wrong-url", message: `“${baseUrl}” is not a web address.`, guidance: GUIDANCE.url }; }
+  let host; try { host = new URL(baseUrl).hostname; } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
   if (/(^|\.)openrouter\.ai$/i.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "OpenRouter is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.openrouter };
   if (!secret) return { ...base, valid: false, reason: "missing-key", message: "No API key is set.", guidance: GUIDANCE.setup };
   let response;
   try {
     response = await fetch(`${baseUrl}/models`, { headers: { Authorization: `Bearer ${secret}` }, redirect: "error", signal: AbortSignal.timeout(15_000) });
   } catch (error) {
+    // A key with a stray character cannot even be put in a header: that is the key, not the network.
+    if (error instanceof TypeError && /header/i.test(String(error.message))) return { ...base, valid: false, reason: "invalid-key", message: "The saved key contains characters a key cannot have; it was probably pasted with extra text.", guidance: GUIDANCE.invalid };
     return { ...base, valid: false, reason: "unreachable", message: `Could not reach ${host}: ${error?.cause?.code ?? error?.message ?? error}.`, guidance: GUIDANCE.unreachable };
   }
-  const body = await readBounded(response, 8 * 1024 * 1024);
+  let body;
+  try { body = await readBounded(response, 8 * 1024 * 1024); }
+  catch (error) { return { ...base, valid: false, reason: "unreachable", message: `The answer from ${host} could not be read: ${error?.message ?? error}.`, guidance: GUIDANCE.unreachable }; }
   // A provider that echoes the key back in its error must not have it repeated to the frame.
   if (!response.ok) return { ...base, valid: false, ...classifyFailure(response.status, body.split(secret).join("[your key]")) };
   let ids;
   try { ids = JSON.parse(body).data.map((model) => model?.id).filter((id) => typeof id === "string" && id.length <= 200); }
   catch { return { ...base, valid: false, reason: "wrong-url", message: "The answer at this API base URL is not a models list.", guidance: GUIDANCE.url }; }
-  const models = [...new Set(ids)].filter((id) => IMAGE_MODEL.test(id)).map((id) => describeModel(id))
+  const models = [...new Set(ids)].filter((id) => IMAGE_MODEL.test(id) && MODEL_ID.test(id)).map((id) => describeModel(id))
     .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id)).map(({ rank: _rank, ...model }) => model);
   if (!models.length) return { ...base, valid: true, reason: "no-image-models", message: "The key works, but it cannot call any image model.", guidance: GUIDANCE.noImageModels };
   return { ...base, valid: true, models, configuredAvailable: models.some((model) => model.id === base.configuredModel) };
 }
 
 /** The `quality` the upstream provider sends for each kind of request (see its `core.js`). */
+// Edits and animations send no `size`, so the provider may answer at 1536×1024, which costs about
+// 1.5× a square image (OpenAI's published GPT Image 1.5 high: $0.200 against $0.133). They are
+// estimated at that larger size so the estimate is not below the bill.
+const LARGE_SIZE = 1.5;
 function requestQuality(kind, spec = {}) {
-  if (kind === "create") return { quality: "high", note: "The provider picks the quality for a new asset; estimated at high." };
-  if (kind === "edit") return { quality: spec.speed === "fast" ? "low" : "high" };
-  if (kind === "animation") return { quality: spec.backgroundRemoval === "advanced" ? "high" : "medium" };
+  if (kind === "create") return { quality: "high", scale: 1, note: "The provider picks the quality for a new asset; estimated at high." };
+  const larger = "The provider picks the image size; estimated at the larger 1536×1024.";
+  if (kind === "edit") return { quality: spec.speed === "fast" ? "low" : "high", scale: LARGE_SIZE, note: larger };
+  if (kind === "animation") return { quality: spec.backgroundRemoval === "advanced" ? "high" : "medium", scale: LARGE_SIZE, note: larger };
   throw new AssetStudioError("INVALID_ESTIMATE", "Unknown generation kind.");
 }
 
@@ -268,13 +283,13 @@ function estimate(config, params) {
   const threshold = confirmAbove(config);
   if (config.provider === "deterministic") return { paid: false, usd: 0, known: true, confirm: false, confirmAboveUsd: threshold };
   const model = modelOf(config, params);
-  const { quality, note } = requestQuality(params.kind, params.spec);
+  const { quality, scale, note } = requestQuality(params.kind, params.spec);
   const row = priceRow(model);
-  const usd = row ? row.usd[quality] : null;
+  const usd = row ? Math.round(row.usd[quality] * scale * 10000) / 10000 : null;
   return {
     paid: true, model, name: row?.name ?? model, quality, usd, known: usd !== null && usd !== undefined,
     confirm: !(usd !== null && usd !== undefined && usd <= threshold), confirmAboveUsd: threshold,
-    note: [note, "Prompt and reference images add a small input charge."].filter(Boolean).join(" "),
+    note: [note, params.kind === "create" ? "The prompt adds a small input charge." : "The prompt and the images sent with it add an input charge on top."].filter(Boolean).join(" "),
     prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency },
   };
 }
@@ -486,6 +501,8 @@ function cacheRendition(workspace, bytes, mime, filename) {
 }
 
 async function dispatch(request, blob) {
+  // A key pasted with a trailing newline or spaces is still the key.
+  if (typeof request.secret === "string") request = { ...request, secret: request.secret.trim() || null };
   const { op, workspace } = request;
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
   const params = body.params ?? {};
@@ -544,7 +561,7 @@ async function dispatch(request, blob) {
   if (op === "readiness") return [config.provider === "deterministic"
     ? await new DeterministicAnimationProvider().readiness()
     : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: configuredModel(config),
-      baseUrl: baseUrlOf(config), confirmAboveUsd: confirmAbove(config),
+      baseUrl: shownUrl(baseUrlOf(config)), confirmAboveUsd: confirmAbove(config),
       ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }];
   if (op === "providerModels") return [await providerModels(config, request.secret)];
   if (op === "estimate") return [estimate(config, params)];

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 const LISTS = {
-  'sk-good': ['gpt-4o', 'gpt-image-1-mini', 'gpt-image-2-2026-04-21', 'gpt-image-2.5-sunburst', 'whisper-1', 'some-image-model'],
+  'sk-good': ['gpt-4o', 'gpt-image-1-mini', 'gpt-image-2-2026-04-21', 'gpt-image-2.5-sunburst', 'whisper-1', 'dall-e-3', 'some-image-model', 'gpt-image-2-pro', '@cf/gpt-image-x'],
   'sk-text': ['gpt-4o', 'whisper-1'],
 };
 
@@ -64,7 +64,8 @@ test('a good key lists only the image models the provider confirms, best first, 
   const { baseUrl, seen } = await provider(t); const call = await service(t);
   const answer = (await call('providerModels', { config: { baseUrl, model: 'gpt-image-2' }, secret: 'sk-good' })).ok.value;
   assert.equal(answer.valid, true);
-  assert.deepEqual(answer.models.map((model) => model.id), ['gpt-image-2.5-sunburst', 'gpt-image-2-2026-04-21', 'gpt-image-1-mini', 'some-image-model']);
+  // DALL·E and other image families are left out: the request this plugin sends does not work on them.
+  assert.deepEqual(answer.models.map((model) => model.id), ['gpt-image-2.5-sunburst', 'gpt-image-2-2026-04-21', 'gpt-image-1-mini', 'gpt-image-2-pro']);
   const [top, snapshot, mini, unknown] = answer.models;
   assert.equal(top.version, '2.5'); assert.match(top.positioning, /highest quality/); assert.equal(top.usd.high, 0.0527);
   assert.equal(snapshot.name, 'GPT Image 2'); assert.equal(snapshot.version, '2 (snapshot 2026-04-21)');
@@ -91,9 +92,12 @@ test('a refused, out-of-credit, missing or OpenRouter key answers what is wrong 
   const before = seen.length;
   const router = (await call('providerModels', { config: { baseUrl: 'https://openrouter.ai/api/v1' }, secret: 'sk-or-1' })).ok.value;
   assert.equal(router.reason, 'unsupported-provider'); assert.ok(router.guidance.some((line) => /resells/.test(line)));
+  assert.equal(seen.length, before, 'OpenRouter is answered without sending the key anywhere');
+  // A key pasted with a trailing newline is still the key.
+  const pasted = (await call('providerModels', { config: { baseUrl }, secret: 'sk-good\n' })).ok.value;
+  assert.equal(pasted.valid, true); assert.equal(seen.at(-1).key, 'sk-good');
   const wrong = (await call('providerModels', { config: { baseUrl: `${baseUrl}/nowhere` }, secret: 'sk-good' })).ok.value;
   assert.equal(wrong.reason, 'wrong-url');
-  assert.equal(seen.length, before + 1, 'OpenRouter is answered without sending the key anywhere');
   // Checking a key spends nothing but still uses it, so a read-only caller may not.
   assert.equal((await call('providerModels', { config: { baseUrl }, secret: 'sk-good', can_write: false })).err.code, 'FORBIDDEN');
 });
@@ -104,12 +108,17 @@ test('an estimate prices the request the provider will send and asks unless it i
   const create = await estimate({ model: 'gpt-image-2.5-sunburst' }, { kind: 'create', spec: { style: 'hd' } });
   assert.deepEqual([create.paid, create.quality, create.usd, create.confirm, create.confirmAboveUsd], [true, 'high', 0.0527, true, 0]);
   const fastEdit = await estimate({ confirmAboveUsd: '0.01' }, { kind: 'edit', model: 'gpt-image-2-2026-04-21', spec: { speed: 'fast' } });
-  assert.deepEqual([fastEdit.model, fastEdit.quality, fastEdit.usd, fastEdit.confirm], ['gpt-image-2-2026-04-21', 'low', 0.006, false]);
-  const animation = await estimate({ confirmAboveUsd: '0.05' }, { kind: 'animation', model: 'gpt-image-2', spec: { backgroundRemoval: 'none' } });
-  assert.deepEqual([animation.quality, animation.usd, animation.confirm], ['medium', 0.053, true]);
+  // Edits and animations send no size, so they are priced at the larger 1536×1024 (1.5×).
+  assert.deepEqual([fastEdit.model, fastEdit.quality, fastEdit.usd, fastEdit.confirm], ['gpt-image-2-2026-04-21', 'low', 0.009, false]);
+  assert.match(fastEdit.note, /1536×1024/);
+  const animation = await estimate({ confirmAboveUsd: '0.06' }, { kind: 'animation', model: 'gpt-image-2', spec: { backgroundRemoval: 'none' } });
+  assert.deepEqual([animation.quality, animation.usd, animation.confirm], ['medium', 0.0795, true]);
+  // Only a dated snapshot borrows its family's price; any other suffix is unknown and asks.
+  const pro = await estimate({ confirmAboveUsd: '100' }, { kind: 'create', model: 'gpt-image-2-pro' });
+  assert.deepEqual([pro.known, pro.confirm], [false, true]);
   // The default model, a malformed threshold (always ask) and an unpriced model (always ask).
   const fallback = await estimate({ confirmAboveUsd: 'lots' }, { kind: 'edit', spec: { speed: 'standard' } });
-  assert.deepEqual([fallback.model, fallback.usd, fallback.confirmAboveUsd, fallback.confirm], ['gpt-image-2', 0.211, 0, true]);
+  assert.deepEqual([fallback.model, fallback.usd, fallback.confirmAboveUsd, fallback.confirm], ['gpt-image-2', 0.3165, 0, true]);
   const unknown = await estimate({ confirmAboveUsd: '100' }, { kind: 'create', model: 'some-image-model' });
   assert.deepEqual([unknown.known, unknown.usd, unknown.confirm], [false, null, true]);
   const offline = await estimate({ provider: 'deterministic' }, { kind: 'create' });
@@ -121,6 +130,9 @@ test('readiness reports the model, base URL and threshold the frame needs, and s
   const call = await service(t);
   const ready = (await call('readiness', { config: { credentialPresent: true, confirmAboveUsd: '0.25' }, can_write: false })).ok.value;
   assert.deepEqual([ready.ready, ready.model, ready.baseUrl, ready.confirmAboveUsd], [true, 'gpt-image-2', 'https://api.openai.com/v1', 0.25]);
+  // A read-only viewer is not shown a credential carried in the base URL.
+  const proxied = (await call('readiness', { config: { credentialPresent: true, baseUrl: 'https://user:pw@proxy.example/v1?api-key=secret' }, can_write: false })).ok.value;
+  assert.equal(proxied.baseUrl, 'https://proxy.example/v1');
   const unset = (await call('readiness', { config: {}, can_write: false })).ok.value;
   assert.equal(unset.reason, 'missing-credential'); assert.ok(unset.guidance.length > 0);
 });

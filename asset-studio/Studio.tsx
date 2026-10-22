@@ -176,15 +176,21 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     if (mode === 'animation') return { kind: 'animation', spec: { style, frameCount: frames, columns: frames, rows: 1, fps, loop: true, action, direction, keyframeControl: false, whitespace: 0, centered: true, backgroundRemoval: 'none' } };
     return { kind: 'edit', spec: { style, speed: 'standard', backgroundRemoval: 'none' } };
   }
-  const paidProvider = provider === 'api' && Boolean(providerReady) && providerReady.provider !== 'deterministic';
+  // Fail closed: until readiness says the provider is the free placeholder, an image-provider run is paid.
+  const paidProvider = provider === 'api' && providerReady?.provider !== 'deterministic';
   async function checkKey() {
     setCheckingKey(true);
     try {
+      // A key saved since the studio opened changes readiness too.
+      void call(bridge, 'readiness').then(next => { if (mounted.current) setProviderReady(next); }).catch(() => {});
       const answer = await call(bridge, 'providerModels') as KeyCheck; if (!mounted.current) return; setKeyCheck(answer);
       const ids = (answer.models ?? []).map(item => item.id);
-      if (ids.length) setModel(previous => ids.includes(previous) ? previous : ids.includes(answer.configuredModel) ? answer.configuredModel : ids[0]!);
+      // No models: forget the pick, so a hidden picker never keeps steering generations.
+      setModel(previous => !ids.length ? '' : ids.includes(previous) ? previous : ids.includes(answer.configuredModel) ? answer.configuredModel : ids[0]!);
     } catch (e) {
-      if (mounted.current) setKeyCheck({ valid: false, reason: 'unavailable', message: e instanceof Error ? e.message : String(e), guidance: ['This version of CADRE cannot check keys from here. Update CADRE, or generate and read the error.'], configuredModel: providerReady?.model ?? '', models: [] });
+      const code = (e as any)?.code, message = e instanceof Error ? e.message : String(e);
+      const outdated = code === 'UNKNOWN_METHOD' || /no handler|not implement|no '?providerModels/i.test(message);
+      if (mounted.current) { setModel(''); setKeyCheck({ valid: false, reason: outdated ? 'unavailable' : 'check-failed', message, guidance: outdated ? ['This version of CADRE cannot check keys from here. Update CADRE, or generate and read the error.'] : ['Try Check key again. If it keeps failing, generate once and read the error it reports.'], configuredModel: providerReady?.model ?? '', models: [] }); }
     } finally { if (mounted.current) setCheckingKey(false); }
   }
   async function generate(forcedPrompt?: string, forcedProvider?: string, requestImage?: { data: string }) {
@@ -255,7 +261,7 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
   }, []);
   React.useEffect(() => { if (workspace) { void call(bridge, 'listProjects').then(setProjects).catch(report); void call(bridge, 'readiness').then(setProviderReady).catch(report); } }, [workspace]);
   // A key that is set is checked once on open, which also fills the model picker; a check spends nothing.
-  React.useEffect(() => { if (providerReady?.ready && providerReady.provider !== 'deterministic' && canWrite && !keyCheck) void checkKey(); }, [providerReady, canWrite]);
+  React.useEffect(() => { if (provider === 'api' && providerReady?.ready && providerReady.provider !== 'deterministic' && canWrite && !keyCheck) void checkKey(); }, [providerReady, canWrite, provider]);
   React.useEffect(() => {
     if (!paidProvider) { setQuote(undefined); return; }
     let live = true; const { kind, spec } = requestSpec();
@@ -309,7 +315,7 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     </section><aside className="studio2d-tools"><h2>AI & versions</h2><label>Action<select aria-label="Generation mode" value={mode} onChange={event => setMode(event.target.value)}><option value="edit">Modify current image / selection</option><option value="create">Generate new asset</option><option value="animation">Generate animation</option></select></label><label>Run with<select value={provider} onChange={event => setProvider(event.target.value)}><option value="api">Image provider</option><option value="agent">Session Agent</option></select></label><textarea aria-label="AI prompt" placeholder="Describe the change…" rows={4} value={prompt} onChange={event => setPrompt(event.target.value)} /><label>Style<select value={style} onChange={event => setStyle(event.target.value)}><option value="hd">Original resolution / HD</option><option value="pixel">Pixel art</option></select></label>
       {mode === 'create' && <label>Asset type<select value={assetType} onChange={event => setAssetType(event.target.value)}>{['character', 'prop', 'tileset', 'environment', 'ui'].map(value => <option key={value}>{value}</option>)}</select></label>}
       {mode === 'animation' && <div className="studio2d-animation"><label>Frames<select value={frames} onChange={event => setFrames(Number(event.target.value))}>{[4, 6, 8, 10, 12, 16].map(value => <option key={value}>{value}</option>)}</select></label><label>FPS<input type="number" min={1} max={60} value={fps} onChange={event => setFps(Number(event.target.value))} /></label><label>Action<select value={action} onChange={event => setAction(event.target.value)}>{['idle', 'walk', 'run', 'jump', 'attack', 'hit', 'fall'].map(value => <option key={value}>{value}</option>)}</select></label><label>Direction<select value={direction} onChange={event => setDirection(event.target.value)}>{['front', 'back', 'left', 'right'].map(value => <option key={value}>{value}</option>)}</select></label></div>}
-      {paidProvider && <ProviderPanel ready={providerReady} check={keyCheck} checking={checkingKey} canCheck={Boolean(canWrite)} model={model} onModel={setModel} onCheck={() => void checkKey()} quote={quote} />}
+      {paidProvider && providerReady && <ProviderPanel ready={providerReady} check={keyCheck} checking={checkingKey} canCheck={Boolean(canWrite)} model={model} onModel={setModel} onCheck={() => void checkKey()} quote={quote} />}
       <button className="studio2d-primary" disabled={!canWrite || busy || Boolean(operation) || !prompt.trim()} onClick={() => void generate()}>Create candidate</button>{operation && <div role="status">{operation.type === 'agent' ? 'Waiting for Agent output…' : 'Generating…'}<button onClick={() => { if (operation.type === 'api') void call(bridge, 'cancelOperation', { projectId: operation.projectId, operationId: operation.id }).catch(report); setOperation(undefined); }}>Cancel</button></div>}
       <h3>Candidates</h3>{candidates.length === 0 && <p>AI results appear here before you accept them.</p>}{candidates.map(candidate => <article key={candidate.id} className="studio2d-candidate"><img src={candidate.url} alt="AI candidate" /><small>{candidate.name}</small><div><button disabled={busy || !canWrite} onClick={() => void accept(candidate)}>Accept</button><button disabled={busy || !canWrite} onClick={() => void accept(candidate, true)}>Open as new</button><button onClick={() => setCandidates(previous => previous.filter(item => item.id !== candidate.id))}>Discard</button></div>{candidate.projectId && <button onClick={() => void exportGenerated(candidate)}>Export candidate</button>}</article>)}
       <h3>History</h3>{history.map(item => <button className="studio2d-history" disabled={busy} key={item.id} onClick={() => void (async () => { if (!doc) return; const original = doc; const bytes = await download(bridge, await call(bridge, 'document.download', { path: doc.path, revisionId: item.id })); if (current.current?.version !== original.version) return; const next = { ...original, data: bytes, changed: true, version: ++sequence.current, generation: ++generation.current }; update(next); await persistReplacement(next); setStatus('Historical version restored · save to update source'); })().catch(report)}>{item.preview && <RevisionPreview bridge={bridge} path={doc!.path} id={item.id} />}{item.label}<small>{new Date(item.createdAt).toLocaleString()}</small></button>)}
@@ -378,7 +384,7 @@ function ProviderPanel({ ready, check, checking, canCheck, model, onModel, onChe
   const problem: { message?: string; guidance?: string[] } | undefined = check && !check.valid ? check : !ready?.ready ? { message: ready?.message ?? 'No API key is set.', guidance: ready?.guidance ?? [] } : check?.reason === 'no-image-models' ? check : undefined;
   const state = checking ? 'Checking key…' : !ready?.ready ? 'No API key set' : !check ? 'Key not checked yet' : check.valid ? `Key works · ${check.models.length} image model${check.models.length === 1 ? '' : 's'} available` : 'Key problem';
   return <section className="studio2d-provider" aria-label="Image provider setup">
-    <div className="studio2d-provider-head"><span role="status" data-state={check?.valid ? 'ok' : problem ? 'problem' : 'idle'}>{state}</span><button disabled={checking || !canCheck || !ready?.ready} onClick={onCheck}>Check key</button></div>
+    <div className="studio2d-provider-head"><span role="status" data-state={check?.valid ? 'ok' : problem ? 'problem' : 'idle'}>{state}</span><button disabled={checking || !canCheck} onClick={onCheck}>Check key</button></div>
     {problem && <div className="studio2d-provider-problem" role="alert"><b>{problem.message}</b>{(problem.guidance?.length ?? 0) > 0 && <ol>{problem.guidance!.map((line: string) => <li key={line}>{line}</li>)}</ol>}</div>}
     {check?.valid && check.models.length > 0 && <label>Image model<select aria-label="Image model" value={model} onChange={event => onModel(event.target.value)}>{check.models.map((item, index) => <option key={item.id} value={item.id}>{item.name}{item.version ? ` · v${item.version}` : ''}{index === 0 ? ' · best available' : ''}{item.retired ? ' · retired' : ''}</option>)}</select></label>}
     {selected && <p className="studio2d-model-facts">{selected.positioning} {priceLine(selected)}.{selected.retires ? ` ${selected.retired ? 'Retired' : 'Retires'} ${selected.retires}.` : ''}</p>}
