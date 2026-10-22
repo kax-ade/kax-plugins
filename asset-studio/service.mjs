@@ -179,7 +179,7 @@ const GUIDANCE = {
   jimeng: [
     "即梦 (Jimeng) cannot use the account you are logged in to on its website. A website login is not an API sign-in: CADRE uses only a provider's official API key or official sign-in, and never reads browser cookies or website sessions.",
     "即梦's official API is Volcengine (火山引擎): sign up at volcengine.com and complete real-name verification (实名认证); then, in the console, open 火山方舟 (Ark) → API Key 管理 and create a key, and enable a Seedream image model under 开通管理. New accounts get a small free trial quota. Usage is billed to the Volcengine account, separately from 即梦 website points or membership.",
-    "2D Asset Studio cannot use that key yet: Volcengine's image API is not the OpenAI Images API this studio speaks.",
+    "2D Asset Studio cannot use that key yet: Volcengine's image API generates images much like OpenAI's but has no image-edit endpoint and takes different options, and CADRE has not added or tested support for it.",
     `For now, use an OpenAI key: clear the API base URL in ${SETTINGS_PATH} (empty means OpenAI) and paste an OpenAI key.`,
   ],
   noImageModels: [
@@ -189,8 +189,9 @@ const GUIDANCE = {
 };
 
 // 即梦 (Jimeng)'s website and Volcengine's API hosts (Ark at ark.cn-beijing.volces.com, the visual
-// API at visual.volcengineapi.com). Neither speaks the OpenAI Images API, so a key pointed at them
-// is answered here without being sent.
+// API at visual.volcengineapi.com). The studio's requests (edits through `/images/edits`, the
+// `background` and `output_format` options) are not what they take and support is not built or
+// tested, so a key pointed at them is answered here without being sent.
 const JIMENG_HOST = /(^|\.)(volces\.com|volcengineapi\.com|volcengine\.com|jianying\.com)$/i;
 
 /**
@@ -248,7 +249,8 @@ async function providerModels(config, secret) {
   const base = { provider: config.provider || "openai-compatible", configuredModel: configuredModel(config), prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency }, models: [] };
   if (config.provider === "deterministic") return { ...base, valid: true, reason: "offline", message: "The built-in placeholder needs no key and costs nothing.", guidance: [] };
   const baseUrl = baseUrlOf(config);
-  let host; try { host = new URL(baseUrl).hostname; } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
+  // A trailing dot is the same host to DNS, so it must be the same host to these checks.
+  let host; try { host = new URL(baseUrl).hostname.replace(/\.+$/, ""); } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
   if (/(^|\.)openrouter\.ai$/i.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "OpenRouter is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.openrouter };
   if (JIMENG_HOST.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "即梦 (Jimeng) / Volcengine is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.jimeng };
   if (!secret) return { ...base, valid: false, reason: "missing-key", message: "No API key is set.", guidance: GUIDANCE.setup };

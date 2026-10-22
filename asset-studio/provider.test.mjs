@@ -38,9 +38,14 @@ async function provider(t) {
   return { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, seen };
 }
 
-async function service(t) {
+// Preloaded into the service: every outbound fetch is refused and reported on stderr, so a test can
+// prove no request (and so no key) left the process.
+const NO_NETWORK = `data:text/javascript,globalThis.fetch=async(url)=>{process.stderr.write("FETCH "+url+"\\n");throw new TypeError("network disabled in this test");};`;
+
+async function service(t, { offline = false, stderr = [] } = {}) {
   const workspace = await mkdtemp(join(tmpdir(), 'cadre-2d-provider-'));
-  const child = spawn(process.execPath, ['service.mjs'], { cwd: import.meta.dirname, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [...(offline ? ['--import', NO_NETWORK] : []), 'service.mjs'], { cwd: import.meta.dirname, stdio: ['pipe', 'pipe', 'pipe'] });
+  child.stderr.on('data', (chunk) => stderr.push(String(chunk)));
   let incoming = Buffer.alloc(0), id = 0; const pending = new Map();
   child.stdout.on('data', (chunk) => {
     incoming = Buffer.concat([incoming, chunk]);
@@ -156,14 +161,17 @@ test('readiness lists every provider with how it signs in and whether it is set 
 });
 
 test('a key pointed at 即梦 / Volcengine is answered with the official route, without sending the key', async (t) => {
-  const { seen } = await provider(t); const call = await service(t);
-  for (const baseUrl of ['https://ark.cn-beijing.volces.com/api/v3', 'https://visual.volcengineapi.com', 'https://jimeng.jianying.com/ai-tool']) {
+  const stderr = []; const call = await service(t, { offline: true, stderr });
+  // The interceptor is live: an ordinary host does reach fetch.
+  assert.equal((await call('providerModels', { config: { baseUrl: 'https://api.example.test/v1' }, secret: 'k' })).ok.value.reason, 'unreachable');
+  assert.match(stderr.join(''), /FETCH https:\/\/api\.example\.test\/v1\/models/); stderr.length = 0;
+  for (const baseUrl of ['https://ark.cn-beijing.volces.com/api/v3', 'https://ark.cn-beijing.volces.com./api/v3', 'https://visual.volcengineapi.com', 'https://jimeng.jianying.com/ai-tool']) {
     const answer = (await call('providerModels', { config: { baseUrl }, secret: 'ark-key' })).ok.value;
     assert.deepEqual([answer.valid, answer.reason], [false, 'unsupported-provider'], baseUrl);
     assert.match(answer.message, /即梦/);
     assert.ok(answer.guidance.some((line) => /website login is not an API sign-in/.test(line)));
   }
-  assert.equal(seen.length, 0);
+  assert.doesNotMatch(stderr.join(''), /FETCH/);
 });
 
 test('a generation runs on the model the person picked, and the operation records it', async (t) => {
