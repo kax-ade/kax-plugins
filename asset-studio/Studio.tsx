@@ -28,6 +28,7 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
   const [operation, renderOperation] = React.useState<any>(), operationRef = React.useRef<any>();
   const setOperation = (next: any) => { operationRef.current = next; renderOperation(next); };
   const [providerReady, setProviderReady] = React.useState<any>();
+  const [keyCheck, setKeyCheck] = React.useState<KeyCheck>(), [checkingKey, setCheckingKey] = React.useState(false), [model, setModel] = React.useState(''), [quote, setQuote] = React.useState<Quote | null>();
   const thumbnails = React.useRef(new Map<string, string>()), urls = React.useRef(new Set<string>()), [thumbTick, setThumbTick] = React.useState(0);
   const paneVisible = React.useRef(true);
   const mounted = React.useRef(true), reading = React.useRef(false), scanning = React.useRef(false), loading = React.useRef(false), saveTail = React.useRef(Promise.resolve()), generation = React.useRef(0);
@@ -169,6 +170,23 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     const list = await call(bridge, 'listProjects'), existing = list.find((p: any) => p.name === '2D Asset Studio');
     const project = existing ?? await call(bridge, 'createProject', { name: '2D Asset Studio' }); setProjectId(project.id); setProjects(existing ? list : [project, ...list]); return project.id;
   }
+  // What the provider is asked for, shared by the estimate and the generation so they cannot differ.
+  function requestSpec(): { kind: 'create' | 'edit' | 'animation'; spec: any } {
+    if (mode === 'create') return { kind: 'create', spec: { style, assetType, transparent: true } };
+    if (mode === 'animation') return { kind: 'animation', spec: { style, frameCount: frames, columns: frames, rows: 1, fps, loop: true, action, direction, keyframeControl: false, whitespace: 0, centered: true, backgroundRemoval: 'none' } };
+    return { kind: 'edit', spec: { style, speed: 'standard', backgroundRemoval: 'none' } };
+  }
+  const paidProvider = provider === 'api' && Boolean(providerReady) && providerReady.provider !== 'deterministic';
+  async function checkKey() {
+    setCheckingKey(true);
+    try {
+      const answer = await call(bridge, 'providerModels') as KeyCheck; if (!mounted.current) return; setKeyCheck(answer);
+      const ids = (answer.models ?? []).map(item => item.id);
+      if (ids.length) setModel(previous => ids.includes(previous) ? previous : ids.includes(answer.configuredModel) ? answer.configuredModel : ids[0]!);
+    } catch (e) {
+      if (mounted.current) setKeyCheck({ valid: false, reason: 'unavailable', message: e instanceof Error ? e.message : String(e), guidance: ['This version of CADRE cannot check keys from here. Update CADRE, or generate and read the error.'], configuredModel: providerReady?.model ?? '', models: [] });
+    } finally { if (mounted.current) setCheckingKey(false); }
+  }
   async function generate(forcedPrompt?: string, forcedProvider?: string, requestImage?: { data: string }) {
     const live = current.current, text = forcedPrompt ?? prompt; if (!text.trim() || !canWrite || operation || busy) return;
     setBusy(true); setError('');
@@ -181,20 +199,26 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
         const result = await call(bridge, 'host.sendAgent', { text: `2D Asset Studio request: ${text}\n${staged ? `Reference PNG: ${staged.stagedPath}\n` : ''}${origin.selection ? `Selection in source pixels: ${JSON.stringify(origin.selection)}. Return a PNG exactly ${origin.selection.width} x ${origin.selection.height} pixels.\n` : snapshot ? `Return a PNG exactly ${snapshot.width} x ${snapshot.height} pixels.\n` : ''}Write the candidate PNG to ${output} in the current workspace. Preserve the original resource. The user will review and accept the candidate in Studio.` });
         if (!result.sent) throw new Error('The session could not accept the request.'); setOperation({ type: 'agent', output, origin }); return;
       }
+      if (mode !== 'create' && !snapshot) throw new Error('Open an editable resource first.');
+      const { kind, spec } = requestSpec(), chosen = model || undefined;
+      if (paidProvider) {
+        const priced = await call(bridge, 'estimate', { kind, model: chosen, spec }).catch(() => null) as Quote | null;
+        if (!priced || priced.confirm) {
+          if (!await dialogs.confirm(costQuestion(priced))) { setStatus('Generation cancelled · nothing was charged'); return; }
+        }
+      }
       const id = await ensureProject(); let versionId: string | undefined;
       if (mode !== 'create') {
-        if (!snapshot) throw new Error('Open an editable resource first.');
         const image = origin.selection ? decode(editor.current.selectionImage().split(',')[1]) : snapshot.image;
         const uploaded = await put(bridge, image, { kind: 'stage' });
         const project = await call(bridge, 'importPath', { projectId: id, path: uploaded.stagedPath, label: origin.path });
         versionId = project.operations.find((op: any) => op.kind === 'import')?.resultVersionId;
         if (!versionId) throw new Error('The source image was not imported.');
       }
-      const animation = { style, frameCount: frames, columns: frames, rows: 1, fps, loop: true, action, direction, keyframeControl: false, whitespace: 0, centered: true, backgroundRemoval: 'none' };
-      const result = mode === 'create' ? await call(bridge, 'createAsset', { projectId: id, prompt: text, spec: { style, assetType, transparent: true } })
-        : mode === 'animation' ? await call(bridge, 'startOperation', { projectId: id, sourceVersionId: versionId, prompt: text, spec: animation, mode: 'generate' })
-        : await call(bridge, 'editAsset', { projectId: id, versionId, prompt: text, spec: { style, speed: 'standard', backgroundRemoval: 'none' } });
-      setOperation({ type: 'api', id: result.id, projectId: id, origin, ...(mode === 'animation' ? { animation } : {}) });
+      const result = kind === 'create' ? await call(bridge, 'createAsset', { projectId: id, prompt: text, spec, model: chosen })
+        : kind === 'animation' ? await call(bridge, 'startOperation', { projectId: id, sourceVersionId: versionId, prompt: text, spec, mode: 'generate', model: chosen })
+        : await call(bridge, 'editAsset', { projectId: id, versionId, prompt: text, spec, model: chosen });
+      setOperation({ type: 'api', id: result.id, projectId: id, origin, ...(kind === 'animation' ? { animation: spec } : {}) });
     } catch (e) { report(e); } finally { setBusy(false); }
   }
   async function pollOperation(op: any) {
@@ -230,6 +254,14 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     return () => { mounted.current = false; ++generation.current; ++scanGeneration.current; for (const url of urls.current) URL.revokeObjectURL(url); };
   }, []);
   React.useEffect(() => { if (workspace) { void call(bridge, 'listProjects').then(setProjects).catch(report); void call(bridge, 'readiness').then(setProviderReady).catch(report); } }, [workspace]);
+  // A key that is set is checked once on open, which also fills the model picker; a check spends nothing.
+  React.useEffect(() => { if (providerReady?.ready && providerReady.provider !== 'deterministic' && canWrite && !keyCheck) void checkKey(); }, [providerReady, canWrite]);
+  React.useEffect(() => {
+    if (!paidProvider) { setQuote(undefined); return; }
+    let live = true; const { kind, spec } = requestSpec();
+    void call(bridge, 'estimate', { kind, model: model || undefined, spec }).then(value => { if (live) setQuote(value); }, () => { if (live) setQuote(null); });
+    return () => { live = false; };
+  }, [paidProvider, mode, style, model, assetType, frames, fps, action, direction]);
   React.useEffect(() => {
     if (!workspace || current.current || loading.current) return;
     void (async () => {
@@ -277,7 +309,7 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     </section><aside className="studio2d-tools"><h2>AI & versions</h2><label>Action<select aria-label="Generation mode" value={mode} onChange={event => setMode(event.target.value)}><option value="edit">Modify current image / selection</option><option value="create">Generate new asset</option><option value="animation">Generate animation</option></select></label><label>Run with<select value={provider} onChange={event => setProvider(event.target.value)}><option value="api">Image provider</option><option value="agent">Session Agent</option></select></label><textarea aria-label="AI prompt" placeholder="Describe the change…" rows={4} value={prompt} onChange={event => setPrompt(event.target.value)} /><label>Style<select value={style} onChange={event => setStyle(event.target.value)}><option value="hd">Original resolution / HD</option><option value="pixel">Pixel art</option></select></label>
       {mode === 'create' && <label>Asset type<select value={assetType} onChange={event => setAssetType(event.target.value)}>{['character', 'prop', 'tileset', 'environment', 'ui'].map(value => <option key={value}>{value}</option>)}</select></label>}
       {mode === 'animation' && <div className="studio2d-animation"><label>Frames<select value={frames} onChange={event => setFrames(Number(event.target.value))}>{[4, 6, 8, 10, 12, 16].map(value => <option key={value}>{value}</option>)}</select></label><label>FPS<input type="number" min={1} max={60} value={fps} onChange={event => setFps(Number(event.target.value))} /></label><label>Action<select value={action} onChange={event => setAction(event.target.value)}>{['idle', 'walk', 'run', 'jump', 'attack', 'hit', 'fall'].map(value => <option key={value}>{value}</option>)}</select></label><label>Direction<select value={direction} onChange={event => setDirection(event.target.value)}>{['front', 'back', 'left', 'right'].map(value => <option key={value}>{value}</option>)}</select></label></div>}
-      {provider === 'api' && providerReady?.ready === false && <p>Configure an image provider in this machine’s plugin settings, or use Session Agent.</p>}
+      {paidProvider && <ProviderPanel ready={providerReady} check={keyCheck} checking={checkingKey} canCheck={Boolean(canWrite)} model={model} onModel={setModel} onCheck={() => void checkKey()} quote={quote} />}
       <button className="studio2d-primary" disabled={!canWrite || busy || Boolean(operation) || !prompt.trim()} onClick={() => void generate()}>Create candidate</button>{operation && <div role="status">{operation.type === 'agent' ? 'Waiting for Agent output…' : 'Generating…'}<button onClick={() => { if (operation.type === 'api') void call(bridge, 'cancelOperation', { projectId: operation.projectId, operationId: operation.id }).catch(report); setOperation(undefined); }}>Cancel</button></div>}
       <h3>Candidates</h3>{candidates.length === 0 && <p>AI results appear here before you accept them.</p>}{candidates.map(candidate => <article key={candidate.id} className="studio2d-candidate"><img src={candidate.url} alt="AI candidate" /><small>{candidate.name}</small><div><button disabled={busy || !canWrite} onClick={() => void accept(candidate)}>Accept</button><button disabled={busy || !canWrite} onClick={() => void accept(candidate, true)}>Open as new</button><button onClick={() => setCandidates(previous => previous.filter(item => item.id !== candidate.id))}>Discard</button></div>{candidate.projectId && <button onClick={() => void exportGenerated(candidate)}>Export candidate</button>}</article>)}
       <h3>History</h3>{history.map(item => <button className="studio2d-history" disabled={busy} key={item.id} onClick={() => void (async () => { if (!doc) return; const original = doc; const bytes = await download(bridge, await call(bridge, 'document.download', { path: doc.path, revisionId: item.id })); if (current.current?.version !== original.version) return; const next = { ...original, data: bytes, changed: true, version: ++sequence.current, generation: ++generation.current }; update(next); await persistReplacement(next); setStatus('Historical version restored · save to update source'); })().catch(report)}>{item.preview && <RevisionPreview bridge={bridge} path={doc!.path} id={item.id} />}{item.label}<small>{new Date(item.createdAt).toLocaleString()}</small></button>)}
@@ -319,4 +351,46 @@ async function blankDocument(width: number, height: number): Promise<Uint8Array>
   // @ts-expect-error internal vendored codec
   const { serializeAseprite } = await import('./pixel/ase-codec.js');
   return serializeAseprite(newSprite(width, height));
+}
+
+type ModelInfo = { id: string; name: string; version: string | null; positioning: string; usd: { low: number; medium: number; high: number } | null; retires?: string; retired?: boolean };
+type KeyCheck = { valid: boolean; reason?: string; message?: string; guidance?: string[]; models: ModelInfo[]; configuredModel: string; configuredAvailable?: boolean; prices?: { checked: string; basis: string; source: string } };
+type Quote = { paid: boolean; model?: string; name?: string; quality?: string; usd: number | null; known: boolean; confirm: boolean; confirmAboveUsd: number; note?: string; prices?: { checked: string; basis: string } };
+const SETTINGS_PATH = 'Plugin Store → 2D Asset Studio → Settings';
+const dollars = (usd: number) => usd === 0 ? '$0' : `$${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)}`;
+function priceLine(model: ModelInfo) {
+  if (!model.usd) return 'price unknown';
+  return `≈${dollars(model.usd.low)} low · ${dollars(model.usd.medium)} medium · ${dollars(model.usd.high)} high per image`;
+}
+/** The question asked before a paid generation starts. An unknown price is said plainly, never guessed. */
+function costQuestion(quote: Quote | null): string {
+  if (!quote) return `Generate with the image provider?\n\nThe cost could not be estimated. The provider bills your account for every image.`;
+  const head = `Generate with ${quote.name ?? quote.model}?`;
+  const cost = quote.known && quote.usd !== null
+    ? `Estimated cost: about ${dollars(quote.usd)} (${quote.quality} quality, ${quote.prices?.basis ?? 'per image'}). ${quote.note ?? ''}`.trim()
+    : `CADRE has no price for ${quote.model}, so it cannot estimate the cost. Check your provider's price list.`;
+  const dated = quote.prices ? `Prices are CADRE's estimate as of ${quote.prices.checked}, not a quote; your provider bills your account.` : '';
+  const threshold = `Generations estimated at or below ${dollars(quote.confirmAboveUsd)} start without asking. Change that in ${SETTINGS_PATH}.`;
+  return [head, cost, dated, threshold].filter(Boolean).join('\n\n');
+}
+function ProviderPanel({ ready, check, checking, canCheck, model, onModel, onCheck, quote }: { ready: any; check?: KeyCheck; checking: boolean; canCheck: boolean; model: string; onModel(id: string): void; onCheck(): void; quote?: Quote | null }) {
+  const selected = check?.models.find(item => item.id === model);
+  const problem: { message?: string; guidance?: string[] } | undefined = check && !check.valid ? check : !ready?.ready ? { message: ready?.message ?? 'No API key is set.', guidance: ready?.guidance ?? [] } : check?.reason === 'no-image-models' ? check : undefined;
+  const state = checking ? 'Checking key…' : !ready?.ready ? 'No API key set' : !check ? 'Key not checked yet' : check.valid ? `Key works · ${check.models.length} image model${check.models.length === 1 ? '' : 's'} available` : 'Key problem';
+  return <section className="studio2d-provider" aria-label="Image provider setup">
+    <div className="studio2d-provider-head"><span role="status" data-state={check?.valid ? 'ok' : problem ? 'problem' : 'idle'}>{state}</span><button disabled={checking || !canCheck || !ready?.ready} onClick={onCheck}>Check key</button></div>
+    {problem && <div className="studio2d-provider-problem" role="alert"><b>{problem.message}</b>{(problem.guidance?.length ?? 0) > 0 && <ol>{problem.guidance!.map((line: string) => <li key={line}>{line}</li>)}</ol>}</div>}
+    {check?.valid && check.models.length > 0 && <label>Image model<select aria-label="Image model" value={model} onChange={event => onModel(event.target.value)}>{check.models.map((item, index) => <option key={item.id} value={item.id}>{item.name}{item.version ? ` · v${item.version}` : ''}{index === 0 ? ' · best available' : ''}{item.retired ? ' · retired' : ''}</option>)}</select></label>}
+    {selected && <p className="studio2d-model-facts">{selected.positioning} {priceLine(selected)}.{selected.retires ? ` ${selected.retired ? 'Retired' : 'Retires'} ${selected.retires}.` : ''}</p>}
+    {check?.valid && check.configuredAvailable === false && model !== check.configuredModel && <p>Your default model, {check.configuredModel}, is not offered to this key; {model} is selected instead.</p>}
+    {quote?.paid && <p className="studio2d-estimate" aria-label="Estimated cost">{quote.known && quote.usd !== null ? <>Estimated cost: <b>about {dollars(quote.usd)}</b> per candidate ({quote.quality} quality). </> : <>Estimated cost: <b>unknown</b> for {quote.model}. </>}{quote.confirm ? 'You will be asked before it starts.' : `Starts without asking (at or below ${dollars(quote.confirmAboveUsd)}).`}</p>}
+    {check?.prices && <p><small>Prices: {check.prices.basis}; {check.prices.source}. Check your provider's price list before large batches.</small></p>}
+    <details><summary>What do I need?</summary><ol>
+      <li>Image generation is billed by an image provider such as OpenAI, to your own account. CADRE does not charge for it.</li>
+      <li>Create a key at platform.openai.com → API keys and add billing credit there.</li>
+      <li>Paste the key into {SETTINGS_PATH} → API key and save. It stays on this machine and is never shown again.</li>
+      <li>Press Check key. If it fails, the reason and what to do appear here.</li>
+      <li>OpenRouter, a service that resells many AI models under one key, is not supported here yet.</li>
+    </ol></details>
+  </section>;
 }

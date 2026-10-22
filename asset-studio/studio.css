@@ -23,3 +23,4 @@
 .studio2d-scan-status{height:20px;flex:none;white-space:nowrap;overflow:hidden;margin:4px 0}
 
 .studio2d-filelist small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.studio2d-provider{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}.studio2d-provider-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600}.studio2d-provider-head [data-state=ok]{color:var(--accent)}.studio2d-provider-head [data-state=problem]{color:#9a3d12}.studio2d-provider-problem{background:#fff2d9;color:#714f16;border:1px solid #e9d0a0;border-radius:6px;padding:6px 8px;font-size:11px}.studio2d-provider-problem ol,.studio2d-provider details ol{margin:4px 0 0;padding-left:18px}.studio2d-provider details{font-size:11px;color:var(--muted)}.studio2d-provider summary{cursor:pointer;font-weight:600}.studio2d .studio2d-estimate{color:var(--text)}

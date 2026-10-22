@@ -1,0 +1,143 @@
+// Provider setup through the real service process: the key check, the models a key can call, and
+// the per-generation estimate. A local HTTP server stands in for the provider's `/models`.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+
+const LISTS = {
+  'sk-good': ['gpt-4o', 'gpt-image-1-mini', 'gpt-image-2-2026-04-21', 'gpt-image-2.5-sunburst', 'whisper-1', 'some-image-model'],
+  'sk-text': ['gpt-4o', 'whisper-1'],
+};
+
+async function provider(t) {
+  const seen = [];
+  const server = createServer((req, res) => {
+    const key = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+    if (req.method === 'POST' && req.url === '/v1/images/generations') {
+      let raw = ''; req.on('data', (chunk) => { raw += chunk; });
+      req.on('end', async () => {
+        seen.push({ url: req.url, key, model: JSON.parse(raw).model });
+        const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: '#336699' } }).png().toBuffer();
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] }));
+      });
+      return;
+    }
+    seen.push({ url: req.url, key });
+    if (req.url !== '/v1/models') { res.writeHead(404).end('{}'); return; }
+    if (LISTS[key]) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: LISTS[key].map((id) => ({ id })) })); return; }
+    if (key === 'sk-broke') { res.writeHead(429).end(JSON.stringify({ error: { message: 'You exceeded your current quota.', code: 'insufficient_quota' } })); return; }
+    res.writeHead(401).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${key}.` } }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  return { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, seen };
+}
+
+async function service(t) {
+  const workspace = await mkdtemp(join(tmpdir(), 'cadre-2d-provider-'));
+  const child = spawn(process.execPath, ['service.mjs'], { cwd: import.meta.dirname, stdio: ['pipe', 'pipe', 'pipe'] });
+  let incoming = Buffer.alloc(0), id = 0; const pending = new Map();
+  child.stdout.on('data', (chunk) => {
+    incoming = Buffer.concat([incoming, chunk]);
+    while (incoming.length >= 8) {
+      const json = incoming.readUInt32BE(0), blob = incoming.readUInt32BE(4), total = 8 + json + blob;
+      if (incoming.length < total) return;
+      const head = JSON.parse(incoming.subarray(8, 8 + json)); incoming = incoming.subarray(total);
+      pending.get(head.id)?.(head); pending.delete(head.id);
+    }
+  });
+  t.after(async () => { child.kill(); await rm(workspace, { recursive: true, force: true }); });
+  return (op, { params = {}, config = {}, secret = null, can_write = true } = {}) => new Promise((resolve, reject) => {
+    const n = ++id, timer = setTimeout(() => reject(new Error('service timed out')), 10000);
+    pending.set(n, (head) => { clearTimeout(timer); resolve(head); });
+    const body = Buffer.from(JSON.stringify({ id: n, op, workspace, can_write, secret, body: { params, config } }));
+    const header = Buffer.alloc(8); header.writeUInt32BE(body.length); child.stdin.write(Buffer.concat([header, body]));
+  });
+}
+
+test('a good key lists only the image models the provider confirms, best first, with version, positioning and price', async (t) => {
+  const { baseUrl, seen } = await provider(t); const call = await service(t);
+  const answer = (await call('providerModels', { config: { baseUrl, model: 'gpt-image-2' }, secret: 'sk-good' })).ok.value;
+  assert.equal(answer.valid, true);
+  assert.deepEqual(answer.models.map((model) => model.id), ['gpt-image-2.5-sunburst', 'gpt-image-2-2026-04-21', 'gpt-image-1-mini', 'some-image-model']);
+  const [top, snapshot, mini, unknown] = answer.models;
+  assert.equal(top.version, '2.5'); assert.match(top.positioning, /highest quality/); assert.equal(top.usd.high, 0.0527);
+  assert.equal(snapshot.name, 'GPT Image 2'); assert.equal(snapshot.version, '2 (snapshot 2026-04-21)');
+  assert.equal(mini.retires, '2026-12-01');
+  assert.equal(unknown.usd, null); assert.match(unknown.positioning, /price table/);
+  assert.equal(answer.prices.checked, '2026-10-22');
+  // The configured model is not offered under that exact id, and the answer says so.
+  assert.equal(answer.configuredAvailable, false);
+  assert.deepEqual(seen, [{ url: '/v1/models', key: 'sk-good' }]);
+});
+
+test('a refused, out-of-credit, missing or OpenRouter key answers what is wrong and what to do, never the key', async (t) => {
+  const { baseUrl, seen } = await provider(t); const call = await service(t);
+  const revoked = (await call('providerModels', { config: { baseUrl }, secret: 'sk-revoked' })).ok.value;
+  assert.equal(revoked.valid, false); assert.equal(revoked.reason, 'invalid-key');
+  assert.match(revoked.message, /401.*Incorrect API key provided: \[your key\]/); assert.ok(revoked.guidance.some((line) => /new key/.test(line)));
+  assert.ok(!JSON.stringify(revoked).includes('sk-revoked'));
+  const broke = (await call('providerModels', { config: { baseUrl }, secret: 'sk-broke' })).ok.value;
+  assert.equal(broke.reason, 'no-credit'); assert.ok(broke.guidance.some((line) => /Billing/.test(line)));
+  const text = (await call('providerModels', { config: { baseUrl }, secret: 'sk-text' })).ok.value;
+  assert.equal(text.valid, true); assert.equal(text.reason, 'no-image-models'); assert.deepEqual(text.models, []);
+  const missing = (await call('providerModels', { config: { baseUrl } })).ok.value;
+  assert.equal(missing.reason, 'missing-key'); assert.ok(missing.guidance.some((line) => /platform\.openai\.com/.test(line)));
+  const before = seen.length;
+  const router = (await call('providerModels', { config: { baseUrl: 'https://openrouter.ai/api/v1' }, secret: 'sk-or-1' })).ok.value;
+  assert.equal(router.reason, 'unsupported-provider'); assert.ok(router.guidance.some((line) => /resells/.test(line)));
+  const wrong = (await call('providerModels', { config: { baseUrl: `${baseUrl}/nowhere` }, secret: 'sk-good' })).ok.value;
+  assert.equal(wrong.reason, 'wrong-url');
+  assert.equal(seen.length, before + 1, 'OpenRouter is answered without sending the key anywhere');
+  // Checking a key spends nothing but still uses it, so a read-only caller may not.
+  assert.equal((await call('providerModels', { config: { baseUrl }, secret: 'sk-good', can_write: false })).err.code, 'FORBIDDEN');
+});
+
+test('an estimate prices the request the provider will send and asks unless it is known and within the threshold', async (t) => {
+  const call = await service(t);
+  const estimate = async (config, params) => (await call('estimate', { config, params, can_write: false })).ok.value;
+  const create = await estimate({ model: 'gpt-image-2.5-sunburst' }, { kind: 'create', spec: { style: 'hd' } });
+  assert.deepEqual([create.paid, create.quality, create.usd, create.confirm, create.confirmAboveUsd], [true, 'high', 0.0527, true, 0]);
+  const fastEdit = await estimate({ confirmAboveUsd: '0.01' }, { kind: 'edit', model: 'gpt-image-2-2026-04-21', spec: { speed: 'fast' } });
+  assert.deepEqual([fastEdit.model, fastEdit.quality, fastEdit.usd, fastEdit.confirm], ['gpt-image-2-2026-04-21', 'low', 0.006, false]);
+  const animation = await estimate({ confirmAboveUsd: '0.05' }, { kind: 'animation', model: 'gpt-image-2', spec: { backgroundRemoval: 'none' } });
+  assert.deepEqual([animation.quality, animation.usd, animation.confirm], ['medium', 0.053, true]);
+  // The default model, a malformed threshold (always ask) and an unpriced model (always ask).
+  const fallback = await estimate({ confirmAboveUsd: 'lots' }, { kind: 'edit', spec: { speed: 'standard' } });
+  assert.deepEqual([fallback.model, fallback.usd, fallback.confirmAboveUsd, fallback.confirm], ['gpt-image-2', 0.211, 0, true]);
+  const unknown = await estimate({ confirmAboveUsd: '100' }, { kind: 'create', model: 'some-image-model' });
+  assert.deepEqual([unknown.known, unknown.usd, unknown.confirm], [false, null, true]);
+  const offline = await estimate({ provider: 'deterministic' }, { kind: 'create' });
+  assert.deepEqual([offline.paid, offline.confirm], [false, false]);
+  assert.equal((await call('estimate', { params: { kind: 'create', model: 'bad model; rm' } })).err.code, 'INVALID_MODEL');
+});
+
+test('readiness reports the model, base URL and threshold the frame needs, and setup guidance without a key', async (t) => {
+  const call = await service(t);
+  const ready = (await call('readiness', { config: { credentialPresent: true, confirmAboveUsd: '0.25' }, can_write: false })).ok.value;
+  assert.deepEqual([ready.ready, ready.model, ready.baseUrl, ready.confirmAboveUsd], [true, 'gpt-image-2', 'https://api.openai.com/v1', 0.25]);
+  const unset = (await call('readiness', { config: {}, can_write: false })).ok.value;
+  assert.equal(unset.reason, 'missing-credential'); assert.ok(unset.guidance.length > 0);
+});
+
+test('a generation runs on the model the person picked, and the operation records it', async (t) => {
+  const { baseUrl, seen } = await provider(t); const call = await service(t);
+  const config = { baseUrl, model: 'gpt-image-2' };
+  const project = (await call('createProject', { params: { name: 'p' }, config })).ok.value;
+  const params = { projectId: project.id, prompt: 'a knight', model: 'gpt-image-2.5-flare', spec: { style: 'hd', assetType: 'character', transparent: false } };
+  const operation = (await call('createAsset', { params, config, secret: 'sk-good' })).ok.value;
+  assert.equal(operation.model, 'gpt-image-2.5-flare');
+  let status = operation.status;
+  for (let i = 0; i < 100 && ['queued', 'running'].includes(status); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    status = (await call('getOperation', { params: { projectId: project.id, operationId: operation.id }, config })).ok.value.status;
+  }
+  assert.equal(status, 'completed');
+  assert.deepEqual(seen.filter((hit) => hit.url === '/v1/images/generations'), [{ url: '/v1/images/generations', key: 'sk-good', model: 'gpt-image-2.5-flare' }]);
+  assert.equal((await call('createAsset', { params: { ...params, model: '../../etc' }, config, secret: 'sk-good' })).err.code, 'INVALID_MODEL');
+});
