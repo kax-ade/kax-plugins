@@ -20,6 +20,13 @@ Asset Studio keeps generated art in **projects** in this chat's workspace. Every
    Poll it, a few seconds apart; **never start the same generation again** because it is slow.
    When it is `completed`, the new image is its `resultVersionId`. When it is `failed`, report the
    error rather than retrying blindly.
+5. **Stay until it lands.** Keep polling every generation you started until it is `completed`,
+   `failed`, `interrupted` or `cancelled` before you end your turn (report `interrupted` as a
+   failure: the service restarted and that generation will never finish). Do not reply "it is
+   generating" and stop: CADRE learns a generation's status only from your `operation_status`
+   calls, so a turn that ends early leaves the person asking whether the image is done, and their
+   background-tasks list shows it as stuck. If a generation is still running after about ten
+   minutes, say so and stop polling.
 
 `create_project`, `generate_image` and `edit_image` ask the person first, and the last two use a
 paid image provider. Make each request count: one well-specified generation beats three vague ones.
