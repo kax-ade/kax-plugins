@@ -176,11 +176,38 @@ const GUIDANCE = {
     `If you set an API base URL in ${SETTINGS_PATH}, check that it is right; leave it empty for OpenAI.`,
   ],
   down: ["The provider reported a fault of its own. Try again in a few minutes."],
+  jimeng: [
+    "即梦 (Jimeng) cannot use the account you are logged in to on its website. A website login is not an API sign-in: CADRE uses only a provider's official API key or official sign-in, and never reads browser cookies or website sessions.",
+    "即梦's official API is Volcengine (火山引擎): sign up at volcengine.com and complete real-name verification (实名认证); then, in the console, open 火山方舟 (Ark) → API Key 管理 and create a key, and enable a Seedream image model under 开通管理. New accounts get a small free trial quota. Usage is billed to the Volcengine account, separately from 即梦 website points or membership.",
+    "2D Asset Studio cannot use that key yet: Volcengine's image API generates images much like OpenAI's but has no image-edit endpoint and takes different options, and CADRE has not added or tested support for it.",
+    `For now, use an OpenAI key: clear the API base URL in ${SETTINGS_PATH} (empty means OpenAI) and paste an OpenAI key.`,
+  ],
   noImageModels: [
     "The key is accepted, but it cannot call any image model.",
     "With OpenAI, GPT Image models appear only after your organization is verified (platform.openai.com → Settings → Organization → Verify), and a project can be limited to certain models.",
   ],
 };
+
+// 即梦 (Jimeng)'s website and Volcengine's API hosts (Ark at ark.cn-beijing.volces.com, the visual
+// API at visual.volcengineapi.com). The studio's requests (edits through `/images/edits`, the
+// `background` and `output_format` options) are not what they take and support is not built or
+// tested, so a key pointed at them is answered here without being sent.
+const JIMENG_HOST = /(^|\.)(volces\.com|volcengineapi\.com|volcengine\.com|jianying\.com)$/i;
+
+/**
+ * Every image provider the studio knows, with how it signs in and whether it is set up, for the
+ * panel's sign-in status. `configured` is presence only; whether the key works is the key check's
+ * answer ({@link providerModels}), never guessed here. None offers an official OAuth sign-in for its
+ * image API, so every paid one is an API key; a website login is never one of them.
+ */
+function providerList(config) {
+  const selected = config.provider === "deterministic" ? "deterministic" : "openai-compatible";
+  return [
+    { id: "openai-compatible", name: "OpenAI image API", signIn: "api-key", supported: true, selected: selected === "openai-compatible", configured: Boolean(config.credentialPresent) },
+    { id: "deterministic", name: "Built-in placeholder", signIn: "none", supported: true, selected: selected === "deterministic", configured: true },
+    { id: "jimeng", name: "即梦 (Jimeng) / Volcengine", signIn: "api-key", supported: false, selected: false, configured: false, message: "Not supported yet. Your 即梦 website login cannot be used.", guidance: GUIDANCE.jimeng },
+  ];
+}
 
 /** The provider's own error sentence, if its body carries one, shortened. Never the request. */
 function providerSays(body) {
@@ -222,8 +249,10 @@ async function providerModels(config, secret) {
   const base = { provider: config.provider || "openai-compatible", configuredModel: configuredModel(config), prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency }, models: [] };
   if (config.provider === "deterministic") return { ...base, valid: true, reason: "offline", message: "The built-in placeholder needs no key and costs nothing.", guidance: [] };
   const baseUrl = baseUrlOf(config);
-  let host; try { host = new URL(baseUrl).hostname; } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
+  // A trailing dot is the same host to DNS, so it must be the same host to these checks.
+  let host; try { host = new URL(baseUrl).hostname.replace(/\.+$/, ""); } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
   if (/(^|\.)openrouter\.ai$/i.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "OpenRouter is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.openrouter };
+  if (JIMENG_HOST.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "即梦 (Jimeng) / Volcengine is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.jimeng };
   if (!secret) return { ...base, valid: false, reason: "missing-key", message: "No API key is set.", guidance: GUIDANCE.setup };
   let response;
   try {
@@ -558,11 +587,12 @@ async function dispatch(request, blob) {
     "accept", "createAsset", "editAsset", "startOperation", "cancelOperation", "export", "exportPack", "providerModels"]);
   if (writes.has(op)) requireWrite(request);
   if (op === "serviceStatus") return [{ busy: running > 0 || pending.length > 0 }];
-  if (op === "readiness") return [config.provider === "deterministic"
+  if (op === "readiness") return [{ ...(config.provider === "deterministic"
     ? await new DeterministicAnimationProvider().readiness()
     : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: configuredModel(config),
       baseUrl: shownUrl(baseUrlOf(config)), confirmAboveUsd: confirmAbove(config),
-      ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }];
+      ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }),
+    providers: providerList(config) }];
   if (op === "providerModels") return [await providerModels(config, request.secret)];
   if (op === "estimate") return [estimate(config, params)];
   if (op === "listProjects") return [await repo.list(params.includeArchived ?? false)];

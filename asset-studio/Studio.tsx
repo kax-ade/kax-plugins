@@ -315,7 +315,7 @@ export function Studio({ bridge, dialogs }: { bridge: CadreBridge; dialogs: Dial
     </section><aside className="studio2d-tools"><h2>AI & versions</h2><label>Action<select aria-label="Generation mode" value={mode} onChange={event => setMode(event.target.value)}><option value="edit">Modify current image / selection</option><option value="create">Generate new asset</option><option value="animation">Generate animation</option></select></label><label>Run with<select value={provider} onChange={event => setProvider(event.target.value)}><option value="api">Image provider</option><option value="agent">Session Agent</option></select></label><textarea aria-label="AI prompt" placeholder="Describe the change…" rows={4} value={prompt} onChange={event => setPrompt(event.target.value)} /><label>Style<select value={style} onChange={event => setStyle(event.target.value)}><option value="hd">Original resolution / HD</option><option value="pixel">Pixel art</option></select></label>
       {mode === 'create' && <label>Asset type<select value={assetType} onChange={event => setAssetType(event.target.value)}>{['character', 'prop', 'tileset', 'environment', 'ui'].map(value => <option key={value}>{value}</option>)}</select></label>}
       {mode === 'animation' && <div className="studio2d-animation"><label>Frames<select value={frames} onChange={event => setFrames(Number(event.target.value))}>{[4, 6, 8, 10, 12, 16].map(value => <option key={value}>{value}</option>)}</select></label><label>FPS<input type="number" min={1} max={60} value={fps} onChange={event => setFps(Number(event.target.value))} /></label><label>Action<select value={action} onChange={event => setAction(event.target.value)}>{['idle', 'walk', 'run', 'jump', 'attack', 'hit', 'fall'].map(value => <option key={value}>{value}</option>)}</select></label><label>Direction<select value={direction} onChange={event => setDirection(event.target.value)}>{['front', 'back', 'left', 'right'].map(value => <option key={value}>{value}</option>)}</select></label></div>}
-      {paidProvider && providerReady && <ProviderPanel ready={providerReady} check={keyCheck} checking={checkingKey} canCheck={Boolean(canWrite)} model={model} onModel={setModel} onCheck={() => void checkKey()} quote={quote} />}
+      {provider === 'api' && providerReady && <ProviderPanel ready={providerReady} paid={paidProvider} check={keyCheck} checking={checkingKey} canCheck={Boolean(canWrite)} model={model} onModel={setModel} onCheck={() => void checkKey()} quote={quote} />}
       <button className="studio2d-primary" disabled={!canWrite || busy || Boolean(operation) || !prompt.trim()} onClick={() => void generate()}>Create candidate</button>{operation && <div role="status">{operation.type === 'agent' ? 'Waiting for Agent output…' : 'Generating…'}<button onClick={() => { if (operation.type === 'api') void call(bridge, 'cancelOperation', { projectId: operation.projectId, operationId: operation.id }).catch(report); setOperation(undefined); }}>Cancel</button></div>}
       <h3>Candidates</h3>{candidates.length === 0 && <p>AI results appear here before you accept them.</p>}{candidates.map(candidate => <article key={candidate.id} className="studio2d-candidate"><img src={candidate.url} alt="AI candidate" /><small>{candidate.name}</small><div><button disabled={busy || !canWrite} onClick={() => void accept(candidate)}>Accept</button><button disabled={busy || !canWrite} onClick={() => void accept(candidate, true)}>Open as new</button><button onClick={() => setCandidates(previous => previous.filter(item => item.id !== candidate.id))}>Discard</button></div>{candidate.projectId && <button onClick={() => void exportGenerated(candidate)}>Export candidate</button>}</article>)}
       <h3>History</h3>{history.map(item => <button className="studio2d-history" disabled={busy} key={item.id} onClick={() => void (async () => { if (!doc) return; const original = doc; const bytes = await download(bridge, await call(bridge, 'document.download', { path: doc.path, revisionId: item.id })); if (current.current?.version !== original.version) return; const next = { ...original, data: bytes, changed: true, version: ++sequence.current, generation: ++generation.current }; update(next); await persistReplacement(next); setStatus('Historical version restored · save to update source'); })().catch(report)}>{item.preview && <RevisionPreview bridge={bridge} path={doc!.path} id={item.id} />}{item.label}<small>{new Date(item.createdAt).toLocaleString()}</small></button>)}
@@ -379,7 +379,43 @@ function costQuestion(quote: Quote | null): string {
   const threshold = `Generations estimated at or below ${dollars(quote.confirmAboveUsd)} start without asking. Change that in ${SETTINGS_PATH}.`;
   return [head, cost, dated, threshold].filter(Boolean).join('\n\n');
 }
-function ProviderPanel({ ready, check, checking, canCheck, model, onModel, onCheck, quote }: { ready: any; check?: KeyCheck; checking: boolean; canCheck: boolean; model: string; onModel(id: string): void; onCheck(): void; quote?: Quote | null }) {
+type ProviderRow = { id: string; name: string; signIn: 'api-key' | 'none'; supported: boolean; selected: boolean; configured: boolean; message?: string; guidance?: string[] };
+/**
+ * One provider's sign-in, as far as it is known: a saved key is only "works" or "not working" once
+ * the key check has answered for it, and a provider that is not in use is never claimed to work.
+ */
+function signInState(row: ProviderRow, check: KeyCheck | undefined, checking: boolean): { text: string; state: 'ok' | 'problem' | 'idle' | 'off' } {
+  if (row.signIn === 'none') return { text: row.selected ? 'In use · no sign-in needed, free' : 'No sign-in needed, free', state: row.selected ? 'ok' : 'idle' };
+  if (!row.supported) return { text: row.message ?? 'Not supported yet', state: 'off' };
+  if (!row.configured) return { text: 'Not set up · no API key saved', state: row.selected ? 'problem' : 'idle' };
+  if (!row.selected) return { text: 'API key saved · not in use, so not checked', state: 'idle' };
+  if (checking) return { text: 'API key saved · checking…', state: 'idle' };
+  if (!check) return { text: 'API key saved · not checked yet', state: 'idle' };
+  if (!check.valid) return { text: `API key saved · not working: ${check.message ?? 'refused'}`, state: 'problem' };
+  return check.reason === 'no-image-models' ? { text: 'Signed in with API key · no image models for it', state: 'problem' } : { text: 'Signed in with API key · key works', state: 'ok' };
+}
+function SignInStatus({ rows, check, checking }: { rows: ProviderRow[]; check?: KeyCheck; checking: boolean }) {
+  return <div className="studio2d-signin"><b>Sign-in status</b><ul aria-label="Sign-in status">{rows.map(row => {
+    const status = signInState(row, check, checking);
+    return <li key={row.id} data-provider={row.id} data-state={status.state}><span>{row.name}{row.selected ? ' (selected)' : ''}</span><span>{status.text}</span></li>;
+  })}</ul></div>;
+}
+/** The plain answer to "can it use the account I am logged in to on 即梦's website?": no, and the official route. */
+function WebsiteLogin({ row }: { row?: ProviderRow }) {
+  if (!row?.guidance?.length) return null;
+  return <details className="studio2d-weblogin"><summary>Can I use my 即梦 (Jimeng) website login?</summary>
+    <p><b>No.</b> Why, and the official route instead:</p>
+    <ol>{row.guidance.map(line => <li key={line}>{line}</li>)}</ol></details>;
+}
+function ProviderPanel({ ready, paid, check, checking, canCheck, model, onModel, onCheck, quote }: { ready: any; paid: boolean; check?: KeyCheck; checking: boolean; canCheck: boolean; model: string; onModel(id: string): void; onCheck(): void; quote?: Quote | null }) {
+  const rows: ProviderRow[] = Array.isArray(ready?.providers) ? ready.providers : [];
+  const signIn = rows.length > 0 && <SignInStatus rows={rows} check={paid ? check : undefined} checking={paid && checking} />;
+  const website = <WebsiteLogin row={rows.find(row => row.id === 'jimeng')} />;
+  if (!paid) return <section className="studio2d-provider" aria-label="Image provider setup">
+    <div className="studio2d-provider-head"><span role="status" data-state="ok">Built-in placeholder · free, no key needed</span></div>
+    <p><small>It draws a placeholder sprite, not an AI image. To generate real images, choose a provider in {SETTINGS_PATH}.</small></p>
+    {signIn}{website}
+  </section>;
   const selected = check?.models.find(item => item.id === model);
   const problem: { message?: string; guidance?: string[] } | undefined = check && !check.valid ? check : !ready?.ready ? { message: ready?.message ?? 'No API key is set.', guidance: ready?.guidance ?? [] } : check?.reason === 'no-image-models' ? check : undefined;
   const state = checking ? 'Checking key…' : !ready?.ready ? 'No API key set' : !check ? 'Key not checked yet' : check.valid ? `Key works · ${check.models.length} image model${check.models.length === 1 ? '' : 's'} available` : 'Key problem';
@@ -397,6 +433,8 @@ function ProviderPanel({ ready, check, checking, canCheck, model, onModel, onChe
       <li>Paste the key into {SETTINGS_PATH} → API key and save. It stays on this machine and is never shown again.</li>
       <li>Press Check key. If it fails, the reason and what to do appear here.</li>
       <li>OpenRouter, a service that resells many AI models under one key, is not supported here yet.</li>
+      <li>A website login, such as being logged in to 即梦 (Jimeng), cannot be used; see below.</li>
     </ol></details>
+    {signIn}{website}
   </section>;
 }
