@@ -10,7 +10,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classify, configCandidates, connectionFlags, environmentFor, errorMessage, isAbsent, readP4Config, resolveConnection, ztagArgs } from "./p4.mjs";
+import { EventEmitter, getEventListeners } from "node:events";
+import { classify, configCandidates, connectionFlags, environmentFor, errorMessage, isAbsent, readP4Config, resolveConnection, runP4, ztagArgs } from "./p4.mjs";
 
 test("a record is JSON per line, and a multi-line desc survives it", () => {
   // Taken from `p4 -Mj -ztag describe -s 4791`, shortened.
@@ -146,4 +147,55 @@ test("the connection becomes -p/-u/-c flags, and a value that would read as a fl
 
 test("`-Mj -ztag` is the flag pair every call uses", () => {
   assert.deepEqual(ztagArgs(["opened", "-c", "4792"]), ["-Mj", "-ztag", "opened", "-c", "4792"]);
+});
+
+/** A spawned `p4` stand-in: `kill` records its signal, and the child exits only on one in `exitsOn`. */
+function fakeChild({ exitsOn = ["SIGTERM", "SIGKILL"] } = {}) {
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: null, signals: [] });
+  child.kill = (signal = "SIGTERM") => {
+    child.signals.push(signal);
+    if (exitsOn.includes(signal)) setImmediate(() => child.emit("close", null));
+  };
+  return child;
+}
+const p4Call = (child, signal, extra = {}) => runP4({
+  connection: { executable: "p4", port: "p:1666", user: "u", client: "c" },
+  args: ["opened"], timeoutMs: 60_000, spawnImpl: () => child, signal, ...extra,
+});
+
+// The daemon cancels a call it gave up on. The running `p4` is killed, and the call answers only
+// once it has exited, so the service never takes the next request with this one still running.
+test("a cancelled call kills the running p4 and rejects CANCELLED once it has exited", { timeout: 5_000 }, async () => {
+  const child = fakeChild({ exitsOn: [] });
+  const controller = new AbortController();
+  let settled = false;
+  const running = p4Call(child, controller.signal).finally(() => { settled = true; });
+  controller.abort();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(child.signals, ["SIGTERM"]);
+  assert.equal(settled, false, "no answer while p4 is still running");
+  child.emit("close", null);
+  await assert.rejects(running, (error) => error.code === "CANCELLED");
+});
+
+// Codex review, P1: a `p4` that ignores SIGTERM must not outlive the cancel.
+test("a p4 that ignores SIGTERM is sent SIGKILL after the grace", { timeout: 5_000 }, async () => {
+  const child = fakeChild({ exitsOn: ["SIGKILL"] });
+  const controller = new AbortController();
+  const running = p4Call(child, controller.signal, { cancelGraceMs: 20 });
+  controller.abort();
+  await assert.rejects(running, (error) => error.code === "CANCELLED");
+  assert.deepEqual(child.signals, ["SIGTERM", "SIGKILL"]);
+});
+
+// Codex review, P2: every `p4` of one call shares its signal, so each must take its listener off.
+test("a finished command leaves no listener on the call's signal", async () => {
+  const child = fakeChild();
+  const controller = new AbortController();
+  const running = p4Call(child, controller.signal);
+  child.emit("close", 0);
+  await running;
+  assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+  controller.abort();
+  assert.deepEqual(child.signals, [], "a later cancel does not touch a finished p4");
 });

@@ -65,6 +65,8 @@ async function run(connection, args, { input, absentIsEmpty = false, timeoutMs, 
     cwd: cwd ?? connection.workspace,
     input,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    // The cancel signal of the call this `p4` serves, set on the connection by the handler.
+    ...(connection.signal ? { signal: connection.signal } : {}),
   });
   const problem = errorMessage(result.messages);
   if (problem !== undefined && !(absentIsEmpty && isAbsent(result.messages))) {
@@ -102,7 +104,7 @@ function codeFor(messages) {
  * which is a real and common state (a fresh Mac, a CI box) and must be reported as "not configured"
  * rather than as an error.
  */
-async function discover(settings, workspace) {
+async function discover(settings, workspace, signal) {
   const connection = await resolveConnection({ settings, workspace });
   const key = sha(JSON.stringify([workspace, connection.port, connection.user, connection.client, connection.executable, connection.passwd]));
   const cached = clients.get(key);
@@ -110,8 +112,9 @@ async function discover(settings, workspace) {
 
   let info;
   try {
-    info = await runP4({ connection, args: ztagArgs(["info"]), cwd: workspace });
+    info = await runP4({ connection, args: ztagArgs(["info"]), cwd: workspace, signal });
   } catch (error) {
+    if (signal?.aborted) throw error;
     // A `p4` that cannot start at all is a fact about the machine; say so and keep going.
     throw new P4Error("P4_NOT_FOUND", error.message, { recoverable: false });
   }
@@ -123,7 +126,7 @@ async function discover(settings, workspace) {
   const known = name !== "" && name !== "*unknown*";
   const client = { name: known ? name : undefined, root: undefined, stream: undefined, view: [] };
   if (known) {
-    const spec = await runP4({ connection, args: ztagArgs(["client", "-o", name]), cwd: workspace });
+    const spec = await runP4({ connection, args: ztagArgs(["client", "-o", name]), cwd: workspace, signal });
     // A client spec the server refused to show is a failure, not an empty spec: caching it as
     // `known` would report the workspace connected while every later call fails.
     const specProblem = errorMessage(spec.messages);
@@ -138,9 +141,11 @@ async function discover(settings, workspace) {
 
   // Logged in, asked as its own question: `login -s` answers with a record when a ticket is valid
   // and with an error message when one is not. A `p4` that could not run at all is not logged in.
-  const loggedIn = await runP4({ connection, args: ztagArgs(["login", "-s"]), cwd: workspace })
+  const loggedIn = await runP4({ connection, args: ztagArgs(["login", "-s"]), cwd: workspace, signal })
     .then((login) => errorMessage(login.messages) === undefined && login.records.length > 0)
     .catch(() => false);
+  // A cancelled `login -s` reads as "not logged in"; that must not be cached for 15 s.
+  signal?.throwIfAborted();
 
   const value = {
     connection,
@@ -159,13 +164,13 @@ async function discover(settings, workspace) {
 }
 
 /** The connection and client, or a `P4Error` saying what a person has to set. */
-async function connected(body) {
+async function connected(body, signal) {
   const workspace = body?.workspace;
   if (typeof workspace !== "string" || workspace === "") {
     throw new P4Error("NO_WORKSPACE", "This chat has no workspace directory.", { recoverable: false });
   }
   const settings = body?.config ?? {};
-  const state = await discover(settings, workspace);
+  const state = await discover(settings, workspace, signal);
   if (!state.known) {
     throw new P4Error(
       "P4_NO_CLIENT",
@@ -466,14 +471,20 @@ export function handlers() {
      * files waiting on a resolve, which win over both. `applies: false` when the folder is not a
      * Perforce client, so the daemon can ask another provider.
      */
-    async fileStatus(request) {
+    async fileStatus(request, _blob, { signal } = {}) {
       const { body } = context(request);
       let state;
       try {
-        state = await connected(body);
-      } catch {
+        state = await connected(body, signal);
+      } catch (error) {
+        // Cancelled: thrown, so `serve` answers CANCELLED rather than "not mine".
+        if (signal?.aborted) throw error;
         return { applies: false };
       }
+      // Every `p4` below runs on this connection, so cancelling the call kills whichever is running.
+      // A copy: `state` is the discovery cache's own object, and a signal written into it would
+      // cancel every later call that reads the cache.
+      state = { ...state, connection: { ...state.connection, signal } };
       try {
         const root = state.client.root;
         if (typeof root !== "string" || root === "") return { applies: false };
@@ -521,6 +532,7 @@ export function handlers() {
         }
         return { applies: true, files: [...files].map(([path, status]) => ({ path, status })) };
       } catch (error) {
+        if (signal?.aborted) throw error;
         return { applies: true, error: error instanceof Error ? error.message : String(error) };
       }
     },

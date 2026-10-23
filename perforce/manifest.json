@@ -347,7 +347,8 @@
             "additionalProperties": false
           }
         }
-      ]
+      ],
+      "cancellable": true
     }
   ],
   "skills": [

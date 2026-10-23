@@ -54,7 +54,8 @@
           "name": "fileStatus",
           "access": "read"
         }
-      ]
+      ],
+      "cancellable": true
     }
   ],
   "vcsStatus": {

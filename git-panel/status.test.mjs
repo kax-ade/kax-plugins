@@ -90,3 +90,18 @@ test("the service reads the workspace the daemon authorized, not a root from par
   await handlers(run).fileStatus({ workspace: "/authorized", body: { params: { root: "/elsewhere", ignored: false } } });
   assert.ok(seen.length > 0 && seen.every((cwd) => cwd === "/authorized"), JSON.stringify(seen));
 });
+
+// The daemon cancels a call it gave up on: the handler hands `serve`'s signal to git, and the call
+// throws rather than answering, so `serve` replies CANCELLED instead of a git error or "not mine".
+test("the fileStatus handler passes the cancel signal to git and throws once it is aborted", async () => {
+  const controller = new AbortController();
+  const seen = [];
+  const run = (_cmd, _args, options, done) => {
+    seen.push(options.signal);
+    controller.abort();
+    done(Object.assign(new Error("aborted"), { code: "ABORT_ERR" }), "", "");
+  };
+  const request = { workspace: "/repo", body: { params: {} } };
+  await assert.rejects(handlers(run).fileStatus(request, Buffer.alloc(0), { signal: controller.signal }));
+  assert.equal(seen[0], controller.signal);
+});
