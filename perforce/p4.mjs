@@ -166,6 +166,7 @@ export async function runP4({
     const stderr = [];
     let settled = false;
     let cancelled = false;
+    let escalated = false;
     let killTimer;
     const finish = (fn, value) => {
       if (settled) return;
@@ -187,14 +188,23 @@ export async function runP4({
       if (cancelled || settled) return;
       cancelled = true;
       clearTimeout(timer);
+      // Armed before the kill: a kill that fails at once reports through `error`, below.
+      killTimer = setTimeout(() => {
+        escalated = true;
+        child.kill("SIGKILL");
+      }, cancelGraceMs);
       child.kill();
-      killTimer = setTimeout(() => child.kill("SIGKILL"), cancelGraceMs);
     }
     if (signal?.aborted) cancel();
     else signal?.addEventListener("abort", cancel, { once: true });
     // Without this a missing executable is an unhandled 'error' event, which takes the whole
     // service down rather than answering the one call.
-    child.on("error", (error) => finish(reject, cancelled ? cancelledError() : new P4Error("P4_NOT_FOUND", `Perforce could not be started: ${error.message}`, { recoverable: false })));
+    child.on("error", (error) => {
+      // A cancelled `p4` that a SIGTERM failed to reach is still running: `close`, or the SIGKILL,
+      // settles it. One that never started, or survived the SIGKILL too, has nothing left to wait for.
+      if (cancelled && child.pid !== undefined && !escalated) return;
+      finish(reject, cancelled ? cancelledError() : new P4Error("P4_NOT_FOUND", `Perforce could not be started: ${error.message}`, { recoverable: false }));
+    });
     child.stdout?.on("data", (chunk) => stdout.push(chunk));
     child.stderr?.on("data", (chunk) => stderr.push(chunk));
     if (input !== undefined && child.stdin !== null && child.stdin !== undefined) {

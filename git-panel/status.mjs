@@ -17,15 +17,30 @@ const MAX_BUFFER = 32 * 1024 * 1024;
 /** The seven two-letter codes git uses for an unmerged path. */
 const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 
-/** Run git in `root`, resolving stdout. Rejects with git's own sentence on failure. */
-export function runGit(root, args, run = execFile, signal) {
+/**
+ * Run git in `root`, resolving stdout. Rejects with git's own sentence on failure.
+ *
+ * `signal` kills `git` when the daemon cancels the call (`serve`'s cancel frame). `execFile` calls
+ * back on the abort at once, while `git` may still be running; the rejection waits for it to exit,
+ * with SIGKILL after `cancelGraceMs`, so the service never takes the next request beside it.
+ */
+export function runGit(root, args, run = execFile, signal, cancelGraceMs = 2_000) {
   return new Promise((resolve, reject) => {
-    // `signal` kills `git` when the daemon cancels the call (`serve`'s cancel frame).
     const options = { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: "utf8", ...(signal ? { signal } : {}) };
-    run("git", ["-C", root, ...args], options, (error, stdout, stderr) => {
+    const child = run("git", ["-C", root, ...args], options, (error, stdout, stderr) => {
       if (error) {
         const message = (typeof stderr === "string" && stderr.trim()) || error.message;
-        reject(Object.assign(new Error(message), { code: error.code }));
+        const failure = Object.assign(new Error(message), { code: error.code });
+        const running = child !== undefined && child.exitCode === null && child.signalCode === null;
+        if (signal?.aborted && running) {
+          const kill = setTimeout(() => child.kill("SIGKILL"), cancelGraceMs);
+          child.once("exit", () => {
+            clearTimeout(kill);
+            reject(failure);
+          });
+          return;
+        }
+        reject(failure);
       } else resolve(stdout);
     });
   });

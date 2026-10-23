@@ -151,7 +151,7 @@ test("`-Mj -ztag` is the flag pair every call uses", () => {
 
 /** A spawned `p4` stand-in: `kill` records its signal, and the child exits only on one in `exitsOn`. */
 function fakeChild({ exitsOn = ["SIGTERM", "SIGKILL"] } = {}) {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: null, signals: [] });
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: null, signals: [], pid: 4242 });
   child.kill = (signal = "SIGTERM") => {
     child.signals.push(signal);
     if (exitsOn.includes(signal)) setImmediate(() => child.emit("close", null));
@@ -198,4 +198,23 @@ test("a finished command leaves no listener on the call's signal", async () => {
   assert.equal(getEventListeners(controller.signal, "abort").length, 0);
   controller.abort();
   assert.deepEqual(child.signals, [], "a later cancel does not touch a finished p4");
+});
+
+// Codex review (second round), P2: a SIGTERM that fails is reported as `error`. The child is still
+// running, so that must not settle the call; the SIGKILL and its `close` do.
+test("a SIGTERM that fails does not settle a cancelled p4 that is still running", { timeout: 5_000 }, async () => {
+  const child = fakeChild({ exitsOn: ["SIGKILL"] });
+  const kill = child.kill;
+  child.kill = (signal = "SIGTERM") => {
+    kill(signal);
+    if (signal === "SIGTERM") child.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM" }));
+  };
+  const controller = new AbortController();
+  let settled = false;
+  const running = p4Call(child, controller.signal, { cancelGraceMs: 50 }).finally(() => { settled = true; });
+  controller.abort();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(settled, false, "the failed SIGTERM did not answer for a live p4");
+  await assert.rejects(running, (error) => error.code === "CANCELLED");
+  assert.deepEqual(child.signals, ["SIGTERM", "SIGKILL"]);
 });
