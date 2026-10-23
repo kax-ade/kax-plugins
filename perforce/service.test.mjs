@@ -44,17 +44,29 @@ function startService() {
   });
   let nextId = 1;
   return {
-    /** One call as the daemon frames it; resolves with the service's own value, or `{ ok: false }`. */
-    async call(op, { workspace: dir = workspace, canWrite = true, params = {}, config = {}, sessionId, secret } = {}) {
+    /** One call left running: its `id`, to cancel it by, and its raw answer frame. */
+    begin(op, { workspace: dir = workspace, canWrite = true, params = {}, config = {}, sessionId, secret } = {}) {
       const id = nextId++;
       const body = { config, params, canCapture: false, ...(sessionId === undefined ? {} : { sessionId }) };
       const json = Buffer.from(JSON.stringify({ id, op, workspace: dir, can_write: canWrite, body, ...(secret === undefined ? {} : { secret }) }));
       const header = Buffer.alloc(8);
       header.writeUInt32BE(json.length, 0);
-      const reply = await new Promise((resolve) => {
+      const reply = new Promise((resolve) => {
         waiting.set(id, resolve);
         child.stdin.write(Buffer.concat([header, json]));
       });
+      return { id, reply };
+    },
+    /** The daemon's cancel frame for `id`. It gets no answer of its own. */
+    cancel(id) {
+      const json = Buffer.from(JSON.stringify({ cancel: id }));
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(json.length, 0);
+      child.stdin.write(Buffer.concat([header, json]));
+    },
+    /** One call as the daemon frames it; resolves with the service's own value, or `{ ok: false }`. */
+    async call(op, options = {}) {
+      const reply = await this.begin(op, options).reply;
       // A refusal must be an `err` frame -- the daemon turns that into `{ ok: false, error }`, which
       // is what the frame rejects on and the agent sees as `isError`. A refusal smuggled out as an
       // ordinary value would look like success to both, so a value is never allowed to carry `ok`.
@@ -457,3 +469,53 @@ live("fileStatus says a folder that is not a Perforce client is not its to answe
   assert.deepEqual(answer, { applies: false });
   await rm(unknown, { recursive: true, force: true });
 });
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+async function until(check, what) {
+  for (let i = 0; i < 400; i += 1) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+// The daemon cancels a status call it gave up on (20 s). The running `p4` is killed before the
+// call answers, and the signal does not stick to the discovery cache: the next call still runs.
+live("a cancelled fileStatus kills its running p4, answers CANCELLED, and leaves the next call alone", { timeout: 15_000 }, async () => {
+  await script({ opened: { $hang: true } });
+  const { id, reply } = service.begin("fileStatus", { config: config(), sessionId: "chat-a" });
+  await until(async () => (await log()).some((row) => row.key === "opened"), "p4 opened");
+  service.cancel(id);
+  assert.equal((await reply).err?.code, "CANCELLED");
+  const { pid } = (await log()).find((row) => row.key === "opened");
+  assert.equal(alive(pid), false, "the hung p4 was killed");
+  await script({});
+  // `changelists` runs `p4` on the cached discovery state; a signal left in it would cancel this.
+  const listed = await call("changelists");
+  assert.equal(listed.ok, undefined, `the next call did not inherit the cancel: ${JSON.stringify(listed)}`);
+  assert.equal(listed.changelists.length, 2);
+});
+
+// Codex review, P2: discovery runs `p4` too. Cancelled there, it stops, and a `login -s` that was
+// killed is not cached for 15 s as "not logged in".
+for (const [step, port] of [["info", "p4.cancel-info:1666"], ["login -s", "p4.cancel-login:1666"]]) {
+  live(`a fileStatus cancelled during discovery's \`${step}\` answers CANCELLED and caches nothing`, { timeout: 15_000 }, async () => {
+    // A port discovery has not cached yet, so this call runs `info`, `client -o` and `login -s`.
+    const fresh = { ...config(), p4Port: port };
+    await script({ [step]: { $hang: true } });
+    const { id, reply } = service.begin("fileStatus", { config: fresh, sessionId: "chat-a" });
+    await until(async () => (await log()).some((row) => row.key === step), `p4 ${step}`);
+    service.cancel(id);
+    assert.equal((await reply).err?.code, "CANCELLED");
+    await script({});
+    const status = await service.call("status", { config: fresh, sessionId: "chat-a" });
+    assert.equal(status.loggedIn, true, "the cancelled discovery was not cached");
+  });
+}

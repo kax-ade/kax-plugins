@@ -141,6 +141,10 @@ export async function runP4({
   input,
   timeoutMs = P4_TIMEOUT_MS,
   spawnImpl = spawn,
+  // Kills `p4` when the daemon cancels the call (`serve`'s cancel frame).
+  signal,
+  // How long a cancelled `p4` has to exit on SIGTERM before it is sent SIGKILL.
+  cancelGraceMs = 2_000,
 }) {
   const env = environmentFor(connection);
   const argv = [...connectionFlags(connection), ...args];
@@ -161,19 +165,46 @@ export async function runP4({
     const stdout = [];
     const stderr = [];
     let settled = false;
+    let cancelled = false;
+    let escalated = false;
+    let killTimer;
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(killTimer);
+      // Every command of a call shares its signal; a listener left behind would kill a finished child.
+      signal?.removeEventListener("abort", cancel);
       fn(value);
     };
+    const cancelledError = () => new P4Error("CANCELLED", "The call was cancelled.", { recoverable: true });
     const timer = setTimeout(() => {
       child.kill();
       finish(reject, new P4Error("P4_TIMEOUT", `Perforce did not answer within ${Math.round(timeoutMs / 1000)} seconds.`));
     }, timeoutMs);
+    // Cancelled: the call answers only once `p4` has actually exited (`close` below), so the service
+    // never takes the next request with this one still running. SIGKILL if SIGTERM is not enough.
+    function cancel() {
+      if (cancelled || settled) return;
+      cancelled = true;
+      clearTimeout(timer);
+      // Armed before the kill: a kill that fails at once reports through `error`, below.
+      killTimer = setTimeout(() => {
+        escalated = true;
+        child.kill("SIGKILL");
+      }, cancelGraceMs);
+      child.kill();
+    }
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
     // Without this a missing executable is an unhandled 'error' event, which takes the whole
     // service down rather than answering the one call.
-    child.on("error", (error) => finish(reject, new P4Error("P4_NOT_FOUND", `Perforce could not be started: ${error.message}`, { recoverable: false })));
+    child.on("error", (error) => {
+      // A cancelled `p4` that a SIGTERM failed to reach is still running: `close`, or the SIGKILL,
+      // settles it. One that never started, or survived the SIGKILL too, has nothing left to wait for.
+      if (cancelled && child.pid !== undefined && !escalated) return;
+      finish(reject, cancelled ? cancelledError() : new P4Error("P4_NOT_FOUND", `Perforce could not be started: ${error.message}`, { recoverable: false }));
+    });
     child.stdout?.on("data", (chunk) => stdout.push(chunk));
     child.stderr?.on("data", (chunk) => stderr.push(chunk));
     if (input !== undefined && child.stdin !== null && child.stdin !== undefined) {
@@ -181,6 +212,10 @@ export async function runP4({
       child.stdin.end(input);
     }
     child.on("close", (exitCode) => {
+      if (cancelled) {
+        finish(reject, cancelledError());
+        return;
+      }
       const out = Buffer.concat(stdout).toString("utf8");
       const err = Buffer.concat(stderr).toString("utf8").trim();
       const classified = classify(out);

@@ -131,3 +131,44 @@ test("stdin ending exits 0", () => {
   stdin.end();
   return new Promise((r) => setImmediate(r)).then(() => assert.equal(exited, 0));
 });
+
+test("a cancel frame aborts that request's signal, answers CANCELLED on its own id, and gets no reply itself", async () => {
+  const stdin = new PassThrough(); const stdout = new PassThrough(); const chunks = [];
+  stdout.on("data", (c) => chunks.push(c));
+  let seen;
+  serve({
+    slow: (request, blob, { signal }) => new Promise((resolve, reject) => {
+      seen = signal;
+      const timer = setTimeout(() => resolve("finished"), 5000);
+      signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("aborted")); });
+    }),
+    quick: async () => "quick",
+  }, { stdin, stdout, exit: () => {} });
+  stdin.write(encodeFrame({ id: 1, op: "slow", workspace: "/w", can_write: false, body: {} }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(seen.aborted, false);
+  stdin.write(encodeFrame({ cancel: 1 }));
+  // A cancel for an id that is not in flight is ignored.
+  stdin.write(encodeFrame({ cancel: 99 }));
+  stdin.write(encodeFrame({ id: 2, op: "quick", workspace: "/w", can_write: false, body: {} }));
+  await new Promise((r) => setTimeout(r, 50));
+  const answered = frames(Buffer.concat(chunks)).sort((a, b) => a.head.id - b.head.id);
+  assert.equal(seen.aborted, true);
+  assert.equal(answered.length, 2, "exactly one answer per request, none for the cancel frames");
+  assert.deepEqual(answered[0].head, { id: 1, err: { code: "CANCELLED", message: "The call was cancelled.", recoverable: true } });
+  assert.deepEqual(answered[1].head, { id: 2, ok: { value: "quick" } });
+});
+
+// Codex review, P3: a finished request leaves `inFlight`, so a late cancel for it reaches nothing.
+test("a cancel for a request that already answered is ignored: its signal stays live and nothing more is written", async () => {
+  const stdin = new PassThrough(); const stdout = new PassThrough(); const chunks = [];
+  stdout.on("data", (c) => chunks.push(c));
+  let seen;
+  serve({ quick: async (request, blob, { signal }) => { seen = signal; return "quick"; } }, { stdin, stdout, exit: () => {} });
+  stdin.write(encodeFrame({ id: 1, op: "quick", workspace: "/w", can_write: false, body: {} }));
+  await new Promise((r) => setTimeout(r, 20));
+  stdin.write(encodeFrame({ cancel: 1 }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(seen.aborted, false);
+  assert.deepEqual(frames(Buffer.concat(chunks)).map((f) => f.head), [{ id: 1, ok: { value: "quick" } }]);
+});

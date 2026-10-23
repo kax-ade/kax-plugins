@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { fileStatus, parseStatusZ, relativeTo, statusOf } from "./status.mjs";
+import { fileStatus, parseStatusZ, relativeTo, runGit, statusOf } from "./status.mjs";
 import { handlers } from "./service.mjs";
 
 test("maps every porcelain code a checkout can show", () => {
@@ -89,4 +90,41 @@ test("the service reads the workspace the daemon authorized, not a root from par
   const run = (_cmd, args, _opts, done) => { seen.push(args[1]); done(null, args.includes("--show-prefix") ? "\n" : args.includes("--is-inside-work-tree") ? "true\n" : "", ""); };
   await handlers(run).fileStatus({ workspace: "/authorized", body: { params: { root: "/elsewhere", ignored: false } } });
   assert.ok(seen.length > 0 && seen.every((cwd) => cwd === "/authorized"), JSON.stringify(seen));
+});
+
+// The daemon cancels a call it gave up on: the handler hands `serve`'s signal to git, and the call
+// throws rather than answering, so `serve` replies CANCELLED instead of a git error or "not mine".
+test("the fileStatus handler passes the cancel signal to git and throws once it is aborted", async () => {
+  const controller = new AbortController();
+  const seen = [];
+  const run = (_cmd, _args, options, done) => {
+    seen.push(options.signal);
+    controller.abort();
+    done(Object.assign(new Error("aborted"), { code: "ABORT_ERR" }), "", "");
+  };
+  const request = { workspace: "/repo", body: { params: {} } };
+  await assert.rejects(handlers(run).fileStatus(request, Buffer.alloc(0), { signal: controller.signal }));
+  assert.equal(seen[0], controller.signal);
+});
+
+// Codex review (second round), P1: `execFile` calls back on the abort before git has exited. The
+// call answers only once it has, and a git that ignores SIGTERM is sent SIGKILL.
+test("a cancelled git call waits for git to exit, and SIGKILLs one that will not", { timeout: 5_000 }, async () => {
+  const controller = new AbortController();
+  const child = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, signals: [] });
+  child.kill = (signal) => {
+    child.signals.push(signal);
+    if (signal === "SIGKILL") setImmediate(() => { child.signalCode = signal; child.emit("exit", null, signal); });
+  };
+  const run = (_cmd, _args, _options, done) => {
+    // As `execFile` does: SIGTERM is sent and the callback runs, the child still alive.
+    setImmediate(() => { controller.abort(); child.signals.push("SIGTERM"); done(Object.assign(new Error("aborted"), { code: "ABORT_ERR" }), "", ""); });
+    return child;
+  };
+  let settled = false;
+  const running = runGit("/repo", ["status"], run, controller.signal, 50).catch((error) => { settled = true; throw error; });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(settled, false, "no answer while git is still running");
+  await assert.rejects(running);
+  assert.deepEqual(child.signals, ["SIGTERM", "SIGKILL"]);
 });

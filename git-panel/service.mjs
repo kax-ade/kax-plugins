@@ -13,11 +13,11 @@ import { fileStatus } from "./status.mjs";
  */
 export function handlers(run) {
   return {
-    async fileStatus(request) {
+    async fileStatus(request, _blob, { signal } = {}) {
       const params = request.body?.params ?? {};
       const root = typeof request.workspace === "string" && request.workspace !== "" ? request.workspace : params.root;
       if (typeof root !== "string" || root === "") return { applies: false };
-      return fileStatus({ root, ignored: params.ignored === true }, run);
+      return fileStatus({ root, ignored: params.ignored === true }, run, signal);
     },
   };
 }

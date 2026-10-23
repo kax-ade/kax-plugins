@@ -17,13 +17,30 @@ const MAX_BUFFER = 32 * 1024 * 1024;
 /** The seven two-letter codes git uses for an unmerged path. */
 const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 
-/** Run git in `root`, resolving stdout. Rejects with git's own sentence on failure. */
-export function runGit(root, args, run = execFile) {
+/**
+ * Run git in `root`, resolving stdout. Rejects with git's own sentence on failure.
+ *
+ * `signal` kills `git` when the daemon cancels the call (`serve`'s cancel frame). `execFile` calls
+ * back on the abort at once, while `git` may still be running; the rejection waits for it to exit,
+ * with SIGKILL after `cancelGraceMs`, so the service never takes the next request beside it.
+ */
+export function runGit(root, args, run = execFile, signal, cancelGraceMs = 2_000) {
   return new Promise((resolve, reject) => {
-    run("git", ["-C", root, ...args], { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
+    const options = { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: "utf8", ...(signal ? { signal } : {}) };
+    const child = run("git", ["-C", root, ...args], options, (error, stdout, stderr) => {
       if (error) {
         const message = (typeof stderr === "string" && stderr.trim()) || error.message;
-        reject(Object.assign(new Error(message), { code: error.code }));
+        const failure = Object.assign(new Error(message), { code: error.code });
+        const running = child !== undefined && child.exitCode === null && child.signalCode === null;
+        if (signal?.aborted && running) {
+          const kill = setTimeout(() => child.kill("SIGKILL"), cancelGraceMs);
+          child.once("exit", () => {
+            clearTimeout(kill);
+            reject(failure);
+          });
+          return;
+        }
+        reject(failure);
       } else resolve(stdout);
     });
   });
@@ -68,14 +85,15 @@ export function parseStatusZ(output) {
  * The contract method. `applies: false` when `root` is not inside a git work tree (or git is not
  * installed): the daemon then asks the next provider. An `error` is a git checkout git could not read.
  */
-export async function fileStatus({ root, ignored }, run = execFile) {
+export async function fileStatus({ root, ignored }, run = execFile, signal) {
   let prefix;
   try {
-    const inside = (await runGit(root, ["rev-parse", "--is-inside-work-tree"], run)).trim();
+    const inside = (await runGit(root, ["rev-parse", "--is-inside-work-tree"], run, signal)).trim();
     if (inside !== "true") return { applies: false };
     // Where `root` sits inside the repository, e.g. `packages/client/` -- empty at the top.
-    prefix = (await runGit(root, ["rev-parse", "--show-prefix"], run)).trim();
-  } catch {
+    prefix = (await runGit(root, ["rev-parse", "--show-prefix"], run, signal)).trim();
+  } catch (error) {
+    if (signal?.aborted) throw error;
     return { applies: false };
   }
   try {
@@ -83,9 +101,11 @@ export async function fileStatus({ root, ignored }, run = execFile) {
     if (ignored) args.push("--ignored=matching");
     // Limited to `root`, which may be a folder inside the checkout rather than its top.
     args.push("--", ".");
-    const output = await runGit(root, args, run);
+    const output = await runGit(root, args, run, signal);
     return { applies: true, files: relativeTo(parseStatusZ(output), prefix) };
   } catch (error) {
+    // Cancelled: thrown, so `serve` answers CANCELLED rather than a git error.
+    if (signal?.aborted) throw error;
     return { applies: true, error: error instanceof Error ? error.message : String(error) };
   }
 }
