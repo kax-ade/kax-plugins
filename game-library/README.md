@@ -45,3 +45,7 @@ A browser without Web Locks refuses mutations visibly. Native inspection require
 The exported `GameManifestV1` reuses G11's version/id/title/engine/notes/references contract and adds
 optional `dimension: "2d" | "3d"` plus `origin: {kind:"starter",starter:"godot-2d"|"godot-3d"|"web-2d"|"web-3d"}`
 or `{kind:"adopted"}`. All referenced paths remain relative, forward-slash paths inside the game.
+
+An unresolved folder notice can be explicitly dismissed with **Dismiss notice and keep files**.
+This forgets its recovery notice only; it never deletes, repairs or changes the folder. Copy
+the shown path before dismissing it if you want to inspect the retained files later.
