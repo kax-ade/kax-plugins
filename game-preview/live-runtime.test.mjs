@@ -162,8 +162,7 @@ test("accepted command identifiers are not silently replayed", () => {
 
 test("step callbacks cannot re-enter progression or control", () => {
   for (const reenter of [runtime => runtime.advance(200), runtime => runtime.apply(command("pause", {paused: true}))]) {
-    let runtime;
-    ({runtime} = fixture({onStep() {reenter(runtime);}}));
+    const {runtime} = fixture({onStep() {reenter(runtime);}});
     runtime.advance(0);
     assert.throws(() => runtime.advance(100), /re-enter/);
     assert.equal(runtime.describe().simulation.faulted, true);
@@ -233,8 +232,8 @@ test("callback accessors cannot select async functions after synchronous validat
 });
 
 test("a moment reached during the first step reports the completed step time", () => {
-  let runtime; const times = [];
-  ({runtime} = fixture({onStep(_seconds, context) {times.push(context.timeMs); runtime.mark("door");}}));
+  const times = [];
+  const {runtime} = fixture({onStep(_seconds, context) {times.push(context.timeMs); runtime.mark("door");}});
   runtime.advance(0); runtime.advance(1000 / 60);
   assert.equal(times[0], 1000 / 60);
   assert.equal(runtime.describe().moments[0].observedMs, 1000 / 60);
