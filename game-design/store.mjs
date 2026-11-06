@@ -87,7 +87,7 @@ export class DesignStore {
     if(now.version!==before.version || (before.stat && (now.stat?.dev!==before.stat.dev || now.stat?.ino!==before.stat.ino)))fail(`${before.path} changed on disk. Keep your draft and refresh.`);
     if(now.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
   }
-  replace(root,before,bytes){
+  replace(root,before,bytes,beforeCommit=()=>{}){
     if(before.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
     const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:512*1024;
     if(bytes.length>limit)fail('The saved file exceeds its size limit.');
@@ -95,6 +95,7 @@ export class DesignStore {
     try{
       fd=openSync(temp,C.O_WRONLY|C.O_CREAT|C.O_EXCL|(C.O_NOFOLLOW??0),before.stat?(before.stat.mode&0o777):0o600);writeFileSync(fd,bytes);fsyncSync(fd);closeSync(fd);fd=undefined;
       this.check(root,before);
+      beforeCommit();
       if(before.version===null){linkSync(temp,path);unlinkSync(temp);}else renameSync(temp,path);
     }finally{if(fd!==undefined)closeSync(fd);try{unlinkSync(temp);}catch { /* A failed cleanup retains only this operation's exclusive temporary file. */ }}
   }

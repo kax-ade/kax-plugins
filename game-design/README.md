@@ -20,6 +20,7 @@ or chat plugin picker. If the registered project contains several games, enter a
   and the complete JSON. Missing values are created only on explicit Save. Nested/unknown values
   survive quick edits. Duplicate keys, unsafe integers, non-finite numbers and deeply nested JSON
   are refused rather than silently rounded or discarded. Invalid values remain visible for repair.
+- **Runtime boards** edits `gear-zero-leaderboards.json` at the game root or under `public/`, separately from the leaderboard plans above. Validate 1–5 boards, localized names, safe whole-number bounds, point/time format and optional rate limits; preview how a score is checked without submitting it. Both files are shown and root takes precedence. Reads allow 64 KiB for repair; valid saves must fit 16 KiB. Save retains exact JSON and unknown fields and checks the original game identity and both file versions. Refresh retains drafts; compare both paths before explicitly adopting a new baseline. Godot uses the root file; built web games normally serve `public/`. Game code and build output still need to use the declaration. This page never publishes a game or ranks scores.
 - **Reference board** stores static PNG/JPEG/WebP covers and references as actual project files
   under `references/cadre-design/`. Selecting an image stays local until **Save selected image**;
   Cancel writes nothing. Limits: 512 KiB per new image, 4096 pixels per side, 16 million pixels,
