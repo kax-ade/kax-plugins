@@ -6,15 +6,19 @@ export type Asset = {
   prompt: string | null; negativePrompt?: string | null; tags: string[]; gameRole: string | null;
   provider: string; format: string; filename: string; mime: string; sizeBytes: number; sha256: string;
   createdAt: string; animated: boolean; clipCount: number | null; rigType: string | null;
+  downloadCoinCost?: number | null; ownedAs?: "made" | "bought" | null;
   hasThumbnail: boolean; hasPreview: boolean; reuseEnabled?: boolean;
 };
 export type AssetPage = { assets: Asset[]; nextCursor: string | null; reuseEnabled: boolean; searchMode?: string; limit?: number };
-export type Account = { connected: boolean; server: string; accountId?: string; name?: string; canBrowseGeneratedAssets?: boolean; capabilities?: { generatedAssets?: number } };
+export type Account = { connected: boolean; server: string; accountId?: string; name?: string; canBrowseGeneratedAssets?: boolean; canGenerateAssets?: boolean; capabilities?: { generatedAssets?: number; assetGenerations?: number; coinBilling?: number; [key: string]: unknown } };
 export type ImportResult = { path: string; assetId: string; sha256: string; alreadyImported: boolean };
 export type Bytes = { bytes: ArrayBuffer; mime: string };
 export type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
 // Shared account/network services and the cloud may return localized messages.
 const errors: Record<string, string> = {
+  ASSET_ACCESS_REQUIRED: "This account does not have access to the requested asset operation.",
+  PURCHASE_REQUIRED: "This asset costs coins. Purchases are not supported here yet.",
+  PRICE_UNAVAILABLE: "Gear Zero did not provide a valid download price. Import is unavailable.",
   SERVER_INVALID: "Select Staging, Production, Local development, or enter the Gear Zero Preview URL for this PR.",
   LOGIN_REQUIRED: "Connect to Gear Zero again.",
   desktop_login_required: "Connect to Gear Zero again.",

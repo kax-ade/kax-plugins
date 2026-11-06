@@ -256,3 +256,11 @@ test("shows connection status while awaiting the host and respects disposal", as
     assert.equal(dom.window.document.querySelector("main"), null);
   } finally { view.dispose(); dom.window.close(); }
 });
+
+
+test("current and legacy production environments remain distinct", async t => {
+  const { document } = await setup(t);
+  const options = Array.from(document.querySelectorAll("#environment-select option"));
+  assert.equal(options.find(o => o.value === "https://gearzero.ai")?.textContent, "Prod");
+  assert.equal(options.find(o => o.value === "https://zero.alayalab.ai")?.textContent, "Legacy production");
+});

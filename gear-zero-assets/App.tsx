@@ -4,7 +4,7 @@ import { unwrap, type Account, type Asset, type AssetPage, type Bridge, type Byt
 import { renderModel } from "./preview.js";
 
 const types = [["", "All assets"], ["3d_model", "3D model"], ["2d_image", "Image"], ["audio", "Audio"], ["pbr_material", "PBR material"]];
-const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Production"], ["http://127.0.0.1:8082", "Local development"], ["preview", "PR Preview"]];
+const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://gearzero.ai", "Production"], ["https://zero.alayalab.ai", "Legacy production"], ["http://127.0.0.1:8082", "Local development"], ["preview", "PR Preview"]];
 const typeName = (asset: Asset) => types.find(([id]) => id === asset.assetType)?.[1] ?? asset.assetType;
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const title = (asset: Asset) => asset.prompt?.trim() || asset.assetId;
@@ -72,6 +72,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [detail, setDetail] = useState<Asset>();
   const [selected, setSelected] = useState("");
   const [query, setQuery] = useState("");
+  const [assetId, setAssetId] = useState("");
   const [filters, setFilters] = useState({ assetType: "", provider: "", gameRole: "", animated: "" });
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [thumbnailErrors, setThumbnailErrors] = useState<Record<string, string>>({});
@@ -145,7 +146,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       const result = await request<Account>("status");
       if (authPending.current) return;
       if (connectionError.current) { setError(""); connectionError.current = false; }
-      const nextAccess = JSON.stringify([result.server, result.accountId, result.connected, result.canBrowseGeneratedAssets, result.capabilities]);
+      const nextAccess = JSON.stringify([result.server, result.accountId, result.connected, result.canBrowseGeneratedAssets, result.canGenerateAssets, result.capabilities]);
       if (access.current && access.current !== nextAccess) {
         access.current = nextAccess;
         accountId.current = result.accountId;
@@ -158,8 +159,8 @@ export function App({ bridge }: { bridge: Bridge }) {
       if (!currentEnvironment.current) { currentEnvironment.current = result.server; setEnvironment(result.server); await connect(await reset()); return; }
       if (!result.connected) { setPage(undefined); return; }
       if (!result.capabilities?.generatedAssets) { setError("This environment does not support the asset library yet. Update the Gear Zero server."); return; }
-      if (!result.canBrowseGeneratedAssets) { setPage(undefined); setDetail(undefined); setSelected(""); setReceipt(undefined); setError("The asset library is currently available to site administrators only."); return; }
-      if (loadList) await load(request, { ...activeSearch.current, cursor: undefined });
+      if (!result.canBrowseGeneratedAssets && !result.canGenerateAssets) { setPage(undefined); setDetail(undefined); setSelected(""); setReceipt(undefined); setError("This account does not have access to generated assets."); return; }
+      if (loadList && result.canBrowseGeneratedAssets) await load(request, { ...activeSearch.current, cursor: undefined });
     } catch (error) {
       if (!(error instanceof StaleRequest) && !authPending.current) {
         if (!recovered && ["REQUEST_CHANGED", "PLUGIN_DISABLED"].includes((error as {code?:string})?.code ?? "")) {
@@ -167,7 +168,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           return;
         }
         // Transient background polling errors leave the current preview usable.
-        if (["LOGIN_REQUIRED","desktop_login_required","ADMIN_REQUIRED","ACCOUNT_CHANGED"].includes((error as {code?:string})?.code ?? "")) {
+        if (["LOGIN_REQUIRED","desktop_login_required","ADMIN_REQUIRED","ASSET_ACCESS_REQUIRED","ACCOUNT_CHANGED"].includes((error as {code?:string})?.code ?? "")) {
           const hadAccess = access.current !== "";
           access.current = ""; accountId.current = undefined; setAccount(undefined);
           if (hadAccess) try { await reset(); } catch (resetError) { report(resetError); }
@@ -285,17 +286,17 @@ export function App({ bridge }: { bridge: Bridge }) {
     })();
     return () => { stopped = true; dispose?.(); activeStage?.remove(); setGeneratingThumbnail(""); };
   }, [page?.assets, request, selected]);
-  async function select(asset: Asset) {
+  async function select(asset: Pick<Asset, "assetId">) {
     const ticket = ++selectionTicket.current;
     setSelected(asset.assetId); setDetail(undefined); setReceipt(undefined); setError("");
-    setPath(`assets/gear-zero/${asset.filename}`);
     try {
       const result = await request<Asset>("assets.detail", { assetId: asset.assetId });
-      if (ticket === selectionTicket.current) setDetail(result);
-    } catch (error) { if (ticket === selectionTicket.current) report(error); }
+      if (result.assetId !== asset.assetId) throw new Error("Gear Zero returned a different asset. Please retry.");
+      if (ticket === selectionTicket.current) { setDetail(result); setPath(`assets/gear-zero/${result.filename}`); }
+    } catch (error) { if (ticket === selectionTicket.current) { setSelected(""); report(error); } }
   }
   async function importAsset() {
-    if (!detail || pendingImport.current) return;
+    if (!detail || detail.downloadCoinCost !== 0 || detail.reuseEnabled !== true || page?.reuseEnabled === false || pendingImport.current) return;
     pendingImport.current = true; setImporting(true); setError(""); setReceipt(undefined);
     try {
       const result = await request<ImportResult>("assets.import", { assetId: detail.assetId, path: path.trim() });
@@ -304,9 +305,11 @@ export function App({ bridge }: { bridge: Bridge }) {
     finally { pendingImport.current = false; setImporting(false); }
   }
   const metadata = detail ? <><div className="tags">{detail.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
-    <dl><dt>Asset ID</dt><dd>{detail.assetId}</dd><dt>Provider</dt><dd>{detail.provider}</dd><dt>File size</dt><dd>{size(detail.sizeBytes)}</dd><dt>Role</dt><dd>{detail.gameRole || "—"}</dd><dt>Created</dt><dd>{new Date(detail.createdAt).toLocaleString("en-US")}</dd>{detail.rigType ? <><dt>Rig</dt><dd>{detail.rigType}</dd></> : null}<dt>Animation clips</dt><dd>{detail.clipCount ?? (detail.animated ? "Animated" : "None")}</dd></dl></> : null;
+    <dl><dt>Asset ID</dt><dd>{detail.assetId}</dd><dt>Provider</dt><dd>{detail.provider}</dd><dt>Download cost</dt><dd>{Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost! >= 0 ? `${detail.downloadCoinCost} coins` : "Unavailable"}</dd><dt>Ownership</dt><dd>{detail.ownedAs === "made" ? "Generated by you" : detail.ownedAs === "bought" ? "Purchased" : "—"}</dd><dt>File size</dt><dd>{size(detail.sizeBytes)}</dd><dt>Role</dt><dd>{detail.gameRole || "—"}</dd><dt>Created</dt><dd>{new Date(detail.createdAt).toLocaleString("en-US")}</dd>{detail.rigType ? <><dt>Rig</dt><dd>{detail.rigType}</dd></> : null}<dt>Animation clips</dt><dd>{detail.clipCount ?? (detail.animated ? "Animated" : "None")}</dd></dl></> : null;
   const prompt = detail ? <><p className="prompt">{detail.prompt || "No prompt recorded"}</p>{detail.negativePrompt ? <p className="prompt">Negative prompt: {detail.negativePrompt}</p> : null}</> : null;
-  const enabled = account?.connected && account.canBrowseGeneratedAssets && account.capabilities?.generatedAssets;
+  const available = !!(account?.connected && (account.capabilities?.generatedAssets ?? 0) >= 1);
+  const enabled = available && account?.canBrowseGeneratedAssets;
+  const canOpen = available && (account?.canBrowseGeneratedAssets || account?.canGenerateAssets);
   const search = () => { if (enabled && !loading && !importing) void load(request, { ...filters, ...(filters.animated ? { animated: filters.animated === "true" } : {}), q: query.trim() }); };
   return <main className="asset-library">
     <header className="topbar"><div className="brand"><span className="brand-mark" aria-hidden="true">◇</span><strong>Gear Zero <span>Assets</span></strong></div>
@@ -316,11 +319,15 @@ export function App({ bridge }: { bridge: Bridge }) {
         <button disabled={importing || authBusy || !opened.current} onClick={() => { void (async () => { try { if (account?.connected) { await request("auth.logout"); accountId.current = undefined; setAccount(undefined); await connect(await reset()); } else { setError(""); connectionError.current = false; setAuthPending(true); const value = await request<{ userCode: string; expiresIn: number }>("auth.start"); setLogin({ code: value.userCode, deadline: Date.now() + value.expiresIn * 1000 }); } } catch (error) { setAuthPending(false); report(error); } })(); }}>{account?.connected ? "Sign out" : "Connect account"}</button>
       </div>
     </header>
-    <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">Admins only</span></div>
+    <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">{enabled ? "Library access" : "Account access"}</span></div>
     {login ? <div className="banner" role="status">Enter this code on the Gear Zero page that opened: <strong>{login.code}</strong>. You will connect automatically after authorization.<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Cancel connection</button></div> : null}
     {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Retry connection</button><button onClick={() => setError("")}>Dismiss</button></div> : null}
     {notice ? <div className="banner" role="status">{notice}</div> : null}
     {page?.reuseEnabled === false ? <div className="banner" role="status">Asset reuse is paused. You can still browse and preview. Imports will resume when reuse is enabled.</div> : null}
+    <section className="search" aria-label="Open an asset">
+      <div className="search-input"><input aria-label="Asset ID" placeholder="genasset_…" maxLength={4096} value={assetId} onChange={event => setAssetId(event.target.value)} /><button disabled={!canOpen || importing || !/^genasset_[a-zA-Z0-9_]+$/.test(assetId.trim())} onClick={() => void select({ assetId: assetId.trim() })}>Open asset</button></div>
+      {canOpen && !enabled ? <p>This account can open its own generated assets by ID. Library browsing is not enabled by this server.</p> : null}
+    </section>
     <section className="search" aria-label="Search filters">
       <div className="search-input"><span aria-hidden="true">⌕</span><input aria-label="Search assets" placeholder="Describe an asset, e.g. a low-poly forest sprite" maxLength={500} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) search(); }} /><button className="primary" disabled={!enabled || loading || importing} onClick={search}>Search</button></div>
       <div className="filters"><label>Type<select value={filters.assetType} onChange={event => setFilters({ ...filters, assetType: event.target.value })}>{types.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -332,7 +339,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     </section>
     <div className={`library-body ${selected ? "inspecting" : ""}`}>
       <section className="catalogue" aria-label="Asset list"><div className="results-heading"><strong>{activeSearch.current.q ? "Related assets" : "Latest assets"}</strong><span>{page ? `${page.assets.length} ${page.assets.length === 1 ? "asset" : "assets"}` : ""}{page?.searchMode ? ` · Up to 20 matches · ${page.searchMode === "semantic" ? "Semantic search" : "Keyword search"}` : ""}</span></div>
-        {!enabled && !loading ? <div className="empty"><span>◇</span><h2>{account?.connected ? "Administrator access required" : "Connect your Gear Zero account"}</h2><p>Sign in to browse generated assets shared across games.</p></div> : null}
+        {!enabled && !loading ? <div className="empty"><span>◇</span><h2>{account?.connected ? "Library browsing unavailable" : "Connect your Gear Zero account"}</h2><p>Library browsing depends on the permissions granted by Gear Zero.</p></div> : null}
         {enabled && page?.assets.length === 0 ? <div className="empty"><span>⌕</span><h2>No matching assets</h2><p>Try a shorter description or fewer filters.</p></div> : null}
         <div className="cards">{page?.assets.map(asset => <button key={asset.assetId} className="asset-card" aria-pressed={selected === asset.assetId} disabled={importing} onClick={() => void select(asset)}>
           <div className={`card-art ${asset.assetType === "2d_image" ? "checkerboard" : ""}`}>{thumbs[asset.assetId] ? <img src={thumbs[asset.assetId]} alt="" /> : <><span aria-hidden="true">{asset.assetType === "audio" ? "♫" : asset.assetType === "3d_model" ? "◇" : "▧"}</span>{!asset.hasThumbnail && isModel(asset) ? <em className="thumbnail-state" title={thumbnailErrors[asset.assetId]}>{thumbnailErrors[asset.assetId] ? "Preview unavailable" : generatingThumbnail === asset.assetId ? "Generating preview…" : "Preview queued"}</em> : null}</>}<small>{asset.format.toUpperCase()}</small></div>
@@ -347,7 +354,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             {detail.assetType === "3d_model" ? <details className="asset-metadata" key={detail.assetId}><summary>Prompt and details</summary>{metadata}{prompt}</details>
               : <>{metadata}<details><summary>Generation prompt</summary>{prompt}</details></>}
           </div>
-          <div className="import-panel"><label>Destination in project<input aria-label="Import path" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled === false} onClick={() => void importAsset()}>{importing ? "Downloading and verifying…" : "↓ Import into project"}</button>
+          <div className="import-panel">{detail.reuseEnabled !== true ? <p role="status">Asset reuse permission is unavailable or paused. Import is disabled.</p> : null}{detail.downloadCoinCost !== 0 ? <p role="status">{Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost! > 0 ? `Download costs ${detail.downloadCoinCost} coins. Purchases are not supported here yet.` : "Download price unavailable. Import is disabled."}</p> : null}<label>Destination in project<input aria-label="Import path" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || detail.downloadCoinCost !== 0 || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled !== true} onClick={() => void importAsset()}>{importing ? "Downloading and verifying…" : "↓ Import into project"}</button>
             {!hasProject ? <p>Open the asset library from your target project to import.</p> : <small>Saves the original file. Existing files will not be overwritten.</small>}
             {receipt ? <div className="receipt" role="status"><strong>{receipt.alreadyImported ? "Already in project" : "Import complete"}</strong><code>{receipt.path}</code><div><button onClick={() => { void request("host.reveal").catch(report); }}>Reveal file</button><button onClick={() => { void request("host.copyPath").then(() => setNotice("Relative path copied.")).catch(report); }}>Copy relative path</button></div></div> : null}
           </div></> : <p className="loading" role="status">Loading asset details…</p>}

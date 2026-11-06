@@ -1,11 +1,11 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "Browse generated assets, preview models, and import files into local projects. For site administrators.",
+  "description": "Browse assets permitted by your Gear Zero account, preview originals, and import free files into local projects.",
   "permissions": [
     "storage"
   ],
@@ -42,8 +42,12 @@
           "label": "Staging"
         },
         {
-          "value": "https://zero.alayalab.ai",
+          "value": "https://gearzero.ai",
           "label": "Production"
+        },
+        {
+          "value": "https://zero.alayalab.ai",
+          "label": "Legacy production"
         },
         {
           "value": "http://127.0.0.1:8082",
