@@ -17,7 +17,7 @@ import {
   validateAnimationSpec, validateCreateSpec, validateEditSpec,
 } from "dsh-game-asset-studio/core";
 import { STORAGE_DIR, migrateLegacyStore } from "./storage.mjs";
-import { serve } from "./cadre-ipc.mjs";
+import { serve, serviceActivity } from "./cadre-ipc.mjs";
 
 // Three helpers the upstream `core` entry point uses but does not export, transcribed from it.
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -355,10 +355,13 @@ function drain() {
 }
 
 async function beginJob(repo, projectId, operation) {
+  // Admission precedes recording a queued operation, so the activity cap cannot strand it.
+  const finish = serviceActivity.begin();
   const controller = new AbortController();
+  controller.finishActivity = finish;
   controllers.set(operation.id, controller);
   try { await repo.mutate(projectId, (project) => { project.operations.unshift(structuredClone(operation)); }); }
-  catch (error) { controllers.delete(operation.id); throw error; }
+  catch (error) { controllers.delete(operation.id); finish(); throw error; }
   return controller;
 }
 
@@ -384,7 +387,7 @@ async function runJob(repo, projectId, id, controller, work) {
         operation.finishedAt = now();
       });
     } catch { /* the original failure is already the useful one */ }
-  } finally { controllers.delete(id); }
+  } finally { controllers.delete(id); controller.finishActivity(); }
 }
 
 async function createAsset(repo, request, config, secret) {
