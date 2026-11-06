@@ -1,0 +1,11 @@
+export type SpriteFrame = {width:number;height:number;data:Uint8ClampedArray};
+export type SpriteOptions = {background?:string;tolerance?:number;edge?:number;floor?:number;size?:number;align?:'motion'|'ground';dropEndpoint?:boolean};
+export type SpriteDescriptor = {version:1;frameWidth:number;frameHeight:number;columns:number;rows:number;count:number;fps:number;loop:boolean;order:'row-major'};
+export type SpriteSheet = SpriteFrame & {descriptor:SpriteDescriptor};
+export const SPRITE_MAX_FRAMES:number;
+export function integer(value:number,min:number,max:number,label:string):number;
+export function validateFrames(frames:SpriteFrame[]):void;
+export function splitGrid(image:SpriteFrame,columns:number,rows:number,count:number):SpriteFrame[];
+export function endpointDifference(frames:SpriteFrame[]):number;
+export function normalizeFrames(source:SpriteFrame[],options?:SpriteOptions):{frames:SpriteFrame[];endpointDifference:number};
+export function packSheet(frames:SpriteFrame[],fps:number,loop:boolean):SpriteSheet;
