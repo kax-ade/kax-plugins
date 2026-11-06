@@ -64,3 +64,24 @@ lock is retained. **Recover stopped owner lock** removes one only after verifyin
 host/PID is no longer running and rechecking the lock's identity/content. Live, unknown or remote
 owners remain locked for manual inspection. A PID reused by another live process safely refuses
 automatic recovery. A bounded write already dispatched may finish after a frame disconnects.
+
+
+## Game Assets contribution
+
+The same package includes **Game Assets**, a project/chat catalogue backed by `catalogue.mjs` and
+the generic authorized Node service. It reads supported things/needs rows and assets.json descriptions,
+preserves unknown content/array shapes, and saves known fields with original game ID and whole-file
+SHA-256 CAS. It shelves assets/public/assets with literal source references, explicit Final declarations
+and opt-in durable baseline comparisons. No static label claims runtime integration.
+
+Review quoted selections and make requests before explicitly adding an unsent draft to the bound chat.
+Make accepts requirements, excludes Final and performs no generation/upload/payment/send action.
+Project-only views offer copyable request text. Studio links retain the workspace; choose a nested
+game's relative subfolder in the destination tool when needed.
+
+Explicit imports stage full ordered 24 KiB chunks (except the final part), at most 4 MiB/file and
+two retained imports. Bounded receipts persist each accepted part’s size and SHA-256 before publishing
+hash-prefixed files exclusively under assets/imported. Only that prefix can be fingerprint-checked
+into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads. Unknown
+interrupted parts remain for outside inspection. No automatic binding or recursive cleanup occurs.
+The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
