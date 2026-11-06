@@ -56,7 +56,7 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 
 升级一次性继承旧合包启用状态和接单配置，此后两包分别安装、启停。接单项目在旧同步入口显示迁移按钮，跳转接单助手的项目交付页。旧纯源码任务按原清单恢复，完成后明确显示尚未构建试玩。旧可玩任务在转移或提交前必须补拍；已创建但未提交的清单变更会先取消旧导入，再以新导入 ID 注册相同冻结内容。已经排队或提交的任务只查询原结果，避免重复生成版本。凭据、绑定、共同版本、操作目录与 `.gear-zero/sync-recovery/` 保留。
 
-本包包含本机 Web 构建和私有试玩上传，不包含名称翻译和公开发布入口。需要接单时独立安装 `gear-zero-help`，接单授权不能通过个人同步入口使用。
+本包包含本机 Web 构建和私有试玩上传。独立的 Gear Zero Arcade 编辑器可在每次宿主确认后公开当前已上传的试玩版本，或修改房主的 remix 权限；普通同步页不自动公开，名称翻译仍独立。需要接单时独立安装 `gear-zero-help`，接单授权不能通过个人同步入口使用。
 
 ## 开发与验证
 
@@ -69,3 +69,7 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
 
 Production uses `https://gearzero.ai`; Legacy production remains selectable at `https://zero.alayalab.ai`. Credentials are isolated by origin and are never copied automatically.
+
+## Arcade review
+
+The separate **Gear Zero Arcade** editor reads the current personal Sync binding. Connect/upload in Sync first, then refresh Arcade. Public publication and remix changes each require a host confirmation naming the native account, origin, game and uploaded version/effect. The local macOS owner and current cloud owner/capabilities are rechecked. Player notifications are disabled. Help delivery is excluded. Each review expires after two minutes and can be committed once; changed state requires a fresh review. Uncertain public writes are never automatically retried. OAuth is outside this package change.

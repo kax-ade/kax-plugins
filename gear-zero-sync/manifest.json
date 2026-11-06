@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-sync",
   "name": "Gear Zero Sync",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -15,6 +15,16 @@
       "id": "cadre.gear-zero-sync.editor",
       "title": "Gear Zero Sync",
       "entry": "frame/gear-zero-sync.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "project"
+      }
+    },
+    {
+      "kind": "editor",
+      "id": "cadre.gear-zero-sync.arcade",
+      "title": "Gear Zero Arcade",
+      "entry": "frame/gear-zero-sync.arcade.html",
       "scope": {
         "min": "project",
         "max": "project"
