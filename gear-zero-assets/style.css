@@ -27,3 +27,5 @@
 .asset-metadata[open] > .tags { margin-top:14px; }
 
 .model-stage .pbr-render-footer:has(.pbr-render-animation) { width:calc(100% - 24px) !important; }
+
+.coins-panel{margin:0 28px 18px;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.coins-panel summary{cursor:pointer;font-weight:600}.coins-panel p,.coins-panel small,.coins-panel li{font-size:12px;line-height:1.6}.coins-panel ol{max-height:220px;overflow:auto;padding-left:24px}.coins-panel button{margin:8px 8px 8px 0}

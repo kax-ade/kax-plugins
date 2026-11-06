@@ -1,11 +1,11 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "Browse assets permitted by your Gear Zero account, preview originals, and import free files into local projects.",
+  "description": "Browse permitted Gear Zero assets, inspect your coin wallet, explicitly buy assets at a reviewed price, and import originals.",
   "permissions": [
     "storage"
   ],
