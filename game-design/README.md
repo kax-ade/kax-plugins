@@ -85,3 +85,7 @@ hash-prefixed files exclusively under assets/imported. Only that prefix can be f
 into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads. Unknown
 interrupted parts remain for outside inspection. No automatic binding or recursive cleanup occurs.
 The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
+
+## Matching-rig model actions
+
+The existing 3D Asset Studio can inspect a self-contained GLB and a local action GLB, review both joint lists and an explicit joint map, and transfer selected linear/step TRS clips when rest transforms and hierarchy match. The Game Design service retains a new hash-named model, CAS-updates one exact non-Final thing, and records prepared/applied/rolled-back receipts. Rollback preserves both files; an interrupted rollback can reconcile its receipt explicitly. No rig creation, generic rest-pose retargeting, licensed motion collection or pose tuning is included. The core integration owns host confirmation and the shipped service-file list.

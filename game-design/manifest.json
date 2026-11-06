@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -126,6 +126,18 @@
         },
         {
           "name": "catalogue.restore",
+          "access": "write"
+        },
+        {
+          "name": "model.read",
+          "access": "read"
+        },
+        {
+          "name": "model.apply",
+          "access": "write"
+        },
+        {
+          "name": "model.rollback",
           "access": "write"
         }
       ],
