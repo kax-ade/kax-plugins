@@ -83,3 +83,10 @@ test("declining host confirmation leaves the known current state editable", asyn
   await view.start(); await click("Improve movement · ready"); await click("Resolve thread");
   assert.equal(button("Resolve thread").disabled,false); assert.equal(document.querySelector("textarea")!.disabled,false); view.dispose();
 });
+
+test("repair merge state exposes the native worker action", async () => {
+  const t=thread(); t.turns[0].after=undefined; t.turns[0].outcome="repair-awaiting-commit";
+  const {view,bridge}=setup({threads:[t]}); let dispatched=false;
+  const original=bridge.call; bridge.call=async(method,params)=>{if(method==="thread.dispatch") {dispatched=true; return {ok:true,value:{...t,phase:"working"}};}return original(method,params);};
+  await view.start(); await click("Improve movement · ready"); await click("Start worker"); assert.equal(dispatched,true); view.dispose();
+});

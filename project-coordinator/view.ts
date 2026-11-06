@@ -83,7 +83,7 @@ export class CoordinatorView {
       }));
   }
   private renderThread(section: HTMLElement, thread: Thread): void {
-    const last = thread.turns.at(-1), idle = thread.phase === "ready", checkpointed = Boolean(last?.after), prepared = last?.outcome === "prepared";
+    const last = thread.turns.at(-1), idle = thread.phase === "ready", checkpointed = Boolean(last?.after), prepared = last?.outcome === "prepared" || last?.outcome === "repair-awaiting-commit";
     section.append(this.el("h2", thread.title), this.el("p", `${thread.phase} · ${thread.vendor}${thread.model ? ` / ${thread.model}` : ""}`, "tag"), this.el("pre", `${thread.branch}\n${thread.worktree}`));
     if (thread.error) section.append(this.el("p", thread.error, "error"));
     if (idle && prepared) section.append(this.button("Start worker", async () => { await this.mutate("thread.dispatch", thread); this.notice = "The worker is running in its own chat and worktree. Stop and checkpoint before reviewing a landing."; }));
