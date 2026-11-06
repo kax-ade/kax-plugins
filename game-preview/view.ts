@@ -1,8 +1,9 @@
 import { SpotEvidenceView } from "./evidence.js";
 import type { Capture, Envelope, Run } from "./contract.js";
+import { PhonePlaytest } from "./phone.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
-type Capabilities = { native: boolean; canWrite: boolean; reason?: string; evidence?: boolean; evidenceReason?: string };
+type Capabilities = { native: boolean; canWrite: boolean; reason?: string; evidence?: boolean; evidenceReason?: string; phone?: boolean };
 
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
@@ -25,6 +26,7 @@ export class GamePreviewView {
   private epoch = 0;
   private viewportInFlight = false;
   private viewportAgain = false;
+  private readonly phone:PhonePlaytest;
 
   constructor(host: HTMLElement, bridge: Bridge) {
     this.bridge = bridge;
@@ -42,6 +44,7 @@ export class GamePreviewView {
       <footer><span class="preview-revision">No captured revision</span><span>Build commands are never run here.</span></footer>
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
+    this.phone=new PhonePlaytest(this.root,bridge);
     this.stage = this.get(".preview-stage");
     this.evidence = new SpotEvidenceView(this.root, bridge);
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
@@ -176,6 +179,7 @@ export class GamePreviewView {
       });
   };
   private render(): void {
+    this.phone.update(this.capabilities?.native && this.capabilities.canWrite && this.capabilities.phone === true && this.run?.state === "running" && this.nativeState === "attached" ? this.run.id : undefined);
     this.evidence.setAvailable(this.capabilities?.evidence === true, this.run?.state === "running" && this.nativeState === "attached", this.capabilities?.evidenceReason);
     const allowed = this.capabilities?.native && this.capabilities.canWrite, running = this.run?.state === "running";
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || !allowed;
@@ -206,6 +210,7 @@ export class GamePreviewView {
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
     this.evidence.dispose();
+    this.phone.dispose();
     this.bridge.dispose();
   }
 }
