@@ -1,4 +1,6 @@
+import { randomId } from "@cadre/plugin-frame-runtime";
 import type { CoordinatorBridge, Project, Thread } from "./model.js";
+function operationId(): string { const id = randomId(); return id.length === 32 ? `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20)}` : id; }
 export class CoordinatorView {
   private project: Project = { threads: [] }; private selected?: string; private busy = false; private disposed = false;
   private createOperation?: string; private connected = false; private uncertain = false;
@@ -9,14 +11,17 @@ export class CoordinatorView {
   async start(): Promise<void> { await this.action(async () => { await this.reconnect(); }); }
   dispose(): void { this.disposed = true; this.root.replaceChildren(); }
   private async call<T>(method: string, params: unknown = {}): Promise<T> {
-    const response = await this.bridge.call(method, params, { timeoutMs: 180_000 }) as { ok?: boolean; value?: T; error?: { message?: string } };
+    const raw = await this.bridge.call(method, params, { timeoutMs: 180_000 });
+    const binary = raw as { encoding?: string; bytes?: ArrayBuffer };
+    const response = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
+      ? JSON.parse(new TextDecoder().decode(binary.bytes)) : raw) as { ok?: boolean; value?: T; error?: { message?: string } };
     if (!response?.ok) throw new Error(response?.error?.message ?? "The coordinator could not complete this action. Refresh to inspect the retained work.");
     return response.value as T;
   }
   private async reconnect(): Promise<void> { if (!this.connected) { await this.bridge.connect(); this.connected = true; } await this.load(); }
   private async load(): Promise<void> { this.project = await this.call<Project>("thread.list"); this.uncertain = false; }
   private select(id?: string): void { if (this.selected !== id) { this.nextPrompt = ""; this.note = ""; this.noteKind = "progress"; } this.selected = id; }
-  private operation(method: string, thread: Thread, request = ""): string { const key = `${method}:${thread.id}:${thread.revision}:${request}`; let id = this.operations.get(key); if (!id) { id = crypto.randomUUID(); this.operations.set(key, id); } return id; }
+  private operation(method: string, thread: Thread, request = ""): string { const key = `${method}:${thread.id}:${thread.revision}:${request}`; let id = this.operations.get(key); if (!id) { id = operationId(); this.operations.set(key, id); } return id; }
   private async retain(result: Thread): Promise<void> {
     this.project.threads = [...this.project.threads.filter(row => row.id !== result.id), result]; this.select(result.id);
     try { await this.load(); } catch { this.uncertain = true; this.notice = "The action completed. Refresh to load the current project before acting again."; }
@@ -25,8 +30,13 @@ export class CoordinatorView {
     if (this.uncertain) throw new Error("Refresh the project before another action.");
     let result: Thread;
     try { result = await this.call<Thread>(method, { id: thread.id, revision: thread.revision, ...params }); }
-    catch (error) { this.uncertain = true; throw error; }
+    catch (error) { this.failed(error); }
     await this.retain(result);
+  }
+  private failed(error: unknown): never {
+    // The bridge's confirmation refusal is a definitive pre-execution result.
+    if (!(error instanceof Error) || error.message !== "this call needs a confirmation in CADRE's own interface") this.uncertain = true;
+    throw error;
   }
   private async action(operation: () => Promise<void>): Promise<void> {
     if (this.busy || this.disposed) return; this.busy = true; this.error = ""; this.notice = ""; this.render();
@@ -67,8 +77,8 @@ export class CoordinatorView {
       this.button("Create working thread", async () => {
         if (!this.title.trim() || !this.prompt.trim()) throw new Error("Enter a title and work request.");
         let thread: Thread;
-        try { thread = await this.call<Thread>("thread.create", { operationId: this.createOperation ??= crypto.randomUUID(), title: this.title, prompt: this.prompt, vendor: this.vendor, ...(this.model ? { model: this.model } : {}) }); }
-        catch (error) { this.uncertain = true; throw error; }
+        try { thread = await this.call<Thread>("thread.create", { operationId: this.createOperation ??= operationId(), title: this.title, prompt: this.prompt, vendor: this.vendor, ...(this.model ? { model: this.model } : {}) }); }
+        catch (error) { this.failed(error); }
         this.createOperation = undefined; this.title = ""; this.prompt = ""; await this.retain(thread);
       }));
   }

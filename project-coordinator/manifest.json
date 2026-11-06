@@ -10,8 +10,8 @@
   ],
   "description": "Route requests to independent working threads, review results and land changes safely.",
   "icon": {
-    "glyph": "git-branch",
-    "tone": "blue"
+    "glyph": "library",
+    "tone": "sky"
   },
   "contributions": [
     {

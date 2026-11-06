@@ -70,3 +70,16 @@ test("refresh reconnects after a failed initial connection", async () => {
   const view = new CoordinatorView(document.body, { connect: async () => { if (++connections === 1) throw new Error("Offline"); }, call: async () => ({ ok: true, value: { threads: [] } }) });
   await view.start(); assert.match(document.body.textContent!, /Offline/); await click("Refresh"); assert.equal(connections, 2); assert.equal(document.querySelector('[role="alert"]'), null); view.dispose();
 });
+
+test("bounded binary JSON histories render through the production bridge envelope", async () => {
+  const project={threads:[thread({notes:[{sequence:1,kind:"progress",text:"History "+"x".repeat(70000)}]})]};
+  const {view,bridge}=setup(project); bridge.call=async()=>({encoding:"json",bytes:new TextEncoder().encode(JSON.stringify({ok:true,value:project})).buffer}) as never;
+  await view.start(); await click("Improve movement · ready"); assert.match(document.body.textContent!,/History xxx/); view.dispose();
+});
+
+test("declining host confirmation leaves the known current state editable", async () => {
+  const {view,bridge}=setup({threads:[thread()]}); const original=bridge.call;
+  bridge.call=async(method,params)=>{if(method==="thread.resolve") throw new Error("this call needs a confirmation in CADRE's own interface"); return original(method,params);};
+  await view.start(); await click("Improve movement · ready"); await click("Resolve thread");
+  assert.equal(button("Resolve thread").disabled,false); assert.equal(document.querySelector("textarea")!.disabled,false); view.dispose();
+});
