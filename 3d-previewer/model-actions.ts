@@ -28,6 +28,16 @@ export class ModelActions {
   private mapping = "";
   private selected = new Set<number>();
   private thing = "";
+  private blenderExecutable = "/Applications/Blender.app/Contents/MacOS/Blender";
+  private blenderVersion = "";
+  private blenderRunning = false;
+  private blenderImportId = "";
+  private blenderImportedPath = "";
+  private blenderOperation = "simplify";
+  private blenderTriangles = 2000;
+  private blenderHeight = 1;
+  private blenderTurn = 0;
+  private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
@@ -37,6 +47,7 @@ export class ModelActions {
     ++this.ticket;
     this.path = path;
     this.info = undefined;
+    if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; }
     this.notice = "";
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
@@ -45,7 +56,7 @@ export class ModelActions {
     this.render();
     if (!this.host.hidden && !this.disposed) await this.load();
   }
-  deactivate() { ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
+  deactivate() { if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
   dispose() { this.disposed = true; this.deactivate(); this.host.remove(); }
   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
   private async load(source?: string, ticket = ++this.ticket) {
@@ -95,6 +106,78 @@ export class ModelActions {
     const element = document.createElement(tag);
     if (text !== undefined) element.textContent = text;
     return element;
+  }
+  private renderBlender(info: Info) {
+    const section = this.el("details");
+    section.append(this.el("summary", "Local Blender mesh tools"), this.el("small", "Static self-contained GLBs only. Runs Blender 4.2–5.x with your OS access. Originals stay unchanged; inspect and import a result explicitly. No isolation, installer or arbitrary scripts."));
+    const executable = this.el("input"); executable.value = this.blenderExecutable; executable.disabled = this.busy;
+    executable.setAttribute("aria-label", "Blender executable path");
+    executable.addEventListener("input", () => { this.blenderExecutable = executable.value; this.blenderVersion = ""; });
+    section.append(executable, this.button("Check Blender", async ticket => {
+      this.blenderRunning = true; this.busy = true; this.render();
+      try {
+        const result = unwrap<{ version: string }>(await this.bridge.call("blender.probe", { executable: this.blenderExecutable }));
+        if (this.active(ticket)) { this.blenderVersion = result.version; this.notice = result.version; }
+      } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+    }));
+    if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
+    const operation = this.el("select"); operation.setAttribute("aria-label", "Blender mesh operation");
+    for (const [id, label] of [["simplify", "Fewer triangles"], ["repair", "Repair mesh"], ["fit", "Height and facing"]]) { const option = this.el("option", label); option.value = id; operation.append(option); }
+    operation.value = this.blenderOperation; operation.disabled = this.busy;
+    operation.addEventListener("change", () => { this.blenderOperation = operation.value; }); section.append(operation);
+    const field = (label: string, initial: number, set: (value: number) => void, min: number, max: number, step: number) => {
+      const wrapper = this.el("label", label), input = this.el("input"); input.type = "number"; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(initial); input.disabled = this.busy;
+      input.setAttribute("aria-label", label); input.addEventListener("input", () => set(Number(input.value))); wrapper.append(input); section.append(wrapper);
+    };
+    field("Target triangles", this.blenderTriangles, value => { this.blenderTriangles = value; }, 12, 50000, 1);
+    field("Height in metres", this.blenderHeight, value => { this.blenderHeight = value; }, .05, 50, .05);
+    field("Turn in degrees", this.blenderTurn, value => { this.blenderTurn = value; }, 0, 270, 90);
+    section.append(this.button("Run fixed Blender tool", async ticket => {
+      if (this.blenderImportId || this.blenderResult) throw new Error("Finish the pending import, or import/discard the previous result before running another tool.");
+      const params = { path: info.path, expectedVersion: info.version, executable: this.blenderExecutable, operation: this.blenderOperation, triangles: this.blenderTriangles, height: this.blenderHeight, turn: this.blenderTurn };
+      this.blenderRunning = true; this.busy = true; this.render();
+      try {
+        const result = unwrap<{ id: string; size: number; report: unknown; sourceVersion: string }>(await this.bridge.call("blender.run", params));
+        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. It expires after 15 minutes or a daemon restart."; }
+      } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+    }));
+    if (this.blenderRunning) {
+      const stop = this.el("button", "Cancel Blender job"); stop.type = "button";
+      stop.addEventListener("click", () => { void this.bridge.call("blender.cancel", {}).catch(() => undefined); }); section.append(stop);
+    }
+    const result = this.blenderResult;
+    if (result) {
+      section.append(this.el("p", `${result.size} bytes · private result, not bound to a game thing`), this.el("pre", JSON.stringify(result.report, null, 2)), this.button("Import Blender result as new asset", async ticket => {
+        if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before importing again.");
+        this.blenderImportId = result.id; this.busy = true; this.render();
+        try {
+          const imported = unwrap<{ path: string }>(await this.bridge.call("blender.import", { id: result.id, expectedGameId: result.gameId }));
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          this.blenderImportedPath = imported.path;
+          if (this.active(ticket)) await this.show(imported.path, () => this.active(ticket));
+        } finally {
+          if (this.blenderImportId === result.id) this.blenderImportId = "";
+          if (this.active(ticket)) this.busy = false;
+          if (!this.disposed) this.render();
+        }
+      }), this.button("Discard private Blender result", async ticket => {
+        if (this.blenderImportId) throw new Error("A Blender import is still running. Wait before discarding its result.");
+        this.busy = true; this.render();
+        try { unwrap(await this.bridge.call("blender.discard", { id: result.id })); if (this.active(ticket)) { this.blenderResult = undefined; this.notice = "Private result discarded; original model kept."; } }
+        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+      }));
+    }
+    if (this.blenderImportId) {
+      section.append(this.el("p", "Import is still running for the reviewed Blender result."));
+      for (const button of section.querySelectorAll("button")) button.disabled = true;
+    }
+    if (this.blenderImportedPath) {
+      const path = this.blenderImportedPath;
+      section.append(this.el("p", `Imported Blender asset: ${path}`), this.button("Open last imported Blender asset", ticket => this.show(path, () => this.active(ticket))));
+    }
+    // Preserve the open review while a job is active and whenever it has a result.
+    section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath;
+    this.host.append(section);
   }
   private render() {
     this.host.replaceChildren();
@@ -156,5 +239,6 @@ export class ModelActions {
       }
       this.host.append(history);
     }
+    this.renderBlender(info);
   }
 }
