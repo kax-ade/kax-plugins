@@ -1,0 +1,437 @@
+{
+  "id": "cadre.project-coordinator",
+  "name": "Project Coordinator",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "description": "Route requests to independent working threads, review results and land changes safely.",
+  "icon": {
+    "glyph": "git-branch",
+    "tone": "blue"
+  },
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.project-coordinator.editor",
+      "title": "Project Coordinator",
+      "entry": "frame/project-coordinator.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.project-coordinator.service",
+      "name": "Project Coordinator Service",
+      "runtime": "daemon",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "tools": [
+        {
+          "name": "list_threads",
+          "method": "thread.list",
+          "access": "read",
+          "title": "Read working threads and retained results",
+          "description": "Read working threads and retained results. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "create_thread",
+          "method": "thread.create",
+          "access": "write",
+          "title": "Create an independent Git worktree for a work request",
+          "description": "Create an independent Git worktree for a work request. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "vendor": {
+                "type": "string",
+                "enum": [
+                  "codex",
+                  "claude"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16000
+              }
+            },
+            "required": [
+              "operationId",
+              "title",
+              "vendor",
+              "prompt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "dispatch_thread",
+          "method": "thread.dispatch",
+          "access": "write",
+          "title": "Start the prepared native worker once",
+          "description": "Start the prepared native worker once. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "checkpoint_thread",
+          "method": "thread.checkpoint",
+          "access": "write",
+          "title": "Stop the worker and record its Git result",
+          "description": "Stop the worker and record its Git result. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "turn_thread",
+          "method": "thread.turn",
+          "access": "write",
+          "title": "Prepare another request in this working thread",
+          "description": "Prepare another request in this working thread. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "operationId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16000
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "operationId",
+              "prompt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "note_thread",
+          "method": "thread.note",
+          "access": "write",
+          "title": "Record progress or a decision",
+          "description": "Record progress or a decision. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "progress",
+                  "decision"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "resolve_thread",
+          "method": "thread.resolve",
+          "access": "write",
+          "title": "Resolve a checkpointed working thread",
+          "description": "Resolve a checkpointed working thread. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reopen_thread",
+          "method": "thread.reopen",
+          "access": "write",
+          "title": "Reopen a retained working thread",
+          "description": "Reopen a retained working thread. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "delete_thread",
+          "method": "thread.delete",
+          "access": "write",
+          "title": "Hide a checkpointed thread while preserving work",
+          "description": "Hide a checkpointed thread while preserving work. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "preview_thread",
+          "method": "thread.preview",
+          "access": "write",
+          "title": "Preview a fast-forward landing",
+          "description": "Preview a fast-forward landing. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "land_thread",
+          "method": "thread.land",
+          "access": "write",
+          "title": "Apply the reviewed landing",
+          "description": "Apply the reviewed landing. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ticket": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "ticket"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "repair_thread",
+          "method": "thread.repair",
+          "access": "write",
+          "title": "Prepare an independent merge repair",
+          "description": "Prepare an independent merge repair. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "operationId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "operationId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "adopt_thread",
+          "method": "thread.adopt",
+          "access": "write",
+          "title": "Adopt a worktree whose creation was interrupted",
+          "description": "Adopt a worktree whose creation was interrupted. Use the latest returned revision. Git results describe revisions/files; they do not prove game health. Interrupted dispatches must never be resent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reconcile_workers",
+          "method": "thread.reconcile",
+          "access": "write",
+          "title": "Acknowledge manual shutdown of interrupted project workers",
+          "description": "Only the local machine owner may use this after personally stopping every worker process for this project. This records an explicit caller assertion, never observed native shutdown. A fresh checkpoint is still required. Never use automatically or to bypass a live worker.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "confirmation": {
+                "type": "string",
+                "const": "I stopped every worker process for this project"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "confirmation"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
