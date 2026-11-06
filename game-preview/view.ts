@@ -318,7 +318,7 @@ export class LiveControlsPanel {
     const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) => {
       const item = doc.createElement(tag); if (text !== undefined) item.textContent = text; return item;
     };
-    const status = element("p",this.message); status.className = "live-status"; status.setAttribute("role","status"); this.body.append(status);
+    const status = element("p",this.message); status.className = "live-status"; status.setAttribute("aria-live","polite"); this.body.append(status);
     const d = this.descriptor;
     if (!d) { this.updateDisabled(); return; }
     const sim = d.simulation, caps = d.capabilities;
