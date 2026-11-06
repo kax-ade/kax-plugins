@@ -1,0 +1,23 @@
+# Game Preview
+
+An optional local Mac desktop player for an existing static HTML export. Inspect
+the relative built-output folder and entry, then explicitly Play. Source changes
+mark the captured revision stale; Reload stops it and captures a new one. No
+install scripts, build commands or development servers are started.
+
+The native host owns the game WebView and authenticated address. The controls
+frame receives public status only. The game has separate temporary storage, no
+Cadre commands or OS permissions, and cannot open another window or navigate
+away from its frozen entry. Hidden tabs/documents stop their game; Play captures
+again. Brief host-menu occlusion hides the native surface.
+
+The optional original `window.cadreGame` v1 contract reports `ready` (a boolean)
+and `state()` (bounded JSON). Optional `input(action)` accepts batches of up to
+32 validated key, normalized pointer, or reset actions. A game-only PNG snapshot
+uses the native WebKit view, with a 2048-pixel axis and 4 MiB file limit. Observations are labelled untrusted game output;
+load completion alone does not establish a working game. Ordinary exports can
+play without a contract. Never include secrets in public build files.
+
+Cadre core must include the matching native player/service support. Browser,
+remote and unsupported desktop connections show an unavailable state. Hidden automated playtests and trusted build/Vite execution
+are being added separately; no passing playtest is fabricated here.
