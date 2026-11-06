@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Play a frozen public web export in Cadre's isolated native player.",
-  "exports": { "./browser": "./browser.ts", "./contract": "./contract.ts" },
-  "scripts": { "test": "node --experimental-strip-types --test view.test.mjs" },
+  "exports": { "./browser": "./browser.ts", "./contract": "./contract.ts", "./live-runtime": "./skills/live-controls/assets/live-runtime.mjs" },
+  "scripts": { "test": "node --experimental-strip-types --test view.test.mjs live-runtime.test.mjs" },
   "dependencies": { "@cadre/plugin-frame-runtime": "workspace:*" },
   "devDependencies": { "jsdom": "^24.0.0" }
 }
