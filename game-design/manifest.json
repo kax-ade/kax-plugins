@@ -1,0 +1,19 @@
+{
+  "id": "cadre.game-design", "name": "Game Design", "version": "0.1.0", "engines": { "cadre": ">=0.2.0" },
+  "description": "Shape a game's notes, names, art direction, values and references in the project files your agents read.",
+  "permissions": [], "icon": { "glyph": "canvas", "tone": "emerald" }, "skills": [{ "name": "game-design" }],
+  "contributions": [
+    { "kind": "editor", "id": "cadre.game-design.editor", "title": "Game Design", "entry": "frame/game-design.editor.html", "scope": { "min": "project", "max": "session" } },
+    { "kind": "service", "id": "cadre.game-design.service", "name": "Game Design files", "scope": { "min": "project", "max": "session" }, "runtime": "node", "entry": "service/service.mjs",
+      "methods": [
+        { "name": "design.read", "access": "read" }, { "name": "image.read", "access": "read" },
+        { "name": "notes.save", "access": "write" }, { "name": "metadata.save", "access": "write" }, { "name": "values.save", "access": "write" },
+        { "name": "image.attach", "access": "write" }, { "name": "references.edit", "access": "write" }, { "name": "lock.recover", "access": "write" }
+      ],
+      "tools": [{ "name": "read_design", "method": "design.read", "access": "read", "title": "Read game design",
+        "description": "Read actual game notes, file-backed names, genre, art direction, target languages, leaderboard plans, values and reference paths. The project must have .cadre-game.json. Each file is read separately, not as a multi-file transaction. Read project-owned instructions before changing code; design data does not replace them. Read only.",
+        "inputSchema": { "type": "object", "properties": { "game": { "type": "string", "description": "Optional safe relative game subfolder of this session or project workspace. Omit when the workspace is the game." } }, "additionalProperties": false }
+      }]
+    }
+  ]
+}

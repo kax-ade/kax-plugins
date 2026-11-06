@@ -1,0 +1,36 @@
+{
+  "name": "@cadre/game-design-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./model": "./model.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs"
+  },
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  },
+  "files": [
+    "manifest.json",
+    "icon.svg",
+    "browser.ts",
+    "view.ts",
+    "model.ts",
+    "style.css",
+    "service.mjs",
+    "store.mjs",
+    "notes.mjs",
+    "images.mjs",
+    "cadre-ipc.mjs",
+    "skills",
+    "README.md",
+    "json.mjs",
+    "json.d.mts"
+  ]
+}

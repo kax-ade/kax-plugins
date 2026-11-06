@@ -67,7 +67,7 @@ export class LibraryView {
     const grid = this.element("section", undefined, "games"); const games = visibleGames(this.library, this.query, this.unlisted);
     if (!games.length) grid.append(this.element("p", this.query ? "No games match this search." : this.unlisted ? "No unlisted games. Unlisting always keeps files and history." : "Your library starts here. Create a starter or bring an existing game.", "empty"));
     for (const game of games) grid.append(this.renderGame(game, generation)); layout.append(grid);
-    layout.append(this.element("p", "Library names, covers and order are saved in this browser for this machine and viewer. Game files stay on the machine. Open chat prepares a draft; press Send when you are ready.", "footer")); this.root.replaceChildren(layout);
+    layout.append(this.element("p", "Game names and project covers follow saved design files. Local display overrides and order are saved in this browser for this machine and viewer. Open chat prepares a draft; press Send when you are ready.", "footer")); this.root.replaceChildren(layout);
   }
   private renderReview(review: Review): HTMLElement {
     const section = this.element("section", undefined, "review"); section.setAttribute("aria-label", "Folder review");
@@ -90,7 +90,7 @@ export class LibraryView {
     const actions = this.element("div", undefined, "game-actions"); if (game.unlisted) actions.append(this.button("Restore to library", async () => this.edit(game, "restore"))); else actions.append(this.button("Open chat", async () => this.preview({ kind: "open", path: game.path, engine: game.engine })));
     actions.append(this.button(game.pinned ? "Unpin" : "Pin", async () => this.edit(game, "pin")), this.button("Move earlier", async () => this.edit(game, "up")), this.button("Move later", async () => this.edit(game, "down"))); card.append(actions);
     const details = this.element("details"), summary = this.element("summary", "Manage game"); details.append(summary);
-    let title = game.title; details.append(this.field("Display title", title, value => { title = value; }), this.button("Rename title", async () => this.edit(game, "rename", { title })));
+    let title = game.title; details.append(this.field("Display title", title, value => { title = value; }), this.button("Rename title", async () => this.edit(game, "rename", { title })), this.button("Use game name", async () => this.edit(game, "use-game-name")));
     const uploadLabel = this.element("label", "Cover image · PNG/JPEG/WebP, up to 512 KiB"), upload = this.element("input"); upload.type = "file"; upload.accept = "image/png,image/jpeg,image/webp"; upload.disabled = this.busy;
     upload.addEventListener("change", () => { const file = upload.files?.[0]; if (!file) return; void this.action(async () => { if (file.size > MAX_COVER_BYTES) throw new Error("Cover images must be at most 512 KiB."); this.library = await this.call("cover", { revision: this.library.revision, id: game.id }, new Uint8Array(await file.arrayBuffer())); }); }); uploadLabel.append(upload); details.append(uploadLabel);
     if (game.cover) details.append(this.button("Reset cover", async () => { this.library = await this.call("cover", { revision: this.library.revision, id: game.id, remove: true }); }));
