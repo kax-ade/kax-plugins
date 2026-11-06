@@ -31,7 +31,7 @@ export class GamePreviewView {
     this.root.className = "game-preview";
     this.root.innerHTML = `
       <header><div class="preview-mark" aria-hidden="true">▷</div><div><h1>Game Preview</h1><p>Play the build you chose.</p></div><span class="preview-local">Local desktop</span></header>
-      <form class="preview-source"><label>Built output folder<input name="directory" value="dist" spellcheck="false" placeholder="dist"></label><label>HTML entry<input name="entry" value="index.html" spellcheck="false" placeholder="index.html"></label><button type="submit" data-action="inspect">Inspect build</button></form>
+      <div class="preview-source" role="group" aria-label="Build source"><label>Built output folder<input name="directory" value="dist" spellcheck="false" placeholder="dist"></label><label>HTML entry<input name="entry" value="index.html" spellcheck="false" placeholder="index.html"></label><button type="button" data-action="inspect">Inspect build</button></div>
       <div class="preview-controls"><button type="button" data-action="play" class="primary">Play</button><button type="button" data-action="stop">Stop</button><button type="button" data-action="reload">Reload build</button><button type="button" data-action="observe">Read game state</button><button type="button" data-action="capture">Capture game</button></div>
       <p class="preview-status" role="status" aria-live="polite">Connecting to this workspace…</p>
       <p class="preview-error" role="alert" hidden></p>
@@ -41,7 +41,10 @@ export class GamePreviewView {
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
     this.stage = this.get(".preview-stage");
-    this.get("form").addEventListener("submit", event => { event.preventDefault(); void this.inspect(); });
+    this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
+    this.get(".preview-source").addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); void this.inspect(); }
+    });
     for (const action of ["play", "stop", "reload", "observe", "capture"] as const)
       this.get(`[data-action=${action}]`).addEventListener("click", () => { void this.perform(action); });
     this.resize = new this.win.ResizeObserver(this.viewport);

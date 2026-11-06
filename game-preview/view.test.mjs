@@ -43,6 +43,16 @@ test('inspect never starts a game; play binds public revision and bounded stage;
   stop.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false}}));await reload;
   assert.equal(calls.filter(c=>c.method==='run.start').length,2);
 });
+test('Enter inspects the public build without submitting a sandboxed form',async t=>{
+  const {view,dom,get,calls}=setup(t);await view.start();
+  const enter=new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+  get('[name=directory]').dispatchEvent(enter);
+  await new Promise(done=>setImmediate(done));
+  assert.equal(enter.defaultPrevented,true);
+  assert.equal(calls.filter(c=>c.method==='inspect').length,1);
+  assert.equal(calls.some(c=>c.method==='run.start'),false);
+  assert.match(get('.preview-revision').textContent,/aaaaaaaaaaaa/);
+});
 test('unsupported and read-only hosts expose a truthful reason and send no start',async t=>{
   const {view,get,calls}=setup(t,{'host.capabilities':()=>({native:false,canWrite:false,reason:'Requires the local Mac desktop'})});
   await view.start();await view.perform('play');
