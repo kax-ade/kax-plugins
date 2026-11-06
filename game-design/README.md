@@ -85,3 +85,11 @@ hash-prefixed files exclusively under assets/imported. Only that prefix can be f
 into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads. Unknown
 interrupted parts remain for outside inspection. No automatic binding or recursive cleanup occurs.
 The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
+
+## Toolbox (supported G23 slice)
+
+Open **Toolbox** from the project/chat picker or Game Assets. It discovers the bound machine's installed studio surfaces, saves validated reference/thing request drafts and linked retries, and hands reviewed text to the original chat without sending. Quotes, spending consent and executed job history remain in the owning studio; Final things cannot be targeted by generation drafts. Read-only tools `read_toolbox` and `read_toolbox_request` expose saved metadata/full drafts to agents.
+
+Explicitly record selected local files into immutable SHA-256 snapshots under `.cadre/toolbox/`. Reference copies stay outside shipping assets. Result lineage and optional request IDs survive restart. Explicit imports create unique `assets/imported/` copies and optionally associate compatible things with whole-file CAS and Final acknowledgement; originals and old versions remain. Snapshot and source availability are reported separately. Bounds: 64 requests, 64 results, 4 MiB per result, 64 MiB aggregate; eight records per page. Supported formats: PNG/JPEG/WebP, self-contained GLB, MP4/WebM, MP3/WAV/OGG/M4A. GLTF/FBX/external-sidecar GLB are refused. Bytes/extension metadata do not prove media or engine validity. Failed late index/thing updates return retained recovery file paths.
+
+This does not implement all G23: no provider runner, automatic output callbacks, direct subscription execution, cross-workspace/global shelf, video/audio/model generator or shelf deletion UI. Existing studios remain execution authorities.
