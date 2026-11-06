@@ -1,13 +1,15 @@
+import { SpotEvidenceView } from "./evidence.js";
 import type { Capture, Envelope, Run } from "./contract.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
-type Capabilities = { native: boolean; canWrite: boolean; reason?: string };
+type Capabilities = { native: boolean; canWrite: boolean; reason?: string; evidence?: boolean; evidenceReason?: string };
 
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
   readonly root: HTMLElement;
   private readonly win: Window & typeof globalThis;
   private readonly stage: HTMLElement;
+  private readonly evidence: SpotEvidenceView;
   private readonly resize: ResizeObserver;
   private capabilities?: Capabilities;
   private capture?: Capture;
@@ -41,6 +43,7 @@ export class GamePreviewView {
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
     this.stage = this.get(".preview-stage");
+    this.evidence = new SpotEvidenceView(this.root, bridge);
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
     this.get(".preview-source").addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); void this.inspect(); }
@@ -137,6 +140,7 @@ export class GamePreviewView {
   }
   private async poll(): Promise<void> {
     try {
+      await this.evidence.refresh();
       const run = this.run, epoch = this.epoch;
       if (!this.disposed && !this.busy && run?.state === "running") {
         const result = await this.call<{run: Run; native: string}>("run.poll", {runId: run.id});
@@ -172,8 +176,9 @@ export class GamePreviewView {
       });
   };
   private render(): void {
+    this.evidence.setAvailable(this.capabilities?.evidence === true, this.run?.state === "running" && this.nativeState === "attached", this.capabilities?.evidenceReason);
     const allowed = this.capabilities?.native && this.capabilities.canWrite, running = this.run?.state === "running";
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || !allowed;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || !allowed;
     this.get<HTMLButtonElement>("[data-action=play]").disabled ||= running;
     this.get<HTMLButtonElement>("[data-action=stop]").disabled ||= !running;
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
@@ -200,6 +205,7 @@ export class GamePreviewView {
     this.win.removeEventListener("resize", this.viewport);
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
+    this.evidence.dispose();
     this.bridge.dispose();
   }
 }
