@@ -297,7 +297,8 @@ export class Viewer {
 
   private async select(file: ViewerFile, fromReload = false): Promise<boolean> {
     if (!fromReload) { this.reloadCounter++; this.refresh.disabled = false; }
-    void this.modelActions.select(file.relative);
+    if (this.sceneBrowser.host.hidden) void this.modelActions.select(file.relative);
+    else this.modelActions.deactivate();
     this.selected = file;
     this.markSelected();
     const ticket = ++this.loadCounter;
