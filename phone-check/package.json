@@ -1,0 +1,21 @@
+{
+  "name": "@cadre/phone-check-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./report": "./report.mjs"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test handlers.test.mjs report.test.mjs snapshot.test.mjs view.test.mjs",
+    "test:chrome": "node --experimental-strip-types --test runner.test.mjs"
+  },
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*",
+    "playwright-core": "1.63.0"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}
