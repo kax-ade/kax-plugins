@@ -31,7 +31,11 @@ or chat plugin picker. If the registered project contains several games, enter a
 
 Refresh keeps drafts and their original save baseline. Compare the latest saved content, then
 explicitly keep the draft against that baseline or discard it. Opening another folder asks
-before discarding unsaved work. Reopening reads disk. Browser-only drafts are not presented as saved.
+before discarding unsaved work. A selected image keeps its original manifest baseline through
+refresh; after a conflict, cancel and reselect it for the current files. A caption draft for a
+removed reference stays visible for copying or explicit discard. Removed custom chapter drafts stay
+in the Notes sidebar. If refreshed metadata becomes unsupported, an existing metadata draft stays
+visible for copying and explicit discard. Reopening reads disk. Browser-only drafts are not presented as saved.
 
 The shared manifest keeps `id`, `origin`, `engine`, notes path and unknown keys. It adds optional
 `names`, `cover: { id, path, mime }` and `design: { version: 1, genre, artStyle, languages,
