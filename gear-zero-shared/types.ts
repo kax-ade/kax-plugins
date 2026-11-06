@@ -11,7 +11,9 @@ export type Publication = {
 };
 export type LocalSyncResult = { operationId: string; action: "pull" | "download"; path: string; head?: string | null; completedAt: number;
   changes: { added: string[]; modified: string[]; deleted: string[] } };
+export type CloudMergeReview = { operationId: string; revision: string; base: string; head: string; phase: string; changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type State = {
+  cloudMerge?: CloudMergeReview | null;
   content?: { language: string; supportedLanguages: string[]; englishEntry: string } | null;
   cover?: { mode: string; language?: string | null }; publication?: Publication | null; publicationChoices?: boolean;
   frozenUpload?: boolean;

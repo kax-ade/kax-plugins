@@ -73,3 +73,22 @@ Production uses `https://gearzero.ai`; Legacy production remains selectable at `
 ## Arcade review
 
 The separate **Gear Zero Arcade** editor reads the current personal Sync binding. Connect/upload in Sync first, then refresh Arcade. Public publication and remix changes each require a host confirmation naming the native account, origin, game and uploaded version/effect. The local macOS owner and current cloud owner/capabilities are rechecked. Player notifications are disabled. Help delivery is excluded. Each review expires after two minutes and can be committed once; changed state requires a fresh review. Uncertain public writes are never automatically retried. OAuth is outside this package change.
+
+
+### Review cloud changes locally
+
+For an existing private project with a pinned source base, **Merge cloud changes
+(review first)** prepares base/local/cloud snapshots. Resolve text, binary,
+delete/modify or tree conflicts, then inspect the added/modified/deleted paths.
+**Apply reviewed merge** confirms the folder, account and exact versions before
+conditionally writing local files. No upload or publication occurs. Typed tuning
+values can merge independently while preserving other metadata and text layout.
+References removed remotely remain local. Agreed exclusion rules protect local
+excluded files. Over-limit required source refuses preparation rather than being
+silently omitted. Folder-case aliases across versions require a consistent rename.
+
+**Undo this merge** conditionally restores both local files and the previous
+source base. Later edits refuse undo; a successful upload retires it. Recover an
+interrupted write before starting another task. The controls stay hidden with an
+older daemon or in Help delivery. OAuth and protected workspaces are outside this
+feature.

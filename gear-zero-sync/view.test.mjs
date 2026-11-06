@@ -7,6 +7,52 @@ import { SyncView } from "../gear-zero-shared/view.ts";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
+const mergeStatus = method => method === "status" ? { ok: true, value: { connected: true, sourceMerge: true, sourcePush: true, playableUpload: true, server: "https://zero-staging.alayalab.ai", accountId: "owner" } } : undefined;
+const mergeReview = { operationId: "aabbcc", revision: "review-one", base: "a".repeat(40), head: "b".repeat(40), phase: "review", changes: { added: ["new.js"], modified: ["game.js"], deleted: ["<img src=x>.txt"] } };
+
+test("cloud merge preparation never starts upload or overwrites local files", async t => {
+  const { document, calls } = await setup(t, { phase: "ready", head: "a".repeat(40), binding: { gameId: "game", title: "Cloud garden" } }, 0, mergeStatus);
+  const prepare = document.querySelector("#merge");
+  assert.ok(prepare, "Sync must expose the separate merge action");
+  assert.equal(prepare.disabled, false);
+  prepare.click(); await tick();
+  const request = calls.findLast(call => call.method === "task.start");
+  assert.equal(request.params.action, "merge");
+  assert.equal(request.params.expectedHead, "a".repeat(40));
+  assert.equal(request.params.replaceSource, undefined);
+  assert.equal(calls.some(call => call.method === "merge.apply"), false);
+});
+
+test("merge apply needs a current explicit review and renders paths as text", async t => {
+  const { document, calls, view, state } = await setup(t, { action: "merge", operation: "aabbcc", phase: "merge-review", head: "a".repeat(40), accountId: "owner", binding: { gameId: "game", title: "Cloud garden" }, cloudMerge: structuredClone(mergeReview) }, 0, mergeStatus);
+  assert.ok(document.querySelector("#merge-apply"), "prepared merge must have an explicit Apply action");
+  assert.match(document.querySelector("#merge-summary").textContent, /1.*1.*1/);
+  assert.match(document.querySelector("#merge-files").textContent, /<img src=x>/);
+  assert.equal(document.querySelector("#merge-files img"), null);
+  document.querySelector("#merge-apply").click(); await tick();
+  assert.equal(calls.some(call => call.method === "merge.apply"), false);
+  assert.equal(document.querySelector("#overwrite-review").hidden, false);
+  view.render({ ...state, cloudMerge: { ...mergeReview, revision: "review-two" } }, false);
+  assert.equal(document.querySelector("#overwrite-review").hidden, true, "polling a revised merge cancels prior consent");
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.some(call => call.method === "merge.apply"), false);
+  document.querySelector("#merge-apply").click(); await tick();
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  const request = calls.findLast(call => call.method === "merge.apply");
+  assert.deepEqual({ operationId: request.params.operationId, revision: request.params.revision }, { operationId: "aabbcc", revision: "review-two" });
+});
+
+test("merge undo requires its own confirmation and delivery never offers merging", async t => {
+  const { document, calls } = await setup(t, { action: "merge", operation: "aabbcc", phase: "ready", head: "b".repeat(40), binding: { gameId: "game" }, cloudMerge: { ...mergeReview, phase: "applied" } }, 0, mergeStatus);
+  assert.ok(document.querySelector("#merge-undo"));
+  document.querySelector("#merge-undo").click(); await tick();
+  assert.equal(calls.some(call => call.method === "merge.undo"), false);
+  document.querySelector("#overwrite-confirm").click(); await tick();
+  assert.equal(calls.findLast(call => call.method === "merge.undo").params.operationId, "aabbcc");
+  const delivery = await setup(t, { head: "a".repeat(40), binding: { gameId: "game", helpRequestId: "help" } }, 0, mergeStatus, true);
+  assert.equal(delivery.document.querySelector("#merge").hidden, true);
+});
+
 for (const locale of ["en", "zh-CN"]) test(`custom cover requires an explicit save and retains a failed draft (${locale})`, async t => {
   const publication = { uploadedVersion: { id: "v2", number: 2 }, publishedVersion: null, cover: { assetId: "old", language: "en" } };
   let fail = true;

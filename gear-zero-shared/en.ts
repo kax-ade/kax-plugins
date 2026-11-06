@@ -1,5 +1,18 @@
 // Source strings are the Chinese catalog; only product copy is translated.
 export const en: Readonly<Record<string, string>> = {
+  "合并云端修改（先检查）": "Merge cloud changes (review first)",
+  "确认应用合并": "Confirm local merge",
+  "确认撤销合并": "Confirm undo merge",
+  "将已检查的合并结果写入本地目录 {0}。云端不会变化。": "Write the reviewed merge into {0}. The cloud version stays unchanged.",
+  "将本地目录 {0} 恢复到合并前；后续修改会阻止撤销。": "Restore {0} to its state before merging. Later edits prevent undo.",
+  "账号：{0} · 基础版本：{1} · 云端版本：{2} · {3}": "Account: {0} · Base: {1} · Cloud: {2} · {3}",
+  "检查云端合并": "Review cloud merge",
+  "合并已应用；云端未变化。": "Merge applied. The cloud version is unchanged.",
+  "合并已撤销；已恢复合并前的本地源码与基础版本。": "Merge undone. Local source and its previous base are restored.",
+  "本地源码未变化。请先解决冲突并检查文件列表。": "Local source is unchanged. Resolve conflicts and review the file list first.",
+  "应用已检查的合并": "Apply reviewed merge",
+  "撤销本次合并": "Undo this merge",
+  "新增 {0} · 修改 {1} · 删除 {2}": "Added {0} · Modified {1} · Deleted {2}",
   "请先刷新当前封面。": "Refresh the current cover first.",
   "请稍后重试。": "Please try again shortly.",
   "无效的云端游戏或版本。": "Invalid cloud game or version.",
