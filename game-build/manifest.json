@@ -1,0 +1,8 @@
+{
+  "id": "cadre.game-build", "name": "Game Build", "version": "0.1.0",
+  "engines": { "cadre": ">=0.2.0" }, "permissions": ["storage"],
+  "description": "Prepare game work with editable flows, skills, lessons and recipes for failed checks.",
+  "icon": { "glyph": "library", "tone": "amber" },
+  "contributions": [{ "kind": "editor", "id": "cadre.game-build.editor", "title": "Game Build",
+    "entry": "frame/game-build.editor.html", "scope": { "min": "machine", "max": "machine" } }]
+}
