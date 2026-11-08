@@ -1,8 +1,83 @@
 {
-  "id": "cadre.game-build", "name": "Game Build", "version": "0.1.0",
-  "engines": { "cadre": ">=0.2.0" }, "permissions": ["storage"],
-  "description": "Prepare game work with editable flows, skills, lessons and recipes for failed checks.",
-  "icon": { "glyph": "library", "tone": "amber" },
-  "contributions": [{ "kind": "editor", "id": "cadre.game-build.editor", "title": "Game Build",
-    "entry": "frame/game-build.editor.html", "scope": { "min": "machine", "max": "machine" } }]
+  "id": "cadre.game-build",
+  "name": "Game Build",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "description": "Prepare game work and run owner-reviewed coordinated builds with retained worktrees and explicit checks.",
+  "icon": {
+    "glyph": "library",
+    "tone": "amber"
+  },
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.game-build.editor",
+      "title": "Game Build",
+      "entry": "frame/game-build.editor.html",
+      "scope": {
+        "min": "machine",
+        "max": "machine"
+      }
+    },
+    {
+      "kind": "editor",
+      "id": "cadre.game-build.execution-editor",
+      "title": "Run Game Build",
+      "entry": "frame/game-build.execution-editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.game-build.execution-service",
+      "name": "Coordinated Build Execution",
+      "runtime": "daemon",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "tools": [
+        {
+          "name": "list_build",
+          "method": "run.list",
+          "access": "read",
+          "title": "List coordinated build",
+          "description": "Local owner only. Explicit owner acceptance freezes provider/model, original time ceiling, worker limit, checks and landing consent. Completed workers, merged revisions, configured check evidence and landing remain distinct. Never replay an uncertain native input or Git mutation. Gameplay and visual judge scores remain unmeasured.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_build",
+          "method": "run.read",
+          "access": "read",
+          "title": "Read coordinated build",
+          "description": "Local owner only. Explicit owner acceptance freezes provider/model, original time ceiling, worker limit, checks and landing consent. Completed workers, merged revisions, configured check evidence and landing remain distinct. Never replay an uncertain native input or Git mutation. Gameplay and visual judge scores remain unmeasured.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
 }
