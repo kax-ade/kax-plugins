@@ -392,6 +392,9 @@ export class Viewer {
     this.frames.set(model.token, { model, element, current });
     this.stage.append(element);
     let committed = false;
+    element.addEventListener("pbr-object-select", event => {
+      if (committed && this.active === model && current()) this.stage.dispatchEvent(new CustomEvent("pbr-object-select", { detail: (event as CustomEvent).detail }));
+    });
     try {
       const client = await pbrClient;
       if (!current()) return false;
@@ -404,6 +407,8 @@ export class Viewer {
         frame.element._pbrCleanup?.(); frame.element.remove(); this.frames.delete(token);
       }
       this.active = model;
+      this.stage._pbrSelect = (paths, isolate) => { if (this.active === model && current()) element._pbrSelect?.(paths, isolate); };
+      this.stage._pbrThumbnail = paths => this.active === model && current() ? element._pbrThumbnail?.(paths) ?? "" : "";
       element.style.visibility = "visible";
       delete this.root.dataset.pbrPreview;
       committed = true;
@@ -418,6 +423,8 @@ export class Viewer {
     for (const frame of this.frames.values()) { frame.element._pbrCleanup?.(); frame.element.remove(); }
     this.frames.clear();
     this.active = undefined;
+    delete this.stage._pbrSelect;
+    delete this.stage._pbrThumbnail;
     this.stage._pbrCleanup?.();
     this.stage._pbrCleanup = undefined;
     this.stage.replaceChildren(this.status);
