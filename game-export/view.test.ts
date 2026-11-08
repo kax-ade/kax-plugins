@@ -54,3 +54,17 @@ test("slim selection reaches native review, reports actual savings and changing 
   slim.checked=false;slim.dispatchEvent(new f.dom.window.Event("change"));assert.equal(f.button("save").disabled,true);assert.equal(calls.at(-1)?.method,"export.release");
   f.view.dispose();
 });
+
+test("transformed unslimmed files are never labelled unchanged and net runtime growth is disclosed", async () => {
+  for (const slim of [false,true]) {
+    const f=mount(async()=>({ok:true,value:{review:{...review,slim,capturedBytes:10,rawBytes:25,included:[{path:"index.html",bytes:10,reason:"HTML with reviewed declarative touch controls"},{path:"cadre-touch-controls.js",bytes:15,reason:"Generated declarative keyboard-to-touch runtime"}]}}}));
+    f.button("review").click();await tick();
+    assert.ok(f.dom.window.document.querySelector('ul[aria-label="Included files"]'));
+    assert.equal(f.dom.window.document.querySelector('ul[aria-label="Included unchanged"]'),null);
+    assert.match(f.dom.window.document.body.textContent!,/Generated declarative keyboard-to-touch runtime/);
+    assert.match(f.dom.window.document.body.textContent!,/except declarative touch adaptation/);
+    assert.doesNotMatch(f.dom.window.document.body.textContent!,/Without slimming, runtime files are preserved unchanged/);
+    if(slim) assert.match(f.dom.window.document.body.textContent!,/15 bytes added/);
+    f.view.dispose();f.dom.window.close();
+  }
+});
