@@ -15,7 +15,7 @@ test('scene preview selection keeps the game model panel inactive',async()=>{con
 
 let render=async element=>{element.append(dom.window.document.createElement('canvas'));};
 dom.window.__ModuleLoader__.load({id:'pbr-render',factory:()=>({renderFence:(...args)=>render(...args)})});
-function renderingViewer(){globalThis.document=dom.window.document;const stage=document.createElement('main'),status=document.createElement('div');document.body.append(stage);stage.append(status);return Object.assign(Object.create(Viewer.prototype),{stage,status,root:{dataset:{}},frames:new Map(),sceneBrowser:{host:{hidden:true}},loadCounter:0,disposed:false});}
+function renderingViewer(){globalThis.document=dom.window.document;globalThis.CustomEvent=dom.window.CustomEvent;const stage=document.createElement('main'),status=document.createElement('div');document.body.append(stage);stage.append(status);return Object.assign(Object.create(Viewer.prototype),{stage,status,root:{dataset:{}},frames:new Map(),sceneBrowser:{host:{hidden:true}},loadCounter:0,disposed:false});}
 const model=token=>({token,file:{relative:'assets/hero.glb',kind:'glb'},modelPath:`/__cadre_pbr/${token}/preview.glb`,modelBytes:new Uint8Array([1,2,3]),resources:new Map(),cache:new Map(),totalBytes:3,preview:true});
 test('a late renderer stays in its own disposed container and cannot overwrite a newer model',async()=>{
  const value=renderingViewer(),waiting=new Map(),cleaned=[];render=async(element,spec)=>{element._pbrCleanup=()=>cleaned.push(spec.model);await new Promise(resolve=>waiting.set(spec.model,resolve));element.append(document.createElement('canvas'));};let current=true;
@@ -26,6 +26,21 @@ test('in-memory frames expose only their exact bytes and never authorize workspa
 });
 test('clear/dispose while rendering removes pending ownership and late canvas resources',async()=>{
  const value=renderingViewer();let release,cleaned=0,current=true;render=async element=>{await new Promise(resolve=>{release=resolve;});element._pbrCleanup=()=>{cleaned++;};element.append(document.createElement('canvas'));};const pending=value.renderModel(model('late'),()=>current);await Promise.resolve();current=false;value.clearStage();release();await pending;assert.equal(value.stage.querySelector('canvas'),null);assert.equal(cleaned,1);assert.equal(value.frames.size,0);
+});
+
+test('only the committed renderer owns scene selection, thumbnails and nonbubbling pointer events',async()=>{
+ const value=renderingViewer(),selected=[],events=[],elements=[];
+ value.stage.addEventListener('pbr-object-select',event=>events.push(event.detail));
+ render=async(element,spec)=>{elements.push(element);element._pbrSelect=(paths,isolate)=>selected.push([spec.model,paths,isolate]);element._pbrThumbnail=paths=>spec.model+paths.join();element.append(document.createElement('canvas'));};
+ let current=true;await value.renderModel(model('first'),()=>current);
+ value.stage._pbrSelect(['Tree'],true);assert.deepEqual(selected,[['/__cadre_pbr/first/preview.glb',['Tree'],true]]);assert.equal(value.stage._pbrThumbnail(['Tree']),'/__cadre_pbr/first/preview.glbTree');
+ elements[0].dispatchEvent(new CustomEvent('pbr-object-select',{detail:{path:'Tree',additive:false}}));assert.equal(events.length,1);
+ current=false;await value.renderModel(model('second'),()=>true);
+ elements[0].dispatchEvent(new CustomEvent('pbr-object-select',{detail:{path:'stale'}}));assert.equal(events.length,1);
+ elements[1].dispatchEvent(new CustomEvent('pbr-object-select',{detail:{path:'current'}}));assert.equal(events.length,2);
+ value.stage._pbrSelect(['Rock'],false);assert.equal(selected.at(-1)[0],'/__cadre_pbr/second/preview.glb');
+ value.clearStage();assert.equal(value.stage._pbrSelect,undefined);assert.equal(value.stage._pbrThumbnail,undefined);
+ elements[1].dispatchEvent(new CustomEvent('pbr-object-select',{detail:{path:'disposed'}}));assert.equal(events.length,2);
 });
 
 test('an empty refresh invalidates an actual outstanding model read and deactivates its action panel',async()=>{
