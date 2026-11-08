@@ -1,3 +1,5 @@
+import { motionPoseFigure, validMotionPose, type MotionPose } from "./action-pose.js";
+
 type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
 type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
 type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
@@ -5,7 +7,7 @@ type Bone = { index: number; name: string };
 type Library = {
   version: string; total: number; matched: number; next: number | null; targetVersion: string;
   bones: Bone[]; suggestedMapping: Record<string, number>; suggestedRootMotionScale: number;
-  actions: { id: string; name: string; seconds: number; loop: boolean }[];
+  actions: { id: string; name: string; seconds: number; loop: boolean; pose?: MotionPose }[];
 };
 type Info = {
   gameId: string; path: string; version: string; bones: Bone[];
@@ -115,7 +117,7 @@ export class ModelActions {
     button.addEventListener("click", () => {
       if (this.busy || this.disposed) return;
       const ticket = ++this.ticket;
-      void run(ticket).catch(error => {
+      void (async () => { await run(ticket); })().catch(error => {
         if (!this.active(ticket)) return;
         this.notice = error instanceof Error ? error.message : "Model action failed.";
         this.busy = false;
@@ -170,13 +172,17 @@ export class ModelActions {
       if (typeof library?.version !== "string" || library.version.length > 128 || library.total !== 252 || !Number.isSafeInteger(library.matched) || library.matched < 0 || library.matched > 252 ||
         !(library.next === null || Number.isSafeInteger(library.next) && library.next > offset && library.next <= 252) ||
         !Array.isArray(library.bones) || library.bones.length !== 52 || !Array.isArray(library.actions) || library.actions.length > 32 ||
-        library.actions.some(action => typeof action?.id !== "string" || action.id.length > 160 || typeof action.name !== "string" || action.name.length > 160 || !Number.isFinite(action.seconds) || action.seconds <= 0 || action.seconds > 120 || typeof action.loop !== "boolean") ||
+        library.actions.some(action => typeof action?.id !== "string" || action.id.length > 160 || typeof action.name !== "string" || action.name.length > 160 || !Number.isFinite(action.seconds) || action.seconds <= 0 || action.seconds > 120 || typeof action.loop !== "boolean" || action.pose !== undefined && !validMotionPose(action.pose)) ||
         !library.suggestedMapping || typeof library.suggestedMapping !== "object" || Array.isArray(library.suggestedMapping) ||
         !Number.isFinite(library.suggestedRootMotionScale) || library.suggestedRootMotionScale < .001 || library.suggestedRootMotionScale > 1000) throw new Error("Invalid offline motion inventory.");
       if (library.targetVersion !== info.version) throw new Error("The model changed. Inspect it again.");
       const key = `${info.version}:${library.version}`;
       if (this.libraryKey !== key) { this.libraryKey = key; this.libraryMap = JSON.stringify(library.suggestedMapping,null,2); this.libraryRootScale = library.suggestedRootMotionScale; this.librarySelected.clear(); }
       this.library = library;
+      this.notice = "";
+    } catch (error) {
+      if (this.active(ticket)) { this.library = undefined; this.libraryKey = ""; this.librarySelected.clear(); }
+      throw error;
     } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
   }
   private renderLibrary(info: Info) {
@@ -187,14 +193,30 @@ export class ModelActions {
     section.append(query, this.button("Search offline actions", ticket => this.loadLibrary(ticket)));
     const library = this.library;
     if (library) {
-      section.append(this.el("p", `${library.matched} matching / ${library.total} motions · ${this.librarySelected.size}/24 selected`));
+      section.append(this.el("p", `${library.matched} matching / ${library.total} motions · ${this.librarySelected.size}/24 selected`), this.el("small", "Library-person poses. Preview a motion on your model before applying it."));
+      const cards = this.el("div"); cards.className = "library-action-cards";
       for (const action of library.actions) {
+        const card = this.el("article"); card.className = "library-action-card";
+        if (action.pose) card.append(motionPoseFigure(action.pose));
+        const controls = this.el("div");
         const row = this.el("label"), box = this.el("input"); box.type = "checkbox"; box.checked = this.librarySelected.has(action.id);
         const exists = info.clips.some(clip => clip.name === action.id);
         box.disabled = this.busy || exists;
-        box.addEventListener("change", () => { if (box.checked) { if (this.librarySelected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; return; } this.librarySelected.add(action.id); } else this.librarySelected.delete(action.id); this.render(); });
-        row.append(box, this.el("span", `${action.name} · ${action.seconds.toFixed(1)}s${action.loop ? " · loop" : ""}${exists ? " · already in model" : ""}`)); section.append(row);
+        box.dataset.libraryAction = action.id;
+        box.addEventListener("change", () => {
+          if (box.checked) { if (this.librarySelected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; } else this.librarySelected.add(action.id); } else this.librarySelected.delete(action.id);
+          const focused = this.host.ownerDocument.activeElement === box;
+          this.render();
+          if (focused) [...this.host.querySelectorAll<HTMLInputElement>("input[data-library-action]")].find(input => input.dataset.libraryAction === action.id)?.focus();
+        });
+        row.append(box, this.el("span", `${action.name} · ${action.seconds.toFixed(1)}s${action.loop ? " · loop" : ""}${exists ? " · already in model" : ""}`));
+        const preview = this.button(`Preview ${action.name}`, ticket => this.previewAction({ mode:"library", expectedGameId:info.gameId, path:info.path, expectedVersion:info.version, expectedLibraryVersion:library.version, actions:[action.id], mapping:JSON.parse(this.libraryMap) as unknown, rootMotionScale:this.libraryRootScale }, ticket));
+        preview.disabled = this.busy || exists;
+        if (exists) preview.title = "This clip is already in the model. Use the viewer's clip controls.";
+        controls.append(row, preview);
+        card.append(controls); cards.append(card);
       }
+      section.append(cards);
       if (library.next !== null) section.append(this.button("Next actions", ticket => this.loadLibrary(ticket, library.next!)));
       if (this.librarySelected.size) {
         section.append(this.el("p", `Selected: ${[...this.librarySelected].join(", ")}`), this.button("Clear selected actions", async () => { this.librarySelected.clear(); this.render(); }));

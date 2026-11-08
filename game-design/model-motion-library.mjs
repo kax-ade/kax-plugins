@@ -104,13 +104,63 @@ function searchable(action) {
   for (const [word, labels] of Object.entries(SEARCH)) if (text.includes(word)) text += ' '+labels.join(' ');
   return text;
 }
+const poseCache = new Map();
+/** Numeric silhouette of bundled CC0 data only, not a promise that a target rig fits. */
+export function motionPose(library, action) {
+  const bones = library.index.bones.slice(0, 22);
+  const parents = bones.map(bone => bones.findIndex(parent => parent.name === boneParent(bone.name)));
+  const turnsAt = frame => bones.map((_, bone) => unitTurn(Array.from({ length: 4 }, (_, c) => library.tracks.readInt16LE(action.offset + (frame * 52 + bone) * 8 + c * 2) / 32767)));
+  let frame = 0, best = -1;
+  // All tracks already share the bundled30Hz world-rotation timeline.
+  for (let sample = 0; sample < action.frames; sample++) {
+    const turns = turnsAt(sample);
+    const score = turns.reduce((sum, turn, bone) => {
+      const rest = unitTurn(bones[bone].turn);
+      const dot = Math.abs(turn.reduce((value, v, c) => value + v * rest[c], 0));
+      return sum + 2 * Math.acos(Math.min(1, dot));
+    }, 0);
+    if (score > best) { best = score; frame = sample; }
+  }
+  const turns = turnsAt(frame), places = [];
+  for (let bone = 0; bone < bones.length; bone++) {
+    const parent = parents[bone];
+    if (parent < 0) {
+      places.push(Array.from({ length: 3 }, (_, c) => library.tracks.readFloatLE(action.offset + action.frames * 52 * 8 + frame * 12 + c * 4)));
+    } else {
+      const local = turnVector(inverseTurn(unitTurn(bones[parent].turn)), bones[bone].at.map((v, c) => v - bones[parent].at[c]));
+      const offset = turnVector(turns[parent], local);
+      places.push(places[parent].map((v, c) => v + offset[c]));
+    }
+  }
+  const headTop = turnVector(turns[5], turnVector(inverseTurn(unitTurn(bones[5].turn)), [0, .18, 0]));
+  places.push(places[5].map((v, c) => v + headTop[c]));
+  const yaw = Math.PI / 6, tip = Math.PI / 18;
+  const seen = places.map(([x, y, z]) => {
+    const depth = -x * Math.sin(yaw) + z * Math.cos(yaw);
+    return [x * Math.cos(yaw) + z * Math.sin(yaw), y * Math.cos(tip) - depth * Math.sin(tip), y * Math.sin(tip) + depth * Math.cos(tip)];
+  });
+  const low = [0, 1, 2].map(c => Math.min(...seen.map(p => p[c])));
+  const high = [0, 1, 2].map(c => Math.max(...seen.map(p => p[c])));
+  const span = Math.max(1, ...high.map((v, c) => v - low[c])) * 1.28;
+  const points = seen.flatMap(p => p.map((v, c) => {
+    const centred = (v - (low[c] + high[c]) / 2) / span;
+    return Math.round((c === 0 ? .5 + centred : c === 1 ? .5 - centred : centred) * 1000) / 1000;
+  }));
+  if (points.some(v => !Number.isFinite(v))) fail('Invalid bundled motion pose.');
+  return { version: 1, frame, points };
+}
+function cachedPose(action) {
+  if (!poseCache.has(action.id)) poseCache.set(action.id, motionPose(motionLibrary(), action));
+  // Callers cannot mutate the retained thumbnail for subsequent requests.
+  return structuredClone(poseCache.get(action.id));
+}
 export function listLibrary(query='', offset=0) {
   if (typeof query !== 'string' || query.length > 160 || !Number.isSafeInteger(offset) || offset < 0 || offset > 252) fail('Use a bounded motion search.');
   const library=motionLibrary(), words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const matches=library.index.actions.filter(action=>words.every(word=>searchable(action).includes(word)));
   return { version:library.version, license:'CC0-1.0', artist:'Quaternius', total:library.index.actions.length, matched:matches.length,
     bones:library.index.bones.map((bone,index)=>({index,name:bone.name})),
-    actions:matches.slice(offset,offset+32).map(action=>({id:action.id,name:action.clip.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' '),clip:action.clip,seconds:(action.frames-1)/30,loop:action.loop})),
+    actions:matches.slice(offset,offset+32).map(action=>({id:action.id,name:action.clip.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' '),clip:action.clip,seconds:(action.frames-1)/30,loop:action.loop,pose:cachedPose(action)})),
     next:offset+32 < matches.length ? offset+32 : null };
 }
 
