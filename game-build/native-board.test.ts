@@ -70,3 +70,12 @@ test("native definition digests bind to frozen command bytes even if every suppl
   for (const evidence of wrong.record.evidence) evidence.commandSha256 = "f".repeat(64);
   await assert.rejects(verifyNativeReport(parseNativeReport(wrong, NATIVE_RUN)), /frozen request/);
 });
+test("native board projects appraisals and only observed matching worker images without launch authority",async()=>{
+ const {report:proofFixture,png,digest,frameId}=await import("./proof-fixture.js");const {parseProofReport}=await import("./proof-model.js");
+ const dom=new JSDOM("<!doctype html><body></body>");Object.assign(globalThis,{document:dom.window.document});
+ const report=sampleNativeReport(),value=proofFixture();value.runId=report.record.id;value.revision=report.record.revision;value.captures[0]!.state="running";
+ const raw={...value,workers:[{taskId:report.record.tasks[1]!.id,receiptId:value.captures[0]!.id,frameId,sourceSha256:value.captures[0]!.source.revision}]};
+ const observation={observedAt:at,complete:true as const,runs:[],selectedRunId:NATIVE_RUN,report,proofs:parseProofReport(raw,report.record.id),proofFrames:[{receiptId:value.captures[0]!.id,frameId,sha256:digest,png}]};
+ renderNativeBuild(document.body,observation,"Workers");assert.match(document.body.textContent!,/model score 12\/20/);assert.match(document.body.textContent!,/actual unknown/);assert.equal(document.querySelectorAll("img").length,1);assert.match(document.body.textContent!,new RegExp(`at ${at}`));assert.ok(![...document.querySelectorAll("button")].some(node=>/Play|vision turn/.test(node.textContent??"")));
+ document.body.replaceChildren();renderNativeBuild(document.body,{...observation,proofFrames:[]},"Workers");assert.equal(document.querySelectorAll("img").length,0);dom.window.close();
+});
