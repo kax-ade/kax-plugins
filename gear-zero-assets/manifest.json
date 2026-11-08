@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "engines": {
     "cadre": ">=0.2.0"
   },
