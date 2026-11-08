@@ -20,6 +20,8 @@ function setup(t, overrides = {}, sessionId = "chat") {
   let state = { state: "done", report };
   const handlers = {
     status: () => state,
+    "postbuild.get": () => ({enabled: false}),
+    "postbuild.set": params => params,
     start: () => {
       state = {
         state: "running",
@@ -69,7 +71,6 @@ test("fixed check inputs are explicit and repeated clicks cannot double start", 
   assert.deepEqual(calls.find((c) => c.method === "start").params, {
     directory: "dist",
     entry: "index.html",
-    durationMs: 60000,
   });
   resolve({
     state: "running",
@@ -125,4 +126,22 @@ test("a poll started before a new run cannot overwrite its running state", async
   await poll;
   assert.equal(get("[data-action=start]").disabled, true);
   assert.match(get(".status").textContent, /Running/);
+});
+test('postbuild preference is read explicitly and changes never start a check or inference',async t=>{
+ const {view,calls,get,dom}=setup(t,{'postbuild.get':()=>({enabled:true})});await view.start();
+ const checkbox=get('[name=postbuild]');assert.equal(checkbox.checked,true);checkbox.checked=false;checkbox.dispatchEvent(new dom.window.Event('change'));await new Promise(r=>setImmediate(r));
+ assert.deepEqual(calls.find(c=>c.method==='postbuild.set').params,{enabled:false});
+ assert.equal(calls.some(c=>['start','host.askFix'].includes(c.method)),false);
+});
+test('native receipt frame id binds image request and game seed limits stay explicit',async t=>{
+ const nativeReport={...report,version:2,inputSeed:7,phaseMarks:[{kind:'play',startId:null,seedResult:{supported:false,accepted:false}}]};
+ const {view,calls,get}=setup(t,{status:()=>({state:'completed',report:nativeReport,receipt:{id:'native-receipt',latestFrame:'native-frame',state:'completed',source:{gitCommit:null,revision:report.revision}}}),frame:()=>({png:'iVBORw0KGgo='})});
+ await view.start();assert.deepEqual(calls.find(c=>c.method==='frame').params,{receiptId:'native-receipt',frameId:'native-frame'});
+ assert.equal(get('.live-frame').hidden,false);assert.match(get('.configuration').textContent,/game seed unsupported/);
+});
+
+test('starting a receipt without a frame clears the previous receipt image',async t=>{
+ const {view,get}=setup(t,{status:()=>({state:'completed',report,receipt:{id:'old',latestFrame:'old-image',source:{gitCommit:null,revision:report.revision}}}),frame:()=>({png:'iVBORw0KGgo='})});
+ await view.start();assert.equal(get('.live-frame').hidden,false);await view.action('start');
+ assert.equal(get('.live-frame').hidden,true);assert.equal(get('.live-frame img').hasAttribute('src'),false);
 });

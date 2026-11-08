@@ -1,12 +1,14 @@
 {
   "id": "cadre.phone-check",
   "name": "Phone Check",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": {
     "cadre": ">=0.2.19"
   },
   "description": "Check a frozen public web export in headless desktop Chrome with a phone viewport and 4\u00d7 CPU slowdown. Reports callback cadence, errors, JS heap and workload proxies; never physical phone or temperature evidence.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "icon": {
     "glyph": "play",
     "tone": "sky"
@@ -26,8 +28,8 @@
       "kind": "service",
       "id": "cadre.phone-check.service",
       "name": "Phone Check Service",
-      "runtime": "node",
-      "entry": "service/service.mjs",
+      "runtime": "daemon",
+      "entry": "service/browser-dependencies.mjs",
       "scope": {
         "min": "project",
         "max": "session"
@@ -48,6 +50,18 @@
         {
           "name": "report",
           "access": "read"
+        },
+        {
+          "name": "frame",
+          "access": "read"
+        },
+        {
+          "name": "postbuild.get",
+          "access": "read"
+        },
+        {
+          "name": "postbuild.set",
+          "access": "write"
         }
       ],
       "tools": [
@@ -56,7 +70,7 @@
           "method": "start",
           "access": "write",
           "title": "Start desktop phone simulation",
-          "description": "Start a fixed 844x390, 4x CPU-throttled headless Chrome check of a bounded public export. No real-phone evidence, heat or crash-safety verdict. Poll phone_check_status; Google Chrome must be installed. Never runs builds.",
+          "description": "Run the bounded opening/play/named-start/long-play program in native-supervised desktop Chrome. Cooperative controls apply the seed and named starts with self-reported readback. Poll status. No builds, paid inference or real-phone certification.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -68,7 +82,11 @@
               },
               "durationMs": {
                 "type": "integer",
-                "enum": [15000, 60000, 180000]
+                "enum": [
+                  15000,
+                  60000,
+                  180000
+                ]
               }
             },
             "additionalProperties": false

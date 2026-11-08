@@ -212,3 +212,18 @@ test('a finished build replaces presentation only with its newly frozen run and 
   assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);assert.equal(get('pre').textContent,'No game observation yet.');
   assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.deepEqual(calls.find(c=>c.method==='host.build.finish').params,{});
 });
+
+test('receipt handoff uses fixed host action and adopts exact captured revision only when advertised',async t=>{
+ const receiptRun={id:'retained',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+ const {view,calls,get}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>ok({run:receiptRun,native:'attached'})});
+ await view.start();
+ assert.deepEqual(calls.find(c=>c.method==='host.receipt.play').params,{});
+ assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);
+ assert.equal(calls.some(c=>c.method==='run.start'),false);
+});
+test('disposed receipt handoff stops its late owned run',async t=>{
+ const pending=deferred();const {view,calls}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>pending.promise});
+ const starting=view.start();await settle();view.dispose();
+ pending.resolve(ok({run:{id:'late-receipt',state:'running',capture,stale:false},native:'attached'}));await starting;
+ assert.ok(calls.some(c=>c.method==='run.stop'&&c.params.runId==='late-receipt'));
+});

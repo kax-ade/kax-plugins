@@ -2,7 +2,7 @@ import type { Capture, Envelope, Run } from "./contract.js";
 import {BuildPreviewPanel} from "./build.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
-type Capabilities = { native: boolean; canWrite: boolean; reason?: string };
+type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; reason?: string };
 
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
@@ -92,6 +92,15 @@ export class GamePreviewView {
       await this.bridge.connect();
       if (this.disposed) return;
       this.capabilities = await this.bridge.call("host.capabilities", {}) as Capabilities;
+      if (this.capabilities.receiptHandoff && this.capabilities.native && this.capabilities.canWrite) {
+        const epoch=this.epoch;
+        const pending=await this.call<{run: Run; native: string} | null>("host.receipt.play",{});
+        if (pending) {
+          if(this.disposed || epoch!==this.epoch) {void this.bridge.call("run.stop",{runId:pending.run.id}).catch(()=>undefined);return;}
+          this.epoch++;this.run=pending.run;this.capture=pending.run.capture;this.nativeState=pending.native;
+          this.observation=undefined;this.snapshot=undefined;this.render();this.viewport();
+        }
+      }
     } catch (error) { this.fail(error); }
     if (!this.disposed) { this.render(); this.pollLater(); }
   }
