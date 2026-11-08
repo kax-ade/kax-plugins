@@ -191,3 +191,24 @@ test('source change values render as text',async t=>{
  const {get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(prepared)});
  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/<img/);assert.equal(get('.live-source img'),null);
 });
+
+test('building disables conflicting controls and failed output preserves the current captured player',async t=>{
+  const build=deferred();const {view,get,calls}=setup(t,{'host.build':()=>build.promise,'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');
+  get('[data-build=start]').click();await settle();
+  assert.equal(get('[data-action=stop]').disabled,true);assert.equal(get('[name=directory]').disabled,true);assert.equal(get('[data-build=cancel]').disabled,false);
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.match(get('.preview-revision').textContent,/aaaaaaaaaaaa/);
+  await view.perform('reload');assert.equal(calls.filter(c=>c.method==='run.start').length,1);
+  build.resolve(ok({build:{id:'token',state:'failed',output:{text:'Untrusted build output',truncated:false},error:'Script exited 1',exitCode:1,capture:null}}));await settle();
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.equal(calls.some(c=>c.method==='run.stop'),false);
+  assert.match(get('.preview-build-message').textContent,/Script exited 1/);assert.equal(get('[data-action=stop]').disabled,false);
+});
+
+test('a finished build replaces presentation only with its newly frozen run and clears old observation',async t=>{
+  const next={id:'22345678-1234-4234-8234-123456789abc',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+  const {view,get,calls}=setup(t,{'host.build':()=>ok({build:{id:'token',state:'ready',output:{text:'Built',truncated:false},error:null,exitCode:0,capture:next.capture}}),'host.build.finish':()=>ok({run:next,native:'attached'}),'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');await view.perform('observe');
+  get('[data-build=start]').click();await settle();
+  assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);assert.equal(get('pre').textContent,'No game observation yet.');
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.deepEqual(calls.find(c=>c.method==='host.build.finish').params,{});
+});

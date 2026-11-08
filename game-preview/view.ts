@@ -1,4 +1,5 @@
 import type { Capture, Envelope, Run } from "./contract.js";
+import {BuildPreviewPanel} from "./build.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
 type Capabilities = { native: boolean; canWrite: boolean; reason?: string };
@@ -17,6 +18,7 @@ export class GamePreviewView {
   private snapshot?: {base64: string; width: number; height: number};
   private readonly bridge: Bridge;
   private readonly live: LiveControlsPanel;
+  private readonly build: BuildPreviewPanel;
   private disposed = false;
   private busy = false;
   private error?: string;
@@ -38,10 +40,20 @@ export class GamePreviewView {
       <p class="preview-error" role="alert" hidden></p>
       <p class="preview-stale" hidden>The source changed. You are still playing the captured revision. Rebuild the export, then reload when you are ready.</p>
       <section class="preview-stage" aria-label="Game surface"><div class="preview-empty"><span aria-hidden="true">▷</span><h2>Choose a public build</h2><p>Inspect a built HTML export, then play it here.</p></div></section>
-      <footer><span class="preview-revision">No captured revision</span><span>Build commands are never run here.</span></footer>
+      <footer><span class="preview-revision">No captured revision</span><span>Build scripts require approval each time.</span></footer>
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
     this.stage = this.get(".preview-stage");
+    this.build = new BuildPreviewPanel(this.root, {
+      call: (method, params) => this.call(method, params), source: () => this.source(),
+      eligible: () => !this.disposed && !this.busy && !!this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden",
+      changed: () => { if (!this.disposed) this.render(); },
+      publish: result => {
+        this.epoch += 1; this.run = result.run; this.capture = result.run.capture; this.nativeState = result.native;
+        this.observation = undefined; this.snapshot = undefined; this.render(); this.viewport();
+      },
+    });
+    this.get(".preview-source").addEventListener("input", () => {void this.build.cancel();});
     this.live = new LiveControlsPanel(this.root, {
       guard: work => this.guarded(work),
       read: runId => this.call("game.controls", {runId}),
@@ -84,7 +96,7 @@ export class GamePreviewView {
     if (!this.disposed) { this.render(); this.pollLater(); }
   }
   private async guarded(work: () => Promise<void>): Promise<void> {
-    if (this.disposed || this.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
+    if (this.disposed || this.busy || this.build.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
     this.busy = true; this.error = undefined; this.render();
     try { await work(); } catch (error) { if (!this.disposed) this.fail(error); }
     finally { this.busy = false; if (!this.disposed) { this.render(); this.viewport(); } }
@@ -146,7 +158,7 @@ export class GamePreviewView {
   private async poll(): Promise<void> {
     try {
       const run = this.run, epoch = this.epoch;
-      if (!this.disposed && !this.busy && run?.state === "running") {
+      if (!this.disposed && !this.busy && !this.build.busy && run?.state === "running") {
         const result = await this.call<{run: Run; native: string}>("run.poll", {runId: run.id});
         if (!this.disposed && this.epoch === epoch && this.run?.id === run.id) {
           this.run = result.run; this.nativeState = result.native; this.render(); this.viewport();
@@ -157,6 +169,7 @@ export class GamePreviewView {
   }
   private readonly visibility = (): void => {
     if (this.root.ownerDocument.visibilityState === "hidden") {
+      void this.build.cancel();
       const run = this.run;
       this.epoch += 1;
       if (run?.state === "running") {
@@ -181,7 +194,9 @@ export class GamePreviewView {
   };
   private render(): void {
     const allowed = this.capabilities?.native && this.capabilities.canWrite, running = this.run?.state === "running";
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || !allowed;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || this.build.busy || !allowed;
+    for (const input of this.root.querySelectorAll<HTMLInputElement>(".preview-source input")) input.disabled = this.busy || this.build.busy || !allowed;
+    this.build.setDisabled(this.busy || this.build.busy || !allowed);
     this.get<HTMLButtonElement>("[data-action=play]").disabled ||= running;
     this.get<HTMLButtonElement>("[data-action=stop]").disabled ||= !running;
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
@@ -198,11 +213,12 @@ export class GamePreviewView {
     if (this.snapshot) { image.src = `data:image/png;base64,${this.snapshot.base64}`; image.width = this.snapshot.width; image.height = this.snapshot.height; }
     else image.removeAttribute("src");
     this.get(".preview-observation pre").textContent = this.observation === undefined ? "No game observation yet." : JSON.stringify(this.observation, null, 2);
-    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || !allowed);
+    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || this.build.busy || !allowed);
   }
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true; this.epoch += 1;
+    this.build.dispose();
     this.live.setSession(undefined,true);
     if (this.timer) clearTimeout(this.timer);
     if (this.run?.state === "running") void this.bridge.call("run.stop", {runId: this.run.id}).catch(() => undefined);
