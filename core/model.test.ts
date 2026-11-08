@@ -54,14 +54,14 @@ function row(over: Partial<SubagentRow> = {}): SubagentRow {
   return { sessionId: "child-1", name: "child", status: "running", ...over };
 }
 
-test("reads exactly the two data methods, each with the session", async () => {
+test("reads exactly the three data methods, each with the session", async () => {
   // Literal names, not `READ_METHODS`: asserting the constant against itself passes whatever it
   // says, including a method the manifest does not declare.
   const bridge = fakeBridge({ [READ_METHODS[0]]: [], [READ_METHODS[1]]: { events: [], hasMore: false } });
   await readCore(bridge, SESSION);
   assert.deepEqual(
     [...new Set(bridge.calls.map((call) => call.method))].sort(),
-    ["plugin.data.sessions.events", "plugin.data.sessions.subagents"],
+    ["plugin.data.sessions.events", "plugin.data.sessions.plan", "plugin.data.sessions.subagents"],
   );
   for (const call of bridge.calls) assert.deepEqual(call.params, { sessionId: SESSION });
 });
@@ -371,4 +371,50 @@ test("an unclamped walk still earns a clean absence", () => {
     assert.equal(data?.planStale, false);
     assert.equal(data?.planPartial, false);
   });
+});
+
+test("takes the host's plan when the host holds one, without walking the transcript", async () => {
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[2]]: { sessionId: SESSION, entries: [{ content: "ship it", status: "in_progress" }], history: "reading" },
+  });
+  const data = await readCore(bridge, SESSION);
+  assert.deepEqual(data?.plan, { ok: true, value: [{ content: "ship it", status: "in_progress" }] });
+  assert.equal(data?.planReading, false);
+  assert.equal(bridge.calls.some((call) => call.method === READ_METHODS[1]), false);
+});
+
+for (const [history, expected] of [
+  ["complete", { planPartial: false, planReading: false }],
+  ["reading", { planPartial: false, planReading: true }],
+  ["partial", { planPartial: true, planReading: false }],
+] as const) {
+  test(`a host with no plan and history "${history}" settles it without a walk`, async () => {
+    const bridge = fakeBridge({ [READ_METHODS[0]]: [], [READ_METHODS[2]]: { sessionId: SESSION, history } });
+    const data = await readCore(bridge, SESSION);
+    assert.deepEqual(data?.plan, { ok: true, value: undefined });
+    assert.equal(data?.planPartial, expected.planPartial);
+    assert.equal(data?.planReading, expected.planReading);
+    assert.equal(bridge.calls.some((call) => call.method === READ_METHODS[1]), false);
+  });
+}
+
+test("a plan the host shortened is reported as truncated", async () => {
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[2]]: { sessionId: SESSION, entries: [{ content: "a", status: "pending" }], history: "complete", truncated: true },
+  });
+  const data = await readCore(bridge, SESSION);
+  assert.equal(data?.planTruncated, true);
+});
+
+test("a session the host is not reading is walked as before", async () => {
+  const bridge = fakeBridge({
+    [READ_METHODS[0]]: [],
+    [READ_METHODS[2]]: { sessionId: SESSION, history: "unread" },
+    [READ_METHODS[1]]: { events: [], hasMore: false },
+  });
+  const data = await readCore(bridge, SESSION);
+  assert.deepEqual(data?.plan, { ok: true, value: undefined });
+  assert.equal(bridge.calls.some((call) => call.method === READ_METHODS[1]), true);
 });

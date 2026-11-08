@@ -15,7 +15,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { cpus, hostname, userInfo } from "node:os";
-import { join, parse } from "node:path";
+// Windows paths whatever the host: these defaults only exist for Windows, and the tests that check
+// them run on Linux and macOS too, where the platform's own `join` would drop the drive.
+import { win32 } from "node:path";
 
 /** `reg query` for one value; `undefined` when it is not there. */
 function registryValue(key, name) {
@@ -43,7 +45,7 @@ let cached;
  */
 export function windowsDefaults(env, probe = registryValue) {
   const systemRoot = getEnv(env, "SystemRoot") ?? getEnv(env, "windir") ?? "C:\\Windows";
-  const systemDrive = getEnv(env, "SystemDrive") ?? parse(systemRoot).root.replace(/\\$/, "");
+  const systemDrive = getEnv(env, "SystemDrive") ?? win32.parse(systemRoot).root.replace(/\\$/, "");
   const profile = getEnv(env, "USERPROFILE");
   const current = "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion";
   const programFiles = probe(current, "ProgramFilesDir") ?? `${systemDrive}\\Program Files`;
@@ -54,8 +56,8 @@ export function windowsDefaults(env, probe = registryValue) {
     ProgramFiles: programFiles,
     "ProgramFiles(x86)": programFilesX86,
     ProgramW6432: programFiles,
-    CommonProgramFiles: probe(current, "CommonFilesDir") ?? join(programFiles, "Common Files"),
-    "CommonProgramFiles(x86)": probe(current, "CommonFilesDir (x86)") ?? join(programFilesX86, "Common Files"),
+    CommonProgramFiles: probe(current, "CommonFilesDir") ?? win32.join(programFiles, "Common Files"),
+    "CommonProgramFiles(x86)": probe(current, "CommonFilesDir (x86)") ?? win32.join(programFilesX86, "Common Files"),
     ProgramData: probe("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", "ProgramData")?.replace(/%SystemDrive%/i, systemDrive) ?? `${systemDrive}\\ProgramData`,
     ALLUSERSPROFILE: `${systemDrive}\\ProgramData`,
     NUMBER_OF_PROCESSORS: String(Math.max(1, cpus().length)),
@@ -65,9 +67,9 @@ export function windowsDefaults(env, probe = registryValue) {
   };
   try { defaults.USERNAME = userInfo().username; } catch { /* no user record: leave it unset */ }
   if (profile) {
-    defaults.LOCALAPPDATA = join(profile, "AppData", "Local");
-    defaults.APPDATA = join(profile, "AppData", "Roaming");
-    const parsed = parse(profile);
+    defaults.LOCALAPPDATA = win32.join(profile, "AppData", "Local");
+    defaults.APPDATA = win32.join(profile, "AppData", "Roaming");
+    const parsed = win32.parse(profile);
     defaults.HOMEDRIVE = parsed.root.replace(/\\$/, "");
     defaults.HOMEPATH = profile.slice(defaults.HOMEDRIVE.length);
   }

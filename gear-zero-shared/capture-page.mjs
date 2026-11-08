@@ -156,6 +156,11 @@ export async function captureGamePage(page, url, target, PNG, { kind = "web", ti
     stopped = true;
     clearTimeout(timer);
     page.off("requestfailed", onFailure); page.off("response", onResponse); page.off("request", onRequest);
+    // Chromium acknowledges closing a page that is still navigating and then
+    // does not close it: a launcher in a redirect loop kept page.close()
+    // pending until the outer deadline. Refusing every further request ends
+    // the loop, so the close completes.
+    await page.route("**/*", route => route.abort().catch(() => {})).catch(() => {});
     // Also terminates evaluation after the total deadline rejects the race.
     await page.close().catch(() => {});
     await writing?.catch(() => {});

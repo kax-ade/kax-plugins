@@ -69,14 +69,258 @@ function repository(workspace) {
   return repo;
 }
 
-function provider(config, secret) {
+function provider(config, secret, model) {
   if (config.provider === "deterministic") return new DeterministicAnimationProvider();
   return new OpenAICompatibleAnimationProvider({
-    baseUrl: config.baseUrl ?? "https://api.openai.com/v1",
-    model: config.model ?? "gpt-image-1",
+    baseUrl: baseUrlOf(config),
+    model: model ?? configuredModel(config),
     maxBytes: config.maxBytes ?? 20 * 1024 * 1024,
     getApiKey: async () => secret,
   });
+}
+
+// ---- Provider setup: key check, the models a key can call, and what a generation costs ----------
+
+const DEFAULT_BASE_URL = "https://api.openai.com/v1";
+// gpt-image-1, the old default, is listed as retiring on 2026-10-23; gpt-image-2 has no date.
+const DEFAULT_MODEL = "gpt-image-2";
+const baseUrlOf = (config) => (config.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
+const configuredModel = (config) => config.model || DEFAULT_MODEL;
+// A base URL as shown to a frame: no query or user info, which can carry a credential.
+const shownUrl = (url) => { try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch { return ""; } };
+const SETTINGS_PATH = "Plugin Store → 2D Asset Studio → Settings";
+
+/**
+ * What one image costs, by model. **Static and dated**: no provider's models endpoint reports a
+ * price, so this is a hand-kept table. Each row is USD for one 1024×1024 output image at the
+ * standard (non-Batch) rate, excluding the prompt and reference-image input tokens. Checked on
+ * 2026-10-22 against third-party summaries of OpenAI's published rates (OpenAI's own pricing page
+ * was not reachable from where it was written); the 2.5 rows are OpenAI's $30 per 1M image output
+ * tokens times the published per-quality token counts. A model not in this table is still listed
+ * when the key can call it, with its price shown as unknown.
+ */
+export const PRICES = {
+  checked: "2026-10-22",
+  currency: "USD",
+  basis: "one 1024×1024 image, output only, standard rate",
+  source: "third-party summaries of OpenAI's published image rates, checked 2026-10-22",
+  models: [
+    { id: "gpt-image-2.5-sunburst", name: "GPT Image 2.5 Sunburst", version: "2.5", positioning: "Newest, highest quality: precise generation and editing.", usd: { low: 0.0059, medium: 0.0132, high: 0.0527 } },
+    { id: "gpt-image-2.5-flare", name: "GPT Image 2.5 Flare", version: "2.5", positioning: "Newest, fast everyday generation; priced like Sunburst.", usd: { low: 0.0059, medium: 0.0132, high: 0.0527 } },
+    { id: "gpt-image-2", name: "GPT Image 2", version: "2", positioning: "Previous generation, high fidelity; its high quality costs more than 2.5's.", usd: { low: 0.006, medium: 0.053, high: 0.211 } },
+    { id: "gpt-image-1.5", name: "GPT Image 1.5", version: "1.5", positioning: "Older generation.", usd: { low: 0.009, medium: 0.034, high: 0.133 }, retires: "2026-12-01" },
+    { id: "chatgpt-image-latest", name: "ChatGPT Image (latest)", version: "alias", positioning: "Whatever ChatGPT currently uses; priced like GPT Image 1.5.", usd: { low: 0.009, medium: 0.034, high: 0.133 }, retires: "2026-12-01" },
+    { id: "gpt-image-1", name: "GPT Image 1", version: "1", positioning: "Oldest generation.", usd: { low: 0.011, medium: 0.042, high: 0.167 }, retires: "2026-10-23" },
+    { id: "gpt-image-1-mini", name: "GPT Image 1 mini", version: "1 mini", positioning: "Cheapest, lower quality.", usd: { low: 0.005, medium: 0.011, high: 0.036 }, retires: "2026-12-01" },
+  ],
+};
+
+/** The table row for `id`, matching a dated snapshot (`gpt-image-2-2026-04-21`) to its family. */
+function priceRow(id) {
+  let best;
+  for (const row of PRICES.models) {
+    // The family itself, or a dated snapshot of it -- never any other suffix: `gpt-image-2-pro`
+    // priced as `gpt-image-2` would under-price and could skip the question.
+    if ((id === row.id || new RegExp(`^${row.id.replace(/\./g, "\\.")}-\\d{4}-\\d{2}-\\d{2}$`).test(id)) && (!best || row.id.length > best.id.length)) best = row;
+  }
+  return best;
+}
+
+// Only the families the upstream request shape works with: it always sends `output_format` and
+// `background` and edits through `/images/edits`, which DALL·E and most other image models refuse.
+const IMAGE_MODEL = /^(gpt-image|chatgpt-image)/i;
+
+/** One model the key can call, described for the picker. Unknown models keep `usd: null`. */
+function describeModel(id, today = new Date().toISOString().slice(0, 10)) {
+  const row = priceRow(id);
+  const rank = row ? PRICES.models.indexOf(row) : PRICES.models.length;
+  return {
+    id,
+    name: row?.name ?? id,
+    version: row ? (row.id === id ? row.version : `${row.version} (snapshot ${id.slice(row.id.length + 1)})`) : null,
+    positioning: row?.positioning ?? "Not in CADRE's price table; check your provider's price list.",
+    usd: row?.usd ?? null,
+    ...(row?.retires ? { retires: row.retires, retired: row.retires <= today } : {}),
+    rank,
+  };
+}
+
+const GUIDANCE = {
+  setup: [
+    "2D Asset Studio sends image requests to OpenAI's Images API, or to another service that offers the same API. The service bills you per image; CADRE does not.",
+    "For OpenAI: sign in at platform.openai.com, open API keys, create a secret key and add some billing credit. OpenAI can ask you to verify your organization before its GPT Image models appear.",
+    `Paste the key into ${SETTINGS_PATH} → API key, and save. It is kept only on this machine and is never shown again.`,
+    "Then press Check key here.",
+  ],
+  openrouter: [
+    "OpenRouter is a separate service that resells many companies' AI models under one key and one bill.",
+    "Its image endpoint is not the OpenAI Images API that 2D Asset Studio speaks, so an OpenRouter key and address do not work here yet.",
+    `Use an OpenAI key instead: clear the API base URL in ${SETTINGS_PATH} (empty means OpenAI) and paste an OpenAI key.`,
+  ],
+  invalid: [
+    "The key may be mistyped, revoked or expired, or it may belong to a different service than the API base URL points at.",
+    "Create a new key with your provider (for OpenAI: platform.openai.com → API keys), then paste it over the old one in " + SETTINGS_PATH + " and save.",
+  ],
+  forbidden: [
+    "The key works but is not allowed to do this: its project may restrict which models it can use, or the service may not be available in your region.",
+    "Check the key's project permissions with your provider, or create a key without restrictions.",
+  ],
+  credit: [
+    "The account has run out of credit or hit its spending limit.",
+    "Add credit or raise the limit with your provider (for OpenAI: platform.openai.com → Settings → Billing), then try again.",
+  ],
+  rate: ["The provider is rate-limiting this key. Wait a minute and check again."],
+  url: [`Check the API base URL in ${SETTINGS_PATH}. Leave it empty for OpenAI; another service's address usually ends in /v1.`],
+  unreachable: [
+    "Check this machine's internet connection, proxy and firewall.",
+    `If you set an API base URL in ${SETTINGS_PATH}, check that it is right; leave it empty for OpenAI.`,
+  ],
+  down: ["The provider reported a fault of its own. Try again in a few minutes."],
+  jimeng: [
+    "即梦 (Jimeng) cannot use the account you are logged in to on its website. A website login is not an API sign-in: CADRE uses only a provider's official API key or official sign-in, and never reads browser cookies or website sessions.",
+    "即梦's official API is Volcengine (火山引擎): sign up at volcengine.com and complete real-name verification (实名认证); then, in the console, open 火山方舟 (Ark) → API Key 管理 and create a key, and enable a Seedream image model under 开通管理. New accounts get a small free trial quota. Usage is billed to the Volcengine account, separately from 即梦 website points or membership.",
+    "2D Asset Studio cannot use that key yet: Volcengine's image API generates images much like OpenAI's but has no image-edit endpoint and takes different options, and CADRE has not added or tested support for it.",
+    `For now, use an OpenAI key: clear the API base URL in ${SETTINGS_PATH} (empty means OpenAI) and paste an OpenAI key.`,
+  ],
+  noImageModels: [
+    "The key is accepted, but it cannot call any image model.",
+    "With OpenAI, GPT Image models appear only after your organization is verified (platform.openai.com → Settings → Organization → Verify), and a project can be limited to certain models.",
+  ],
+};
+
+// 即梦 (Jimeng)'s website and Volcengine's API hosts (Ark at ark.cn-beijing.volces.com, the visual
+// API at visual.volcengineapi.com). The studio's requests (edits through `/images/edits`, the
+// `background` and `output_format` options) are not what they take and support is not built or
+// tested, so a key pointed at them is answered here without being sent.
+const JIMENG_HOST = /(^|\.)(volces\.com|volcengineapi\.com|volcengine\.com|jianying\.com)$/i;
+
+/**
+ * Every image provider the studio knows, with how it signs in and whether it is set up, for the
+ * panel's sign-in status. `configured` is presence only; whether the key works is the key check's
+ * answer ({@link providerModels}), never guessed here. None offers an official OAuth sign-in for its
+ * image API, so every paid one is an API key; a website login is never one of them.
+ */
+function providerList(config) {
+  const selected = config.provider === "deterministic" ? "deterministic" : "openai-compatible";
+  return [
+    { id: "openai-compatible", name: "OpenAI image API", signIn: "api-key", supported: true, selected: selected === "openai-compatible", configured: Boolean(config.credentialPresent) },
+    { id: "deterministic", name: "Built-in placeholder", signIn: "none", supported: true, selected: selected === "deterministic", configured: true },
+    { id: "jimeng", name: "即梦 (Jimeng) / Volcengine", signIn: "api-key", supported: false, selected: false, configured: false, message: "Not supported yet. Your 即梦 website login cannot be used.", guidance: GUIDANCE.jimeng },
+  ];
+}
+
+/** The provider's own error sentence, if its body carries one, shortened. Never the request. */
+function providerSays(body) {
+  try { const parsed = JSON.parse(body); const message = parsed?.error?.message ?? parsed?.message; if (typeof message === "string") return message.slice(0, 300); } catch { /* not JSON */ }
+  return "";
+}
+
+function classifyFailure(status, body) {
+  const said = providerSays(body);
+  const tail = said ? ` The provider said: “${said}”` : "";
+  if (status === 401) return { reason: "invalid-key", message: `The key was refused (401).${tail}`, guidance: GUIDANCE.invalid };
+  if (status === 403) return { reason: "forbidden", message: `The key is not allowed to list models (403).${tail}`, guidance: GUIDANCE.forbidden };
+  if (status === 429 && /insufficient_quota|quota|billing|credit/i.test(body)) return { reason: "no-credit", message: `The account has no credit left (429).${tail}`, guidance: GUIDANCE.credit };
+  if (status === 429) return { reason: "rate-limited", message: `The provider is rate-limiting this key (429).${tail}`, guidance: GUIDANCE.rate };
+  if (status === 404) return { reason: "wrong-url", message: "There is no models list at this API base URL (404).", guidance: GUIDANCE.url };
+  if (status >= 500) return { reason: "provider-down", message: `The provider failed (${status}).${tail}`, guidance: GUIDANCE.down };
+  return { reason: "provider-error", message: `The provider answered ${status}.${tail}`, guidance: GUIDANCE.url };
+}
+
+async function readBounded(response, limit) {
+  const reader = response.body?.getReader(); if (!reader) return "";
+  const chunks = []; let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    length += value.length;
+    if (length > limit) { await reader.cancel().catch(() => {}); throw new AssetStudioError("PROVIDER_RESPONSE_TOO_LARGE", "The provider's model list is too large to read."); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+}
+
+/**
+ * `providerModels`: check the key against the provider's own models endpoint and list the image
+ * models **it** confirms this key can call, best first, each with its version, positioning and
+ * price from {@link PRICES}. Never throws for a bad key: the answer says what is wrong and what to
+ * do, because that is the useful result of a check.
+ */
+async function providerModels(config, secret) {
+  const base = { provider: config.provider || "openai-compatible", configuredModel: configuredModel(config), prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency }, models: [] };
+  if (config.provider === "deterministic") return { ...base, valid: true, reason: "offline", message: "The built-in placeholder needs no key and costs nothing.", guidance: [] };
+  const baseUrl = baseUrlOf(config);
+  // A trailing dot is the same host to DNS, so it must be the same host to these checks.
+  let host; try { host = new URL(baseUrl).hostname.replace(/\.+$/, ""); } catch { return { ...base, valid: false, reason: "wrong-url", message: "The API base URL is not a web address.", guidance: GUIDANCE.url }; }
+  if (/(^|\.)openrouter\.ai$/i.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "OpenRouter is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.openrouter };
+  if (JIMENG_HOST.test(host)) return { ...base, valid: false, reason: "unsupported-provider", message: "即梦 (Jimeng) / Volcengine is not supported by 2D Asset Studio yet.", guidance: GUIDANCE.jimeng };
+  if (!secret) return { ...base, valid: false, reason: "missing-key", message: "No API key is set.", guidance: GUIDANCE.setup };
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/models`, { headers: { Authorization: `Bearer ${secret}` }, redirect: "error", signal: AbortSignal.timeout(15_000) });
+  } catch (error) {
+    // A key with a stray character cannot even be put in a header: that is the key, not the network.
+    if (error instanceof TypeError && /header/i.test(String(error.message))) return { ...base, valid: false, reason: "invalid-key", message: "The saved key contains characters a key cannot have; it was probably pasted with extra text.", guidance: GUIDANCE.invalid };
+    return { ...base, valid: false, reason: "unreachable", message: `Could not reach ${host}: ${error?.cause?.code ?? error?.message ?? error}.`, guidance: GUIDANCE.unreachable };
+  }
+  let body;
+  try { body = await readBounded(response, 8 * 1024 * 1024); }
+  catch (error) { return { ...base, valid: false, reason: "unreachable", message: `The answer from ${host} could not be read: ${error?.message ?? error}.`, guidance: GUIDANCE.unreachable }; }
+  // A provider that echoes the key back in its error must not have it repeated to the frame.
+  if (!response.ok) return { ...base, valid: false, ...classifyFailure(response.status, body.split(secret).join("[your key]")) };
+  let ids;
+  try { ids = JSON.parse(body).data.map((model) => model?.id).filter((id) => typeof id === "string" && id.length <= 200); }
+  catch { return { ...base, valid: false, reason: "wrong-url", message: "The answer at this API base URL is not a models list.", guidance: GUIDANCE.url }; }
+  const models = [...new Set(ids)].filter((id) => IMAGE_MODEL.test(id) && MODEL_ID.test(id)).map((id) => describeModel(id))
+    .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id)).map(({ rank: _rank, ...model }) => model);
+  if (!models.length) return { ...base, valid: true, reason: "no-image-models", message: "The key works, but it cannot call any image model.", guidance: GUIDANCE.noImageModels };
+  return { ...base, valid: true, models, configuredAvailable: models.some((model) => model.id === base.configuredModel) };
+}
+
+/** The `quality` the upstream provider sends for each kind of request (see its `core.js`). */
+// Edits and animations send no `size`, so the provider may answer at 1536×1024, which costs about
+// 1.5× a square image (OpenAI's published GPT Image 1.5 high: $0.200 against $0.133). They are
+// estimated at that larger size so the estimate is not below the bill.
+const LARGE_SIZE = 1.5;
+function requestQuality(kind, spec = {}) {
+  if (kind === "create") return { quality: "high", scale: 1, note: "The provider picks the quality for a new asset; estimated at high." };
+  const larger = "The provider picks the image size; estimated at the larger 1536×1024.";
+  if (kind === "edit") return { quality: spec.speed === "fast" ? "low" : "high", scale: LARGE_SIZE, note: larger };
+  if (kind === "animation") return { quality: spec.backgroundRemoval === "advanced" ? "high" : "medium", scale: LARGE_SIZE, note: larger };
+  throw new AssetStudioError("INVALID_ESTIMATE", "Unknown generation kind.");
+}
+
+/** The configured no-confirm amount in USD. Empty, malformed or negative means 0: always ask. */
+function confirmAbove(config) {
+  const value = Number(String(config.confirmAboveUsd ?? "").trim() || "0");
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+/** A model the caller picked, or the configured one. Shape-checked; the provider decides the rest. */
+function modelOf(config, params) {
+  if (params.model === undefined || params.model === null || params.model === "") return configuredModel(config);
+  if (typeof params.model !== "string" || !MODEL_ID.test(params.model)) throw new AssetStudioError("INVALID_MODEL", "That is not a model name.");
+  return params.model;
+}
+
+/**
+ * `estimate`: what one generation of `kind` with `spec` would cost on `model`, and whether the
+ * person must confirm it. A paid generation asks unless its price is known and at or below the
+ * configured `confirmAboveUsd`; an unknown price always asks.
+ */
+function estimate(config, params) {
+  const threshold = confirmAbove(config);
+  if (config.provider === "deterministic") return { paid: false, usd: 0, known: true, confirm: false, confirmAboveUsd: threshold };
+  const model = modelOf(config, params);
+  const { quality, scale, note } = requestQuality(params.kind, params.spec);
+  const row = priceRow(model);
+  const usd = row ? Math.round(row.usd[quality] * scale * 10000) / 10000 : null;
+  return {
+    paid: true, model, name: row?.name ?? model, quality, usd, known: usd !== null && usd !== undefined,
+    confirm: !(usd !== null && usd !== undefined && usd <= threshold), confirmAboveUsd: threshold,
+    note: [note, params.kind === "create" ? "The prompt adds a small input charge." : "The prompt and the images sent with it add an input charge on top."].filter(Boolean).join(" "),
+    prices: { checked: PRICES.checked, basis: PRICES.basis, source: PRICES.source, currency: PRICES.currency },
+  };
 }
 
 function requireWrite(request) {
@@ -145,13 +389,14 @@ async function runJob(repo, projectId, id, controller, work) {
 
 async function createAsset(repo, request, config, secret) {
   const spec = validateCreateSpec(request.spec);
+  const model = modelOf(config, request);
   await repo.get(request.projectId);
   const operation = { id: operationId(), kind: "create", status: "queued", projectId: request.projectId,
-    prompt: request.prompt.trim(), createSpec: structuredClone(spec), createdAt: now() };
+    prompt: request.prompt.trim(), createSpec: structuredClone(spec), model, createdAt: now() };
   const controller = await beginJob(repo, request.projectId, operation);
   enqueue(() => runJob(repo, request.projectId, operation.id, controller, async (signal) => {
     const compiledPrompt = compileCreatePrompt(request.prompt, spec);
-    const generated = await provider(config, secret).createImage({ prompt: request.prompt, compiledPrompt, spec }, signal);
+    const generated = await provider(config, secret, model).createImage({ prompt: request.prompt, compiledPrompt, spec }, signal);
     let normalized = await validateAndNormalizeImage(generated.data, config.maxBytes);
     if (spec.style === "pixel" && spec.pixelGrid) {
       const scale = spec.pixelGrid / Math.max(normalized.width, normalized.height);
@@ -173,6 +418,7 @@ async function createAsset(repo, request, config, secret) {
 
 async function editAsset(repo, request, config, secret) {
   const spec = validateEditSpec(request.spec);
+  const model = modelOf(config, request);
   const project = await repo.get(request.projectId);
   const selected = project.versions[request.versionId];
   if (!selected) throw new AssetStudioError("VERSION_NOT_FOUND", "The source version does not exist.", true);
@@ -181,14 +427,14 @@ async function editAsset(repo, request, config, secret) {
   if (referenceIds.length > 2) throw new AssetStudioError("TOO_MANY_REFERENCES", "At most 2 reference images are supported.");
   for (const id of referenceIds) if (!project.versions[id]) throw new AssetStudioError("VERSION_NOT_FOUND", "A reference version does not exist.", true);
   const operation = { id: operationId(), kind: "edit", status: "queued", projectId: request.projectId,
-    sourceVersionId: request.versionId, prompt: request.prompt.trim(), editSpec: structuredClone(spec), createdAt: now() };
+    sourceVersionId: request.versionId, prompt: request.prompt.trim(), editSpec: structuredClone(spec), model, createdAt: now() };
   const controller = await beginJob(repo, request.projectId, operation);
   enqueue(() => runJob(repo, request.projectId, operation.id, controller, async (signal) => {
     const current = await repo.get(request.projectId); const sourceVersion = current.versions[request.versionId];
     const [source, ...references] = await Promise.all([readFile(repo.versionPath(current, sourceVersion.id)),
       ...referenceIds.map((id) => readFile(repo.versionPath(current, id)))]);
     const compiledPrompt = compileEditPrompt(request.prompt, spec, references.length);
-    const edited = await provider(config, secret).editImage({ source, sourceMime: sourceVersion.mime,
+    const edited = await provider(config, secret, model).editImage({ source, sourceMime: sourceVersion.mime,
       references, prompt: request.prompt, compiledPrompt, spec }, signal);
     let data = edited.data;
     if (spec.backgroundRemoval !== "none") data = await removeFlatBackground(data);
@@ -213,11 +459,12 @@ async function editAsset(repo, request, config, secret) {
 
 async function startOperation(repo, request, config, secret) {
   const spec = validateAnimationSpec(request.spec);
+  const model = modelOf(config, request);
   const project = await repo.get(request.projectId);
   if (!project.versions[request.sourceVersionId]) throw new AssetStudioError("VERSION_NOT_FOUND", "The source version does not exist.", true);
   const operation = { id: operationId(), kind: request.mode === "revise" ? "revise" : "generate", status: "queued",
     projectId: request.projectId, sourceVersionId: request.sourceVersionId, prompt: request.prompt.trim(),
-    spec: structuredClone(spec), createdAt: now() };
+    spec: structuredClone(spec), model, createdAt: now() };
   const controller = await beginJob(repo, request.projectId, operation);
   enqueue(() => runJob(repo, request.projectId, operation.id, controller, async (signal) => {
     const currentProject = await repo.get(request.projectId); const selected = currentProject.versions[request.sourceVersionId];
@@ -226,7 +473,7 @@ async function startOperation(repo, request, config, secret) {
     const [source, current] = await Promise.all([readFile(repo.versionPath(currentProject, root.id)),
       selected.kind === "spritesheet" ? readFile(repo.versionPath(currentProject, selected.id)) : Promise.resolve(undefined)]);
     const compiledPrompt = compileAnimationPrompt(request.prompt, spec);
-    const generated = await provider(config, secret).generate({ source, ...(current ? { current } : {}),
+    const generated = await provider(config, secret, model).generate({ source, ...(current ? { current } : {}),
       sourceMime: root.mime, prompt: request.prompt, compiledPrompt, spec }, signal);
     let normalized = await validateAndNormalizeImage(generated.data, config.maxBytes);
     if (spec.style === "pixel" && spec.pixelGrid) normalized = await validateAndNormalizeImage(
@@ -283,6 +530,8 @@ function cacheRendition(workspace, bytes, mime, filename) {
 }
 
 async function dispatch(request, blob) {
+  // A key pasted with a trailing newline or spaces is still the key.
+  if (typeof request.secret === "string") request = { ...request, secret: request.secret.trim() || null };
   const { op, workspace } = request;
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
   const params = body.params ?? {};
@@ -335,13 +584,17 @@ async function dispatch(request, blob) {
   }
   const repo = await repository(workspace);
   const writes = new Set(["createProject", "renameProject", "archiveProject", "saveCanvas", "import", "importPath",
-    "accept", "createAsset", "editAsset", "startOperation", "cancelOperation", "export", "exportPack"]);
+    "accept", "createAsset", "editAsset", "startOperation", "cancelOperation", "export", "exportPack", "providerModels"]);
   if (writes.has(op)) requireWrite(request);
   if (op === "serviceStatus") return [{ busy: running > 0 || pending.length > 0 }];
-  if (op === "readiness") return [config.provider === "deterministic"
+  if (op === "readiness") return [{ ...(config.provider === "deterministic"
     ? await new DeterministicAnimationProvider().readiness()
-    : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: config.model,
-      ...(!config.credentialPresent ? { reason: "missing-credential", message: "Set the configured image provider credential." } : {}) }];
+    : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: configuredModel(config),
+      baseUrl: shownUrl(baseUrlOf(config)), confirmAboveUsd: confirmAbove(config),
+      ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }),
+    providers: providerList(config) }];
+  if (op === "providerModels") return [await providerModels(config, request.secret)];
+  if (op === "estimate") return [estimate(config, params)];
   if (op === "listProjects") return [await repo.list(params.includeArchived ?? false)];
   if (op === "createProject") return [await repo.create(params.name)];
   if (op === "renameProject") return [await repo.rename(params.projectId, params.name)];

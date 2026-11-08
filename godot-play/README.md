@@ -19,6 +19,14 @@ does not create plugin metadata in a game project. Starting a game runs the real
 project, including its scripts and normal Godot resource import. Godot's generated
 cache and the game's normal save behavior still apply.
 
+## Agent skill
+
+The package ships one skill, `gameplay-brief` (listed to agents as
+`cadre:godot-play-gameplay-brief`). Before building a new game, mechanic or other change to how a
+game plays, it has the agent show a short design brief -- core loop, controls, win and lose, the
+scope of the first build and an ASCII or mermaid sketch, or a tiny playable prototype -- and wait for
+the person to confirm it. Saying "just build it" skips the brief.
+
 ## Runtime contract
 
 `manifest.json` declares an editor and a service contribution. The daemon implements

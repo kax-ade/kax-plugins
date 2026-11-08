@@ -1,7 +1,7 @@
 {
   "id": "cadre.perforce",
   "name": "Perforce",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "engines": {
     "cadre": ">=0.2.19"
   },
@@ -97,12 +97,17 @@
       "id": "cadre.perforce.service",
       "name": "Perforce",
       "scope": {
-        "min": "session",
+        "min": "project",
         "max": "session"
       },
       "runtime": "node",
       "entry": "service/service.mjs",
       "methods": [
+        {
+          "name": "fileStatus",
+          "access": "read",
+          "secrets": true
+        },
         {
           "name": "status",
           "access": "read",
@@ -342,12 +347,20 @@
             "additionalProperties": false
           }
         }
-      ]
+      ],
+      "cancellable": true
     }
   ],
   "skills": [
     {
       "name": "perforce-workflow"
     }
-  ]
+  ],
+  "vcsStatus": {
+    "kinds": [
+      "perforce"
+    ],
+    "method": "fileStatus",
+    "version": "^1.0.0"
+  }
 }

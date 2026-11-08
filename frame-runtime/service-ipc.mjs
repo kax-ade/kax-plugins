@@ -38,9 +38,20 @@ export function serviceError(error) {
  * when a frame's JSON is not a request object: there is no `id` to answer such a frame on, and a
  * `SyntaxError` out of the `data` listener would be an uncaught exception rather than an exit.
  */
+/**
+ * **Cancel.** A frame `{ cancel: <id> }` -- no `op` -- aborts the `AbortSignal` handed to that
+ * request's handler as its third argument (`{ signal }`), and gets **no reply of its own**: the
+ * cancelled request still answers once, on its own `id`, so a peer reading one answer per request
+ * stays in step. A handler that throws once its signal is aborted answers `CANCELLED`. A cancel for
+ * an `id` that already answered is ignored. A daemon sends this only to a service whose manifest
+ * declares `cancellable` -- an older helper would answer the frame with a stray `UNKNOWN_METHOD`.
+ */
 export function serve(handlers, { stdin = process.stdin, stdout = process.stdout, exit = (code) => process.exit(code) } = {}) {
   const write = (head, blob) => stdout.write(encodeFrame(head, blob));
+  const inFlight = new Map();
   async function handle(request, blob) {
+    const controller = new AbortController();
+    inFlight.set(request.id, controller);
     try {
       // A plain object or a Proxy; either way `toString`/`constructor`/`__proto__` are not ops. The
       // lookup is inside the boundary so a Proxy trap that throws answers `err` like any handler.
@@ -49,14 +60,16 @@ export function serve(handlers, { stdin = process.stdin, stdout = process.stdout
         write({ id: request.id, err: { code: "UNKNOWN_METHOD", message: `no handler for ${request.op}`, recoverable: false } });
         return;
       }
-      const answer = await handler(request, blob);
+      const answer = await handler(request, blob, { signal: controller.signal });
       // An array is always the tuple, `[value]` or `[value, blob]`; an answer that *is* an array
       // arrives as `[array]`. Sniffing for a Buffer in slot 1 would read `[value]` as the value.
       const [value, out] = Array.isArray(answer) ? answer : [answer];
       if (out !== undefined && !Buffer.isBuffer(out)) throw new TypeError(`handler for ${request.op} returned a non-Buffer blob`);
       write({ id: request.id, ok: { value: value === undefined ? null : value } }, out);
     } catch (error) {
-      write({ id: request.id, err: serviceError(error) });
+      write({ id: request.id, err: controller.signal.aborted ? { code: "CANCELLED", message: "The call was cancelled.", recoverable: true } : serviceError(error) });
+    } finally {
+      inFlight.delete(request.id);
     }
   }
   let input = Buffer.alloc(0);
@@ -84,6 +97,10 @@ export function serve(handlers, { stdin = process.stdin, stdout = process.stdout
       if (typeof request !== "object" || request === null) { stop(2); return; }
       const blob = input.subarray(8 + jsonLength, frameLength);
       input = input.subarray(frameLength);
+      if (request.op === undefined && request.cancel !== undefined) {
+        inFlight.get(request.cancel)?.abort();
+        continue;
+      }
       void handle(request, blob);
     }
   });

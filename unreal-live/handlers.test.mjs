@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { makeFixture, request } from "../unreal-shared/test-support.mjs";
@@ -47,6 +48,21 @@ test("list_editors: this workspace's editors carry their projectId; another proj
   assert.equal(listed.editors.find((e) => e.nodeId === "N1").projectId, "Game/Game.uproject");
   assert.equal(listed.otherEditors, 1);
   assert.doesNotMatch(JSON.stringify(listed), /Secret|someone|THEIRS/);
+});
+
+test("an editor that opened its project through a symlink is still this workspace's", async () => {
+  // The workspace root is resolved; the editor reports the path it was given. macOS's `/var` is such a
+  // link for every temp directory, so on a Mac this held for every test above -- this case makes it
+  // explicit on every platform.
+  const link = join(tmpdir(), `cadre-unreal-link-${process.pid}`);
+  await symlink(join(fx.workspace, "Game"), link, "junction");
+  try {
+    nodes = [{ nodeId: "N1", projectRoot: link.replaceAll("\\", "/") + "/", projectName: "Game", engineVersion: "5.7.4" }];
+    const listed = await call("editors.list", {});
+    assert.equal(listed.editors.find((e) => e.nodeId === "N1")?.projectId, "Game/Game.uproject");
+  } finally {
+    await rm(link, { force: true });
+  }
 });
 
 test("a call goes only to the editor of this workspace's project, and says how to get one", async () => {

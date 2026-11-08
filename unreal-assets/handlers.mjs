@@ -146,7 +146,11 @@ export const handlers = {
     for (const run of runs) {
       const output = await readScriptOutput(request.workspace, run).catch(() => undefined);
       for (const entry of output?.assets ?? []) {
-        if (entry.ok && entry.file && !source.has(fileKey(entry.file))) source.set(fileKey(entry.file), { asset: entry.asset, class: entry.class, runId: run.id, materialsBaked: output.materialsBaked });
+        if (!entry.ok || !entry.file) continue;
+        // Keyed by the real path, which is what the listing below walks: the editor names a file by the
+        // path it opened the project through.
+        const key = fileKey(await realpath(entry.file).catch(() => entry.file));
+        if (!source.has(key)) source.set(key, { asset: entry.asset, class: entry.class, runId: run.id, materialsBaked: output.materialsBaked });
       }
     }
     const files = [];
@@ -176,7 +180,14 @@ export const handlers = {
       mode: output.mode,
       materialsBaked: output.materialsBaked,
       ...(output.materialsBaked || !output.assets.some((a) => a.ok && (a.format === "glb" || a.format === "gltf")) ? {} : { note: "Materials were not baked: glTF carries what each material's textures give directly. Export again with renderer: true for the look the editor renders." }),
-      assets: output.assets.map(({ trace, ...entry }) => ({ ...entry, ...(root && entry.file ? { file: toWorkspaceRelative(root, entry.file) } : {}), ...(trace && !entry.ok ? { trace } : {}) })),
+      // The root is a real path; the editor names the file by the path it opened the project through,
+      // which may run through a link (macOS's `/var` is one), so the file is resolved before it is made
+      // relative. A file already gone keeps the path the editor gave.
+      assets: await Promise.all(output.assets.map(async ({ trace, ...entry }) => ({
+        ...entry,
+        ...(root && entry.file ? { file: toWorkspaceRelative(root, await realpath(entry.file).catch(() => entry.file)) } : {}),
+        ...(trace && !entry.ok ? { trace } : {}),
+      }))),
     };
   },
 

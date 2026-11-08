@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startRun } from "../unreal-shared/runs.mjs";
@@ -36,8 +36,8 @@ async function settle(runId) {
 }
 
 /** A finished export whose output is a recorded one, its files written where it says. */
-async function recordedExport(name) {
-  const out = join(fx.workspace, "Game", "Saved", "CadreExports");
+async function recordedExport(name, { through = fx.workspace } = {}) {
+  const out = join(through, "Game", "Saved", "CadreExports");
   const output = JSON.parse((await readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8")).replaceAll("{OUT}", out.replaceAll("\\", "/")));
   await mkdir(out, { recursive: true });
   for (const entry of output.assets) if (entry.ok) await writeFile(entry.file, Buffer.alloc(entry.bytes));
@@ -143,6 +143,23 @@ test("export_result and list_exports: what was written, what was refused and why
   assert.equal(glb.asset, "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
   assert.equal(glb.class, "SkeletalMesh");
   assert.equal(files.find((f) => f.file.endsWith("SM_NoLOD.fbx")).asset, "/Game/Audit/Meshes/SM_NoLOD");
+});
+
+test("an editor that names its exports through a link to the workspace: still the workspace's files", async () => {
+  // The editor reports a file by the path it opened the project through; the workspace root is a real
+  // path. On macOS every temp directory is behind such a link (`/var`), so this held above too.
+  const link = join(fx.root, "ws-link");
+  await symlink(fx.workspace, link, "junction");
+  try {
+    await recordedExport("export-glb.json", { through: link });
+    const result = await call("export.result", {});
+    const glb = result.assets.find((a) => a.asset === "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
+    assert.equal(glb.file, "Game/Saved/CadreExports/SKM_Manny_Simple.glb");
+    const { files } = await call("exports.list", {});
+    assert.equal(files.find((f) => f.file === "Game/Saved/CadreExports/SKM_Manny_Simple.glb").asset, "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
+  } finally {
+    await rm(link, { force: true });
+  }
 });
 
 test("an export target or listed entry that is a link out of the workspace is refused or skipped", async () => {

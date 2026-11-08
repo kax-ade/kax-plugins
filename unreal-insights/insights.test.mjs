@@ -49,7 +49,7 @@ test("compare: the one per-frame regression, with one-off costs kept apart", asy
 let fx;
 before(async () => {
   fx = await makeFixture({ editorBuilt: true });
-  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling"), { recursive: true });
+  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre"), { recursive: true });
   for (const w of [2000, 20000]) await writeFile(join(fx.workspace, "Game", "Saved", "Profiling", `work${w}.utrace`), `fake trace ${w}`);
 });
 after(async () => { await fx.cleanup(); });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -62,7 +62,9 @@ async function fakePe(path, timestamp) {
 }
 
 let dir;
-before(async () => { dir = await mkdtemp(join(tmpdir(), "cadre-crash-")); });
+// Resolved: the code answers with real paths, and a temp directory can sit behind a link (macOS's
+// `/var`), which would make every path the tests expect differ from the one they get.
+before(async () => { dir = await realpath(await mkdtemp(join(tmpdir(), "cadre-crash-"))); });
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 test("only a binary that is the one that crashed is symbolized", async () => {

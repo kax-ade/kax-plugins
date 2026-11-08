@@ -15,11 +15,14 @@ const key = argv.join(" ");
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("P4") || name === "ANTHROPIC_API_KEY"));
 let stdin = "";
 try { stdin = readFileSync(0, "utf8"); } catch { /* no stdin */ }
-appendFileSync(".fake-p4.log", `${JSON.stringify({ key, flags, env, stdin })}\n`);
+appendFileSync(".fake-p4.log", `${JSON.stringify({ key, flags, env, stdin, pid: process.pid })}\n`);
 let table = {};
 try { table = JSON.parse(readFileSync(".fake-p4.json", "utf8")); } catch { /* no script: answer nothing */ }
 const answer = table[key];
-if (answer !== undefined) {
+// `{ "$hang": true }`: a `p4` that never answers, for the cancellation tests. Only a kill ends it.
+if (answer !== null && typeof answer === "object" && !Array.isArray(answer) && answer.$hang === true) {
+  setInterval(() => undefined, 60_000);
+} else if (answer !== undefined) {
   const text = Array.isArray(answer) ? answer.map((row) => `${JSON.stringify(row)}\n`).join("") : answer;
   process.stdout.write(text.replaceAll("$CWD", process.cwd().replace(/\\/g, "/")));
 }

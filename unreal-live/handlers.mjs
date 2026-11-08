@@ -52,7 +52,10 @@ async function editorsFor(request, { until } = {}) {
     byDir.set(norm(await realpath(dir).catch(() => dir)), p);
   }
   const nodes = await transport.discover({ waitMs: 1500, until: until && ((node) => until(byDir.get(norm(node.projectRoot ?? "")))) });
-  return nodes.map((node) => ({ ...node, project: node.projectRoot ? byDir.get(norm(node.projectRoot)) : undefined }));
+  // The workspace root is a real path, so the keys are too; an editor reports the path it opened its
+  // project by, which may run through a symlink (macOS's `/var` is one). Resolve it before giving up.
+  const projectOf = async (root) => byDir.get(norm(root)) ?? byDir.get(norm(await realpath(root).catch(() => root)));
+  return Promise.all(nodes.map(async (node) => ({ ...node, project: node.projectRoot ? await projectOf(node.projectRoot) : undefined })));
 }
 
 /** The editor running the project a call means; a refusal that says how to get one when there is none. */

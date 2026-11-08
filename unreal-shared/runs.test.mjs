@@ -75,10 +75,12 @@ test("cancel stops the tool and everything it started, and the run reads as canc
   // The tool starts a grandchild that writes a file after two seconds; cancelling must stop both.
   const marker = join(workspace, "grandchild-ran");
   const grandchild = "setTimeout(() => require('fs').writeFileSync(process.env.CADRE_TEST_MARKER, 'x'), 2500)";
-  // `detached`, because on Windows libuv puts a Node process's ordinary children in a job object that
-  // dies with it -- a grandchild spawned that way is stopped by killing the tool alone, so the test
-  // would pass without a tree kill. UBT's own children (cl.exe, UBA workers) are not Node's.
-  const script = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore', detached: true }).unref(); console.log('spawned'); setTimeout(() => {}, 30000)`;
+  // `detached` on Windows only, because there libuv puts a Node process's ordinary children in a job
+  // object that dies with it -- a grandchild spawned that way is stopped by killing the tool alone, so
+  // the test would pass without a tree kill. UBT's own children (cl.exe, UBA workers) are not Node's.
+  // Elsewhere `detached` is `setsid`: the grandchild would leave the tool's process group on purpose,
+  // which no group kill can follow, and an ordinary child is what a real tool starts.
+  const script = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore', detached: process.platform === 'win32' }).unref(); console.log('spawned'); setTimeout(() => {}, 30000)`;
   const started = await startRun(workspace, { kind: "cook", label: "Long cook", env: { CADRE_TEST_MARKER: marker }, ...node(script) });
   const dir = await runsDir(workspace);
   for (let i = 0; i < 50 && !(await readLog(dir, started.id, 0)).text.includes("spawned"); i += 1) await new Promise((r) => setTimeout(r, 100));
