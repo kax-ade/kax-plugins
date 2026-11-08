@@ -78,5 +78,10 @@ embeds the original `3d-previewer/blender-tools.py` helper at build time and run
 Blender 4.2–5.x, local-owner macOS only. Updated plugin and daemon are both required. Separate
 host confirmations cover version probing, fixed execution and import. Results stay private until
 Game Design imports the verified bytes as a new asset; sources and thing bindings are preserved.
+Private results survive restart for seven days, local receipts for thirty days, with eight outputs
+and 64 receipts maximum. History grants no access: a separate confirmed restore checks the current
+workspace, game, unchanged source and actual output hash before review and a separate import.
+Interrupted jobs never replay; uncertain imports need explicit reconciliation with a duplicate warning.
+Confirmed cleanup removes only private custody, including minimal recovery for other workspaces.
 No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
 version swap is included. This is partial G27 in the Gear Zero parity tracker.

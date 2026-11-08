@@ -1,4 +1,6 @@
 type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
+type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
+type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
 type Bone = { index: number; name: string };
 type Info = {
   gameId: string; path: string; version: string; bones: Bone[];
@@ -33,10 +35,13 @@ export class ModelActions {
   private blenderRunning = false;
   private blenderImportId = "";
   private blenderImportedPath = "";
+  private blenderImportedGameId = "";
+  private blenderStored: BlenderStoredReceipt[] = [];
   private blenderOperation = "simplify";
   private blenderTriangles = 2000;
   private blenderHeight = 1;
   private blenderTurn = 0;
+  private blenderHistory: BlenderReceipt[] = [];
   private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
     this.host.className = "model-actions";
@@ -71,6 +76,7 @@ export class ModelActions {
       const info = unwrap<Info>(await this.bridge.call("model.read", { path, ...(source ? { source } : {}) }));
       if (!this.active(ticket)) return;
       this.info = info;
+      if (this.blenderResult && this.blenderResult.gameId !== info.gameId && !this.blenderImportId) this.blenderResult = undefined;
       const key = info.source ? `${info.source.path}\n${info.source.version}` : "";
       if (key !== this.sourceKey) {
         this.sourceKey = key;
@@ -134,18 +140,18 @@ export class ModelActions {
     field("Turn in degrees", this.blenderTurn, value => { this.blenderTurn = value; }, 0, 270, 90);
     section.append(this.button("Run fixed Blender tool", async ticket => {
       if (this.blenderImportId || this.blenderResult) throw new Error("Finish the pending import, or import/discard the previous result before running another tool.");
-      const params = { path: info.path, expectedVersion: info.version, executable: this.blenderExecutable, operation: this.blenderOperation, triangles: this.blenderTriangles, height: this.blenderHeight, turn: this.blenderTurn };
+      const params = { path: info.path, expectedGameId: info.gameId, expectedVersion: info.version, executable: this.blenderExecutable, operation: this.blenderOperation, triangles: this.blenderTriangles, height: this.blenderHeight, turn: this.blenderTurn };
       this.blenderRunning = true; this.busy = true; this.render();
       try {
         const result = unwrap<{ id: string; size: number; report: unknown; sourceVersion: string }>(await this.bridge.call("blender.run", params));
-        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. It expires after 15 minutes or a daemon restart."; }
+        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. The private result is retained for seven days, including daemon restarts."; }
       } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
     }));
     if (this.blenderRunning) {
       const stop = this.el("button", "Cancel Blender job"); stop.type = "button";
       stop.addEventListener("click", () => { void this.bridge.call("blender.cancel", {}).catch(() => undefined); }); section.append(stop);
     }
-    const result = this.blenderResult;
+    const result = this.blenderResult?.gameId === info.gameId ? this.blenderResult : undefined;
     if (result) {
       section.append(this.el("p", `${result.size} bytes · private result, not bound to a game thing`), this.el("pre", JSON.stringify(result.report, null, 2)), this.button("Import Blender result as new asset", async ticket => {
         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before importing again.");
@@ -154,7 +160,11 @@ export class ModelActions {
           const imported = unwrap<{ path: string }>(await this.bridge.call("blender.import", { id: result.id, expectedGameId: result.gameId }));
           if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
           this.blenderImportedPath = imported.path;
+          this.blenderImportedGameId = result.gameId;
           if (this.active(ticket)) await this.show(imported.path, () => this.active(ticket));
+        } catch (error) {
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          throw error;
         } finally {
           if (this.blenderImportId === result.id) this.blenderImportId = "";
           if (this.active(ticket)) this.busy = false;
@@ -163,20 +173,66 @@ export class ModelActions {
       }), this.button("Discard private Blender result", async ticket => {
         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait before discarding its result.");
         this.busy = true; this.render();
-        try { unwrap(await this.bridge.call("blender.discard", { id: result.id })); if (this.active(ticket)) { this.blenderResult = undefined; this.notice = "Private result discarded; original model kept."; } }
-        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+        try { unwrap(await this.bridge.call("blender.discard", { id: result.id })); if (this.blenderResult?.id === result.id) this.blenderResult = undefined; this.blenderHistory = this.blenderHistory.map(row => row.id === result.id ? { ...row, status: "discarded" } : row); if (this.active(ticket)) this.notice = "Private result discarded; original model kept."; }
+        finally { if (this.active(ticket)) this.busy = false; if (!this.disposed) this.render(); }
       }));
+    }
+    section.append(this.button("Refresh retained Blender history", async ticket => {
+      this.busy = true; this.render();
+      try {
+        const history = unwrap<{ receipts: BlenderReceipt[] }>(await this.bridge.call("blender.history", {}));
+        if (this.active(ticket)) { this.blenderHistory = history.receipts; this.notice = "History does not rerun jobs or import assets. A lost import acknowledgement may leave an asset already imported; inspect existing assets before importing again."; }
+      } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+    }));
+    for (const receipt of this.blenderHistory) {
+      const row = this.el("article"); row.setAttribute("aria-label", `Retained Blender ${receipt.id}`);
+      row.append(this.el("p", `${receipt.status} · ${receipt.options.operation} · ${receipt.sourcePath}`), this.el("small", `Created ${new Date(receipt.createdAt * 1000).toLocaleString()} · output retained until ${new Date(receipt.expiresAt * 1000).toLocaleString()}`), this.el("p", `SHA-256: ${receipt.sha256 || "No published output"}`), this.el("pre", JSON.stringify(receipt.report, null, 2)));
+      if (receipt.gameId === info.gameId && (receipt.status === "ready" || receipt.status === "import-uncertain")) row.append(this.button(receipt.status === "import-uncertain" ? "Reconcile uncertain import and restore (may duplicate)" : "Restore retained Blender result for review", async ticket => {
+        if (this.blenderImportId || this.blenderResult) throw new Error("Finish or discard the current reviewed result before restoring another.");
+        this.busy = true; this.render();
+        try {
+          const restored = unwrap<BlenderReceipt>(await this.bridge.call("blender.restore", { id: receipt.id, expectedGameId: info.gameId, ...(receipt.status === "import-uncertain" ? { reconcileUncertain: true } : {}) }));
+          if (this.active(ticket)) { this.blenderResult = { ...restored, gameId: info.gameId }; this.notice = "Restored for review only. Inspect the report and existing assets, then explicitly import. No job was rerun."; }
+        } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+      }));
+      else if (receipt.gameId !== info.gameId) row.append(this.el("p", "This receipt belongs to another game in this workspace; only private cleanup is offered."));
+      else if (receipt.status !== "imported") row.append(this.el("p", "This receipt cannot be restored or imported. Nothing will be replayed automatically."));
+      if (receipt.status === "importing") row.append(this.el("p", "Import acknowledgement is pending. Wait for completion; if the host was lost, restart the daemon to mark the attempt uncertain."));
+      if (receipt.importedPath) {
+        row.append(this.el("p", `Recorded imported asset: ${receipt.importedPath} · ${receipt.importedIntegrity ?? "unverified"}`));
+        if (receipt.gameId === info.gameId && receipt.importedIntegrity === "verified") row.append(this.button("Open recorded Blender asset", ticket => this.show(receipt.importedPath!, () => this.active(ticket))));
+      }
+      if (receipt.status !== "running" && receipt.status !== "importing") row.append(this.button("Forget private Blender receipt and output", async ticket => {
+        if (this.blenderImportId) throw new Error("Wait for the pending import receipt before cleanup.");
+        this.busy = true; this.render();
+        try { unwrap(await this.bridge.call("blender.forget", { id: receipt.id })); this.blenderHistory = this.blenderHistory.filter(r => r.id !== receipt.id); if (this.blenderResult?.id === receipt.id) this.blenderResult = undefined; if (this.active(ticket)) this.notice = "Private Blender custody forgotten. Source and imported assets are kept."; }
+        finally { if (this.active(ticket)) this.busy = false; if (!this.disposed) this.render(); }
+      }));
+      section.append(row);
+    }
+    if (this.blenderImportedPath && this.blenderImportedGameId === info.gameId) {
+      const path = this.blenderImportedPath;
+      section.append(this.el("p", `Imported Blender asset: ${path}`), this.button("Open last imported Blender asset", ticket => this.show(path, () => this.active(ticket))));
+    }
+    section.append(this.button("Review private Blender storage capacity", async ticket => {
+      this.busy = true; this.render();
+      try { const storage=unwrap<{ receipts: BlenderStoredReceipt[]; totalReceipts: number }>(await this.bridge.call("blender.storage", {})); if (this.active(ticket)) {this.blenderStored=storage.receipts;this.notice=`${storage.totalReceipts} of 64 private Blender receipts retained. Other-workspace custody can only be forgotten here; sources and imported assets stay on disk.`;} }
+      finally {if(this.active(ticket)){this.busy=false;this.render();}}
+    }));
+    for(const stored of this.blenderStored) {
+      const row=this.el("article");row.append(this.el("p",`Other-workspace or orphan private custody · ${stored.status} · ${stored.id}`));
+      if(stored.status!=="running" && stored.status!=="importing")row.append(this.button("Forget other-workspace private Blender custody",async ticket=>{
+        if(this.blenderImportId)throw new Error("Wait for the pending import before private cleanup.");this.busy=true;this.render();
+        try{unwrap(await this.bridge.call("blender.forgetStored",{id:stored.id}));this.blenderStored=this.blenderStored.filter(r=>r.id!==stored.id);if(this.active(ticket))this.notice="Other-workspace private custody forgotten. Sources and imported assets are kept.";}
+        finally{if(this.active(ticket))this.busy=false;if(!this.disposed)this.render();}
+      }));section.append(row);
     }
     if (this.blenderImportId) {
       section.append(this.el("p", "Import is still running for the reviewed Blender result."));
       for (const button of section.querySelectorAll("button")) button.disabled = true;
     }
-    if (this.blenderImportedPath) {
-      const path = this.blenderImportedPath;
-      section.append(this.el("p", `Imported Blender asset: ${path}`), this.button("Open last imported Blender asset", ticket => this.show(path, () => this.active(ticket))));
-    }
     // Preserve the open review while a job is active and whenever it has a result.
-    section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath;
+    section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0;
     this.host.append(section);
   }
   private render() {
