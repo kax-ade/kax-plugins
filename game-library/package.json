@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/game-library-plugin", "version": "0.1.0", "private": true, "type": "module",
+  "name": "@cadre/game-library-plugin", "version": "0.1.1", "private": true, "type": "module",
   "exports": { "./browser": "./browser.ts", "./model": "./model.ts" },
   "scripts": { "test": "node --import tsx --test model.test.ts view.test.ts" },
   "dependencies": { "@cadre/plugin-frame-runtime": "workspace:*", "@cadre/game-ideas-plugin": "workspace:*" },
