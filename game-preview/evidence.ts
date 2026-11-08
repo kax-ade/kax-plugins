@@ -1,6 +1,6 @@
 export type EvidenceBridge = { call(method: string, params: unknown): Promise<unknown> };
 export type SpotMark = { kind: "point"; x: number; y: number } | { kind: "rectangle"; x: number; y: number; width: number; height: number };
-export type SpotReceipt = { id: string; capturedAt: number; elapsedMs: number; representation: string; image: { width: number; height: number; mime: string; sha256: string }; source: { resources?: { path: string; sha256: string }[]; settings?: string; kind: string; runId?: string; revision?: string; entry?: string; path?: string; association?: string } };
+export type SpotReceipt = { id: string; capturedAt: number; elapsedMs: number; representation: string; gameClock?: { timeMs: number }; film?: { basis: string; pickedId: string; frames: { id: string; offsetMs: number }[] }; image: { width: number; height: number; mime: string; sha256: string }; source: { resources?: { path: string; sha256: string }[]; settings?: string; kind: string; runId?: string; revision?: string; entry?: string; path?: string; association?: string } };
 type Pixels = { receipt: SpotReceipt; bytes: ArrayBuffer; stopped?: boolean; problem?: string; url: string };
 type Draft = { document: { id: string; kind: "frame" | "comment" | "comparison"; text: string; mark?: SpotMark; attachments: SpotReceipt[] }; revision: number; saved: boolean };
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -12,7 +12,8 @@ export function spotCoordinate(rect: Pick<DOMRect, "left" | "top" | "width" | "h
 }
 export function receiptLabel(receipt: SpotReceipt): string {
   const source = receipt.source;
-  return `${receipt.image.width} × ${receipt.image.height} · ${receipt.representation}\n${new Date(receipt.capturedAt).toLocaleString()} · ${Math.round(receipt.elapsedMs)} ms\n${source.kind === "native-game" ? `Run ${source.runId}\nBuild ${source.revision}\n${source.entry}` : source.kind === "image" ? `${source.path}\nRevision ${source.revision}` : `Model view · viewer-supplied association, unverified\n${source.resources?.map(r => `${r.path} · ${r.sha256}`).join("\n") ?? ""}\nView settings (unverified): ${source.settings ?? "unavailable"}`}`;
+  const time = receipt.gameClock ? `${(receipt.gameClock.timeMs / 1000).toFixed(2)} s game-reported time` : `${Math.round(receipt.elapsedMs)} ms host elapsed`;
+  return `${receipt.image.width} × ${receipt.image.height} · ${receipt.representation}\n${new Date(receipt.capturedAt).toLocaleString()} · ${time}${source.kind === "native-game" ? " · replay unavailable" : ""}\n${source.kind === "native-game" ? `Run ${source.runId}\nBuild ${source.revision}\n${source.entry}` : source.kind === "image" ? `${source.path}\nRevision ${source.revision}` : `Model view · viewer-supplied association, unverified\n${source.resources?.map(r => `${r.path} · ${r.sha256}`).join("\n") ?? ""}\nView settings (unverified): ${source.settings ?? "unavailable"}`}`;
 }
 
 /** Bounded annotation UI. All authority, sealing, saving, review and composer mutation stay in host. */
@@ -24,6 +25,7 @@ export class SpotEvidenceView {
   private images = new Map<string, Pixels>();
   private selected: string[] = [];
   private currentStill?: string;
+  private filmId?: string;
   private history: SpotReceipt[] = [];
   private draft?: Draft;
   private mark?: SpotMark;
@@ -39,7 +41,6 @@ export class SpotEvidenceView {
   private afterId?: string;
   private mode: "point" | "rectangle" = "point";
   private pointerStart?: { x: number; y: number };
-  private closeAfterSave = false;
   readonly sourceKind: "native-game" | "image" | "model-view";
   constructor(host: HTMLElement, bridge: EvidenceBridge, sourceKind: "native-game" | "image" | "model-view" = "native-game") {
     this.sourceKind = sourceKind; this.document = host.ownerDocument; this.win = this.document.defaultView!; this.bridge = bridge;
@@ -68,7 +69,7 @@ export class SpotEvidenceView {
     this.get<HTMLInputElement>("record").addEventListener("change", () => { void this.work(async () => {
       const value = await this.call<{ recording: boolean }>("evidence.history", { enabled: this.get<HTMLInputElement>("record").checked });
       this.get<HTMLInputElement>("record").checked = value.recording;
-      this.status(value.recording ? "Recording sampled game frames · at most 2 per second, 24 frames, 12 seconds." : "Recent frame recording is off.");
+      this.status(value.recording ? "Sampling recent game frames · up to 15 per second, 150 frames, shared 48 MiB budget. Slows down when busy; gaps remain visible." : "Recent frame sampling is off. Retained frames do not expire with time.");
     }); });
     this.get<HTMLSelectElement>("mode").addEventListener("change", () => { this.mode = this.get<HTMLSelectElement>("mode").value === "rectangle" ? "rectangle" : "point"; });
     this.get<HTMLTextAreaElement>("text").addEventListener("input", () => this.changed());
@@ -78,22 +79,26 @@ export class SpotEvidenceView {
   private get<T extends HTMLElement = HTMLElement>(name: string): T { return this.root.querySelector<T>(`[data-spot="${name}"]`)!; }
   private section(name: string): HTMLElement { return this.root.querySelector<HTMLElement>(`.spot-${name}`)!; }
   private status(text: string): void { this.section("status").textContent = text; }
+  private current(epoch: number): boolean { return !this.disposed && this.available && epoch === this.epoch; }
   private problem(error?: unknown): void { const element = this.section("problem"); element.hidden = !error; element.textContent = error ? error instanceof Error ? error.message : String(error) : ""; }
   private async call<T>(method: string, params: unknown = {}): Promise<T> {
+    const epoch = this.epoch;
     const answer = await this.bridge.call(method, params) as { ok?: boolean; value?: T; error?: { message?: string } };
+    if (!this.current(epoch)) throw new Error("Evidence context changed");
     if (!answer?.ok) throw new Error(answer?.error?.message ?? "Evidence is unavailable in this context");
     return answer.value as T;
   }
   private async work(task: () => Promise<void>): Promise<void> {
     if (this.busy || this.disposed) return;
+    const epoch = this.epoch;
     this.busy = true; this.problem(); this.updateButtons();
-    try { await task(); } catch (error) { if (!this.disposed) this.problem(error); }
+    try { await task(); } catch (error) { if (this.current(epoch)) this.problem(error); }
     finally { this.busy = false; if (!this.disposed) this.updateButtons(); }
   }
   setAvailable(evidence: boolean, running: boolean, reason?: string): void {
     if (!evidence && this.available) {
       this.epoch++; for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
-      this.images.clear(); this.selected = []; this.currentStill = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
+      this.images.clear(); this.selected = []; this.currentStill = undefined; this.filmId = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
       for (const name of ["editor", "stop", "shelf", "outbox", "close-review"]) this.section(name).hidden = true;
       this.section("images").replaceChildren(); this.get<HTMLTextAreaElement>("text").value = "";
     }
@@ -105,17 +110,19 @@ export class SpotEvidenceView {
   }
   async refresh(): Promise<void> {
     if (this.disposed || !this.get<HTMLInputElement>("record").checked) return;
+    const epoch = this.epoch;
     try {
       const value = await this.call<{ recording: boolean; problem?: string }>("evidence.history");
-      if (this.disposed) return;
+      if (!this.current(epoch)) return;
       this.get<HTMLInputElement>("record").checked = value.recording;
       if (value.problem) this.status(`A sampled frame was skipped: ${value.problem}`);
       else if (!value.recording) this.status("Recent frame recording stopped.");
-    } catch { if (!this.disposed) { this.get<HTMLInputElement>("record").checked = false; this.status("Recording stopped: evidence authorization is unavailable."); } }
+    } catch { if (this.current(epoch)) { this.get<HTMLInputElement>("record").checked = false; this.status("Recording stopped: evidence authorization is unavailable."); } }
   }
   private async pixels(answer: unknown): Promise<Pixels | undefined> {
     if (this.disposed) return undefined;
-    const value = answer as { ok?: boolean; value?: { cancelled?: boolean }; bytes?: ArrayBuffer; receipt?: SpotReceipt; stopped?: boolean; problem?: string };
+    const value = answer as { ok?: boolean; error?: { message?: string }; value?: { cancelled?: boolean }; bytes?: ArrayBuffer; receipt?: SpotReceipt; stopped?: boolean; problem?: string };
+    if (value?.ok === false) throw new Error(value.error?.message ?? "Evidence pixels are unavailable");
     if (value?.ok && value.value?.cancelled) return undefined;
     if (!value?.receipt || !(value.bytes instanceof ArrayBuffer) || value.bytes.byteLength > 16 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(value.receipt.image.mime)
       || !value.receipt.id || ![value.receipt.image.width, value.receipt.image.height].every(n => Number.isInteger(n) && n > 0 && n <= 8192)) throw new Error("Invalid evidence pixels");
@@ -124,6 +131,11 @@ export class SpotEvidenceView {
       url: this.win.URL.createObjectURL(new this.win.Blob([value.bytes], { type: value.receipt.image.mime })) };
     this.images.set(pixels.receipt.id, pixels); return pixels;
   }
+  private async readPixels(method: string, params: unknown, epoch = this.epoch): Promise<Pixels | undefined> {
+    const answer = await this.bridge.call(method, params);
+    if (!this.current(epoch)) throw new Error("Evidence context changed");
+    return this.pixels(answer);
+  }
   private async action(action: string): Promise<void> {
     if (action === "close") { this.requestClose(); return; }
     if (action === "close-keep") { this.section("close-review").hidden = true; return; }
@@ -131,9 +143,15 @@ export class SpotEvidenceView {
     await this.work(async () => {
       if (action === "comment" || action === "frame" || action === "retry") {
         if (this.dirty) throw new Error("Save or close the current annotation first.");
-        if (action !== "retry") await this.releaseImages();
+        if (action !== "retry") {
+          await this.releaseImages();
+          this.selected = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
+          this.beforeId = undefined; this.afterId = undefined; this.uncertain = false;
+          this.section("images").replaceChildren(); this.section("editor").hidden = true; this.section("stop").hidden = true;
+          this.get<HTMLTextAreaElement>("text").value = "";
+        }
         const epoch = this.epoch;
-        const image = await this.pixels(await this.bridge.call(action === "comment" ? "evidence.comment" : action === "retry" ? "evidence.retryStop" : "evidence.capture", {}));
+        const image = await this.readPixels(action === "comment" ? "evidence.comment" : action === "retry" ? "evidence.retryStop" : "evidence.capture", {}, epoch);
         if (!image || this.disposed || epoch !== this.epoch) return;
         this.beforeId = undefined; this.afterId = undefined; this.frameOnly = action === "frame";
         this.currentStill = image.receipt.id; this.selected = [image.receipt.id]; this.draft = undefined; this.mark = undefined;
@@ -143,6 +161,7 @@ export class SpotEvidenceView {
         this.get<HTMLInputElement>("record").checked = false;
         if (this.uncertain) { this.problem(image.problem ?? "Game stop was not confirmed"); return; }
         const recent = this.sourceKind === "native-game" ? await this.call<{ receipts: SpotReceipt[] }>("evidence.history") : { receipts: [] };
+        if (!this.current(epoch)) return;
         this.history = recent.receipts; this.renderHistory(); this.showImages(); this.changed();
         this.section("editor").scrollIntoView?.({ block: "start" }); return;
       }
@@ -151,8 +170,7 @@ export class SpotEvidenceView {
       if (action === "clear-mark") { this.mark = undefined; this.drawMark(); this.changed(); return; }
       if (action === "reverse") { [this.beforeId, this.afterId] = [this.afterId, this.beforeId]; this.selected.reverse(); this.showImages(); this.changed(); return; }
       if (action === "save-comment" || action === "save-frame" || action === "save-comparison" || action === "close-save") {
-        this.closeAfterSave = action === "close-save";
-        await this.save(action === "save-frame" ? "frame" : action === "save-comparison" || this.selected.length === 2 ? "comparison" : "comment"); return;
+        await this.save(action === "save-frame" || action === "close-save" && this.frameOnly ? "frame" : action === "save-comparison" || this.selected.length === 2 ? "comparison" : "comment", action === "close-save"); return;
       }
       if (action === "prepare") {
         await this.syncDraft(this.selected.length === 2 ? "comparison" : "comment");
@@ -206,6 +224,15 @@ export class SpotEvidenceView {
           if (!direction) return; event.preventDefault(); this.mark = { kind: "point", x: clamp((this.mark?.x ?? .5) + direction[0]), y: clamp((this.mark?.y ?? .5) + direction[1]) }; this.drawMark(); this.changed(); });
       }
     }
+    if (this.filmId) {
+      const pixels = this.images.get(this.filmId);
+      if (pixels) {
+        const figure = this.document.createElement("figure"), caption = this.document.createElement("figcaption"), image = this.document.createElement("img");
+        caption.textContent = `Sampled contact sheet · ${pixels.receipt.film?.frames.length ?? 0} retained frames · ${pixels.receipt.film?.basis ?? "time unavailable"}\nOffsets are relative to the selected frame. Replay unavailable.`;
+        image.src = pixels.url; image.alt = "Sampled contact sheet around the selected frame"; image.width = pixels.receipt.image.width; image.height = pixels.receipt.image.height;
+        figure.className = "spot-film-sheet"; figure.append(caption, image); container.append(figure);
+      }
+    }
     this.drawMark(); this.updateButtons();
   }
   private drawMark(): void {
@@ -225,44 +252,62 @@ export class SpotEvidenceView {
     this.section("history-label").textContent = frames.length < 2 ? "Earlier frames unavailable" : "Actual sampled frames; gaps remain visible in elapsed times.";
   }
   private async scrub(index: number): Promise<void> {
+    const epoch = this.epoch;
     if (this.dirty && (this.mark || this.get<HTMLTextAreaElement>("text").value)) throw new Error("Save or discard this annotation before selecting another frame.");
     const receipt = [...this.history, ...(this.currentStill ? [this.images.get(this.currentStill)!.receipt] : [])][index]; if (!receipt) return;
-    if (!this.images.has(receipt.id)) await this.pixels(await this.bridge.call("evidence.select", { id: receipt.id }));
-    const previous = this.selected[0]; this.selected = [receipt.id];
-    if (previous && previous !== this.currentStill && previous !== receipt.id) await this.release(previous);
+    const previous = this.selected[0], previousFilm = this.filmId;
+    if (!this.images.has(receipt.id)) await this.readPixels("evidence.select", { id: receipt.id }, epoch);
+    if (!this.current(epoch)) return;
+    this.selected = [receipt.id]; this.filmId = undefined;
     this.mark = undefined; this.draft = undefined; this.showImages(); this.changed();
-    this.section("history-label").textContent = `${Math.round(receipt.elapsedMs)} ms · ${receipt.image.width} × ${receipt.image.height} · ${receipt.representation}`;
+    this.section("history-label").textContent = `${receipt.gameClock ? `${(receipt.gameClock.timeMs / 1000).toFixed(2)} s game-reported time` : `${Math.round(receipt.elapsedMs)} ms host elapsed`} · ${receipt.image.width} × ${receipt.image.height} · ${receipt.representation} · replay unavailable`;
+    if (previousFilm) await this.release(previousFilm);
+    if (previous && previous !== this.currentStill && previous !== receipt.id) await this.release(previous);
+    if (!this.frameOnly && receipt.id !== this.currentStill) {
+      const sheet = await this.readPixels("evidence.film", { id: receipt.id }, epoch);
+      if (!this.current(epoch)) return;
+      this.filmId = sheet?.receipt.id;
+      this.showImages();
+    }
   }
   private async syncDraft(kind: Draft["document"]["kind"]): Promise<void> {
+    const epoch = this.epoch;
     if (!this.selected.length || kind === "comparison" && this.selected.length !== 2) throw new Error("Choose retained evidence first.");
     const text = this.get<HTMLTextAreaElement>("text").value, mark = kind === "comment" ? this.mark : undefined;
+    const ids = [...this.selected, ...(kind === "comment" && this.filmId ? [this.filmId] : [])];
     const state = await this.call<{ draft?: Draft }>("evidence.state");
+    if (!this.current(epoch)) throw new Error("Evidence context changed");
     const same = state.draft && this.draft?.document.id === state.draft.document.id && state.draft.document.kind === kind
-      && JSON.stringify(state.draft.document.attachments.map(r => r.id)) === JSON.stringify(this.selected);
+      && JSON.stringify(state.draft.document.attachments.map(r => r.id)) === JSON.stringify(ids);
     if (same && state.draft!.document.text === text && JSON.stringify(state.draft!.document.mark) === JSON.stringify(mark)) { this.draft = state.draft; return; }
     const result = same ? await this.call<{ draft: Draft }>("evidence.edit", { text, ...(mark ? { mark } : {}) })
-      : await this.call<{ draft?: Draft; cancelled?: boolean }>("evidence.begin", { kind, ids: this.selected, text, ...(mark ? { mark } : {}) });
+      : await this.call<{ draft?: Draft; cancelled?: boolean }>("evidence.begin", { kind, ids, text, ...(mark ? { mark } : {}) });
     if (!("draft" in result) || !result.draft) throw new Error("Evidence review was cancelled");
+    if (!this.current(epoch)) throw new Error("Evidence context changed");
     this.draft = result.draft;
   }
-  private async save(kind: Draft["document"]["kind"]): Promise<void> {
+  private async save(kind: Draft["document"]["kind"], close = false): Promise<void> {
+    const epoch = this.epoch;
     const text = this.get<HTMLTextAreaElement>("text").value, mark = JSON.stringify(this.mark), selected = this.selected.join();
     await this.syncDraft(kind);
     const result = await this.call<{ status: string; draft: Draft }>("evidence.save");
+    if (!this.current(epoch)) return;
     this.draft = result.draft;
     this.dirty = result.status !== "saved" || text !== this.get<HTMLTextAreaElement>("text").value || mark !== JSON.stringify(this.mark) || selected !== this.selected.join();
     this.section("saved").textContent = this.dirty ? "Newer edits are unsaved" : "Saved";
-    if (this.closeAfterSave && !this.dirty) await this.hideEditor(); this.closeAfterSave = false;
+    if (close && !this.dirty) await this.hideEditor();
   }
   private requestClose(): void { if (this.busy) { this.status("Wait for the current evidence action before closing."); return; } if (this.dirty) this.section("close-review").hidden = false; else void this.work(() => this.hideEditor()); }
   private async hideEditor(): Promise<void> { this.epoch++; await this.releaseImages(); this.beforeId = undefined; this.afterId = undefined; this.history = []; this.section("editor").hidden = true; this.section("close-review").hidden = true; this.dirty = false; this.mark = undefined; this.draft = undefined; this.selected = []; }
   private async releaseImages(): Promise<void> {
     for (const id of [...this.images.keys()]) await this.release(id);
-    this.currentStill = undefined; this.history = [];
+    this.currentStill = undefined; this.filmId = undefined; this.history = [];
   }
   private async release(id: string): Promise<void> { await this.call("evidence.release", { id }); const image = this.images.get(id); if (image) this.win.URL.revokeObjectURL(image.url); this.images.delete(id); }
   private async shelf(): Promise<void> {
+    const epoch = this.epoch;
     const rows = await this.call<{ document: Draft["document"]; revision: number }[]>("evidence.list"), list = this.section("shelf").querySelector("ul")!;
+    if (!this.current(epoch)) return;
     list.replaceChildren(); this.section("shelf").hidden = false;
     if (!rows.length) { list.textContent = "No saved evidence in this authorized profile and workspace."; return; }
     for (const row of rows) {
@@ -270,27 +315,52 @@ export class SpotEvidenceView {
       for (const action of ["Open", "Use as Before", "Use as After", "Delete"] as const) {
         const button = this.document.createElement("button"); button.type = "button"; button.textContent = action;
         button.addEventListener("click", () => { void this.work(async () => {
+          const actionEpoch = this.epoch;
           if (this.dirty && !((action === "Use as Before" || action === "Use as After") && (this.beforeId || this.afterId) && !this.mark && !this.get<HTMLTextAreaElement>("text").value)) throw new Error("Save or discard the current annotation first.");
           if (action === "Delete") { await this.call("evidence.delete", { id: row.document.id, revision: row.revision }); await this.shelf(); return; }
+          let opened: Draft | undefined, selected: string[], filmId: string | undefined;
+          let beforeId: string | undefined, afterId: string | undefined;
           if (action === "Open") {
             const result = await this.call<{ opened: boolean; draft?: Draft }>("evidence.reopen", { id: row.document.id });
-            if (!result.opened || !result.draft) return; this.beforeId = undefined; this.afterId = undefined; this.frameOnly = false; this.draft = result.draft; this.selected = result.draft.document.attachments.map(r => r.id);
-            this.mark = result.draft.document.mark; this.get<HTMLTextAreaElement>("text").value = result.draft.document.text; this.dirty = false; this.section("saved").textContent = "Saved";
+            if (!this.current(actionEpoch)) return;
+            if (!result.opened || !result.draft) return;
+            opened = result.draft;
+            filmId = opened.document.attachments.find(r => r.representation === "film-sheet")?.id;
+            selected = opened.document.attachments.filter(r => r.representation !== "film-sheet").map(r => r.id);
           } else {
             if (row.document.attachments.length !== 1) throw new Error("Choose a saved frame or single-image comment for each comparison side.");
             const receipts = await this.call<SpotReceipt[]>("evidence.retainSaved", { id: row.document.id }); if (!receipts.length) return;
+            if (!this.current(actionEpoch)) return;
             const id = receipts[0].id;
             if (action === "Use as Before" ? this.afterId === id : this.beforeId === id) throw new Error("Choose two distinct retained captures.");
-            if (action === "Use as Before") this.beforeId = id; else this.afterId = id;
-            this.selected = this.beforeId && this.afterId ? [this.beforeId, this.afterId] : [id];
-            this.frameOnly = false; this.draft = undefined; this.mark = undefined; this.changed();
-            this.section("history").hidden = true;
-            this.status(this.beforeId && this.afterId ? "Before and After are selected. Their view and revision labels remain separate." : `${action === "Use as Before" ? "Before" : "After"} selected. Choose the other side from Saved evidence.`);
+            beforeId = action === "Use as Before" ? id : this.beforeId;
+            afterId = action === "Use as After" ? id : this.afterId;
+            selected = beforeId && afterId ? [beforeId, afterId] : [id];
           }
-          this.currentStill = undefined; this.history = [];
-          for (const id of [...this.images.keys()]) if (!this.selected.includes(id)) await this.release(id);
-          for (const id of this.selected) if (!this.images.has(id)) await this.pixels(await this.bridge.call("evidence.select", { id }));
+          const prior = new Set(this.images.keys());
+          try {
+            for (const id of [...selected, ...(filmId ? [filmId] : [])]) if (!this.images.has(id)) await this.readPixels("evidence.select", { id }, actionEpoch);
+            if (!this.current(actionEpoch)) return;
+          } catch (error) {
+            for (const id of this.images.keys()) if (!prior.has(id)) {
+              await this.release(id).catch(() => undefined);
+              const image = this.images.get(id); if (image) this.win.URL.revokeObjectURL(image.url);
+              this.images.delete(id);
+            }
+            throw error;
+          }
+          this.beforeId = beforeId; this.afterId = afterId; this.selected = selected; this.filmId = filmId;
+          this.frameOnly = opened?.document.kind === "frame"; this.draft = opened; this.mark = opened?.document.mark;
+          this.get<HTMLTextAreaElement>("text").value = opened?.document.text ?? "";
+          if (opened) { this.dirty = false; this.section("saved").textContent = "Saved"; }
+          else {
+            this.changed();
+            this.status(beforeId && afterId ? "Before and After are selected. Their view and revision labels remain separate." : `${action === "Use as Before" ? "Before" : "After"} selected. Choose the other side from Saved evidence.`);
+          }
+          this.uncertain = false; this.section("stop").hidden = true;
+          this.currentStill = undefined; this.history = []; this.section("history").hidden = true;
           this.section("editor").hidden = false; this.showImages();
+          for (const id of [...this.images.keys()]) if (!this.selected.includes(id) && id !== this.filmId) await this.release(id);
         }); }); item.append(button);
       }
       list.append(item);
