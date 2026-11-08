@@ -1,6 +1,6 @@
 {
   "name": "@cadre/game-preview-plugin",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "description": "Play a frozen public web export in Cadre's isolated native player.",
