@@ -1,0 +1,13 @@
+{
+  "id": "cadre.game-ideas",
+  "name": "Game Ideas",
+  "version": "0.1.0",
+  "engines": { "cadre": ">=0.2.0" },
+  "description": "Explore a game idea before choosing a project: keep its brief, art references and design check, then prepare its first build chat.",
+  "permissions": ["storage"],
+  "icon": { "glyph": "help", "tone": "amber" },
+  "contributions": [{
+    "kind": "editor", "id": "cadre.game-ideas.editor", "title": "Game Ideas",
+    "entry": "frame/game-ideas.editor.html", "scope": { "min": "machine", "max": "machine" }
+  }]
+}
