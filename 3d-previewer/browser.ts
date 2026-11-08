@@ -62,6 +62,11 @@ const STYLE = `
 .model-actions .blender-editor-card { overflow-wrap:anywhere; }
 .model-actions .blender-editor-card > code, .model-actions .blender-editor-card > small { display:block; }
 .model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
+.library-action-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:6px; margin:8px 0; }
+.library-action-card { display:flex; align-items:center; gap:6px; padding:6px; border:1px solid #8885; border-radius:6px; min-width:0; }
+.library-action-card svg { flex:none; color:inherit; background:#8881; border-radius:4px; }
+.library-action-card > div { min-width:0; overflow-wrap:anywhere; }
+.library-action-card label { cursor:pointer; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
 .scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }

@@ -43,3 +43,51 @@ test('preview consumes host-verified transferred bytes and refuses truncated pay
 test('an obsolete preview cannot replace a new selection or update the closed panel',async t=>{
  const f=fixture(t);let resolve;f.handler=async method=>method==='model.preview'?new Promise(done=>{resolve=done;}):{ok:true,value:method==='model.library'?library():base()};await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');f.button('Preview selected offline actions').click();await f.view.select('assets/other.glb');resolve({ok:true,value:{base64:'bad'}});await settle();assert.deepEqual(f.previews,[]);assert.doesNotMatch(f.view.host.textContent,/Invalid|truncated|preview only/);
 });
+
+const poseFixture=()=>({version:1,frame:12,points:Array.from({length:69},(_,i)=>i%3===2?0:.2+(i%9)*.07)});
+test('offline cards draw numeric skeletons and single-action preview preserves selection',async t=>{
+ const f=fixture(t), bytes=Buffer.alloc(24,7), digest='a'.repeat(64);
+ f.handler=async method=>({ok:true,...(method==='model.preview'?{bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)}:{}),value:method==='model.library'?{...library(),actions:library().actions.map(action=>({...action,pose:poseFixture()}))}:method==='model.preview'?{size:bytes.length,sha256:digest}:base()});
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');
+ assert.equal(f.view.host.querySelectorAll('.library-action-card svg').length,2);
+ assert.equal(f.view.host.querySelectorAll('.library-action-card svg line').length,42);
+ assert.equal(f.view.host.querySelector('svg').getAttribute('aria-hidden'),'true');
+ f.button('Preview Wave').click();await new Promise(resolve=>setTimeout(resolve,20));
+ const request=f.calls.find(call=>call.method==='model.preview').params;
+ assert.deepEqual(request.actions,['wave']);assert.equal(request.expectedLibraryVersion,'library-v1');assert.equal(request.expectedVersion,'target');assert.equal(request.rootMotionScale,.02);
+ assert.match(f.view.host.textContent,/1\/24 selected/);assert.equal(f.previews.length,1);assert.equal(f.calls.some(call=>call.method==='model.apply'),false);
+ assert.match(f.view.host.textContent,/Library-person poses/);
+});
+test('older text inventories work, but malformed supplied numeric poses cannot become controls',async t=>{
+ for(const pose of [{...poseFixture(),version:2},{...poseFixture(),frame:-1},{...poseFixture(),frame:4000},{...poseFixture(),points:[0,1]}, {...poseFixture(),points:[Infinity,...poseFixture().points.slice(1)]},{...poseFixture(),points:[2,...poseFixture().points.slice(1)]},null]){
+  const f=fixture(t);f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),actions:[{...library().actions[0],pose}]}:base()});
+  await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+  assert.match(f.view.host.textContent,/Invalid offline/);assert.equal(f.view.host.querySelector('svg'),null);assert.equal([...f.view.host.querySelectorAll('button')].some(b=>b.textContent==='Apply selected offline actions'),false);
+ }
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();assert.ok(f.button('Preview Walk'));assert.equal(f.view.host.querySelector('svg'),null);
+});
+test('keyboard action selection retains focus on the same card',async t=>{
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ const box=f.view.host.querySelector('label input[type=checkbox]');box.focus();selectAction(f,'Walk');
+ assert.equal(f.dom.window.document.activeElement,f.view.host.querySelector('label input[type=checkbox]'));
+});
+test('malformed joint JSON in individual preview reports an error without uncaught exceptions or bridge calls',async t=>{
+ const f=fixture(t),errors=[];f.dom.window.addEventListener('error',event=>{errors.push(event.error);event.preventDefault();});inventory(f);
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ const map=f.view.host.querySelector('[aria-label="Library to model joint map"]');map.value='{bad';map.dispatchEvent(new f.dom.window.Event('input'));
+ f.button('Preview Walk').click();await settle();assert.equal(errors.length,0);assert.equal(f.calls.some(c=>c.method==='model.preview'),false);assert.ok(f.view.host.querySelector('[role=status]'));assert.equal(f.view.host.querySelector('[aria-label="Library to model joint map"]').value,'{bad');
+});
+test('successful inventory then stale refresh removes old preview/apply controls and selection',async t=>{
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');
+ f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),targetVersion:'changed'}:base()});f.button('Search offline actions').click();await settle();
+ assert.match(f.view.host.textContent,/model changed/);assert.equal([...f.view.host.querySelectorAll('button')].some(b=>b.textContent==='Preview Walk'||b.textContent==='Apply selected offline actions'),false);
+ inventory(f);f.button('Search offline actions').click();await settle();assert.match(f.view.host.textContent,/0\/24 selected/);assert.doesNotMatch(f.view.host.textContent,/model changed/);
+});
+test('attempting a25th action visibly explains the limit and retains keyboard focus',async t=>{
+ const f=fixture(t);f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),matched:25,actions:Array.from({length:25},(_,i)=>({id:`m${i}`,name:`Motion ${String(i).padStart(2,'0')}`,seconds:1,loop:false}))}:base()});
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ for(let i=0;i<24;i++)selectAction(f,`Motion ${String(i).padStart(2,'0')}`);
+ const box=f.view.host.querySelector('[data-library-action=m24]');box.focus();box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));
+ assert.match(f.view.host.querySelector('[role=status]')?.textContent??'',/Choose up to24|Choose up to 24/);
+ assert.equal(f.dom.window.document.activeElement,f.view.host.querySelector('[data-library-action=m24]'));assert.equal(f.dom.window.document.activeElement.checked,false);assert.match(f.view.host.textContent,/24\/24 selected/);
+});

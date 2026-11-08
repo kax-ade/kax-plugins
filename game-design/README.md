@@ -116,10 +116,21 @@ separate assets have none. Prepared receipts never replay automatically.
 
 The agent tools `inspect_game_model`, `search_model_actions` and `apply_model_actions` use the same
 exact game/model/catalogue fingerprints and trusted daemon write authority. Review mappings and
-fresh versions before a write. These operations make no network or inference call. Rig creation,
-pose editing, motion thumbnail cards and FBX conversion are separate. Runtime integration needs
+fresh versions before a write. These operations make no network or inference call. Numeric motion
+thumbnail cards show an expressive frame of the bundled library person; individual previews reuse
+the explicit joint map on the inspected target without changing action selection or project files.
+Rig creation, pose editing and FBX conversion are separate. Runtime integration needs
 verification in the game's own engine. See `motions/README.md` for license/data provenance and
 reproduction. Core integration owns host confirmation, preview rendering and packaged service files.
+
+The optional per-action `pose` reply is `{version:1, frame, points}`. `frame` is a30Hz
+sample0–3999, selected by greatest summed shortest body-world rotation from rest (fingers omitted;
+earliest tie wins). `points` has69 finite numbers: normalized x/y in[0,1], depth in[-1,1].
+Point order is hips/spine/spine-mid/chest/neck/head, shoulder/upper-arm/forearm/hand for left then
+right, thigh/calf/foot/toe for left then right, and head-top. Root motion participates in FK;
+centred fitting intentionally removes whole-body travel. It is a standard skeleton illustration,
+not a thumbnail of the target mesh. Unknown versions/malformed supplied poses are refused by the
+updated viewer; absent poses retain text compatibility with older services.
 
 ## Toolbox (supported G23 slice)
 
