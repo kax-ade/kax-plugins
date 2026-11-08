@@ -2,6 +2,7 @@ import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { unwrap, type Account, type Asset, type AssetPage, type Bridge, type Bytes, type ImportResult } from "./contract.js";
 import { renderModel } from "./preview.js";
+import { Generation } from "./Generation.js";
 import { Coins } from "./Coins.js";
 
 const types = [["", "All assets"], ["3d_model", "3D model"], ["2d_image", "Image"], ["audio", "Audio"], ["pbr_material", "PBR material"]];
@@ -69,6 +70,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [account, setAccount] = useState<Account>();
   const [environment, setEnvironment] = useState("");
   const [hasProject, setHasProject] = useState(false);
+  const [hasSession, setHasSession] = useState(false);
   const [page, setPage] = useState<AssetPage>();
   const [detail, setDetail] = useState<Asset>();
   const [selected, setSelected] = useState("");
@@ -108,7 +110,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       const response = await bridge.call(method, { ...params, ...(server ? { environment: server } : {}), viewGeneration: view });
       if (!live.current || generation.current !== epoch) throw new StaleRequest();
       if (method === "host.appearance" || method === "host.environment" || (method === "assets.read" && (response as Bytes)?.bytes instanceof ArrayBuffer && !(response as { encoding?: string }).encoding)) return response as T;
-      return unwrap<T>(response);
+      return unwrap<T>(response, method.startsWith("generation."));
     };
   }
   async function reset() {
@@ -144,8 +146,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   }
   async function connect(request: Request, loadList = true, recovered = false) {
     try {
-      const appearance = await request<{dark:boolean;hasProject:boolean}>("host.appearance");
-      document.documentElement.classList.toggle("dark",appearance.dark); setHasProject(appearance.hasProject);
+      const appearance = await request<{dark:boolean;hasProject:boolean;hasSession?:boolean}>("host.appearance");
+      document.documentElement.classList.toggle("dark",appearance.dark); setHasProject(appearance.hasProject); setHasSession(appearance.hasSession===true);
       const result = await request<Account>("status");
       if (authPending.current) return;
       if (connectionError.current) { setError(""); connectionError.current = false; }
@@ -338,6 +340,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     </header>
     <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">{enabled ? "Library access" : "Account access"}</span></div>
     {account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Coins key={`${generation.current}:${account.accountId}`} request={request} revision={walletRevision} /> : null}
+    {hasSession && account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Generation key={`${generation.current}:${account.accountId}`} request={request} onChange={()=>setWalletRevision(value=>value+1)} /> : null}
     {login ? <div className="banner" role="status">Enter this code on the Gear Zero page that opened: <strong>{login.code}</strong>. You will connect automatically after authorization.<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Cancel connection</button></div> : null}
     {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Retry connection</button><button onClick={() => setError("")}>Dismiss</button></div> : null}
     {notice ? <div className="banner" role="status">{notice}</div> : null}
