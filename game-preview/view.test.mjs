@@ -155,3 +155,39 @@ test('ambiguous command failure is never retried and requires reading controls a
   const {get,calls}=await controls(t,{'game.control':()=>{throw Error('Native command timed out')}});
   get('[data-live=pause]').click();await settle();assert.match(get('.live-status').textContent,/completion is unknown/);assert.equal(get('[data-live=pause]'),null);assert.equal(calls.filter(c=>c.method==='game.control').length,1);
 });
+const sourceDescriptor=()=>({...liveDescriptor(),sourceValues:{path:'data/values.json',version:'a'.repeat(64)}});
+const sourcePreview=()=>({status:'prepared',path:'data/values.json',version:'a'.repeat(64),token:'12345678-1234-1234-1234-123456789abc',changes:[{id:'motion.grid',before:true,after:false}]});
+test('source persistence requires explicit preview and save and never reloads the captured game',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>ok({status:'saved',path:'data/values.json',stale:true,durable:true})});
+  assert.equal(calls.some(c=>c.method.startsWith('game.source.')),false);assert.equal(get('[data-live=source-save]'),null);
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/motion.grid: true → false/);
+  assert.equal(calls.some(c=>c.method==='game.source.save'),false);
+  get('[data-live=source-save]').click();await settle();
+  assert.deepEqual(calls.find(c=>c.method==='game.source.save').params,{runId:'r-1',token:sourcePreview().token});
+  assert.match(get('.live-source').textContent,/Rebuild and reload/);assert.equal(get('[data-live=source-prepare]').disabled,true);
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.equal(calls.filter(c=>c.method==='run.stop').length,0);
+});
+test('unchanged source offers no save and reading controls invalidates a preview',async t=>{
+  const {get,handlers}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok({status:'unchanged',path:'data/values.json'})});
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/already match/);assert.equal(get('[data-live=source-save]'),null);
+  handlers['game.source.prepare']=()=>ok(sourcePreview());get('[data-live=source-prepare]').click();await settle();assert.ok(get('[data-live=source-save]'));
+  get('[data-live=refresh]').click();await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+test('ambiguous source save consumes its preview without automatic retry',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>{throw Error('timeout')}});
+  get('[data-live=source-prepare]').click();await settle();get('[data-live=source-save]').click();await settle();
+  assert.match(get('.live-source').textContent,/completion may be unknown/);assert.equal(get('[data-live=source-save]'),null);assert.equal(calls.filter(c=>c.method==='game.source.save').length,1);
+});
+test('late source previews cannot publish after the document becomes hidden',async t=>{
+  const pending=deferred();const {dom,get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>pending.promise});
+  get('[data-live=source-prepare]').click();await settle();
+  const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  pending.resolve(ok(prepared));await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+
+test('source change values render as text',async t=>{
+ const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+ const {get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(prepared)});
+ get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/<img/);assert.equal(get('.live-source img'),null);
+});

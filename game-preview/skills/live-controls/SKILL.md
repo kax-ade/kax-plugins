@@ -56,3 +56,31 @@ paused, measured 1×/2×/4× progression, repeated seeded starts with recorded i
 conditions, and typed values changing actual behavior. Report unsupported engine
 systems and remaining unmeasured behavior explicitly. A controls acknowledgment
 does not establish any of those effects.
+
+
+Optional source persistence uses the original grouped values format. Copy
+[source-values.json](assets/source-values.json) verbatim to the workspace's
+`public/data/values.json` and copy [source-sample.html](assets/source-sample.html)
+as the public export's HTML entry beside `live-runtime.mjs` to try the bound
+sample. The sample declares the SHA-256 of those exact UTF-8 bytes. After a
+source save, rebuild the export and replace its declared hash; do not reuse the
+old binding. Run a build only when the person's task authorizes it.
+
+For another game, register optional `sourceValues: {path, version}` with exactly
+`data/values.json` or `public/data/values.json` and the lower-case SHA-256 of the
+source bytes used by its build. The declaration is cooperative metadata, not
+independent build provenance. Use complete lower-case `group.key` runtime ids,
+with the same complete value set, number bounds/step and ordered enum options
+as source. Supported JSON wraps each group in `values`; primitive booleans and
+metadata entries are supported. Flat groups, unknown fields, duplicates,
+restart-only entries, negative-zero numbers and mismatched schemas refuse the
+entire save.
+
+Apply remains temporary. The person chooses **Read source changes**, reviews
+old/new literals, then chooses **Save current values to source**. No-op previews
+offer no save. Tokens are single use and bind the entire native snapshot. A
+successful save preserves the captured game, marks it stale and requires an
+explicit rebuilt/reloaded run before another source save. An ambiguous save is
+never retried. This source writer shares native-process/exclusive custody;
+external tools, generic file writes, shell jobs and sync do not participate in
+that fence, so stop them before saving. No arbitrary paths or source code run.

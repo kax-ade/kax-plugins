@@ -36,7 +36,7 @@ export class GamePreviewView {
       <div class="preview-controls"><button type="button" data-action="play" class="primary">Play</button><button type="button" data-action="stop">Stop</button><button type="button" data-action="reload">Reload build</button><button type="button" data-action="observe">Read game state</button><button type="button" data-action="capture">Capture game</button></div>
       <p class="preview-status" role="status" aria-live="polite">Connecting to this workspace…</p>
       <p class="preview-error" role="alert" hidden></p>
-      <p class="preview-stale" hidden>The source changed. You are still playing the captured revision. Reload when you are ready.</p>
+      <p class="preview-stale" hidden>The source changed. You are still playing the captured revision. Rebuild the export, then reload when you are ready.</p>
       <section class="preview-stage" aria-label="Game surface"><div class="preview-empty"><span aria-hidden="true">▷</span><h2>Choose a public build</h2><p>Inspect a built HTML export, then play it here.</p></div></section>
       <footer><span class="preview-revision">No captured revision</span><span>Build commands are never run here.</span></footer>
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
@@ -46,6 +46,8 @@ export class GamePreviewView {
       guard: work => this.guarded(work),
       read: runId => this.call("game.controls", {runId}),
       apply: (runId,command) => this.call("game.control", {runId,command}),
+      prepareSource: runId => this.call("game.source.prepare", {runId}),
+      saveSource: (runId,token) => this.call("game.source.save", {runId,token}),
     });
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
     this.get(".preview-source").addEventListener("keydown", event => {
@@ -215,6 +217,7 @@ export class GamePreviewView {
 /** Values have already crossed the fixed native schema validator. */
 export interface LiveDescriptor {
   version: 1; schemaRevision: string; lastSequence: number;
+  sourceValues?: {path: "data/values.json" | "public/data/values.json"; version: string};
   capabilities: {pause: boolean; rates: number[]; starts: boolean; values: boolean; reset: boolean; clearRuntimeSaves: boolean};
   saveScope: {id: string; revision: string; label: string} | null;
   simulation: {paused: boolean; rate: number; tick: number; timeMs: number; seed: number; startId: string | null; faulted: boolean; droppedMs: number};
@@ -227,7 +230,10 @@ type Options = {
   guard(work: () => Promise<void>): Promise<void>;
   read(runId: string): Promise<unknown>;
   apply(runId: string, command: Record<string, unknown>): Promise<unknown>;
+  prepareSource?(runId: string): Promise<unknown>;
+  saveSource?(runId: string,token: string): Promise<unknown>;
 };
+type SourcePreview = {status: "prepared";token: string;path: string;version: string;changes: {id: string;before: string|number|boolean;after: string|number|boolean}[]};
 
 /** No engine claim is inferred from an acknowledgment. All mutations are explicit. */
 export class LiveControlsPanel {
@@ -238,6 +244,9 @@ export class LiveControlsPanel {
   private scope?: {runId: string; revision: string};
   private generation = 0;
   private descriptor?: LiveDescriptor;
+  private sourcePreview?: SourcePreview;
+  private sourceMessage = "";
+  private sourceSaved = false;
   private disabled = true;
   private message = "Play a build, then read its optional controls.";
   constructor(host: HTMLElement, options: Options) {
@@ -245,7 +254,7 @@ export class LiveControlsPanel {
     this.root = host.ownerDocument.createElement("section");
     this.root.className = "live-controls";
     this.root.setAttribute("aria-label", "Live controls");
-    this.root.innerHTML = '<div class="live-heading"><h2>Live controls</h2><button type="button" data-live="refresh">Read controls</button></div><p class="live-boundary">Pause and speed affect only the cooperative simulation. Timers, audio, network and other game code may continue.</p><p class="live-temporary">Value edits are temporary until this build is reloaded.</p><div class="live-body"></div>';
+    this.root.innerHTML = '<div class="live-heading"><h2>Live controls</h2><button type="button" data-live="refresh">Read controls</button></div><p class="live-boundary">Pause and speed affect only the cooperative simulation. Timers, audio, network and other game code may continue.</p><p class="live-temporary">Apply makes temporary changes to this running game. Save to source is a separate explicit action.</p><div class="live-body"></div>';
     host.append(this.root);
     this.body = this.root.querySelector(".live-body")!;
     this.refresh = this.root.querySelector("[data-live=refresh]")!;
@@ -255,6 +264,7 @@ export class LiveControlsPanel {
   setSession(scope: {runId: string; revision: string} | undefined, disabled: boolean): void {
     if (scope?.runId !== this.scope?.runId || scope?.revision !== this.scope?.revision) {
       this.scope = scope; this.generation++; this.descriptor = undefined;
+      this.sourcePreview = undefined; this.sourceMessage = ""; this.sourceSaved = false;
       this.message = scope ? "Read the game's optional Live controls." : "Live controls unavailable. Play an attached build first.";
       this.render();
     }
@@ -288,6 +298,7 @@ export class LiveControlsPanel {
       const scope = this.scope, generation = this.generation;
       if (!scope) return;
       this.descriptor = undefined; this.message = "Reading controls…"; this.render();
+      this.sourcePreview = undefined;
       try {
         const answer = await this.options.read(scope.runId);
         if (generation === this.generation && this.scope === scope) this.publish(answer,"available");
@@ -302,6 +313,7 @@ export class LiveControlsPanel {
       const scope = this.scope, generation = this.generation;
       if (!scope || this.descriptor !== descriptor) return;
       const command = typeof fields === "function" ? fields() : fields;
+      this.sourcePreview = undefined;
       this.descriptor = undefined; this.message = "Waiting for the game. No automatic retry will be made."; this.render();
       try {
         const answer = await this.options.apply(scope.runId,{...command,schemaRevision:descriptor.schemaRevision});
@@ -310,6 +322,47 @@ export class LiveControlsPanel {
         if (generation === this.generation && this.scope === scope) {this.message = "Command completion is unknown. The game may have changed. Read controls before another action."; this.render();}
         throw error;
       }
+    });
+  }
+  async prepareSource(): Promise<void> {
+    await this.options.guard(async () => {
+      const scope = this.scope, generation = this.generation;
+      if (!scope || !this.descriptor?.sourceValues || !this.options.prepareSource || this.sourceSaved) return;
+      this.sourcePreview = undefined; this.sourceMessage = "Reading source changes…"; this.render();
+      try {
+        const answer = await this.options.prepareSource(scope.runId) as SourcePreview | {status: "unchanged";path: string};
+        if (generation !== this.generation || this.scope !== scope) return;
+        if (!answer || !["data/values.json","public/data/values.json"].includes(answer.path) || answer.path !== this.descriptor?.sourceValues?.path) throw new Error("Invalid source changes");
+        if (answer.status === "unchanged") this.sourceMessage = "Current values already match source. No file was changed.";
+        else {
+          const primitive = (v: unknown) => typeof v === "boolean" || typeof v === "number" && Number.isFinite(v) || typeof v === "string" && v.length <= 640;
+          if (answer.status !== "prepared" || !/^[a-f0-9-]{36}$/.test(answer.token) || !/^[a-f0-9]{64}$/.test(answer.version)
+            || !Array.isArray(answer.changes) || !answer.changes.length || answer.changes.length > 64
+            || answer.changes.some(change => !change || typeof change.id !== "string" || change.id.length > 64 || !primitive(change.before) || !primitive(change.after))) throw new Error("Invalid source changes");
+          this.sourcePreview = answer;
+          this.sourceMessage = `Review ${answer.changes.length} changes to ${answer.path}. Saving keeps the current captured build and marks it stale.`;
+        }
+      } catch (error) {
+        if (generation === this.generation && this.scope === scope) this.sourceMessage = "Source changes are unavailable. Temporary controls remain available. No automatic retry was made.";
+        throw error;
+      } finally { if (generation === this.generation && this.scope === scope) this.render(); }
+    });
+  }
+  async saveSource(): Promise<void> {
+    await this.options.guard(async () => {
+      const scope = this.scope, preview = this.sourcePreview, generation = this.generation;
+      if (!scope || !preview || !this.options.saveSource || this.sourceSaved) return;
+      this.sourcePreview = undefined; this.sourceMessage = "Saving the previewed values. No automatic retry will be made."; this.render();
+      try {
+        const result = await this.options.saveSource(scope.runId,preview.token) as {status: string;path: string;durable: boolean;stale: boolean};
+        if (generation !== this.generation || this.scope !== scope) return;
+        if (result?.status !== "saved" || result.path !== preview.path || result.stale !== true || typeof result.durable !== "boolean") throw new Error("Invalid source save result");
+        this.sourceSaved = true;
+        this.sourceMessage = result.durable ? `Saved to ${result.path}. Rebuild and reload to play a fresh source version.` : `Values were written to ${result.path}, but disk durability could not be confirmed. Read the file before continuing.`;
+      } catch (error) {
+        if (generation === this.generation && this.scope === scope) this.sourceMessage = "Source save completion may be unknown. Read the file before retrying; no automatic retry was made.";
+        throw error;
+      } finally { if (generation === this.generation && this.scope === scope) this.render(); }
     });
   }
   private render(): void {
@@ -362,6 +415,17 @@ export class LiveControlsPanel {
       button(values,`value-${value.id}`,`Apply ${value.label}`,caps.values && !sim.faulted,()=>{
         void this.command(d,{kind:"setValues",changes:[{id:value.id,value:value.kind === "boolean" ? (input as HTMLInputElement).checked : value.kind === "number" ? (input as HTMLInputElement).valueAsNumber : input.value}]});
       });
+    }
+    const source = element("section"); source.className = "live-source"; source.append(element("h3","Save values to source")); this.body.append(source);
+    source.append(element("p",this.sourceMessage || (d.sourceValues ? `This game declares ${d.sourceValues.path}. Preview current values before saving; a future build must declare its new file version.` : "This game has no source binding. Value edits remain temporary.")));
+    if (d.sourceValues && this.options.prepareSource && this.options.saveSource) {
+      button(source,"source-prepare","Read source changes",!this.sourceSaved && !sim.faulted,()=>{void this.prepareSource();});
+      if (this.sourcePreview) {
+        const changes = element("ul");
+        for (const change of this.sourcePreview.changes) changes.append(element("li",`${change.id}: ${JSON.stringify(change.before)} → ${JSON.stringify(change.after)}`));
+        source.append(changes);
+        button(source,"source-save","Save current values to source",true,()=>{void this.saveSource();});
+      }
     }
     const moments = element("div"); moments.className = "live-moments"; moments.append(element("h3","Moment targets and reported observations")); this.body.append(moments);
     if (!d.moments.length) moments.append(element("p","No authored moments."));
