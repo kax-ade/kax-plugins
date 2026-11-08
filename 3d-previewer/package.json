@@ -1,6 +1,6 @@
 {
   "name": "@cadre/3d-previewer-plugin",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "exports": {
