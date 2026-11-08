@@ -139,6 +139,10 @@
           "access": "write"
         },
         {
+          "name": "toolbox.shelf",
+          "access": "read"
+        },
+        {
           "name": "toolbox.read",
           "access": "read"
         },

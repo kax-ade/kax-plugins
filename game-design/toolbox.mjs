@@ -45,6 +45,13 @@ export class ToolboxStore extends CatalogueStore {
   const results=index.value.results.slice(offset,offset+8).map(item=>{let snapshot='available',source;try{const file=this.file(root,item.path,LIMIT);if(file.version!==item.fingerprint||file.bytes?.length!==item.size)snapshot=file.bytes?'changed':'missing';}catch{snapshot='unavailable';}try{const file=this.file(root,item.source,LIMIT);source=file.version===item.fingerprint?'unchanged':file.bytes?'changed':'missing';}catch{source='unavailable';}return {...item,snapshot,sourceState:source};});
   return {canWrite:canWrite===true,game,gameId:manifest.id,title:preview(manifest.title,160),version:index.file.version,offset,next:Math.max(index.value.requests.length,index.value.results.length)>offset+8?offset+8:null,requestCount:index.value.requests.length,resultCount:index.value.results.length,requests:index.value.requests.slice(offset,offset+8).map(item=>({id:item.id,createdAt:item.createdAt,operation:item.operation,prompt:preview(item.prompt,160),promptTruncated:item.prompt.length>160,placement:item.placement,thingId:item.thingId,retryOf:item.retryOf})),results,thingsVersion:doc.file.version,things:doc.rows.map(row=>({id:row.id,name:preview(row.name||row.id,32),kind:row.kind??'other',final:row.final===true||row.state==='final'}))};
  }
+ shelf(input={}){
+  if(input.game!=='')fail('Shelf metadata requires the original game root.');
+  const root=this.root(''),manifest=this.identity(root,input.expectedGameId),index=this.index(root,manifest.id);
+  const value={gameId:manifest.id,title:preview(manifest.title,160),version:index.file.version,results:index.value.results.map(({id,name,kind,placement,createdAt,parent})=>({id,name,kind,placement,createdAt,parent}))};
+  if(Buffer.byteLength(JSON.stringify(value),'utf8')>60*1024)fail('The Toolbox shelf metadata is too large.');
+  return value;
+ }
  choices(input){const root=this.root(input.game??'');this.identity(root,input.expectedGameId);const index=this.index(root,input.expectedGameId);if(index.file.version!==input.expectedVersion)fail('The Toolbox changed. Refresh before choosing lineage.');return {requests:index.value.requests.map(item=>({id:item.id,prompt:preview(item.prompt,32),operation:item.operation})),results:index.value.results.map(item=>({id:item.id,name:preview(item.name,32),kind:item.kind}))};}
  inspect(input){const root=this.root(input.game??'');this.identity(root,input.expectedGameId);const kind=media(input.path),file=this.file(root,input.path,LIMIT);if(!file.bytes)fail('The selected media file is missing.');return {path:input.path,version:file.version,kind,size:file.bytes.length};}
  saveRequest(input,canWrite){return this.write(input,canWrite,root=>{
