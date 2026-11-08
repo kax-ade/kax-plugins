@@ -7,6 +7,7 @@ export const en: Readonly<Record<string, string>> = {
   "将本地目录 {0} 恢复到合并前；后续修改会阻止撤销。": "Restore {0} to its state before merging. Later edits prevent undo.",
   "账号：{0} · 基础版本：{1} · 云端版本：{2} · {3}": "Account: {0} · Base: {1} · Cloud: {2} · {3}",
   "检查云端合并": "Review cloud merge",
+  "查看合并文件": "View merge files",
   "合并已应用；云端未变化。": "Merge applied. The cloud version is unchanged.",
   "合并已撤销；已恢复合并前的本地源码与基础版本。": "Merge undone. Local source and its previous base are restored.",
   "本地源码未变化。请先解决冲突并检查文件列表。": "Local source is unchanged. Resolve conflicts and review the file list first.",
