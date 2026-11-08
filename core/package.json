@@ -1,6 +1,6 @@
 {
   "name": "@cadre/core-plugin",
-  "version": "0.1.0",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "The harness's own surfaces — subagents and plan — as a Summary panel section.",
