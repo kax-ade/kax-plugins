@@ -10,6 +10,68 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 const mergeStatus = method => method === "status" ? { ok: true, value: { connected: true, sourceMerge: true, sourcePush: true, playableUpload: true, server: "https://zero-staging.alayalab.ai", accountId: "owner" } } : undefined;
 const mergeReview = { operationId: "aabbcc", revision: "review-one", base: "a".repeat(40), head: "b".repeat(40), phase: "review", changes: { added: ["new.js"], modified: ["game.js"], deleted: ["<img src=x>.txt"] } };
 
+const sourceSelection = { taken: [{ path: "main.gd", bytes: 100 }], heldBack: [{ path: "references/chat/<img src=x>.png", bytes: 999 }], bytes: 100, carried: [], recipeBytes: null, over: null };
+test("metadata-only source inspection clears stale content counts", async t => {
+  const { document, view, state } = await setup(t);
+  view.files({files:[{path:"main.gd",size:100}],localChanges:7,cloudChanged:false});
+  assert.match(document.querySelector("#changes").textContent,/本地 7/);
+  view.files({files:[{path:"main.gd",size:100}],localChanges:null,sourcePlan:sourceSelection});
+  assert.match(document.querySelector("#changes").textContent,/不计算内容改动/);
+  assert.doesNotMatch(document.querySelector("#changes").textContent,/本地 [07]/);
+  view.render(state,false);
+});
+test("source selection reviews actual held-back paths and revision before continuing", async t => {
+  const { document, calls } = await setup(t, { action: "push", operation: "aabbcc", phase: "source-plan", sourcePlan: { revision: "plan-one", confirmed: false, plan: sourceSelection } }, 0, () => undefined, false, "en");
+  assert.equal(document.querySelector("#source-plan-review").hidden, false);
+  assert.match(document.querySelector("#source-plan-summary").textContent, /1 included.*100 B.*1 held-back.*999 B/);
+  assert.match(document.querySelector("#source-plan-held").textContent, /<img src=x>/);
+  assert.equal(document.querySelector("#source-plan-held img"), null);
+  assert.equal(document.querySelector("#resume").disabled, true);
+  assert.equal(document.querySelector("#cancel").disabled, false);
+  assert.equal(calls.some(c => c.method === "scope.confirm"), false);
+  document.querySelector("#source-plan-confirm").click(); await tick();
+  assert.equal(calls.find(c => c.method === "scope.confirm").params.sourcePlanRevision, "plan-one");
+  assert.equal(calls.findLast(c => c.method === "task.start").params.action, "resume");
+});
+for (const changed of ["operation", "project", "revision"]) test(`source consent does not resume a changed ${changed}`, async t => {
+  let complete;
+  const {document,view,state,calls} = await setup(t,{action:"push",operation:"old",phase:"source-plan",sourcePlan:{revision:"one",confirmed:false,plan:sourceSelection}},0,method=>method === "scope.confirm" ? new Promise(resolve=>{complete=resolve;}) : undefined);
+  document.querySelector("#source-plan-confirm").click(); await tick();
+  assert.equal(document.querySelector("#source-plan-confirm").disabled,true);
+  if (changed === "project") view.project="other";
+  view.render({...state,operation:changed === "operation" ? "new" : state.operation,sourcePlan:{...state.sourcePlan,revision:changed === "revision" ? "two" : "one"}},false);
+  complete({ok:true,value:{state:{...state,sourcePlan:{...state.sourcePlan,confirmed:true}},confirmed:true}});await tick();
+  assert.equal(calls.some(call=>call.method === "task.start"),false);
+});
+test("accepted source consent can retry a failed resume without cancelling", async t => {
+  let resumes=0;
+  const {document,calls} = await setup(t,{action:"push",operation:"accepted",phase:"source-plan",sourcePlan:{revision:"one",confirmed:false,plan:sourceSelection}},0,method=>{if(method === "task.start" && ++resumes === 1) throw new Error("temporary resume failure");});
+  document.querySelector("#source-plan-confirm").click();await tick();
+  assert.equal(document.querySelector("#source-plan-confirm").hidden,true);
+  assert.equal(document.querySelector("#resume").disabled,false);
+  document.querySelector("#resume").click();await tick();
+  assert.equal(calls.filter(call=>call.method === "task.start").length,2);
+  assert.equal(calls.filter(call=>call.method === "scope.confirm").length,1);
+});
+for(const restriction of ["environment","help","disconnected"]) test(`source consent respects ${restriction} restrictions`,async t=>{
+  const {document,view,state,calls} = await setup(t,{action:"push",operation:"pending",phase:"source-plan",sourcePlan:{revision:"one",confirmed:false,plan:sourceSelection}});
+  if(restriction === "environment") view.environmentReady=false;
+  if(restriction === "help") state.binding={gameId:"help",helpRequestId:"request"};
+  if(restriction === "disconnected") view.connected=false;
+  view.render(state,false);
+  assert.equal(document.querySelector("#source-plan-confirm").disabled,true);
+  document.querySelector("#source-plan-confirm").click();await tick();
+  assert.equal(calls.some(call=>call.method === "scope.confirm"),false);
+});
+test("required source blockers prevent consent and show limits plus largest files", async t => {
+  const plan = { ...sourceSelection, over: { limit: "file", allowed: 256, files: 2, bytes: 999, largest: [{ path: "required.gd", bytes: 899 }] } };
+  const { document, calls } = await setup(t, { action: "upload", operation: "aabbcc", phase: "source-plan", sourcePlan: { revision: "blocked", confirmed: false, plan } }, 0, () => undefined, true, "en");
+  assert.match(document.querySelector("#source-plan-blocker").textContent, /required source.*256.*required.gd/);
+  assert.equal(document.querySelector("#source-plan-confirm").disabled, true);
+  document.querySelector("#source-plan-confirm").click(); await tick();
+  assert.equal(calls.some(c => c.method === "scope.confirm"), false);
+});
+
 test("cloud merge preparation never starts upload or overwrites local files", async t => {
   const { document, calls } = await setup(t, { phase: "ready", head: "a".repeat(40), binding: { gameId: "game", title: "Cloud garden" } }, 0, mergeStatus);
   const prepare = document.querySelector("#merge");
@@ -470,6 +532,10 @@ async function setup(t, overrides = {}, inspectFailures = 0, respond = () => und
     if (method === "status") return { ok: true, value: { server: state.server, connected: true, sourcePush: true, playableUpload: true, accountId: "owner" } };
     if (method === "project.excludedStats") return { ok: true, value: { excludedFiles: 7, bytes: 1024, truncated: false } };
     if (method === "project.configure") Object.assign(state, { configured: true, title: params.title, presentation: params.presentation });
+    if (method === "scope.confirm" && params.sourcePlanRevision) {
+      if (state.sourcePlan) state.sourcePlan.confirmed = true;
+      return {ok:true,value:{state:structuredClone(state),confirmed:true}};
+    }
     if (method === "task.start") return { ok: true, value: { started: true } };
     if (method === "conflict.read") return { ok: true, value: { local: "<img src=x onerror=alert(1)>", cloud: "cloud", merged: "edit here" } };
     if (method === "conflict.resolve") state.conflicts = [];

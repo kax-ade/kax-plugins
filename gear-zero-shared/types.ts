@@ -1,3 +1,4 @@
+export type SourcePlan = { taken: { path: string; bytes: number }[]; heldBack: { path: string; bytes: number }[]; bytes: number; carried: { path: string; bytes: number }[]; recipeBytes?: number | null; over?: { limit: string; allowed: number; files: number; bytes: number; largest: { path: string; bytes: number }[] } | null };
 export type Build = { kind: "godot" | "static" | "npm" | "pnpm"; outputDir: string };
 export type CloudGame = { gameId: string; title: string; engine: string; updatedAt: string; busy: boolean; hasSource: boolean };
 export type FileProgress = { completedFiles: number; totalFiles: number; completedBytes: number; totalBytes: number };
@@ -13,6 +14,7 @@ export type LocalSyncResult = { operationId: string; action: "pull" | "download"
   changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type CloudMergeReview = { operationId: string; revision: string; base: string; head: string; phase: string; changes: { added: string[]; modified: string[]; deleted: string[] } };
 export type State = {
+  sourcePlan?: { revision: string; confirmed: boolean; plan: SourcePlan } | null;
   cloudMerge?: CloudMergeReview | null;
   content?: { language: string; supportedLanguages: string[]; englishEntry: string } | null;
   cover?: { mode: string; language?: string | null }; publication?: Publication | null; publicationChoices?: boolean;
@@ -38,4 +40,4 @@ export type State = {
   recoveryRequired?: boolean;
   scope?: { revision: string; rules: { files: Record<string, string> }; local: { files: Record<string, string> }; cloud: { files: Record<string, string> }; conflict: boolean; ruleConflicts: string[]; confirmed: boolean; excludedPaths: string[]; addedPaths: string[] } | null;
 };
-export type Reply = { emptyDirectoryDownload?: boolean; uploadBlocker?: { code: string; message: string } | null; localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; workspaceName?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; excludedFiles?: number; active?: boolean; taskId?: string; [key: string]: unknown };
+export type Reply = { sourcePlan?: SourcePlan; emptyDirectoryDownload?: boolean; uploadBlocker?: { code: string; message: string } | null; localizedTitles?: Record<string, string>; items?: CloudGame[]; server?: string; accountId?: string; path?: string; workspaceName?: string; directories?: string[]; truncated?: boolean; state?: State; files?: { path: string; size: number }[]; excludedFiles?: number; active?: boolean; taskId?: string; [key: string]: unknown };

@@ -1,5 +1,20 @@
 // Source strings are the Chinese catalog; only product copy is translated.
 export const en: Readonly<Record<string, string>> = {
+  "源码上传计划已变化，请重新检查。": "The source upload plan changed. Review it again.",
+  "源码上传计划": "Source upload plan",
+  "仅可舍弃的参考资料会为满足上传限制而留在本机。必要源码、笔记、关键帧、截图和云端已有路径始终保留在清单中。本地文件不会删除。": "Only expendable references may stay on this machine to fit upload limits. Required source, notes, keyframes, screenshots and cloud-held paths stay included. Local files are preserved.",
+  "包含的源码": "Included source",
+  "留在本机": "Kept on this machine",
+  "确认包含与留在本机的文件后继续": "Confirm included and held-back source, then continue",
+  "检查源码上传计划": "Review source upload plan",
+  "当前仅检查路径与大小；确认上传计划前不计算内容改动。": "Only paths and sizes are checked; content changes are not counted before reviewing the upload plan.",
+  "包含 {0} 个文件 · {1}；留在本机 {2} 个文件 · {3}。": "{0} included files · {1}; {2} held-back files · {3}.",
+  "保留的云端源码：{0} 个文件 · {1}。新增构建配置文件：{2}。上传会替换云端源码；构建设置不新增源码文件。": "Carried cloud source: {0} files · {1}. Added recipe: {2}. Upload replaces the cloud source tree; build settings add no source file.",
+  "上传受阻：必要源码超过{0}限制（上限 {1}）。{2} 个文件 · {3}。最大的文件：{4}。请调整项目或明确排除规则，取消后重新检查。": "Upload blocked: required source exceeds the {0} limit ({1} allowed). {2} files · {3}. Largest: {4}. Change the project or explicit exclusions, then cancel and review again.",
+  "单文件大小": "file size",
+  "总大小": "total size",
+  "文件数": "file count",
+
   "合并云端修改（先检查）": "Merge cloud changes (review first)",
   "确认应用合并": "Confirm local merge",
   "确认撤销合并": "Confirm undo merge",
