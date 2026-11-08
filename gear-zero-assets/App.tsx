@@ -340,7 +340,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     </header>
     <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">{enabled ? "Library access" : "Account access"}</span></div>
     {account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Coins key={`${generation.current}:${account.accountId}`} request={request} revision={walletRevision} /> : null}
-    {hasSession && account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Generation key={`${generation.current}:${account.accountId}`} request={request} onChange={()=>setWalletRevision(value=>value+1)} /> : null}
+    {(hasProject || hasSession) && account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Generation key={`${generation.current}:${account.accountId}`} hasSession={hasSession} request={request} onChange={()=>setWalletRevision(value=>value+1)} /> : null}
     {login ? <div className="banner" role="status">Enter this code on the Gear Zero page that opened: <strong>{login.code}</strong>. You will connect automatically after authorization.<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Cancel connection</button></div> : null}
     {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Retry connection</button><button onClick={() => setError("")}>Dismiss</button></div> : null}
     {notice ? <div className="banner" role="status">{notice}</div> : null}
