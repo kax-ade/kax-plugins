@@ -86,6 +86,20 @@ into retained trash (32 files/64 MiB), and restore refuses occupied paths/change
 interrupted parts remain for outside inspection. No automatic binding or recursive cleanup occurs.
 The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
 
-## Matching-rig model actions
+## Offline and imported model actions
 
-The existing 3D Asset Studio can inspect a self-contained GLB and a local action GLB, review both joint lists and an explicit joint map, and transfer selected linear/step TRS clips when rest transforms and hierarchy match. The Game Design service retains a new hash-named model, CAS-updates one exact non-Final thing, and records prepared/applied/rolled-back receipts. Rollback preserves both files; an interrupted rollback can reconcile its receipt explicitly. No rig creation, generic rest-pose retargeting, licensed motion collection or pose tuning is included. The core integration owns host confirmation and the shipped service-file list.
+3D Asset Studio uses the Game Design file service to search 252 bundled Quaternius CC0 motions,
+review conservative humanoid mappings and preview real GLB bytes without project writes. Explicit
+application retains a hash-named model and either keeps it separate or CAS-updates one exact
+non-Final thing. Existing clips, geometry, materials, inverse binds and originals stay intact.
+Library retargeting uses anatomical limb/palm geometry, including complete finger chains. Partial
+hands remain unanimated. A local GLB can use exact-rest copy or bounded sampled world-rest transfer,
+with explicit mapping and root-motion scale. Rollback restores only a verified thing binding;
+separate assets have none. Prepared receipts never replay automatically.
+
+The agent tools `inspect_game_model`, `search_model_actions` and `apply_model_actions` use the same
+exact game/model/catalogue fingerprints and trusted daemon write authority. Review mappings and
+fresh versions before a write. These operations make no network or inference call. Rig creation,
+pose editing, motion thumbnail cards and FBX conversion are separate. Runtime integration needs
+verification in the game's own engine. See `motions/README.md` for license/data provenance and
+reproduction. Core integration owns host confirmation, preview rendering and packaged service files.

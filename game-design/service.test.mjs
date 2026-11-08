@@ -20,3 +20,17 @@ test('actual model service IPC transfers a clip and binds the exact thing only w
  const refused=await call({op:'model.apply',workspace:root,can_write:false,body:{params}});assert.match(refused.err.message,/read-only/);
  const result=await call({op:'model.apply',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');const after=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:result.ok.value.path}}})).ok.value;assert.equal(after.clips[0].name,'Wave');assert.equal(after.things[0].file,result.ok.value.path);
 });
+
+test('actual offline library IPC previews skinned bytes read-only, applies exact thing and rolls back',async t=>{
+ const {fixtureHumanoid}=await import('./model-test-fixture.mjs'),{createHash}=await import('node:crypto'),{parseModel}=await import('./model-glb.mjs');
+ const root=fixture(t),call=child(t);mkdirSync(join(root,'assets'));mkdirSync(join(root,'data'));const original=await fixtureHumanoid();writeFileSync(join(root,'assets/hero.glb'),original);const things=JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]});writeFileSync(join(root,'data/things.json'),things);
+ const read=(await call({op:'model.read',workspace:root,body:{params:{path:'assets/hero.glb'}}})).ok.value;
+ const query={path:read.path,expectedGameId:read.gameId,expectedVersion:read.version,query:'walk'};
+ const library=(await call({op:'model.library',workspace:root,can_write:false,body:{params:query}})).ok.value;assert.equal(library.total,252);assert.equal(library.bones.length,52);assert.equal(Object.keys(library.suggestedMapping).length,52);assert.ok(library.actions.length>1);
+ const params={...query,mode:'library',expectedThingsVersion:read.thingsVersion,expectedLibraryVersion:library.version,actions:[library.actions[0].id],mapping:library.suggestedMapping,rootMotionScale:library.suggestedRootMotionScale,thing:'hero'};
+ const preview=(await call({op:'model.preview',workspace:root,can_write:false,body:{params}})).ok.value,bytes=Buffer.from(preview.base64,'base64');assert.equal(bytes.length,preview.size);assert.equal(createHash('sha256').update(bytes).digest('hex'),preview.sha256);assert.equal(parseModel(bytes).document.animations[0].channels.length,53);assert.deepEqual(readFileSync(join(root,'assets/hero.glb')),original);assert.equal(readFileSync(join(root,'data/things.json'),'utf8'),things);
+ assert.match((await call({op:'model.apply',workspace:root,can_write:false,body:{params:{...params,can_write:true}}})).err.message,/read-only/);
+ assert.match((await call({op:'model.preview',workspace:root,body:{params:{...params,path:'assets/../../outside.glb'}}})).err.message,/path|escape|relative|symlink/i);
+ const applied=(await call({op:'model.apply',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,applied.path)),bytes);const after=(await call({op:'model.read',workspace:root,body:{params:{path:applied.path}}})).ok.value;
+ const rolled=await call({op:'model.rollback',workspace:root,can_write:true,body:{params:{expectedGameId:read.gameId,id:applied.id,expectedThingsVersion:after.thingsVersion}}});assert.equal(rolled.ok.value.path,read.path);assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,read.path);
+});
