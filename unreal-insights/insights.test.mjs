@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startRun } from "../unreal-shared/runs.mjs";
@@ -49,7 +49,7 @@ test("compare: the one per-frame regression, with one-off costs kept apart", asy
 let fx;
 before(async () => {
   fx = await makeFixture({ editorBuilt: true });
-  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling"), { recursive: true });
+  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre"), { recursive: true });
   for (const w of [2000, 20000]) await writeFile(join(fx.workspace, "Game", "Saved", "Profiling", `work${w}.utrace`), `fake trace ${w}`);
 });
 after(async () => { await fx.cleanup(); });
@@ -130,6 +130,30 @@ test("capture_trace: -game with -trace and -benchmarkseconds, into Saved/Profili
     await assert.rejects(call("trace.capture", bad), (e) => e.code === "INVALID_PARAMS", JSON.stringify(bad));
   }
   await assert.rejects(call("trace.capture", {}, { canWrite: false }), (e) => e.code === "FORBIDDEN");
+});
+
+test("capture_trace: a name whose trace file already exists is refused, not reported as a capture", async () => {
+  // The engine does not overwrite a trace: it logs that the file exists, fails to connect, and runs
+  // to the end with exit 0. A run started here would be green and hold the old trace.
+  await writeFile(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre", "taken.utrace"), "an older trace");
+  await assert.rejects(call("trace.capture", { name: "taken", seconds: 5 }),
+    (e) => e.code === "TRACE_EXISTS" && /taken\.utrace/.test(e.message) && /another name/.test(e.message));
+  // A directory in the way is refused the same way -- the engine cannot write there either.
+  await mkdir(join(fx.workspace, "Game", "Saved", "Profiling", "Cadre", "folder.utrace"), { recursive: true });
+  await assert.rejects(call("trace.capture", { name: "folder", seconds: 5 }), (e) => e.code === "TRACE_EXISTS" && /a folder/.test(e.message));
+});
+
+test("capture_trace: a dangling link at the trace path is refused, not followed", async (t) => {
+  // existsSync calls a dangling link absent; the engine would then write through it.
+  const link = join(fx.workspace, "Game", "Saved", "Profiling", "Cadre", "dangling.utrace");
+  const target = join(fx.workspace, "..", "nowhere-cadre-test.utrace");
+  try { await symlink(target, link, "file"); } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    // A file symlink needs a privilege on Windows; a junction does not, and is a link all the same.
+    if (process.platform !== "win32") return t.skip("creating a symlink needs a privilege this account lacks");
+    await symlink(target, link, "junction");
+  }
+  await assert.rejects(call("trace.capture", { name: "dangling", seconds: 5 }), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
 });
 
 test("an analysis is of one frame timer, and a comparison needs frames on both sides", async () => {

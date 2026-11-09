@@ -1,6 +1,6 @@
 {
   "name": "@cadre/asset-studio-plugin",
-  "version": "0.5.7",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "exports": {
