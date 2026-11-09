@@ -2,7 +2,7 @@ import { BlenderPrograms } from "./blender-programs.js";
 type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean; chatId?: string | null };
 type SaveRow = {editor:BlenderEditor;available:boolean;save:{id:string;revision:number;version:string;at:number;status:string;resultId?:string;closedResultStatus?:string}};
 type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
-type BlenderReceipt = { bindingActive?: boolean; id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
+type BlenderReceipt = { bindingActive?: boolean; id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; thumbnailSize?: number; thumbnailSha256?: string; report: unknown; importedPath?: string; importedIntegrity?: string };
 type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
 type Bone = { index: number; name: string };
 type Info = {
@@ -162,6 +162,20 @@ export class ModelActions {
     const element = document.createElement(tag);
     if (text !== undefined) element.textContent = text;
     return element;
+  }
+  private async thumbnail(id: string): Promise<string> {
+    let offset = 0, size = 0, digest = "", data = "";
+    for (let pages = 0; pages < 32; pages++) {
+      const page = unwrap<{offset:number;size:number;sha256:string;base64:string;next:number|null}>(await this.bridge.call("blender.thumbnail", { id, offset }));
+      if (page.offset !== offset || !Number.isSafeInteger(page.size) || page.size < 1 || page.size > 512 * 1024 || !/^[a-f0-9]{64}$/.test(page.sha256)) throw new Error("Invalid retained Blender thumbnail.");
+      if (!size) { size = page.size; digest = page.sha256; }
+      if (page.size !== size || page.sha256 !== digest || page.base64.length > 32768) throw new Error("Retained Blender thumbnail changed.");
+      data += page.base64;
+      if (page.next === null) return `data:image/png;base64,${data}`;
+      if (page.next <= offset || page.next % 24576 !== 0) throw new Error("Invalid thumbnail continuation.");
+      offset = page.next;
+    }
+    throw new Error("Retained Blender thumbnail exceeds its page limit.");
   }
   private async readSaveRows(gameId?:string):Promise<{rows:SaveRow[];older:number}>{
     const rows:SaveRow[]=[],ids=new Set<string>();let generation:string|undefined;
@@ -359,6 +373,10 @@ export class ModelActions {
     for (const receipt of this.blenderHistory) {
       const row = this.el("article"); row.setAttribute("aria-label", `Retained Blender ${receipt.id}`);
       row.append(this.el("p", `${receipt.status} · ${receipt.options.operation} · ${receipt.sourcePath}`), this.el("small", `Created ${new Date(receipt.createdAt * 1000).toLocaleString()} · output retained until ${new Date(receipt.expiresAt * 1000).toLocaleString()}`), this.el("p", `SHA-256: ${receipt.sha256 || "No published output"}`), this.el("pre", JSON.stringify(receipt.report, null, 2)));
+      if (receipt.status === "ready" && (receipt as BlenderReceipt & { thumbnailSize?: number }).thumbnailSize) row.append(this.button("Load retained thumbnail", async ticket => {
+        try { const src = await this.thumbnail(receipt.id); if (this.active(ticket)) { const image = document.createElement("img"); image.src = src; image.alt = "Retained Blender thumbnail"; image.width = 256; image.height = 256; row.prepend(image); } }
+        catch (error) { if (this.active(ticket)) this.notice = error instanceof Error ? error.message : "Thumbnail unavailable."; }
+      }));
       if (receipt.gameId === info.gameId && (receipt.status === "ready" || receipt.status === "import-uncertain")) row.append(this.button(receipt.status === "import-uncertain" ? "Reconcile uncertain import and restore (may duplicate)" : "Restore retained Blender result for review", async ticket => {
         if (this.blenderImportId || this.blenderResult) throw new Error("Finish or discard the current reviewed result before restoring another.");
         this.busy = true; this.render();
