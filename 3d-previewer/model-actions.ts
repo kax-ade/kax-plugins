@@ -1,7 +1,8 @@
 import { BlenderPrograms } from "./blender-programs.js";
-type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean };
+type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean; chatId?: string | null };
+type SaveRow = {editor:BlenderEditor;available:boolean;save:{id:string;revision:number;version:string;at:number;status:string;resultId?:string;closedResultStatus?:string}};
 type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
-type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
+type BlenderReceipt = { bindingActive?: boolean; id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
 type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
 type Bone = { index: number; name: string };
 type Info = {
@@ -23,6 +24,7 @@ export class ModelActions {
   readonly host = document.createElement("section");
   readonly recoveryHost = document.createElement("section");
   private recoveryRows: BlenderEditor[]=[];
+  private recoverySaves:SaveRow[]=[];
   private recoveryBusy=false;
   private recoveryNotice="";
   private ticket = 0;
@@ -50,6 +52,9 @@ export class ModelActions {
   private blenderTurn = 0;
   private blenderHistory: BlenderReceipt[] = [];
   private blenderEditors: BlenderEditor[] = [];
+  private saveRows:SaveRow[]=[];
+  private olderSaves=0;
+  private saveReviewInspection = new Map<string,string>();
   private editorStorage: {id:string;status:string}[]=[];
   private editorTimer?: ReturnType<typeof setInterval>;
   private editorCards?: HTMLElement;
@@ -72,8 +77,9 @@ export class ModelActions {
       if(this.recoveryBusy||this.busy||this.programs.busy||!this.programs.ready||this.disposed)return;this.recoveryBusy=true;this.recoveryNotice="";this.renderRecovery();
       void run().catch(error=>{if(!this.disposed)this.recoveryNotice=error instanceof Error?error.message:"Retained editor recovery failed.";}).finally(()=>{this.recoveryBusy=false;this.renderRecovery();});
     });return button;};
-    details.append(action("Find retained Blender editors",async()=>{const result=unwrap<{editors:BlenderEditor[]}>(await this.bridge.call("blender.editor.history",{}));if(!this.disposed){this.recoveryRows=result.editors;this.recoveryNotice=result.editors.length?"Choose an editor to reopen. Resolve original-source conflicts before exporting.":"No retained editors in this workspace.";}}));
+    details.append(action("Find retained Blender editors",async()=>{const result=unwrap<{editors:BlenderEditor[]}>(await this.bridge.call("blender.editor.history",{}));if(this.disposed)return;const saves=await this.readSaveRows();if(!this.disposed){this.recoveryRows=result.editors;this.recoverySaves=saves.rows;this.recoveryNotice=result.editors.length?"Choose an editor to reopen. Resolve original-source conflicts before exporting.":"No retained editors in this workspace.";}}));
     for(const editor of this.recoveryRows){const card=this.el("article");card.append(this.el("p",`${editor.gameId} · ${editor.thing} · saved revision ${editor.revision}`),this.el("code",editor.sourcePath));if(editor.available)card.append(action("Reopen retained Blender editor",async()=>{unwrap(await this.bridge.call("blender.editor.reopen",{id:editor.id,expectedGameId:editor.gameId,executable:this.blenderExecutable}));if(!this.disposed)this.recoveryNotice="Retained Blender editor reopened. Game assets were kept.";}));details.append(card);}
+    for(const row of this.recoverySaves){const card=this.el("article");card.setAttribute("aria-label",`Retained save observation ${row.save.revision}`);card.append(this.el("p",`${row.editor.gameId} · ${row.editor.thing} · save ${row.save.revision} · ${row.save.status}`),this.el("code",row.editor.sourcePath),this.el("small",`Observed ${row.save.version}; current retained revision ${row.editor.revision}: ${row.editor.savedVersion}`));if(row.editor.chatId===null)card.append(action("Bind recovered save cards to this exact chat",async()=>{unwrap(await this.bridge.call("blender.editor.bindChat",{id:row.editor.id,expectedGameId:row.editor.gameId}));const saves=await this.readSaveRows();if(!this.disposed){this.recoverySaves=saves.rows;this.recoveryNotice="Save evidence bound to the initiating chat. Game-source conflicts still require review.";}}));details.append(card);}
     if(this.recoveryNotice){const notice=this.el("p",this.recoveryNotice);notice.setAttribute("role","status");details.append(notice);}host.append(details);this.syncProgramControls();
   }
   private syncProgramControls() {
@@ -93,7 +99,7 @@ export class ModelActions {
     if (!this.programs.ready) await this.programs.initialized;
     if (this.disposed || ticket !== this.ticket) return;
     if (this.editorTimer) clearInterval(this.editorTimer);
-    this.editorTimer = undefined; this.blenderEditors = []; this.editorStorage=[];
+    this.editorTimer = undefined; this.blenderEditors = []; this.saveRows=[]; this.olderSaves=0; this.editorStorage=[];
     this.path = path;
     this.info = undefined;
     if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; }
@@ -105,7 +111,7 @@ export class ModelActions {
     this.render();
     if (!this.host.hidden && !this.disposed) { await this.load(undefined, ticket); if (this.info && this.active(ticket)) { void this.refreshEditors(); this.editorTimer=setInterval(()=>{if (!this.busy) void this.refreshEditors();},2500); (this.editorTimer as unknown as {unref?:()=>void}).unref?.(); } }
   }
-  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
+  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[];this.saveRows=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
   dispose() { this.disposed = true; this.programs.dispose(); this.deactivate(); this.host.remove(); this.recoveryHost.remove(); }
   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
   private async load(source?: string, ticket = ++this.ticket) {
@@ -157,6 +163,19 @@ export class ModelActions {
     if (text !== undefined) element.textContent = text;
     return element;
   }
+  private async readSaveRows(gameId?:string):Promise<{rows:SaveRow[];older:number}>{
+    const rows:SaveRow[]=[],ids=new Set<string>();let generation:string|undefined;
+    for(let offset=0,pages=0;pages<513;pages++){
+      const page=unwrap<{generation:string;offset:number;rows:SaveRow[];next:number|null;total:number;older:number}>(await this.bridge.call("blender.editor.saves",{...(gameId?{expectedGameId:gameId}:{}),includeUnbound:true,offset,...(generation?{generation}:{})}));
+      if(!Array.isArray(page.rows))return {rows:[],older:0}; // Older hosts expose retained-editor history only.
+      if(page.offset!==offset||page.rows.length>8||page.total>4096||(generation&&generation!==page.generation))throw new Error("Save evidence changed while paging; refresh all cards.");
+      generation=page.generation;const older=page.older;
+      for(const row of page.rows){if(ids.has(row.save.id)||gameId&&row.editor.gameId!==gameId)throw new Error("Invalid Blender save identity.");ids.add(row.save.id);rows.push(row);}
+      if(page.next===null){if(rows.length!==page.total)throw new Error("Incomplete Blender save evidence.");return {rows,older};}
+      if(page.next!==rows.length||page.next<=offset)throw new Error("Invalid Blender save continuation.");offset=page.next;
+    }
+    throw new Error("Blender save evidence exceeds its page limit.");
+  }
   private async refreshEditors(ticket=this.ticket, explicit=false): Promise<void> {
     const gameId=this.info?.gameId; if (!gameId || this.busy) return;
     if (this.editorRead?.ticket===ticket) return this.editorRead.pending;
@@ -164,8 +183,11 @@ export class ModelActions {
     read.pending=(async()=>{
       try {
         const result=unwrap<{ editors: BlenderEditor[] }>(await this.bridge.call("blender.editor.history",{expectedGameId:gameId}));
-        if (Array.isArray(result.editors) && this.active(ticket) && !this.busy && this.info?.gameId===gameId && JSON.stringify(result.editors)!==JSON.stringify(this.blenderEditors)) {
-          this.blenderEditors=result.editors;
+        if (!this.active(ticket) || this.busy || this.info?.gameId!==gameId || !Array.isArray(result.editors)) return;
+        const {rows,older}=await this.readSaveRows(gameId);
+        if (Array.isArray(result.editors) && this.active(ticket) && !this.busy && this.info?.gameId===gameId
+          && (JSON.stringify(result.editors)!==JSON.stringify(this.blenderEditors)||JSON.stringify(rows)!==JSON.stringify(this.saveRows)||older!==this.olderSaves)) {
+          this.blenderEditors=result.editors;this.saveRows=rows;this.olderSaves=older;
           if (this.editorCards) { this.editorCards.replaceChildren(); this.renderEditorCards(this.editorCards,this.info); }
         }
       } catch(error) { if(explicit) throw error; }
@@ -175,7 +197,7 @@ export class ModelActions {
     return read.pending;
   }
   private renderEditors(section: HTMLElement, info: Info) {
-    section.append(this.el("h4","Edit in Blender’s own window"),this.el("small","Retained editing files stay outside the game. Saving records a card; exporting and putting back require separate confirmations. Close Blender before forgetting a private editor."));
+    section.append(this.el("h4","Edit in Blender’s own window"),this.el("small","Retained editing files stay outside the game. Saving records a card; exporting and putting back require separate confirmations. Close Blender before forgetting a private editor. Forgetting deletes its editing file and local save/chat cards; separate export/import receipts remain."));
     const select=this.el("select"); select.setAttribute("aria-label","Game thing for Blender editing");
     for (const row of info.things.filter(row=>row.file===info.path && !row.final)) { const option=this.el("option",row.name);option.value=row.id;select.append(option); }
     select.value=this.thing;select.disabled=this.busy;select.addEventListener("change",()=>{this.thing=select.value;});section.append(select);
@@ -199,6 +221,36 @@ export class ModelActions {
     this.editorCards=this.el("div");section.append(this.editorCards);this.renderEditorCards(this.editorCards,info);
   }
   private renderEditorCards(section:HTMLElement, info:Info) {
+    if(this.saveRows.length){
+      const events=this.el("details");events.open=true;events.setAttribute("aria-label","Durable Blender save observations");
+      events.append(this.el("summary",`${this.saveRows.length} retained Blender save observations${this.olderSaves?` · ${this.olderSaves} older no longer retained`:""}`),this.el("small","Each card records an observed save, not archived .blend bytes. Review exports the current retained document. Chat-bound cards stay with their original chat; project-only cards require an explicit chat binding."));
+      for(const row of this.saveRows){
+        const {editor,save}=row;const card=this.el("article");card.setAttribute("aria-label",`Blender save observation ${save.revision}`);
+        card.append(this.el("p",`${editor.thing} · observed save ${save.revision} · ${new Date(save.at*1000).toLocaleString()} · ${save.status==="completed"?`review closed (${save.closedResultStatus})`:save.status}`),this.el("code",editor.sourcePath),this.el("small",`Observed ${save.version}; current retained revision ${editor.revision}: ${editor.savedVersion}`));
+        const params={id:editor.id,saveId:save.id,expectedGameId:editor.gameId};
+        if(editor.chatId===null)card.append(this.el("p","Project-only save evidence; no chat selected."),this.button("Bind save cards to this exact chat",async ticket=>{
+          this.busy=true;this.render();try{unwrap(await this.bridge.call("blender.editor.bindChat",{id:editor.id,expectedGameId:editor.gameId}));if(this.active(ticket))this.notice="Save evidence bound to the initiating chat. Reopening elsewhere cannot retarget it.";}finally{if(this.active(ticket)){this.busy=false;await this.refreshEditors(ticket,true);this.render();}}
+        }));
+        if(save.status==="waiting"){
+          card.append(this.button("Not now for this save",async ticket=>{this.busy=true;this.render();try{unwrap(await this.bridge.call("blender.editor.dismissSave",params));}finally{if(this.active(ticket)){this.busy=false;await this.refreshEditors(ticket,true);this.render();}}}));
+          if(row.available&&editor.sourcePath===info.path&&editor.sourceVersion===info.version&&info.things.some(thing=>thing.id===editor.thing&&thing.file===info.path&&!thing.final))card.append(this.button(`Review current document for save ${save.revision}`,async ticket=>{
+            if(this.blenderResult||this.blenderImportId)throw new Error("Inspect or discard the previous result first.");
+            this.busy=true;this.blenderRunning=true;this.render();try{const result=unwrap<{id:string;size:number;report:unknown;sourceVersion:string;sha256:string}>(await this.bridge.call("blender.editor.export",{...params,path:editor.sourcePath,expectedVersion:editor.sourceVersion,expectedSavedVersion:editor.savedVersion,thing:editor.thing,executable:this.blenderExecutable}));if(this.active(ticket)){this.blenderResult={...result,gameId:editor.gameId};this.notice="Current document exported for this observed save. Inspect its report before a separate Put back.";}}finally{if(this.active(ticket)){this.busy=false;this.blenderRunning=false;await this.refreshEditors(ticket,true);this.render();}}
+          }));
+        }
+        if(save.resultId){
+          card.append(this.el("p",`Correlated export ${save.resultId}. Inspect retained Blender result history for import and game-binding recovery.`));
+          if(["reviewing","reviewed"].includes(save.status))card.append(this.button("Inspect this save export receipt",async ticket=>{
+            const history=unwrap<{receipts:BlenderReceipt[]}>(await this.bridge.call("blender.history",{}));if(this.active(ticket)){this.blenderHistory=history.receipts;this.saveReviewInspection.set(save.id,JSON.stringify(history.receipts.find(receipt=>receipt.id===save.resultId)??null));this.notice=history.receipts.some(receipt=>receipt.id===save.resultId)?`Inspect export ${save.resultId}, imported paths and game history before closing its review. Closing does not assert game binding succeeded.`:`Receipt ${save.resultId} is missing. Inspect existing imported assets and game history before explicitly closing this save review; nothing will be replayed.`;this.render();}
+          }),this.button("Close inspected save review",async ticket=>{
+            if(!this.saveReviewInspection.has(save.id))throw new Error("Inspect this exact save export receipt first, including a missing receipt or uncertain game binding.");
+            this.busy=true;this.render();try{const history=unwrap<{receipts:(BlenderReceipt & {inspection?:string})[]}>(await this.bridge.call("blender.history",{}));if(!this.active(ticket))return;const receipt=history.receipts.find(receipt=>receipt.id===save.resultId);if(receipt?.bindingActive)throw new Error("Wait for the active game binding acknowledgement; if it was lost, restart the daemon and inspect recovery.");if(this.saveReviewInspection.get(save.id)!==JSON.stringify(receipt??null))throw new Error("The receipt changed. Inspect its current outcome before closing.");unwrap(await this.bridge.call("blender.editor.closeSave",{...params,resultId:save.resultId,expectedResultStatus:receipt?.status??"missing-receipt",expectedInspection:receipt?.inspection??"missing-receipt"}));this.saveReviewInspection.delete(save.id);}finally{if(this.active(ticket)){this.busy=false;await this.refreshEditors(ticket,true);this.render();}}
+          }));
+        }
+        events.append(card);
+      }
+      section.append(events);
+    }
     for (const editor of this.blenderEditors.filter(row=>row.gameId===info.gameId)) {
       const card=this.el("article");card.className="blender-editor-card";card.setAttribute("aria-label",`Blender saved editor ${editor.thing}`);
       card.append(this.el("p",`${editor.thing} · ${editor.revision ? `Blender saved revision ${editor.revision}` : "Retained editor created; no later save observed"}`),this.el("code",editor.sourcePath),this.el("small",`Saved digest ${editor.savedVersion} · watch until ${new Date(editor.watchUntil*1000).toLocaleString()}`));
@@ -217,7 +269,7 @@ export class ModelActions {
         finally {if(this.active(ticket)){this.busy=false;this.blenderRunning=false;this.render();}}
       }));
       card.append(this.button("Forget private Blender editor",async ticket=>{
-        this.busy=true;this.render();try {unwrap(await this.bridge.call("blender.editor.forget",{id:editor.id,expectedGameId:editor.gameId}));if(this.active(ticket)){this.blenderEditors=this.blenderEditors.filter(row=>row.id!==editor.id);this.notice="Private editing file forgotten. Game models and imported versions were kept.";}}finally{if(this.active(ticket)){this.busy=false;this.render();}}
+        this.busy=true;this.render();try {unwrap(await this.bridge.call("blender.editor.forget",{id:editor.id,expectedGameId:editor.gameId}));if(this.active(ticket)){this.blenderEditors=this.blenderEditors.filter(row=>row.id!==editor.id);this.saveRows=this.saveRows.filter(row=>row.editor.id!==editor.id);this.notice="Private editing file and local save/chat cards forgotten. Separate export/import receipts and game models were kept.";}}finally{if(this.active(ticket)){this.busy=false;this.render();}}
       }));section.append(card);
     }
   }
