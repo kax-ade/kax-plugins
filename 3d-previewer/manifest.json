@@ -1,7 +1,7 @@
 {
   "id": "cadre.3d-previewer",
   "name": "3D Asset Studio",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "engines": {
     "cadre": ">=0.2.0"
   },
