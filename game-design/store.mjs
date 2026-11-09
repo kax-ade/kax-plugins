@@ -95,7 +95,7 @@ export class DesignStore {
   }
   replace(root,before,bytes){
     if(before.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
-    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:512*1024;
+    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:before.path.startsWith('assets/imported/')?4*1024*1024:512*1024;
     if(bytes.length>limit)fail('The saved file exceeds its size limit.');
     const path=this.path(root,before.path),temp=join(dirname(path),`.cadre-design-${randomUUID()}.tmp`);let fd;
     try{

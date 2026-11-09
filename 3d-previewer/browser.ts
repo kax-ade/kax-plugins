@@ -188,7 +188,9 @@ class Viewer {
     this.refresh = document.createElement("button");
     this.refresh.type = "button";
     this.refresh.addEventListener("click", () => { void (this.sceneBrowser.host.hidden ? this.reload() : this.sceneBrowser.reload()); });
-    head.append(this.title, this.refresh);
+    const catalogue = document.createElement("button"); catalogue.type = "button"; catalogue.textContent = "Game Assets";
+    catalogue.addEventListener("click", () => { void this.bridge.call("host.catalogue.open", {target:"catalogue"}).catch(error => { this.note.hidden = false; this.note.textContent = error instanceof Error ? error.message : "Game Assets could not open."; }); });
+    head.append(this.title, this.refresh, catalogue);
     this.list = document.createElement("ul");
     this.list.className = "pbr-list";
     this.list.setAttribute("role", "listbox");
