@@ -68,6 +68,21 @@
             "required": ["projectId"],
             "additionalProperties": false
           }
+        },
+        {
+          "name": "read_values",
+          "method": "values.read",
+          "access": "read",
+          "title": "Read Godot tuning values",
+          "description": "Read bounded, primitive tuning metadata from data/values.json or public/data/values.json in a Godot project. This does not execute project code or modify files.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from list_projects." }
+            },
+            "required": ["projectId"],
+            "additionalProperties": false
+          }
         }
       ]
     }
