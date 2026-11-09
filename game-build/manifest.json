@@ -1,14 +1,15 @@
 {
   "id": "cadre.game-build",
   "name": "Game Build",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "engines": {
     "cadre": ">=0.2.0"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "downloads"
   ],
-  "description": "Prepare game work and run owner-reviewed coordinated builds with retained worktrees and explicit checks.",
+  "description": "Prepare game work, execute owner-reviewed coordinated builds and inspect native progress, command evidence and external build reports.",
   "icon": {
     "glyph": "library",
     "tone": "amber"
@@ -63,6 +64,26 @@
           "access": "read",
           "title": "Read coordinated build",
           "description": "Local owner only. Explicit owner acceptance freezes provider/model, original time ceiling, worker limit, checks and landing consent. Completed workers, merged revisions, configured check evidence and landing remain distinct. Never replay an uncertain native input or Git mutation. Gameplay and visual judge scores remain unmeasured.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "report_build",
+          "method": "run.report",
+          "access": "read",
+          "title": "Read observed coordinated build report",
+          "description": "Read joined durable custody, frozen-command checks and recorded landing facts. Observation only; this never authorizes native execution, spending, gameplay/judge scores or preview selection.",
           "inputSchema": {
             "type": "object",
             "properties": {

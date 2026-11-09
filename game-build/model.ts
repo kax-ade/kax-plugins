@@ -11,7 +11,7 @@ export type Run = {
   id: string; created: string; status: "prepared"; project: string; task: string; genre: string; engine: string;
   flow: Entry; skills: Entry[]; lessons: Entry[]; recipes: Entry[]; failure: { check: string; defect: string }; prompt: string;
 };
-export type Library = { version: 1; revision: number; entries: Entry[]; runs: Run[] };
+export type Library = { version: 1; revision: number; entries: Entry[]; runs: Run[]; boards?: BoardReport[] };
 export type PackagedSkill = { pluginId: string; pluginName: string; version: string; name: string; enabled: boolean; available: boolean };
 export const BUILTIN: Entry = { id: "builtin-playable", kind: "flow", title: "Playable change", enabled: true, category: "build",
   body: "Read the project instructions and identify the smallest playable change that serves the request. Make the change in small steps. Run the relevant checks and try the player interaction. Report what changed, what was checked, and any remaining defect.",
@@ -112,6 +112,7 @@ export function importLibrary(library: Library, json: string, newId: () => strin
   if (!Array.isArray(input.entries) || input.entries.length + library.entries.length > MAX_ENTRIES) throw new Error("The imported library has too many items.");
   const imported = input.entries.map(raw => entry(raw, newId()));
   if (input.runs !== undefined && !Array.isArray(input.runs)) throw new Error("Invalid prepared snapshot list.");
+  const runIds = new Map<string, string>();
   const runs = ((input.runs ?? []) as unknown[]).map(raw => {
     const run = record(raw), failure = record(run.failure);
     const instructions = (value: unknown, kind: Kind): Entry[] => {
@@ -122,11 +123,15 @@ export function importLibrary(library: Library, json: string, newId: () => strin
       engine: text(run.engine, 100, "Snapshot engine", true), project: text(run.project, 2000, "Snapshot project"), task: text(run.task, 12_000, "Snapshot task"), genre: text(run.genre, 60, "Snapshot genre", true),
       flow: entry(run.flow, identifier(record(run.flow).id)), skills: instructions(run.skills, "skill"), lessons: instructions(run.lessons, "lesson"), recipes: instructions(run.recipes, "recipe"),
       failure: { check: text(failure.check, 100, "Failed check", true), defect: text(failure.defect, 2000, "Reported defect", true) }, prompt: content(run.prompt, 256_000, "Frozen prompt") };
+    const originalId = identifier(run.id); if (runIds.has(originalId)) throw new Error("Duplicate snapshot identity."); runIds.set(originalId, result.id);
     if (result.flow.kind !== "flow" || !Number.isFinite(Date.parse(result.created)) || new TextEncoder().encode(result.prompt).length > 256_000) throw new Error("Invalid prepared snapshot.");
     return result;
   });
   if (runs.length + library.runs.length > MAX_RUNS) throw new Error("Too many imported prepared snapshots.");
-  library.entries.push(...imported); library.runs.push(...runs);
+  if (input.boards !== undefined && !Array.isArray(input.boards)) throw new Error("Invalid board report list.");
+  const boards = ((input.boards ?? []) as unknown[]).map(raw => { const original = identifier(record(raw).snapshotId), mapped = runIds.get(original); if (!mapped) throw new Error("A board needs its prepared snapshot in the same backup."); return parseBoardReport({ ...record(raw), snapshotId: mapped }, mapped); });
+  if (new Set(boards.map(board => board.snapshotId)).size !== boards.length || boards.length + (library.boards?.length ?? 0) > MAX_BOARDS) throw new Error("Too many or duplicate board reports.");
+  library.entries.push(...imported); library.runs.push(...runs); if (boards.length) (library.boards ??= []).push(...boards);
 }
 const tokens = (value: string) => new Set((value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(word => !new Set(["the", "and", "with", "from", "this", "that", "check", "game", "does", "not", "for", "are", "has", "have", "into", "when", "then", "but", "should"]).has(word)));
 export function recipesForFailure(library: Library, failure: { check?: string; defect?: string; project?: string }): Entry[] {
@@ -161,3 +166,4 @@ export function prepareRun(library: Library, raw: unknown, newId: () => string):
   if (new TextEncoder().encode(run.prompt).length > 256_000) throw new Error("The selected instructions exceed the 256 KiB prepared-prompt limit. Disable unused skills or shorten this flow.");
   library.runs.push(run); return run;
 }
+import { parseBoardReport, MAX_BOARDS, type BoardReport } from "./board.js";
