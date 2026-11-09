@@ -137,6 +137,10 @@
           "access": "write"
         },
         {
+          "name": "model.replace",
+          "access": "write"
+        },
+        {
           "name": "model.rollback",
           "access": "write"
         }

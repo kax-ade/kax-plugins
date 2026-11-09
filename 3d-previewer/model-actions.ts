@@ -41,6 +41,7 @@ export class ModelActions {
   private blenderImportId = "";
   private blenderImportedPath = "";
   private blenderImportedGameId = "";
+  private blenderBindThing = "";
   private blenderStored: BlenderStoredReceipt[] = [];
   private blenderOperation = "simplify";
   private blenderTriangles = 2000;
@@ -83,6 +84,7 @@ export class ModelActions {
     this.notice = "";
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
+    this.blenderBindThing = "";
     this.selected.clear();
     this.host.hidden = !path.endsWith(".glb");
     this.render();
@@ -219,6 +221,19 @@ export class ModelActions {
     }));
     if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
     this.renderEditors(section,info);
+    const bindable = info.things.filter(row => row.file === info.path && !row.final);
+    if (bindable.length) {
+      const label = this.el("label", "Game thing for Blender result");
+      const thing = this.el("select");
+      thing.setAttribute("aria-label", "Game thing for Blender result");
+      for (const row of bindable) thing.append(this.el("option", row.name));
+      if (!bindable.some(row => row.id === this.blenderBindThing)) this.blenderBindThing = bindable[0]!.id;
+      thing.value = this.blenderBindThing;
+      thing.disabled = this.busy;
+      thing.addEventListener("change", () => { this.blenderBindThing = thing.value; });
+      label.append(thing);
+      section.append(label, this.el("small", "Binding is explicit and version-checked. Final things and stale edits are refused; a failed bind keeps the imported asset."));
+    }
     const operation = this.el("select"); operation.setAttribute("aria-label", "Blender mesh operation");
     for (const [id, label] of [["simplify", "Fewer triangles"], ["repair", "Repair mesh"], ["fit", "Height and facing"]]) { const option = this.el("option", label); option.value = id; operation.append(option); }
     operation.value = this.blenderOperation; operation.disabled = this.busy;
@@ -255,6 +270,37 @@ export class ModelActions {
           this.blenderImportedPath=imported.path;this.blenderImportedGameId=result.gameId;
           if(this.active(ticket)){this.notice=imported.bound?"Saved model put back. The previous version remains available for rollback.":`Imported asset kept; game binding needs inspection: ${imported.bindError}`;if(imported.bound)await this.show(imported.path,()=>this.active(ticket));}
         }finally{if(this.blenderImportId===result.id)this.blenderImportId="";if(this.active(ticket)){this.busy=false;this.render();}}
+      }));
+      const bind = bindable.find(row => row.id === this.blenderBindThing);
+      if (bind) section.append(this.button("Import and bind Blender result", async ticket => {
+        if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before binding again.");
+        this.blenderImportId = result.id; this.busy = true; this.render();
+        try {
+          const imported = unwrap<{ path: string; version: string }>(await this.bridge.call("blender.import", { id: result.id, expectedGameId: result.gameId }));
+          this.blenderImportedPath = imported.path;
+          this.blenderImportedGameId = result.gameId;
+          // The native result is consumed by import even when the later CAS bind refuses.
+          // Clear its review card so a stale id cannot be submitted a second time.
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          try {
+            const bound = unwrap<{ path: string; version: string }>(await this.bridge.call("model.replace", {
+              expectedGameId: result.gameId, path: info.path, expectedVersion: info.version,
+              thing: bind.id, expectedThingsVersion: info.thingsVersion, source: imported.path,
+              expectedSourceVersion: imported.version,
+            }));
+            if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+            if (this.active(ticket)) { this.notice = "Blender result bound to the selected game thing. The previous model remains available for rollback."; await this.show(bound.path, () => this.active(ticket)); }
+          } catch (error) {
+            if (this.active(ticket)) this.notice = `Imported asset kept; game binding needs inspection: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        } catch (error) {
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          throw error;
+        } finally {
+          if (this.blenderImportId === result.id) this.blenderImportId = "";
+          if (this.active(ticket)) this.busy = false;
+          if (!this.disposed) this.render();
+        }
       }));
       section.append(this.el("p", `${result.size} bytes · private result, not bound to a game thing`), this.el("pre", JSON.stringify(result.report, null, 2)), this.button("Import Blender result as new asset", async ticket => {
         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before importing again.");
