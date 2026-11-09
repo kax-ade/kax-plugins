@@ -1,4 +1,4 @@
-type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
+type Bridge = { connect?(): Promise<void>; call(method: string, params?: unknown): Promise<unknown> };
 type Program = { executable: string; source: string; version?: string; available?: boolean; changed?: boolean };
 type Discovery = { selected: Program | null; revision: string | null; candidates: Program[] };
 const DEFAULT = "/Applications/Blender.app/Contents/MacOS/Blender";
@@ -50,7 +50,19 @@ export class BlenderPrograms {
     }
     this.host.append(title, notice, this.input, this.find, this.choices, this.remember, this.reset, this.status);
     this.refreshDisabled();
-    this.initialized = this.discover();
+    this.initialized = this.initialize();
+  }
+  private async initialize() {
+    try {
+      if (this.bridge.connect) await this.bridge.connect();
+    } catch (error) {
+      if (!this.disposed) {
+        this.status.textContent = error instanceof Error ? error.message : "Blender choice connection is unavailable.";
+        this.ready = true; this.refreshDisabled(); this.changed();
+      }
+      return;
+    }
+    if (!this.disposed) await this.discover();
   }
   setPath(path: string) {
     if (this.disposed || this.busy) return;
