@@ -7,7 +7,7 @@ const dom = new JSDOM('<body></body>'); globalThis.document = dom.window.documen
 const info={gameId:'game-one',path:'assets/a.glb',version:'a'.repeat(64),bones:[],clips:[],thingsVersion:'t',things:[],history:[]};
 const result={id:'11111111-1111-4111-8111-111111111111',size:100,report:{before:{triangles:2000},after:{triangles:1000}},sourceVersion:info.version};
 const ok=value=>({ok:true,value});
-function setup(call){const calls=[],shown=[];const panel=new ModelActions({async call(method,params){calls.push({method,params});if(method==='model.read')return ok({...info,path:params.path});return call(method,params);}},async path=>{shown.push(path);});document.body.replaceChildren(panel.host);return {panel,calls,shown};}
+function setup(call,modelRead){const calls=[],shown=[];const panel=new ModelActions({async call(method,params){calls.push({method,params});if(method==='model.read')return modelRead?.(params)??ok({...info,path:params.path});return call(method,params);}},async path=>{shown.push(path);});document.body.replaceChildren(panel.host);return {panel,calls,shown};}
 function button(f,text){return [...f.panel.host.querySelectorAll('button')].find(el=>el.textContent===text);}
 async function click(f,text){assert.ok(button(f,text),text);button(f,text).click();await delay(15);}
 test('fixed Blender request freezes inspected identity and explicit numeric parameters',async()=>{const f=setup(async method=>method==='blender.run'?ok(result):ok({}));await f.panel.select(info.path);const triangles=f.panel.host.querySelector('[aria-label="Target triangles"]');triangles.value='1250';triangles.dispatchEvent(new dom.window.Event('input'));await click(f,'Run fixed Blender tool');const request=f.calls.find(c=>c.method==='blender.run').params;assert.equal(request.triangles,1250);assert.equal(request.expectedVersion,info.version);assert.equal(request.path,info.path);assert.match(f.panel.host.textContent,/not bound to a game thing/);assert.match(f.panel.host.textContent,/1000/);assert.equal(f.calls.some(c=>c.method==='blender.import'),false);});
@@ -18,10 +18,20 @@ test('discard retains source selection and makes no asset import',async()=>{cons
 
 test('binding is explicit, version checked, and keeps the imported asset when replacement is refused',async()=>{
  const source={...info,things:[{id:'hero',name:'Hero',file:info.path,final:false}],thingsVersion:'things-v1'};
- const f=setup(async(method,params)=>method==='model.read'?ok({...source,path:params.path}):method==='blender.run'?ok(result):method==='blender.import'?ok({path:'assets/imported/result.glb',version:'b'.repeat(64)}):method==='model.replace'?{ok:false,error:{message:'things changed'}}:ok({});
+ const f=setup(async(method,params)=>method==='blender.run'?ok(result):method==='blender.import'?ok({path:'assets/imported/result.glb',version:'b'.repeat(64)}):method==='model.replace'?{ok:false,error:{message:'things changed'}}:ok({}),params=>ok({...source,path:params.path}));
  await f.panel.select(info.path);await click(f,'Run fixed Blender tool');await click(f,'Import and bind Blender result');
  const replace=f.calls.find(c=>c.method==='model.replace');assert.deepEqual(replace.params,{expectedGameId:'game-one',path:info.path,expectedVersion:info.version,thing:'hero',expectedThingsVersion:'things-v1',source:'assets/imported/result.glb',expectedSourceVersion:'b'.repeat(64)});
  assert.match(f.panel.host.textContent,/Imported asset kept; game binding needs inspection: things changed/);assert.equal(f.shown.length,0);
+});
+test('binding resolves the selected thing at click time',async()=>{
+ const source={...info,things:[{id:'hero',name:'Hero',file:info.path,final:false},{id:'villain',name:'Villain',file:info.path,final:false}],thingsVersion:'things-v1'};
+ const f=setup(async(method)=>method==='blender.run'?ok(result):method==='blender.import'?ok({path:'assets/imported/result.glb',version:'b'.repeat(64)}):method==='model.replace'?ok({path:'assets/imported/result.glb',version:'b'.repeat(64)}):ok({}),params=>ok({...source,path:params.path}));
+ await f.panel.select(info.path);await click(f,'Run fixed Blender tool');const select=f.panel.host.querySelector('[aria-label="Game thing for Blender result"]');select.value='villain';select.dispatchEvent(new dom.window.Event('change'));await click(f,'Import and bind Blender result');assert.equal(f.calls.find(c=>c.method==='model.replace').params.thing,'villain');
+});
+test('a reviewed result cannot bind after selecting a different model',async()=>{
+ const source={...info,things:[{id:'hero',name:'Hero',file:info.path,final:false}],thingsVersion:'things-v1'};
+ const f=setup(async(method)=>method==='blender.run'?ok(result):method==='blender.import'?ok({path:'assets/imported/result.glb',version:'b'.repeat(64)}):ok({}),params=>ok({...source,path:params.path,things:source.things.map(row=>({...row,file:params.path}))}));
+ await f.panel.select(info.path);await click(f,'Run fixed Blender tool');await f.panel.select('assets/other.glb');assert.equal(button(f,'Import and bind Blender result'),undefined);assert.equal(f.calls.some(c=>c.method==='blender.import'),false);
 });
 
 test('selection cannot repeat a pending import and its receipt survives stale navigation',async()=>{let resolve;const f=setup(method=>method==='blender.run'?Promise.resolve(ok(result)):method==='blender.import'?new Promise(r=>resolve=r):Promise.resolve(ok({})));await f.panel.select(info.path);await click(f,'Run fixed Blender tool');button(f,'Import Blender result as new asset').click();await delay(0);await f.panel.select('assets/other.glb');assert.equal(button(f,'Import Blender result as new asset').disabled,true);button(f,'Import Blender result as new asset').click();assert.equal(f.calls.filter(c=>c.method==='blender.import').length,1);resolve(ok({path:'assets/imported/kept.glb'}));await delay(5);assert.equal(button(f,'Import Blender result as new asset'),undefined);assert.match(f.panel.host.textContent,/Imported Blender asset: assets\/imported\/kept.glb/);assert.deepEqual(f.shown,[]);await click(f,'Open last imported Blender asset');assert.deepEqual(f.shown,['assets/imported/kept.glb']);});
