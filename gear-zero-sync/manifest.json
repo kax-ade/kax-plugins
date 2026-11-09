@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-sync",
   "name": "Gear Zero Sync",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
