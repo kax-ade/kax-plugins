@@ -301,9 +301,8 @@ export class GamePreviewView {
   }
 }
 
-+
 /** Values have already crossed the fixed native schema validator. */
-+type Moment = {id:string;name:string;seconds:number|null;from:"start"|"round"};
+type Moment = {id:string;name:string;seconds:number|null;from:"start"|"round"};
 type Inspection = {capture:Capture;targets:{file:string;moments:Moment[]}};
 type Outcome = {profile:string;capped:boolean;moments:{id:string;observedSeconds:number|null;verdict:string}[]};
 type Measurement = {id:string;state:string;error?:string;result?:{revision:string;engineVersion:string;seed:number;capSeconds:number;profiles:Outcome[]}};
