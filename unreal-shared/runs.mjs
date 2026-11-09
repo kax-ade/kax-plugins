@@ -132,6 +132,17 @@ export async function readRun(dir, runId) {
       }
     }
   }
+  const protection = await readJson(join(path, "sleep-prevention.json"));
+  const protectedState = protection?.schema === 1 && ["held", "disabled", "limit", "released", "unavailable"].includes(protection.state)
+    && Number.isSafeInteger(protection.updatedAt) && Date.now() - protection.updatedAt >= 0 && Date.now() - protection.updatedAt < HEARTBEAT_STALE_MS;
+  const activeReleased = protectedState && protection.state === "released" && !["succeeded", "failed", "cancelled", "lost"].includes(state);
+  const sleepPrevention = protectedState && !activeReleased ? {
+    state: protection.state,
+    warning: ["disabled", "limit", "unavailable"].includes(protection.state)
+      ? (protection.state === "disabled" ? "Sleep prevention is off. This machine may sleep while work continues."
+        : protection.state === "limit" ? "The six-hour sleep-prevention limit was reached. Work continues; this machine may sleep."
+        : "Sleep prevention is unavailable. Work continues; this machine may sleep.") : null,
+  } : {state: "unavailable", warning: "Sleep prevention is not reporting. Work continues; this machine may sleep."};
   const size = await stat(join(path, "output.log")).then((s) => s.size, () => 0);
   const run = {
     id: meta.id,
@@ -147,6 +158,7 @@ export async function readRun(dir, runId) {
     logBytes: size,
     command: [meta.command, ...meta.args].join(" "),
     details: meta.details ?? {},
+    sleepPrevention,
   };
   if (result?.error) run.error = result.error;
   if (ack && ack.ok === false && !cancelPending) run.cancelError = ack.error;
@@ -279,7 +291,14 @@ export async function startRun(workspace, options) {
       ...(doneMarker ? { doneMarker } : {}),
       details: { ...(details ?? {}), ...(exclusive ? { exclusive } : {}) },
     });
-    const runner = spawn(process.execPath, [RUNNER, path], { detached: true, stdio: "ignore", windowsHide: true, cwd });
+    const helper = process.env.CADRE_PLUGIN_JOB_HELPER;
+    const protectedRunner = typeof helper === "string" && helper.length > 0;
+    // Native owns the hold until this exact detached runner exits, even if this service or the
+    // daemon restarts. Existing result/cancel/lock semantics stay with runner.mjs.
+    const runner = spawn(protectedRunner ? helper : process.execPath,
+      protectedRunner ? ["--plugin-job-runner", process.execPath, RUNNER, path] : [RUNNER, path],
+      { detached: true, stdio: "ignore", windowsHide: true, cwd });
+    await new Promise((resolve, reject) => { runner.once("spawn", resolve); runner.once("error", reject); });
     runner.unref();
   } catch (error) {
     if (lock) dropLock(lock, id);

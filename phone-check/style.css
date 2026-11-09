@@ -223,3 +223,5 @@ footer {
     font-size: 22px;
   }
 }
+
+.phone-check .postbuild-toggle{display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:16px}.phone-check .postbuild-toggle input{width:auto;flex:0 0 auto}.phone-check .live-frame{margin:20px 0}.phone-check .live-frame img{display:block;max-width:100%;border-radius:12px}.phone-check figcaption{color:var(--text-secondary,#aaa);font-size:12px;margin-top:8px}

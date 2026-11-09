@@ -1,6 +1,6 @@
 {
   "name": "ui-studio",
-  "version": "0.6.0-cadre.9",
+  "version": "0.6.0-cadre.10",
   "description": "UI Studio for Godot 4 visual assets and deterministic screen-design handoff in DeepSeek Harness Web",
   "license": "MIT",
   "author": "liaolushen",

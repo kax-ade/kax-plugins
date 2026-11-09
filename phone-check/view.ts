@@ -10,6 +10,8 @@ type Report = {
   revision: string;
   startedAt: number;
   durationMs: number;
+  inputSeed?: number;
+  phaseMarks?: {kind: string; startId: string | null; seedResult: {supported?: boolean; accepted?: boolean} | null}[];
   chrome?: string;
   source: { directory: string; entry: string };
   cadence: { level: string; fps: number | null; hitchMs: number | null };
@@ -24,11 +26,13 @@ type Report = {
 };
 type Status = {
   state: string;
+  managedHere?: boolean;
   id?: string;
   startedAt?: number;
   durationMs?: number;
   error?: string;
   report?: Report | null;
+  receipt?: {id: string; latestFrame: string | null; state: string; source: {gitCommit: string | null; revision: string}};
 };
 export class PhoneCheckView {
   readonly root: HTMLElement;
@@ -37,6 +41,8 @@ export class PhoneCheckView {
   private status: Status = { state: "idle" };
   private timer?: ReturnType<typeof setTimeout>;
   private error = "";
+  private frameId?: string;
+  private frameReceipt?: string;
   private connected = false;
   private ask = "";
   private epoch = 0;
@@ -47,17 +53,23 @@ export class PhoneCheckView {
     this.root.className = "phone-check";
     this.root.innerHTML = `<header><span class="mark" aria-hidden="true">◷</span><div><h1>Phone Check</h1><p>A repeatable desktop simulation.</p></div><span class="badge">4× CPU slowdown</span></header>
    <section class="limits"><strong>Desktop Chrome, not a real phone</strong><p>Check a frozen public web export in a separate hidden Chrome process. Frame cadence, errors, JS heap and main-thread work can expose problems. This does not measure phone temperature, battery, GPU rate or crash safety.</p></section>
-   <section class="source" aria-label="Check configuration"><label>Public build folder<input name="directory" value="dist" spellcheck="false"></label><label>HTML entry<input name="entry" value="index.html" spellcheck="false"></label><label>Duration<select name="duration"><option value="15000">15 seconds · quick check</option><option value="60000" selected>60 seconds</option><option value="180000">3 minutes · sustained check</option></select></label></section>
+   <section class="source" aria-label="Check configuration"><label>Public build folder<input name="directory" value="dist" spellcheck="false"></label><label>HTML entry<input name="entry" value="index.html" spellcheck="false"></label><label>Duration<select name="duration"><option value="full" selected>Full program · opening, play, up to four starts, 90s long play</option><option value="15000">Shortened phases · quick check</option><option value="60000">Shortened phases · medium check</option><option value="180000">Shortened phases · sustained check</option></select></label></section>
+   <label class="postbuild-toggle"><input type="checkbox" name="postbuild"> Automatically check captured output after approved Game Preview builds</label><p>Exact commit evidence requires the build’s separate exact-source checkout option. This opt-in runs no model inference or paid fixes.</p>
    <div class="actions"><button type="button" data-action="start" class="primary">Run check</button><button type="button" data-action="cancel">Stop check</button><button type="button" data-action="refresh">Refresh</button></div>
    <p class="status" role="status" aria-live="polite">Connecting…</p><p class="error" role="alert" hidden></p>
    <section class="empty"><h2>No report yet</h2><p>Build your game first. This check never runs build commands, opens your Chrome profile, exposes a network address or edits your game.</p></section>
+   <figure class="live-frame" hidden><img alt="Game-only image captured by the native browser"><figcaption>Native browser capture. Game state and seed readback remain self-reported.</figcaption></figure>
    <article class="report" hidden><div class="report-title"><div><h2>Saved report</h2><p class="stamp"></p></div><span class="badge">Desktop simulation</span></div><p class="revision"></p><div class="metrics" aria-label="Measured results"></div><section><h3>Errors and graphics loss</h3><pre class="errors"></pre></section><details><summary>Configuration and measurement limits</summary><p class="configuration"></p><ul class="report-limits"></ul></details><div class="actions"><button type="button" data-action="ask">Ask agent to fix</button><button type="button" data-action="copy">Copy fix request</button></div><p class="ask-status" role="status"></p><label class="fix-label" hidden>Fix request<textarea readonly rows="10" class="fix-text"></textarea></label></article>
-   <footer>Installed Google Chrome required. Fixed 844 × 390 viewport, 4× CPU throttle, input sequence 7. The hidden check may continue after this panel closes; reopen it to read or stop the run.</footer>`;
+   <footer>Installed Google Chrome required. Fixed 844 × 390 viewport, 4× CPU throttle, repeatable input seed 7. Named starts and game seeding require cooperative controls. The hidden check may continue after this panel closes; reopen it to read or stop the run.</footer>`;
     host.append(this.root);
     for (const action of ["start", "cancel", "refresh", "ask", "copy"] as const)
       this.get(`[data-action=${action}]`).addEventListener("click", () => {
         void this.action(action);
       });
+    this.get<HTMLInputElement>('[name="postbuild"]').addEventListener("change", () => {
+      const checkbox=this.get<HTMLInputElement>('[name="postbuild"]');
+      void this.call("postbuild.set",{enabled:checkbox.checked}).catch(error=>{checkbox.checked=!checkbox.checked;this.error=String(error);this.render();});
+    });
     this.render();
   }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -81,6 +93,9 @@ export class PhoneCheckView {
       if (this.disposed) return;
       this.connected = true;
       await this.refresh();
+      try { const config=await this.call<{enabled: boolean}>("postbuild.get");
+        if(!this.disposed)this.get<HTMLInputElement>('[name="postbuild"]').checked=config.enabled;
+      } catch {}
     } catch (e) {
       if (!this.disposed)
         this.error = String(e instanceof Error ? e.message : e);
@@ -110,7 +125,19 @@ export class PhoneCheckView {
     if (!this.disposed && this.epoch === epoch) {
       this.status = status;
       this.render();
+      await this.refreshFrame(status);
     }
+  }
+  private async refreshFrame(status: Status) {
+    const receipt=status.receipt;
+    this.clearObsoleteFrame();
+    if(!receipt?.latestFrame || receipt.latestFrame===this.frameId)return;
+    const answer=await this.call<{png:string}>("frame",{receiptId:receipt.id,frameId:receipt.latestFrame});
+    if(this.disposed || this.status.receipt?.latestFrame!==receipt.latestFrame)return;
+    if(typeof answer.png!=="string" || answer.png.length>2_800_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(answer.png))throw new Error("Invalid captured game image.");
+    this.get<HTMLImageElement>(".live-frame img").src=`data:image/png;base64,${answer.png}`;
+    this.get(".live-frame").hidden=false;this.frameId=receipt.latestFrame;
+    this.get(".live-frame figcaption").textContent=`Native game capture · receipt ${receipt.id} · revision ${receipt.source.revision} · game state and seed readback are self-reported.`;
   }
   async action(action: "start" | "cancel" | "refresh" | "ask" | "copy") {
     if (this.disposed || this.busy || !this.connected) return;
@@ -125,9 +152,7 @@ export class PhoneCheckView {
           directory:
             this.get<HTMLInputElement>("[name=directory]").value.trim(),
           entry: this.get<HTMLInputElement>("[name=entry]").value.trim(),
-          durationMs: Number(
-            this.get<HTMLSelectElement>("[name=duration]").value,
-          ),
+          ...(this.get<HTMLSelectElement>("[name=duration]").value==="full" ? {} : {durationMs:Number(this.get<HTMLSelectElement>("[name=duration]").value)}),
         });
       } else if (action === "cancel") {
         await this.call("cancel");
@@ -161,14 +186,19 @@ export class PhoneCheckView {
       if (!this.disposed) this.render();
     }
   }
+  private clearObsoleteFrame() {
+    const current=this.status.receipt?.id;
+    if(current!==this.frameReceipt){this.frameId=undefined;this.frameReceipt=current;this.get<HTMLImageElement>(".live-frame img").removeAttribute("src");this.get(".live-frame").hidden=true;}
+  }
   private render() {
-    const running = this.status.state === "running";
+    this.clearObsoleteFrame();
+    const running = ["queued","running"].includes(this.status.state);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(
       "button",
     ))
       button.disabled = this.busy || !this.connected;
     this.get<HTMLButtonElement>("[data-action=start]").disabled ||= running;
-    this.get<HTMLButtonElement>("[data-action=cancel]").disabled ||= !running;
+    this.get<HTMLButtonElement>("[data-action=cancel]").disabled ||= !running || this.status.managedHere === false;
     this.get<HTMLButtonElement>("[data-action=ask]").disabled ||=
       !this.bridge.sessionId || !this.status.report || running;
     this.get<HTMLButtonElement>("[data-action=copy]").disabled ||=
@@ -176,11 +206,11 @@ export class PhoneCheckView {
     this.get(".status").textContent = this.busy
       ? "Working…"
       : running
-        ? `Running hidden desktop simulation · ${Math.max(0, Math.floor((Date.now() - (this.status.startedAt ?? Date.now())) / 1000))} / ${(this.status.durationMs ?? 60000) / 1000} seconds`
+        ? `Running hidden desktop simulation · ${Math.max(0, Math.floor((Date.now() - (this.status.startedAt ?? Date.now())) / 1000))} seconds · phased play program`
         : this.status.state === "interrupted"
           ? "The previous check was interrupted. Its earlier saved report is preserved."
-          : this.status.state === "done"
-            ? "Check finished. The report is saved in this workspace."
+          : ["done","completed"].includes(this.status.state)
+            ? "Check finished. Native receipts and bounded captured images are saved."
             : this.status.state === "cancelled"
               ? "Check stopped. Its earlier saved report is preserved."
               : (this.status.error ?? "Ready to check a public web build.");
@@ -238,7 +268,7 @@ export class PhoneCheckView {
     this.get(".errors").textContent =
       `${report.errors.length} recorded errors · ${report.contextLost} graphics context losses · browser process crash observed: ${report.crashed ? "yes" : "no"}\n${report.errors.join("\n") || "No errors recorded in this sampled path."}`;
     this.get(".configuration").textContent =
-      `${report.durationMs / 1000} seconds · Chrome ${report.chrome ?? "unknown"} · 844 × 390 · 4× CPU throttle · input sequence 7 (Enter, center tap, Space, short ArrowRight hold). Same inputs do not prove deterministic game state.`;
+      `${report.durationMs / 1000} seconds · Chrome ${report.chrome ?? "unknown"} · 844 × 390 · 4× CPU throttle · deterministic input seed ${report.inputSeed ?? 7}. ${report.phaseMarks ? report.phaseMarks.map(p => `${p.kind}${p.startId ? ":"+p.startId : ""}${p.seedResult ? p.seedResult.accepted ? " (game-reported seed accepted)" : " (game seed unsupported)" : ""}`).join("; ") : "Legacy fixed-input report; game seed was not applied."}`;
     const limits = this.get("ul");
     limits.replaceChildren();
     for (const text of report.limitations) {
