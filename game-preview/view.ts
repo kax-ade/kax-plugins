@@ -1,7 +1,8 @@
+import { SpotEvidenceView } from "./evidence.js";
 import type { Capture, Envelope, Run } from "./contract.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
-type Capabilities = { native: boolean; canWrite: boolean; reason?: string };
+type Capabilities = { native: boolean; canWrite: boolean; reason?: string; evidence?: boolean; evidenceReason?: string };
 type Status = { run: Run; native?: string; nativeError?: string };
 const invalidResponse = (): never => { throw new Error("Game Preview returned an invalid response"); };
 const text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
@@ -29,6 +30,7 @@ export class GamePreviewView {
   readonly root: HTMLElement;
   private readonly win: Window & typeof globalThis;
   private readonly stage: HTMLElement;
+  private readonly evidence: SpotEvidenceView;
   private readonly resize: ResizeObserver;
   private capabilities?: Capabilities;
   private capture?: Capture;
@@ -48,6 +50,7 @@ export class GamePreviewView {
   private operation = 0;
   private viewportInFlight = false;
   private viewportAgain = false;
+  private evidenceRefreshInFlight = false;
 
   constructor(host: HTMLElement, bridge: Bridge) {
     this.bridge = bridge;
@@ -71,6 +74,7 @@ export class GamePreviewView {
       read: runId => this.call("game.controls", {runId}),
       apply: (runId,command) => this.call("game.control", {runId,command}),
     });
+    this.evidence = new SpotEvidenceView(this.root, bridge);
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
     this.get(".preview-source").addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); void this.inspect(); }
@@ -195,6 +199,10 @@ export class GamePreviewView {
           this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.render(); this.viewport();
         }
       }
+      if (!this.disposed && !this.evidenceRefreshInFlight) {
+        this.evidenceRefreshInFlight = true;
+        void this.evidence.refresh().catch(() => undefined).finally(() => { this.evidenceRefreshInFlight = false; });
+      }
     } catch (error) { if (!this.disposed && epoch === this.epoch && this.run?.id === run?.id) { this.fail(error); this.render(); } }
     finally { this.pollLater(); }
   }
@@ -223,8 +231,9 @@ export class GamePreviewView {
       });
   };
   private render(): void {
+    this.evidence.setAvailable(this.capabilities?.evidence === true, this.run?.state === "running" && this.nativeState === "attached" && this.root.ownerDocument.visibilityState !== "hidden", this.capabilities?.evidenceReason);
     const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running";
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || this.stopping || !allowed;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || this.stopping || !allowed;
     this.get<HTMLButtonElement>("[data-action=play]").disabled ||= running;
     this.get<HTMLButtonElement>("[data-action=stop]").disabled = !running || !allowed || this.stopping || (this.busy && !this.interruptible);
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
@@ -253,6 +262,7 @@ export class GamePreviewView {
     this.win.removeEventListener("resize", this.viewport);
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
+    this.evidence.dispose();
     this.bridge.dispose();
   }
 }
