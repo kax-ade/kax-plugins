@@ -119,7 +119,7 @@ exact game/model/catalogue fingerprints and trusted daemon write authority. Revi
 fresh versions before a write. These operations make no network or inference call. Numeric motion
 thumbnail cards show an expressive frame of the bundled library person; individual previews reuse
 the explicit joint map on the inspected target without changing action selection or project files.
-Rig creation, pose editing and FBX conversion are separate. Runtime integration needs
+Rig creation and pose editing are separate. Runtime integration needs
 verification in the game's own engine. See `motions/README.md` for license/data provenance and
 reproduction. Core integration owns host confirmation, preview rendering and packaged service files.
 
@@ -131,6 +131,30 @@ right, thigh/calf/foot/toe for left then right, and head-top. Root motion partic
 centred fitting intentionally removes whole-body travel. It is a standard skeleton illustration,
 not a thumbnail of the target mesh. Unknown versions/malformed supplied poses are refused by the
 updated viewer; absent poses retain text compatibility with older services.
+
+## Explicit FBX intake
+
+With Game Design0.6.0, 3D Asset Studio0.4.0 and an updated client, select an FBX in
+assets/ or public/assets/ and choose Convert and preview FBX. Raw selection never
+parses it on the main thread. The isolated classic worker uses public Three.js
+FBXLoader/GLTFExporter, bounded preflight and checked PNG/JPEG ImageBitmap loading;
+no network or main-thread fallback. Requires worker OffscreenCanvas/FileReader APIs.
+Only ordinary binary7.4/7.5 skinned humanoids with supported geometry, materials and
+transform clips fit this path. Source plus siblings/output each fit4MiB; images fit
+2048²/eight images/8Mpixels. Constraints, layered textures, blend shapes and unsupported
+maps/structures refuse. Inspect skin, textures and scale before explicit confirmed
+Import separate GLB. Phong/Lambert becomes an approximate GLB PBR material.
+
+model.fbx.source reads exact checked source/sibling snapshots; model.fbx.import
+rechecks game/source/resource versions and trusted write role, then independently
+validates browser-supplied GLB bytes. It writes an immutable hash-named separate model
+and content-hashed receipt in .cadre/fbx-imports/, preserving source/catalogue. Receipt
+association is unverified derivation, not conversion attestation. Read-only
+model.fbx.history verifies receipts/outputs, at most128directory entries/eight matching
+imports. New receipts refuse at capacity; identical existing imports remain reusable.
+A failed receipt write may leave a separate output for manual inspection. A dispatched
+write can finish after navigation; returning to the source discovers its receipt.
+Public dependencies and MIT notices are retained under third-party/.
 
 ## Toolbox (supported G23 slice)
 

@@ -171,6 +171,18 @@
           "access": "read"
         },
         {
+          "name": "model.fbx.source",
+          "access": "read"
+        },
+        {
+          "name": "model.fbx.import",
+          "access": "write"
+        },
+        {
+          "name": "model.fbx.history",
+          "access": "read"
+        },
+        {
           "name": "toolbox.shelf",
           "access": "read"
         },

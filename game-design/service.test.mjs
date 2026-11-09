@@ -45,3 +45,15 @@ test('actual offline library IPC previews skinned bytes read-only, applies exact
  const applied=(await call({op:'model.apply',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,applied.path)),bytes);const after=(await call({op:'model.read',workspace:root,body:{params:{path:applied.path}}})).ok.value;
  const rolled=await call({op:'model.rollback',workspace:root,can_write:true,body:{params:{expectedGameId:read.gameId,id:applied.id,expectedThingsVersion:after.thingsVersion}}});assert.equal(rolled.ok.value.path,read.path);assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,read.path);
 });
+
+test('actual FBX intake IPC never accepts a payload write bit and exposes verified retained imports read-only',async t=>{
+ const {createHash}=await import('node:crypto');const root=fixture(t),call=child(t);mkdirSync(join(root,'assets'));
+ const source=readFileSync(new URL('./fixtures/fbx/humanoid-sidecar.fbx',import.meta.url)),output=readFileSync(new URL('./fixtures/fbx/humanoid-converted.glb',import.meta.url));
+ writeFileSync(join(root,'assets/person.fbx'),source);writeFileSync(join(root,'assets/checker.png'),readFileSync(new URL('./fixtures/fbx/checker.png',import.meta.url)));
+ const snapshot=(await call({op:'model.fbx.source',workspace:root,can_write:false,body:{params:{path:'assets/person.fbx'}}})).ok.value;assert.equal(snapshot.resources.length,1);
+ const params={path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:'cadre-three-0.185.1-v1',base64:output.toString('base64'),size:output.length,sha256:createHash('sha256').update(output).digest('hex'),can_write:true};
+ assert.match((await call({op:'model.fbx.import',workspace:root,can_write:false,body:{params}})).err.message,/read-only/);
+ const before=(await call({op:'model.fbx.history',workspace:root,can_write:false,body:{params:{path:snapshot.path}}})).ok.value;assert.deepEqual(before.imports,[]);
+ const imported=(await call({op:'model.fbx.import',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,imported.path)),output);
+ const retained=(await call({op:'model.fbx.history',workspace:root,can_write:false,body:{params:{path:snapshot.path}}})).ok.value;assert.equal(retained.imports[0].path,imported.path);assert.deepEqual(readFileSync(join(root,snapshot.path)),source);
+});

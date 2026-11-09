@@ -59,3 +59,9 @@ test('an empty refresh invalidates an actual outstanding model read and deactiva
  Object.assign(value,{reloadCounter:0,refresh:{},modelActions:{select(){},deactivate(){deactivated++;}},strings:{loading:'Loading'},markSelected(){},applyStrings(){},renderList(){},root:{dataset:{},classList:{toggle(){}}},note:{},files:[],bridge:{async call(method){if(method==='pbr.read')return new Promise(done=>{resolve=done;});return {files:[],strings:{}};}}});
  const pending=value.select({relative:'assets/hero.glb',kind:'glb'});await Promise.resolve();await value.reload();assert.equal(value.selected,undefined);assert.equal(deactivated,1);const bytes=fixtureModel();resolve({bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});assert.equal(await pending,false);assert.equal(value.frames.size,0);assert.equal(value.stage.querySelector('canvas'),null);
 });
+
+test('selecting FBX only opens intake and never sends raw source bytes to the main-thread renderer',async()=>{
+ const events=[];const value=Object.assign(Object.create(Viewer.prototype),{reloadCounter:0,refresh:{},sceneBrowser:{host:{hidden:true}},modelActions:{select(path){events.push(['select',path]);}},root:{dataset:{}},bridge:{async call(){events.push(['read']);throw new Error('raw source must not be read');}},loadCounter:0,markSelected(){},clearStage(){},showStatus(text){events.push(['status',text]);},fail(){events.push(['failed']);},report(){}});
+ assert.equal(await value.select({relative:'assets/person.fbx',kind:'fbx'}),true);
+ assert.deepEqual(events.map(event=>event[0]),['select','status']);assert.match(events[1][1],/Convert and preview FBX/);
+});
