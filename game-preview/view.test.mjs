@@ -81,6 +81,32 @@ test('game observations render as text, captures require validated PNG and attac
   handlers['run.start']=()=>ok({run:{id:'next',state:'running',capture,stale:false},native:'attaching'});
   await view.perform('play');assert.match(get('.preview-status').textContent,/Attaching/);assert.equal(get('[data-action=observe]').disabled,true);
 });
+test('input tapes stay on the attached run and replay only after an explicit stop',async t=>{
+  const recording={schemaVersion:1,durationMs:120,complete:true,events:[{kind:'key',atMs:4,key:'ArrowLeft',pressed:true},{kind:'pointer',atMs:80,phase:'up',x:.4,y:.6,button:0}]};
+  const {view,get,calls}=setup(t,{
+    'game.record.start':()=>ok({started:true,schemaVersion:1}),
+    'game.record.stop':()=>ok({status:'recorded',recording}),
+    'game.record.replay':()=>ok({status:'replayed',delivered:2,durationMs:120,timed:false,trusted:false}),
+  });
+  await view.start();await view.perform('play');
+  assert.equal(get('[data-action=record]').disabled,false);
+  await view.perform('record');
+  assert.match(get('.preview-status').textContent,/Recording/);
+  assert.equal(get('[data-action=record-stop]').disabled,false);
+  await view.perform('record-stop');
+  assert.match(get('.preview-status').textContent,/Input recording ready.*2 events/);
+  await view.perform('replay');
+  assert.deepEqual(calls.find(call=>call.method==='game.record.replay').params,{runId:'r-1',recording});
+  await view.perform('stop');
+  assert.equal(get('[data-action=replay]').disabled,true);
+});
+test('malformed or oversized input tapes never become replayable UI state',async t=>{
+  const malformed={schemaVersion:1,durationMs:1,complete:true,events:[{kind:'key',atMs:2,key:'ArrowUp',pressed:true}]};
+  const {view,get,calls}=setup(t,{'game.record.start':()=>ok({started:true}),'game.record.stop':()=>ok({status:'recorded',recording:malformed})});
+  await view.start();await view.perform('play');await view.perform('record');await view.perform('record-stop');
+  assert.match(get('.preview-error').textContent,/Invalid input recording/);assert.equal(get('[data-action=replay]').disabled,true);
+  assert.equal(calls.some(call=>call.method==='game.record.replay'),false);
+});
 test('disposed late starts are stopped, and no raw script/address native bridge is exposed',async t=>{
   const start=deferred();const {view,calls}=setup(t,{'run.start':()=>start.promise});
   await view.start();const pending=view.perform('play');view.dispose();
