@@ -1,3 +1,5 @@
+import { SpotEvidenceView } from "../game-preview/evidence.js";
+import "../game-preview/evidence.css";
 /**
  * CADRE's sandboxed frame around the upstream `pbr-render/client` renderer.
  *
@@ -44,6 +46,10 @@ const DEFAULT_STRINGS: ViewerStrings = {
 
 const STYLE = `
 [hidden] { display:none !important; }
+.pbr-shell { position:relative; }
+.pbr-evidence { position:absolute; right:8px; bottom:8px; z-index:40; max-width:calc(100% - 16px); max-height:85%; overflow:auto; border:1px solid #8885; border-radius:8px; background:Canvas; color:CanvasText; }
+.dark .pbr-evidence { background:#1e1e23; color:#f2f2f5; color-scheme:dark; }
+.pbr-evidence[open] { top:8px; bottom:auto; width:min(760px,calc(100% - 16px)); }
 .pbr-side { width:280px !important; overflow:auto; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
@@ -149,6 +155,8 @@ type ActiveModel = {
 };
 
 class Viewer {
+  private readonly evidence: SpotEvidenceView;
+  private evidenceAvailable = false;
   private readonly sceneBrowser: SceneBrowser;
   private readonly bridge = new CadreBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly root: HTMLDivElement;
@@ -213,17 +221,30 @@ class Viewer {
     scenes.addEventListener("click", () => { this.loadCounter++; this.clearStage(); this.list.hidden = true; void this.sceneBrowser.activate(); });
     modes.append(models, scenes); side.insertBefore(modes, this.list); side.append(this.sceneBrowser.host);
     this.root.append(side, this.stage);
+    const evidencePanel = document.createElement("details"); evidencePanel.className = "pbr-evidence";
+    const summary = document.createElement("summary"); summary.textContent = "Spot comments and saved evidence"; summary.style.padding = "10px";
+    const evidenceHost = document.createElement("div"); evidenceHost.style.padding = "0 10px 10px"; evidencePanel.append(summary, evidenceHost);
+    this.evidence = new SpotEvidenceView(evidenceHost, { call: async (method, params) => {
+      if (method === "evidence.capture" || method === "evidence.comment") return this.captureEvidence();
+      return this.bridge.call(method, params);
+    } }, "model-view");
+    this.evidence.setAvailable(false, false); this.root.append(evidencePanel);
     host.append(this.root);
     this.applyStrings();
   }
 
   async start(): Promise<void> {
     await this.bridge.connect();
-    if (!this.disposed) await this.reload();
+    if (!this.disposed) {
+      const capabilities = await this.bridge.call("scene.capabilities") as { canWrite?: boolean };
+      this.evidenceAvailable = capabilities.canWrite === true;
+      this.evidence.setAvailable(this.evidenceAvailable, false);
+      await this.reload();
+    }
   }
 
   dispose(): void {
-    this.disposed = true;
+    this.evidence.dispose(); this.disposed = true;
     this.loadCounter += 1;
     this.stage._pbrCleanup?.();
     this.sceneBrowser.deactivate();
@@ -321,6 +342,7 @@ class Viewer {
       this.status.hidden = true;
       this.root.dataset.pbrReady = "1";
       this.root.dataset.pbrModel = file.relative;
+      this.evidence.setAvailable(this.evidenceAvailable, true);
       this.report({ model: file.relative, ok: true });
       return true;
     } catch (error) {
@@ -333,9 +355,26 @@ class Viewer {
   }
 
   private clearStage(): void {
+    this.evidence?.reset();
     this.stage._pbrCleanup?.();
     this.stage._pbrCleanup = undefined;
     this.stage.replaceChildren(this.status);
+  }
+
+  private async captureEvidence(): Promise<unknown> {
+    const active = this.active, ticket = this.loadCounter, canvas = this.stage.querySelector("canvas");
+    if (!active || !canvas || !canvas.width || !canvas.height || !this.evidenceAvailable) throw new Error("Load a writable model view first.");
+    const scale = Math.min(1, 2048 / canvas.width, 2048 / canvas.height), still = document.createElement("canvas");
+    still.width = Math.max(1, Math.floor(canvas.width * scale)); still.height = Math.max(1, Math.floor(canvas.height * scale));
+    const context = still.getContext("2d"); if (!context) throw new Error("Model view capture is unavailable.");
+    await new Promise<void>(resolve => requestAnimationFrame(() => { context.drawImage(canvas, 0, 0, still.width, still.height); resolve(); }));
+    const blob = await new Promise<Blob>((resolve, reject) => still.toBlob(value => value ? resolve(value) : reject(new Error("Model view capture failed")), "image/png"));
+    if (this.disposed || active !== this.active || ticket !== this.loadCounter) throw new Error("The selected model changed during capture.");
+    if (blob.size > 4 * 1024 * 1024) throw new Error("This model view is too large to retain; reduce the viewport size.");
+    const settings = JSON.stringify({ association: "viewer-supplied-unverified", camera: "Displayed orbit view; camera parameters unavailable",
+      controls: Array.from(this.stage.querySelectorAll("button[aria-pressed=true],select,input")).map(element => ({ label: element.getAttribute("title") ?? element.getAttribute("aria-label") ?? element.textContent, value: (element as HTMLInputElement).value })),
+      resolution: [still.width, still.height] });
+    return this.bridge.callBinary("evidence.model", new Uint8Array(await blob.arrayBuffer()), { model: active.file.relative, settings });
   }
 
   private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

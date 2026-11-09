@@ -33,6 +33,13 @@ Refresh keeps drafts and their original save baseline. Compare the latest saved 
 explicitly keep the draft against that baseline or discard it. Opening another folder asks
 before discarding unsaved work. A selected image keeps its original manifest baseline through
 refresh; after a conflict, cancel and reselect it for the current files. A caption draft for a
+changed reference has a latest-saved comparison and explicit baseline recovery, preserving current
+typing until Save. Chapter bodies must close code fences so unrelated chapters stay editable.
+Numbers whose decimal tokens change when read and rewritten are refused before metadata edits.
+If an edit commits but another source prevents refreshing, the service reports
+`EDIT_SAVED_REFRESH_FAILED` and explicitly says the edit was saved. Refresh the files before
+retrying; the original draft remains available.
+Any caption draft for a
 removed reference stays visible for copying or explicit discard. Removed custom chapter drafts stay
 in the Notes sidebar. If refreshed metadata becomes unsupported, an existing metadata draft stays
 visible for copying and explicit discard. Reopening reads disk. Browser-only drafts are not presented as saved.
@@ -76,14 +83,23 @@ and opt-in durable baseline comparisons. No static label claims runtime integrat
 
 Review quoted selections and make requests before explicitly adding an unsent draft to the bound chat.
 Make accepts requirements, excludes Final and performs no generation/upload/payment/send action.
-Project-only views offer copyable request text. Studio links retain the workspace; choose a nested
-game's relative subfolder in the destination tool when needed.
+Project-only views offer copyable request text. Studio links verify the selected game identity
+and open its selected subfolder; a nested game opens at project scope rather than reusing the
+original chat's directory. Closing the requesting frame cancels pending navigation.
 
 Explicit imports stage full ordered 24 KiB chunks (except the final part), at most 4 MiB/file and
 two retained imports. Bounded receipts persist each accepted part’s size and SHA-256 before publishing
 hash-prefixed files exclusively under assets/imported. Only that prefix can be fingerprint-checked
-into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads. Unknown
-interrupted parts remain for outside inspection. No automatic binding or recursive cleanup occurs.
+into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads.
+Completed retained imports offer **Finish import** to retry publication/cleanup after interruption.
+Discard removes bounded, regular import parts, including an unrecorded part left by interruption;
+unknown files preserve the receipt for outside inspection. Publication and restore retain intent
+before changing the destination so matching completed work can resume cleanup. Restore also
+reconciles a pending trash move that left the original unchanged. Empty files are not trashed.
+No automatic binding or recursive cleanup occurs.
+Requirement bindings and references share a cache capped at 128 fingerprints and 64 MiB per
+snapshot. Source-text reads stop at 4 MiB. File request preparation revalidates current usage
+and baseline comparison; stale evidence requires refreshing before preparing context.
 The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
 
 ## Toolbox (supported G23 slice)

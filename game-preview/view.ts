@@ -1,8 +1,38 @@
 import type { Capture, Envelope, Run } from "./contract.js";
 import {BuildPreviewPanel} from "./build.js";
+import { SpotEvidenceView } from "./evidence.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown): Promise<unknown>; dispose(): void };
-type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; reason?: string };
+type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; evidence?: boolean; evidenceReason?: string; reason?: string };
+type Status = { run: Run; native?: string; nativeError?: string };
+const invalidResponse = (): never => { throw new Error("Game Preview returned an invalid response"); };
+const text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
+function readCapture(value: unknown): Capture {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const capture = value as Capture;
+  if (!text(capture.revision) || !/^[a-f0-9]{64}$/.test(capture.revision) || !text(capture.directory) || !text(capture.entry)
+    || !Number.isSafeInteger(capture.files) || capture.files < 0 || !Number.isSafeInteger(capture.bytes) || capture.bytes < 0) return invalidResponse();
+  return capture;
+}
+function readStatus(value: unknown): Status {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const status = value as Status, run = status.run;
+  if (!run || !text(run.id) || !["running", "stopped"].includes(run.state) || typeof run.stale !== "boolean") return invalidResponse();
+  readCapture(run.capture);
+  if (status.native !== undefined && !["attached", "attaching", "detached"].includes(status.native)) return invalidResponse();
+  if (status.nativeError !== undefined && (!text(status.nativeError) || status.nativeError.length > 2000)) return invalidResponse();
+  return status;
+}
+function readCapabilities(value: unknown): Capabilities {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const capabilities = value as Capabilities;
+  if (typeof capabilities.native !== "boolean" || typeof capabilities.canWrite !== "boolean"
+    || (capabilities.receiptHandoff !== undefined && typeof capabilities.receiptHandoff !== "boolean")
+    || (capabilities.evidence !== undefined && typeof capabilities.evidence !== "boolean")
+    || (capabilities.reason !== undefined && (!text(capabilities.reason) || capabilities.reason.length > 2000))
+    || (capabilities.evidenceReason !== undefined && (!text(capabilities.evidenceReason) || capabilities.evidenceReason.length > 2000))) return invalidResponse();
+  return capabilities;
+}
 
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
@@ -19,13 +49,18 @@ export class GamePreviewView {
   private readonly bridge: Bridge;
   private readonly live: LiveControlsPanel;
   private readonly build: BuildPreviewPanel;
+  private readonly evidence: SpotEvidenceView;
   private disposed = false;
   private busy = false;
+  private interruptible = false;
+  private stopping = false;
+  private operation = 0;
   private error?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private epoch = 0;
   private viewportInFlight = false;
   private viewportAgain = false;
+  private evidenceRefreshInFlight = false;
 
   constructor(host: HTMLElement, bridge: Bridge) {
     this.bridge = bridge;
@@ -61,6 +96,7 @@ export class GamePreviewView {
       prepareSource: runId => this.call("game.source.prepare", {runId}),
       saveSource: (runId,token) => this.call("game.source.save", {runId,token}),
     });
+    this.evidence = new SpotEvidenceView(this.root, bridge);
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
     this.get(".preview-source").addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); void this.inspect(); }
@@ -91,10 +127,12 @@ export class GamePreviewView {
     try {
       await this.bridge.connect();
       if (this.disposed) return;
-      this.capabilities = await this.bridge.call("host.capabilities", {}) as Capabilities;
+      this.capabilities = readCapabilities(await this.bridge.call("host.capabilities", {}));
       if (this.capabilities.receiptHandoff && this.capabilities.native && this.capabilities.canWrite) {
         const epoch=this.epoch;
-        const pending=await this.call<{run: Run; native: string} | null>("host.receipt.play",{});
+        const pendingRaw = await this.call<unknown>("host.receipt.play",{});
+        const pending = pendingRaw === null ? null : readStatus(pendingRaw);
+        if (pending && (pending.run.state !== "running" || !pending.native)) invalidResponse();
         if (pending) {
           if(this.disposed || epoch!==this.epoch) {void this.bridge.call("run.stop",{runId:pending.run.id}).catch(()=>undefined);return;}
           this.epoch++;this.run=pending.run;this.capture=pending.run.capture;this.nativeState=pending.native;
@@ -104,22 +142,32 @@ export class GamePreviewView {
     } catch (error) { this.fail(error); }
     if (!this.disposed) { this.render(); this.pollLater(); }
   }
-  private async guarded(work: () => Promise<void>): Promise<void> {
-    if (this.disposed || this.busy || this.build.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
-    this.busy = true; this.error = undefined; this.render();
-    try { await work(); } catch (error) { if (!this.disposed) this.fail(error); }
-    finally { this.busy = false; if (!this.disposed) { this.render(); this.viewport(); } }
+  private async guarded(work: () => Promise<void>, interruptible = false): Promise<void> {
+    if (this.disposed || this.busy || this.stopping || this.root.ownerDocument.visibilityState === "hidden" || this.build.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
+    const operation = ++this.operation;
+    this.busy = true; this.interruptible = interruptible; this.error = undefined; this.render();
+    try { await work(); } catch (error) { if (!this.disposed && operation === this.operation) this.fail(error); }
+    finally { if (operation === this.operation) { this.busy = false; this.interruptible = false; if (!this.disposed) { this.render(); this.viewport(); } } }
   }
   async inspect(): Promise<void> {
     await this.guarded(async () => {
       const epoch = this.epoch;
-      const result = await this.call<{capture: Capture}>("inspect", this.source());
-      if (!this.disposed && epoch === this.epoch) this.capture = result.capture;
+      const result = await this.call<{capture: unknown}>("inspect", this.source());
+      const capture = readCapture(result?.capture);
+      if (!this.disposed && epoch === this.epoch) this.capture = capture;
     });
   }
   async perform(action: "play" | "stop" | "reload" | "observe" | "capture"): Promise<void> {
+    if (action === "stop") {
+      if (this.disposed || this.stopping || (this.busy && !this.interruptible) || !this.capabilities?.native || !this.capabilities.canWrite) return;
+      this.operation += 1; this.busy = false; this.interruptible = false; this.stopping = true; this.error = undefined; this.render();
+      const operation = this.operation;
+      try { await this.stop(); } catch (error) { if (!this.disposed && operation === this.operation) this.fail(error); }
+      finally { this.stopping = false; if (!this.disposed) { this.render(); this.viewport(); } }
+      return;
+    }
     await this.guarded(async () => {
-      if (action === "stop") { await this.stop(); return; }
+      const operation = this.operation;
       if (action === "observe" || action === "capture") {
         if (!this.run || this.run.state !== "running") return;
         const epoch = this.epoch, id = this.run.id;
@@ -143,35 +191,43 @@ export class GamePreviewView {
       if (this.run?.state === "running") {
         if (action !== "reload") return;
         await this.stop();
+        if (this.disposed || operation !== this.operation || this.root.ownerDocument.visibilityState === "hidden") return;
       }
       const epoch = ++this.epoch;
-      const result = await this.call<{run: Run; native: string}>("run.start", this.source());
+      const result = readStatus(await this.call<unknown>("run.start", this.source()));
       if (this.disposed || epoch !== this.epoch) {
         void this.bridge.call("run.stop", {runId: result.run.id}).catch(() => undefined);
         return;
       }
-      this.run = result.run; this.nativeState = result.native; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined;
-    });
+      this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined;
+    }, action === "observe" || action === "capture");
   }
   private async stop(): Promise<void> {
     const run = this.run;
     this.epoch += 1;
     if (!run || run.state !== "running") return;
-    const result = await this.call<{run: Run}>("run.stop", {runId: run.id});
-    if (!this.disposed && this.run?.id === run.id) this.run = result.run;
+    const result = readStatus(await this.call<unknown>("run.stop", {runId: run.id}));
+    if (result.run.id !== run.id || result.run.state !== "stopped") throw new Error("The game is still running. Stop it before reloading.");
+    if (!this.disposed && this.run?.id === run.id) { this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; }
   }
   private fail(error: unknown): void { this.error = (error instanceof Error ? error.message : String(error)).slice(0, 2000); }
   private pollLater(): void {
     if (!this.disposed) this.timer = setTimeout(() => { void this.poll(); }, 1000);
   }
   private async poll(): Promise<void> {
+    const run = this.run, epoch = this.epoch;
     try {
-      const run = this.run, epoch = this.epoch;
-      if (!this.disposed && !this.busy && !this.build.busy && run?.state === "running") {
-        const result = await this.call<{run: Run; native: string}>("run.poll", {runId: run.id});
+      if (!this.disposed && !this.busy && !this.stopping && !this.build.busy && run?.state === "running") {
+        const result = readStatus(await this.call<unknown>("run.poll", {runId: run.id}));
+        if (result.run.id !== run.id) invalidResponse();
         if (!this.disposed && this.epoch === epoch && this.run?.id === run.id) {
-          this.run = result.run; this.nativeState = result.native; this.render(); this.viewport();
+          if (result.run.state !== "running") { this.epoch += 1; this.operation += 1; this.busy = false; this.interruptible = false; }
+          this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.render(); this.viewport();
         }
+      }
+      if (!this.disposed && !this.evidenceRefreshInFlight) {
+        this.evidenceRefreshInFlight = true;
+        void this.evidence.refresh().catch(() => undefined).finally(() => { this.evidenceRefreshInFlight = false; });
       }
     } catch (error) { if (!this.disposed) { this.fail(error); this.render(); } }
     finally { this.pollLater(); }
@@ -181,12 +237,10 @@ export class GamePreviewView {
       void this.build.cancel();
       const run = this.run;
       this.epoch += 1;
-      if (run?.state === "running") {
-        this.run = {...run, state: "stopped"};
-        void this.bridge.call("run.stop", {runId: run.id}).catch(() => undefined);
-        this.render();
-      }
+      this.operation += 1; this.busy = false; this.interruptible = false;
+      if (run?.state === "running") void this.perform("stop");
     }
+    this.render();
     this.viewport();
   };
   private readonly viewport = (): void => {
@@ -202,12 +256,15 @@ export class GamePreviewView {
       });
   };
   private render(): void {
-    const allowed = this.capabilities?.native && this.capabilities.canWrite, running = this.run?.state === "running";
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || this.build.busy || !allowed;
-    for (const input of this.root.querySelectorAll<HTMLInputElement>(".preview-source input")) input.disabled = this.busy || this.build.busy || !allowed;
-    this.build.setDisabled(this.busy || this.build.busy || !allowed);
+    const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running";
+    this.evidence.setAvailable(this.capabilities?.evidence === true,
+      running && this.nativeState === "attached" && this.root.ownerDocument.visibilityState !== "hidden",
+      this.capabilities?.evidenceReason);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || this.stopping || this.build.busy || !allowed;
+    for (const input of this.root.querySelectorAll<HTMLInputElement>(".preview-source input")) input.disabled = this.busy || this.stopping || this.build.busy || !allowed;
+    this.build.setDisabled(this.busy || this.stopping || this.build.busy || !allowed);
     this.get<HTMLButtonElement>("[data-action=play]").disabled ||= running;
-    this.get<HTMLButtonElement>("[data-action=stop]").disabled ||= !running;
+    this.get<HTMLButtonElement>("[data-action=stop]").disabled = !running || !allowed || this.stopping || this.build.busy || (this.busy && !this.interruptible);
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
     this.get<HTMLButtonElement>("[data-action=capture]").disabled ||= !running || this.nativeState !== "attached";
     this.get(".preview-status").textContent = this.busy ? "Working…" : this.capabilities?.reason ?? (running ? this.nativeState === "attached" ? "Playing the captured build" : "Attaching the native game…" : this.run ? "Stopped. Play captures the current build again." : this.capabilities ? "Ready to inspect a public build" : "Connecting to this workspace…");
@@ -222,11 +279,11 @@ export class GamePreviewView {
     if (this.snapshot) { image.src = `data:image/png;base64,${this.snapshot.base64}`; image.width = this.snapshot.width; image.height = this.snapshot.height; }
     else image.removeAttribute("src");
     this.get(".preview-observation pre").textContent = this.observation === undefined ? "No game observation yet." : JSON.stringify(this.observation, null, 2);
-    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || this.build.busy || !allowed);
+    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || this.stopping || this.build.busy || !allowed);
   }
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.epoch += 1;
+    this.disposed = true; this.epoch += 1; this.operation += 1;
     this.build.dispose();
     this.live.setSession(undefined,true);
     if (this.timer) clearTimeout(this.timer);
@@ -235,6 +292,7 @@ export class GamePreviewView {
     this.win.removeEventListener("resize", this.viewport);
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
+    this.evidence.dispose();
     this.bridge.dispose();
   }
 }
