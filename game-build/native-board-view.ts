@@ -1,3 +1,4 @@
+import {judgmentTotal} from "./proof-model.js";
 import { morningReport, type NativeObservation, type NativeReport } from "./native-board.js";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
 /** Present Rust-projected facts independently; no completion/check predicates live here. */
@@ -10,8 +11,17 @@ export function renderNativeBuild(main: HTMLElement, observation: NativeObservat
     el("p", `Original ceiling ${r.request.totalMs} ms · persisted worked ${c.clock.worked_ms} ms · spendable sample ${c.spendableMs} ms${c.clock.uncertain ? " · accounting uncertain" : ""}`), el("p", r.message));
   if (c.waitReason) card.append(el("p", `Custody wait: ${JSON.stringify(c.waitReason)}`));
   if (r.intent) card.append(el("p", `Unsettled ${r.intent.kind} intent; inspect Run Game Build before any further owner decision.`));
-  card.append(el("p", "Commands, integrated parts and landing are separate facts. Judge scores, capture provenance, phone performance and the currently playing version remain unavailable."));
+  card.append(el("p", "Commands, integrated parts and landing are separate facts. Native captures and model appraisals are listed separately when available. Physical phone performance requires device evidence."));
   main.append(card);
+  if (observation.proofError) card.append(el("p", `Native capture evidence unavailable: ${observation.proofError}`));
+  const proofs = observation.proofs;
+  if (proofs && proofs.runId === r.id && proofs.revision === r.revision) {
+    const evidence = el("section"); evidence.setAttribute("aria-label", "Observed native game evidence"); evidence.append(el("h3", "Native captured games and vision appraisals"));
+    for (const capture of proofs.captures) evidence.append(el("p", `${capture.state} · receipt ${capture.id} · ${capture.source.gitCommit ? `native exact Git ${capture.source.gitCommit}` : "Git derivation unproven"} · frozen source ${capture.source.revision} · ${capture.frames.length} frames`));
+    for (const judgment of proofs.judgments) { const total=judgmentTotal(judgment); evidence.append(el("p", `Vision appraisal ${judgment.state} · requested ${judgment.requestedModel} · actual ${judgment.actualModel ?? "unknown"} · model score ${total === null ? "unavailable" : `${total}/20`}`)); if(judgment.appraisal) evidence.append(el("p",`Uncertainty: ${judgment.appraisal.uncertainty}`)); }
+    if (screen === "Workers") for (const worker of proofs.workers) { const frame=observation.proofFrames?.find(frame=>frame.receiptId===worker.receiptId && frame.frameId===worker.frameId); if(!frame)continue; const figure=el("figure"),image=el("img"); image.src=`data:image/png;base64,${frame.png}`; image.alt=`Observed live native worker game ${worker.taskId}`; image.width=422;image.height=195;figure.append(el("figcaption",`Live native worker ${worker.taskId} at ${observation.observedAt} · source ${worker.sourceSha256}`),image);evidence.append(figure); }
+    evidence.append(el("p", "Open Run Game Build to review an exact captured playable or authorize one vision turn. Refresh observations to read current worker frames."));main.append(evidence);
+  }
   if (screen === "Workers" || screen === "Steps") nativeTasks(main, report, screen);
   if (screen === "Versions") nativeVersions(main, report);
   if (screen === "Morning") {
