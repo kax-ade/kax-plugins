@@ -30,8 +30,20 @@ can be adopted after explicit owner cleanup assertion.
 
 Every frozen check runs in its own fresh exact-commit worktree with bounded output/time and an
 observed owned process group. First/latest passing commits are retained. Guarded landing requires
-a complete same-commit command bundle, settled writers and the unchanged original branch/head.
+a complete same-commit command bundle, settled writers and the exact accepted destination branch/head.
 These are command results, not gameplay, visual-quality or judge scores. Worktree ownership is an
 integration rule, not an OS sandbox. Unknown provider reset facts require reconciliation. External
 tools/environment remain mutable, and deliberately escaped descendants are outside managed native
 and process-group receipts. Retained evidence/worktrees are never silently removed.
+
+When the project advances, **Prepare merge with newer project changes** creates a
+separate retained two-parent merge of the exact checked integration and the newer
+clean project branch. Inspect, resolve and commit it manually, then **Accept exact
+committed landing repair**. Resume runs a fresh lead and all checks within the
+original remaining ceiling. Earlier check receipts remain on their old commits;
+repaired landing always needs a separate owner decision. Up to eight handoffs
+are retained and interrupted preparation is never replayed. External Git filters
+or merge drivers and replacement/grafted/shallow histories are refused. **Verify
+build already delivered** can record the checked integration's ancestry in the
+current project without performing a Git mutation; it never grants check status
+to that containing project commit.

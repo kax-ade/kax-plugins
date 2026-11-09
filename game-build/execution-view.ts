@@ -67,7 +67,7 @@ export class ExecutionView {
     layout.append(aside, main); this.root.replaceChildren(layout);
   }
   private create(main: HTMLElement): void {
-    main.append(this.el("h2", "Accept a coordinated build"), this.el("p", "A lead proposes required outcomes and disjoint file ownership for your review. Workers run in retained worktrees. You choose the checks and whether checked integration may land automatically."), this.el("p", "Accepted runs continue when this tab disconnects. Programs run with your local account. Choose a clean Git project; nested repositories are currently unsupported."),
+    main.append(this.el("h2", "Accept a coordinated build"), this.el("p", "A lead proposes required outcomes and disjoint file ownership for your review. Workers run in retained worktrees. You choose the checks and whether checked integration may land automatically."), this.el("p", "Accepted runs continue when this tab disconnects. Programs run with your local account. Choose a clean Git project; nested repositories need a separately reviewed and accepted snapshot in Project Coordinator."),
       this.field("Build title", this.title, value => { this.title = value; }), this.field("Owner request", this.prompt, value => { this.prompt = value; }, true), this.select("Provider", this.vendor, [["codex", "Codex"], ["claude", "Claude"]], value => { this.vendor = value; }), this.field("Model (optional)", this.model, value => { this.model = value; }),
       this.field("Original time ceiling (minutes)", this.minutes, value => { this.minutes = value; }), this.field("Wrap reserve (seconds)", this.wrap, value => { this.wrap = value; }), this.field("Maximum parallel workers", this.workers, value => { this.workers = value; }), this.select("Completion mode", this.mode, [["goal", "Stop when all required outcomes pass review and checks"], ["duration", "Remain available until the work budget reaches wrap"]], value => { this.mode = value; }),
       this.field("Checks: executable and explicit arguments (JSON)", this.checks, value => { this.checks = value; }, true), this.el("p", "Choose 1–8 programs. Each runs in a fresh copy of the exact integration commit. Command exit and tracked-file checks are measured; gameplay and visual judge scores remain unmeasured."));
@@ -85,10 +85,26 @@ export class ExecutionView {
   private detail(main: HTMLElement, run: Run): void {
     main.append(this.el("h2", run.request.title), this.el("p", `${run.phase} · ${Math.round(run.workedMs / 1000)} / ${run.request.totalMs / 1000} active seconds · up to ${run.request.parallelWorkers} workers`), this.el("p", run.message), this.el("pre", `${run.root.canonical}\nOriginal branch: ${run.originBranch}\nOriginal commit: ${run.originHead}\n${run.request.vendor}${run.request.model ? ` / ${run.request.model}` : ""}\nAutomatic checked landing: ${run.request.automaticLanding ? "accepted" : "requires owner action"}`));
     if (!["closed", "recovery-required", "paused", "conflict", "stopping"].includes(run.phase)) main.append(this.button("Stop and pause", () => this.mutate("run.stop")), this.button("Wrap checked work", () => this.mutate("run.wrap")));
-    if (run.phase === "paused") main.append(this.button("Resume with a fresh lead", () => this.mutate("run.resume")), this.button("Recover clean pause from old runtime", () => this.reconcile("run.recover")));
+    const repair = run.landingRepairs?.at(-1), pendingRepair = repair && repair.stage !== "accepted";
+    if (run.phase === "paused") {
+      if (!pendingRepair) main.append(this.button("Resume with a fresh lead", () => this.mutate("run.resume")));
+      main.append(this.button("Recover clean pause from old runtime", () => this.reconcile("run.recover")));
+    }
     if (run.phase === "conflict") main.append(this.el("p", "Writers are settling or cleanly paused. Resolve and commit the exact retained two-parent merge in the integration worktree. Acceptance checks the original source/destination parents and file ownership; Resume then starts fresh review and checks."), this.button("Accept manually repaired merge", () => this.mutate("run.resolve")), this.button("Recover conflict pause from old runtime", () => this.reconcile("run.recover")));
     if (run.phase === "awaiting-plan") main.append(this.button("Approve required outcomes and ownership", () => this.mutate("run.approve")));
-    if (run.phase === "ready-to-land") main.append(this.button("Land exact checked integration", () => this.mutate("run.land")));
+    if (run.phase === "ready-to-land" && !pendingRepair) main.append(
+      this.button("Land exact checked integration", () => this.mutate("run.land")),
+      this.button("Prepare merge with newer project changes", () => this.mutate("run.repair", { operationId: operationId() })),
+      this.button("Verify build already delivered", () => this.mutate("run.observeLanding")));
+    if (repair) {
+      main.append(this.el("h3", "Landing repair"), this.el("pre", `${repair.stage} · ${repair.operationId}\nChecked build: ${repair.source}\nNewer project: ${repair.destination}\nBranch: ${repair.destinationBranch}\n${repair.thread?.worktree ?? "Preparation interrupted; inspect retained authority before further actions."}\nResult: ${repair.result ?? "Not accepted"}`));
+      if (repair.stage === "prepared" || repair.stage === "accepting") main.append(
+        this.el("p", "The original project is unchanged. Inspect this retained worktree, resolve conflicts and commit the exact two-parent merge. Stop every external writer before accepting. A fully settled Stop permits explicit acceptance; only a separate Resume starts work again. The merged revision is unchecked: Resume uses the original remaining budget for fresh lead review and all configured checks. Landing then requires a separate owner decision."),
+        this.button("Accept exact committed landing repair", () => this.mutate("run.acceptRepair")));
+      if (repair.stage === "preparing") main.append(this.el("p", "Preparation is incomplete or uncertain. This identity will not replay Git creation or merge. Retained worktrees and records require manual inspection."));
+      if (repair.stage === "accepted") main.append(this.el("p", "Repair accepted. Earlier checks apply to their recorded commits only. Fresh checks and review must pass on this integration before a separate explicit landing."));
+    }
+    if (run.observedDelivery) main.append(this.el("p", `Delivery observed in project commit ${run.observedDelivery}; checks describe the delivered build revision, not every change in this containing commit.`));
     if (run.phase === "recovery-required") main.append(this.el("p", "Inspect retained worktrees and every recorded process. Active interruption has uncertain time and cannot resume. Manual abandonment consumes the original ceiling; it never replays an input, merge, check or landing."), this.button("Record manual cleanup and abandon", () => this.reconcile("run.abandon")));
     main.append(this.el("h3", "Required outcomes and ownership"));
     if (run.plan) { main.append(this.el("p", run.plan.summary), this.el("pre", run.plan.outcomes.join("\n"))); for (const part of run.plan.parts) main.append(this.el("h4", part.title), this.el("pre", `${part.owns.join("\n")}\n\n${part.prompt}\n\nOutcomes:\n${part.outcomes.join("\n")}`)); } else main.append(this.el("p", "Waiting for the lead's proposed plan. No workers start before owner approval."));
