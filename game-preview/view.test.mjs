@@ -5,6 +5,16 @@ import {GamePreviewView} from './view.ts';
 const ok=value=>({ok:true,value});
 const capture={revision:'a'.repeat(64),directory:'dist',entry:'index.html',files:2,bytes:1024};
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
+
+test('Reload retains the original run when Stop still reports it running',async t=>{
+  const {view,get,calls,handlers}=setup(t);
+  await view.start();await view.perform('play');
+  handlers['run.stop']=()=>ok({run:{id:'r-1',state:'running',capture,stale:false},native:'attached'});
+  await view.perform('reload');
+  assert.equal(calls.filter(call=>call.method==='run.start').length,1);
+  assert.match(get('.preview-error').textContent,/stop|running/i);
+  assert.equal(get('[data-action=stop]').disabled,false);
+});
 function setup(t,overrides={}) {
   const dom=new JSDOM('<!doctype html><body></body>',{pretendToBeVisual:true});
   dom.window.ResizeObserver=class{observe(){}disconnect(){}};
@@ -19,6 +29,7 @@ function setup(t,overrides={}) {
     'host.viewport':()=>({accepted:true}),
     'game.observe':()=>ok({source:'untrusted-game',observation:{state:'<script>alert(1)</script>'}}),
     'game.capture':()=>({mime:'image/png',width:320,height:240,bytes:Uint8Array.from([137,80,78,71,13,10,26,10]).buffer}),
+    'game.controls':()=>ok({status:'unavailable',reason:'This game does not provide cooperative Live controls.'}),
     ...overrides,
   };
   const bridge={async connect(){},async call(method,params){calls.push({method,params});assert.ok(handlers[method],method);return handlers[method](params)},dispose(){calls.push({method:'dispose'})}};
@@ -94,7 +105,7 @@ test('hidden-document inspection replies cannot publish an obsolete capture',asy
   dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
   pending.resolve(ok({capture}));await inspecting;
   assert.equal(get('.preview-revision').textContent,'No captured revision');
-  assert.equal(get('[data-action=play]').disabled,false);
+  assert.equal(get('[data-action=play]').disabled,true);
 });
 for(const transition of ['hidden','disposed'])test(`Reload does not start after ${transition} during Stop`,async t=>{
   const pending=deferred();const {view,dom,calls,handlers}=setup(t);
@@ -169,4 +180,79 @@ test('a stopped native failure exposes the error and allows another Play',async 
   assert.equal(get('[data-action=play]').disabled,false);
   await view.perform('play');
   assert.equal(get('.preview-status').textContent,'Playing the captured build');
+});
+const liveDescriptor=()=>({version:1,schemaRevision:'schema-1',lastSequence:0,capabilities:{pause:true,rates:[1,2,4],starts:true,values:true,reset:true,clearRuntimeSaves:true},saveScope:{id:'sample',revision:'v1',label:'Sample saves'},simulation:{paused:false,rate:1,tick:60,timeMs:1000,seed:7,startId:null,faulted:false,droppedMs:0},starts:[{id:'finish',label:'Near finish'}],values:[{id:'speed',label:'Speed',kind:'number',value:2,min:0,max:10,step:0.5},{id:'sound',label:'Sound',kind:'boolean',value:true},{id:'mode',label:'Mode',kind:'enum',value:'easy',options:['easy','hard']}],moments:[{id:'finish',label:'<img src=x onerror=alert(1)>',targetMs:3000,observedMs:null,source:'game-reported'}]});
+const settle=()=>new Promise(done=>setImmediate(done));
+async function controls(t,overrides={}) {
+  let descriptor=liveDescriptor();
+  const state=setup(t,{'game.controls':()=>ok({status:'available',descriptor}),
+    'game.control':({command})=>{descriptor=structuredClone(descriptor);if(command.kind==='pause')descriptor.simulation.paused=command.paused;if(command.kind==='rate')descriptor.simulation.rate=command.rate;return ok({status:'applied',descriptor})},...overrides});
+  await state.view.start();await state.view.perform('play');state.get('[data-live=refresh]').click();await settle();return state;
+}
+for (const rejectStop of [false,true]) test(`hidden controls stay invalid while Stop ${rejectStop ? 'fails' : 'is pending'}`,async t=>{
+  const stopped=deferred(),read=deferred();
+  const {view,dom,get,calls,handlers}=await controls(t);
+  handlers['game.controls']=()=>read.promise;handlers['run.stop']=()=>stopped.promise;
+  get('[data-live=refresh]').click();
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  if(rejectStop){stopped.reject(Error('Stop failed'));await settle();}
+  read.resolve(ok({status:'available',descriptor:liveDescriptor()}));await settle();
+  assert.equal(get('[data-live=pause]'),null);
+  assert.equal(get('[data-live=refresh]').disabled,true);
+  const reads=calls.filter(call=>call.method==='game.controls').length;
+  await view.live.read();
+  assert.equal(calls.filter(call=>call.method==='game.controls').length,reads);
+  if(!rejectStop){stopped.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false}}));await settle();}
+});
+test('Live controls are optional, labelled and never queried before explicit read',async t=>{
+  const {view,get,calls}=setup(t);await view.start();await view.perform('play');
+  assert.equal(calls.some(c=>c.method==='game.controls'),false);
+  get('[data-live=refresh]').click();await settle();
+  assert.match(get('.live-status').textContent,/does not provide/);assert.equal(get('[data-live=pause]'),null);
+  assert.match(get('.live-boundary').textContent,/Timers, audio, network/);assert.match(get('.live-temporary').textContent,/temporary/);
+});
+test('pause, rates and typed edits bind the current run/schema and refresh reported state',async t=>{
+  const {get,calls}=await controls(t);
+  get('[data-live=pause]').click();await settle();assert.equal(get('[data-live=pause]').textContent,'Resume simulation');
+  get('[data-live=rate-4]').click();await settle();assert.equal(get('[data-live=rate-4]').getAttribute('aria-pressed'),'true');
+  get('[data-value-id=speed]').value='3.5';get('[data-live=value-speed]').click();await settle();
+  const command=calls.filter(c=>c.method==='game.control').at(-1).params;
+  assert.deepEqual(command,{runId:'r-1',command:{kind:'setValues',schemaRevision:'schema-1',changes:[{id:'speed',value:3.5}]}});
+  assert.match(get('.live-moments').textContent,/<img/);assert.equal(get('.live-moments img'),null);
+  assert.match(get('.live-status').textContent,/acknowledged.*game-reported/);
+});
+test('starts and resets require explicit actions and clearing names the exact save scope',async t=>{
+  const {get,calls}=await controls(t);
+  assert.equal(get('[data-live=clear]').disabled,true);
+  assert.match(get('.live-clear').textContent,/Sample saves.*sample, v1.*r-1/);
+  get('[data-live=seed]').value='42';get('[data-live=start-finish]').click();await settle();
+  assert.deepEqual(calls.filter(c=>c.method==='game.control').at(-1).params.command,{kind:'start',schemaRevision:'schema-1',startId:'finish',seed:42});
+  get('[data-live=reset]').click();await settle();
+  assert.equal(calls.filter(c=>c.method==='game.control').at(-1).params.command.clearRuntimeSaves,false);
+  const check=get('[data-live=confirm]');check.checked=true;check.dispatchEvent(new check.ownerDocument.defaultView.Event('change'));
+  assert.equal(get('[data-live=clear]').disabled,false);get('[data-live=clear]').click();await settle();
+  const command=calls.filter(c=>c.method==='game.control').at(-1).params.command;
+  assert.equal(command.clearRuntimeSaves,true);assert.deepEqual(command.saveScope,{id:'sample',revision:'v1'});
+  assert.equal(get('[data-live=confirm]').checked,false);
+});
+test('a pending command blocks another and a hidden old response cannot restore controls',async t=>{
+  const pending=deferred();const {dom,get,calls}=await controls(t,{'game.control':()=>pending.promise});
+  get('[data-live=pause]').click();get('[data-live=refresh]').click();assert.equal(get('[data-live=refresh]').disabled,true);
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  pending.resolve(ok({status:'applied',descriptor:liveDescriptor()}));await settle();
+  assert.equal(calls.filter(c=>c.method==='game.control').length,1);assert.equal(get('[data-live=pause]'),null);assert.match(get('.live-status').textContent,/unavailable/);
+});
+test('scope changes invalidate pending clear confirmation and unsupported features stay disabled',async t=>{
+  const {view,get,handlers}=await controls(t);
+  const check=get('[data-live=confirm]');check.checked=true;check.dispatchEvent(new check.ownerDocument.defaultView.Event('change'));
+  const d=liveDescriptor();d.saveScope={id:'new-scope',revision:'v2',label:'Another scope'};d.capabilities.pause=false;d.capabilities.rates=[1];d.capabilities.values=false;
+  handlers['game.controls']=()=>ok({status:'available',descriptor:d});get('[data-live=refresh]').click();await settle();
+  assert.equal(get('[data-live=clear]').disabled,true);assert.equal(get('[data-live=confirm]').checked,false);assert.match(get('.live-clear').textContent,/new-scope, v2/);
+  assert.equal(get('[data-live=pause]').disabled,true);assert.equal(get('[data-live=rate-4]').disabled,true);assert.equal(get('[data-live=value-speed]').disabled,true);
+  await view.perform('reload');assert.equal(get('[data-live=confirm]'),null);
+});
+test('ambiguous command failure is never retried and requires reading controls again',async t=>{
+  const {get,calls}=await controls(t,{'game.control':()=>{throw Error('Native command timed out')}});
+  get('[data-live=pause]').click();await settle();assert.match(get('.live-status').textContent,/completion is unknown/);assert.equal(get('[data-live=pause]'),null);assert.equal(calls.filter(c=>c.method==='game.control').length,1);
 });
