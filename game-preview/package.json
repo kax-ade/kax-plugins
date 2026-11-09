@@ -1,0 +1,11 @@
+{
+  "name": "@cadre/game-preview-plugin",
+  "version": "0.1.7",
+  "private": true,
+  "type": "module",
+  "description": "Play a frozen public web export in Cadre's isolated native player.",
+  "exports": { "./browser": "./browser.ts", "./contract": "./contract.ts", "./live-runtime": "./skills/live-controls/assets/live-runtime.mjs", "./evidence": "./evidence.ts", "./evidence.css": "./evidence.css" },
+  "scripts": { "test": "node --experimental-strip-types --import ./test-loader.mjs --test *.test.mjs" },
+  "dependencies": { "@cadre/plugin-frame-runtime": "workspace:*" },
+  "devDependencies": { "jsdom": "^24.0.0" }
+}

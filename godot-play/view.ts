@@ -1,7 +1,7 @@
 import type { CadreBridge } from "@cadre/plugin-frame-runtime";
 import type {
   GodotPlayCapabilities, GodotPlayEnvelope, GodotPlayLog, GodotPlayMethod, GodotPlayPoll,
-  GodotPlayProject, GodotPlayRun, GodotPlayScene, GodotPlayStatus, GodotPlayViewportRequest,
+  GodotPlayProject, GodotPlayRun, GodotPlayScene, GodotPlayStatus, GodotPlayValues, GodotPlayViewportRequest,
 } from "./contract.js";
 
 type Bridge = Pick<CadreBridge, "connect" | "call" | "dispose">;
@@ -25,6 +25,9 @@ export class GodotPlayView {
   private capabilities?: GodotPlayCapabilities;
   private status?: GodotPlayStatus;
   private run?: GodotPlayRun;
+  private values?: GodotPlayValues;
+  private valuesError?: string;
+  private valuesLoading = false;
   private logs: GodotPlayLog[] = [];
   private logCursor = 0;
   private logsTruncated = false;
@@ -59,6 +62,7 @@ export class GodotPlayView {
       </div>
       <div class="play-error" role="alert" hidden><span></span><button type="button" aria-label="关闭错误提示">×</button></div>
       <section class="play-stage" aria-label="Godot 游戏画面" data-testid="godot-viewport"><div class="play-placeholder"><span class="play-placeholder-symbol" aria-hidden="true">▷</span><strong>准备试玩</strong><p>选择当前工作区中的 Godot 项目，点击运行。</p></div></section>
+      <details class="play-values" data-values-panel><summary>游戏数值</summary><div class="play-values-body" data-values-body>选择项目后读取 data/values.json。</div></details>
       <footer class="play-footer"><span class="play-status-dot" aria-hidden="true"></span><span class="play-status" role="status" aria-live="polite">正在连接当前会话…</span><span class="play-local">本机原生运行</span></footer>
       <details class="play-logs"><summary>运行日志 <span class="play-log-count">0</span></summary><p class="play-log-note" hidden>较早的输出已省略，当前显示最近的日志。</p><pre class="play-log-output" tabindex="0" aria-label="Godot 运行日志">游戏输出会显示在这里。</pre></details>`;
     host.append(this.root);
@@ -163,6 +167,10 @@ export class GodotPlayView {
     this.scenes = [];
     this.sceneLoading = Boolean(projectId);
     this.scenesSelect.replaceChildren(new this.win.Option("项目主场景", ""));
+    // Values are a separate read-only file. Start it immediately so a scene
+    // discovery error cannot suppress the tuning drawer, and clear the prior
+    // project's values before either request can answer.
+    void this.loadValues(epoch);
     this.render();
     if (!projectId) return;
     try {
@@ -174,6 +182,24 @@ export class GodotPlayView {
       else if (!this.project()?.mainScene && this.scenes.length) this.scenesSelect.value = this.scenes[0].path;
     } catch (error) { if (epoch === this.selectionEpoch) this.showError(error); }
     finally { if (epoch === this.selectionEpoch) { this.sceneLoading = false; this.render(); } }
+  }
+
+  private async loadValues(epoch = this.selectionEpoch): Promise<void> {
+    const projectId = this.projectsSelect.value;
+    this.values = undefined;
+    this.valuesError = undefined;
+    if (!projectId) { this.valuesLoading = false; this.renderValues(); return; }
+    this.valuesLoading = true;
+    this.renderValues();
+    try {
+      const values = await this.rpc<GodotPlayValues>("values.read", { projectId });
+      if (this.disposed || epoch !== this.selectionEpoch || this.projectsSelect.value !== projectId) return;
+      this.values = values;
+    } catch (error) {
+      if (!this.disposed && epoch === this.selectionEpoch && this.projectsSelect.value === projectId) this.valuesError = messageOf(error);
+    } finally {
+      if (!this.disposed && epoch === this.selectionEpoch && this.projectsSelect.value === projectId) { this.valuesLoading = false; this.renderValues(); }
+    }
   }
 
   private project(): GodotPlayProject | undefined { return this.projects.find(project => project.id === this.projectsSelect.value); }
@@ -303,6 +329,35 @@ export class GodotPlayView {
     this.get(".play-log-count").textContent = String(this.logs.length);
     this.get(".play-log-note").hidden = !this.logsTruncated;
     if (atBottom) output.scrollTop = output.scrollHeight;
+  }
+
+  private renderValues(): void {
+    const body = this.get<HTMLElement>("[data-values-body]");
+    body.replaceChildren();
+    if (this.valuesLoading) { body.textContent = "正在读取游戏数值…"; return; }
+    if (this.valuesError) { body.textContent = `数值读取不可用：${this.valuesError}`; return; }
+    if (!this.values?.file) { body.textContent = "项目没有 data/values.json 或 public/data/values.json。"; return; }
+    if (this.values.problem) { body.textContent = `无法读取 ${this.values.file}：${this.values.problem}`; return; }
+    if (!this.values.groups.length) { body.textContent = `${this.values.file} 中没有可显示的数值。`; return; }
+    for (const group of this.values.groups) {
+      const section = this.root.ownerDocument.createElement("section"); section.dataset.valuesGroup = group.id;
+      const heading = this.root.ownerDocument.createElement("h3"); heading.textContent = group.name || group.id; section.append(heading);
+      for (const value of group.values) {
+        const row = this.root.ownerDocument.createElement("div"); row.className = "play-value-row"; row.dataset.valuePath = value.path;
+        const name = this.root.ownerDocument.createElement("span"); name.textContent = value.name || value.key;
+        const val = this.root.ownerDocument.createElement("code"); val.textContent = typeof value.value === "string" ? value.value : JSON.stringify(value.value);
+        row.append(name, val);
+        if (value.unit) { const unit = this.root.ownerDocument.createElement("small"); unit.textContent = value.unit; row.append(unit); }
+        if (value.when === "restart") {
+          const when = this.root.ownerDocument.createElement("small");
+          when.dataset.valueWhen = "restart";
+          when.textContent = "重启生效";
+          row.append(when);
+        }
+        section.append(row);
+      }
+      body.append(section);
+    }
   }
 
   private render(): void {
