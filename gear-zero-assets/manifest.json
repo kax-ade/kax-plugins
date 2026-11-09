@@ -1,11 +1,11 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.1.3",
+  "version": "0.1.6",
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "Browse assets permitted by your Gear Zero account, preview originals, and import free files into local projects.",
+  "description": "Browse permitted Gear Zero assets, inspect your coin wallet, explicitly buy assets at a reviewed price, and import originals.",
   "permissions": [
     "storage"
   ],
@@ -17,7 +17,7 @@
       "entry": "frame/gear-zero-assets.editor.html",
       "scope": {
         "min": "machine",
-        "max": "project"
+        "max": "session"
       }
     },
     {
@@ -27,8 +27,82 @@
       "runtime": "daemon",
       "scope": {
         "min": "machine",
-        "max": "project"
-      }
+        "max": "session"
+      },
+      "tools": [
+        {
+          "name": "generation_quote",
+          "method": "generation.capabilities",
+          "description": "Read this chat/account image-generation price and server capabilities.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generation_allowance",
+          "method": "generation.allowance",
+          "description": "Read this chat finite allowance, retained holds and receipts.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generate_image",
+          "method": "generation.submit",
+          "description": "Generate one text-only image using this chat existing finite allowance. Read generation_quote first. Never retry an uncertain request with a new ID; no automatic grants or unlimited spending.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{16,80}$"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "expectedCoinCost": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "requestId",
+              "prompt",
+              "expectedCoinCost"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generation_job",
+          "method": "generation.job",
+          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "requestId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   ],
   "settings": [

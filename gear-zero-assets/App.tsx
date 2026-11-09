@@ -2,6 +2,8 @@ import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { unwrap, type Account, type Asset, type AssetPage, type Bridge, type Bytes, type ImportResult } from "./contract.js";
 import { renderModel } from "./preview.js";
+import { Generation } from "./Generation.js";
+import { Coins } from "./Coins.js";
 
 const types = [["", "All assets"], ["3d_model", "3D model"], ["2d_image", "Image"], ["audio", "Audio"], ["pbr_material", "PBR material"]];
 const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://gearzero.ai", "Production"], ["https://zero.alayalab.ai", "Legacy production"], ["http://127.0.0.1:8082", "Local development"], ["preview", "PR Preview"]];
@@ -68,6 +70,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [account, setAccount] = useState<Account>();
   const [environment, setEnvironment] = useState("");
   const [hasProject, setHasProject] = useState(false);
+  const [hasSession, setHasSession] = useState(false);
   const [page, setPage] = useState<AssetPage>();
   const [detail, setDetail] = useState<Asset>();
   const [selected, setSelected] = useState("");
@@ -81,6 +84,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [purchasing,setPurchasing] = useState(false);
+  const [walletRevision,setWalletRevision] = useState(0);
   const [path, setPath] = useState("");
   const [receipt, setReceipt] = useState<ImportResult>();
   const [login, setLogin] = useState<{ code: string; deadline: number }>();
@@ -105,7 +110,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       const response = await bridge.call(method, { ...params, ...(server ? { environment: server } : {}), viewGeneration: view });
       if (!live.current || generation.current !== epoch) throw new StaleRequest();
       if (method === "host.appearance" || method === "host.environment" || (method === "assets.read" && (response as Bytes)?.bytes instanceof ArrayBuffer && !(response as { encoding?: string }).encoding)) return response as T;
-      return unwrap<T>(response);
+      return unwrap<T>(response, method.startsWith("generation."));
     };
   }
   async function reset() {
@@ -115,7 +120,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     setAuthPending(false);
     ++listTicket.current; ++selectionTicket.current;
     setPage(undefined); setSelected(""); setDetail(undefined); setReceipt(undefined); setError(""); setNotice(""); setLogin(undefined);
-    setLoading(false); setImporting(false); pendingImport.current = false;
+    setLoading(false); setImporting(false); setPurchasing(false); pendingImport.current = false;
     const { viewGeneration } = await makeRequest(epoch, serverView.current)<{viewGeneration:number}>("view.open");
     serverView.current = viewGeneration;
     const next = makeRequest(epoch, viewGeneration); setRequest(() => next); opened.current = true;
@@ -141,8 +146,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   }
   async function connect(request: Request, loadList = true, recovered = false) {
     try {
-      const appearance = await request<{dark:boolean;hasProject:boolean}>("host.appearance");
-      document.documentElement.classList.toggle("dark",appearance.dark); setHasProject(appearance.hasProject);
+      const appearance = await request<{dark:boolean;hasProject:boolean;hasSession?:boolean}>("host.appearance");
+      document.documentElement.classList.toggle("dark",appearance.dark); setHasProject(appearance.hasProject); setHasSession(appearance.hasSession===true);
       const result = await request<Account>("status");
       if (authPending.current) return;
       if (connectionError.current) { setError(""); connectionError.current = false; }
@@ -304,6 +309,20 @@ export function App({ bridge }: { bridge: Bridge }) {
     } catch (error) { report(error); }
     finally { pendingImport.current = false; setImporting(false); }
   }
+  async function purchaseAsset() {
+    if (!detail || pendingImport.current) return;
+    const id=detail.assetId;
+    pendingImport.current=true; setImporting(true); setPurchasing(true); setError(""); setReceipt(undefined);
+    try {
+      const result=await request<{charged:number;reconciled:boolean}>("assets.purchase",{assetId:id});
+      setNotice(result.reconciled ? "Current ownership confirmed. Import is a separate step." : `Purchase confirmed: ${result.charged} coins charged. Import is a separate step.`);
+      setWalletRevision(value => value+1);
+      const latest=await request<Asset>("assets.detail",{assetId:id});
+      setDetail(latest);
+      setPage(previous => previous ? {...previous,assets:previous.assets.map(asset => asset.assetId===id ? latest : asset)} : previous);
+    } catch (error) { report(error); setWalletRevision(value => value+1); }
+    finally { pendingImport.current=false; setImporting(false); setPurchasing(false); }
+  }
   const metadata = detail ? <><div className="tags">{detail.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
     <dl><dt>Asset ID</dt><dd>{detail.assetId}</dd><dt>Provider</dt><dd>{detail.provider}</dd><dt>Download cost</dt><dd>{Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost! >= 0 ? `${detail.downloadCoinCost} coins` : "Unavailable"}</dd><dt>Ownership</dt><dd>{detail.ownedAs === "made" ? "Generated by you" : detail.ownedAs === "bought" ? "Purchased" : "—"}</dd><dt>File size</dt><dd>{size(detail.sizeBytes)}</dd><dt>Role</dt><dd>{detail.gameRole || "—"}</dd><dt>Created</dt><dd>{new Date(detail.createdAt).toLocaleString("en-US")}</dd>{detail.rigType ? <><dt>Rig</dt><dd>{detail.rigType}</dd></> : null}<dt>Animation clips</dt><dd>{detail.clipCount ?? (detail.animated ? "Animated" : "None")}</dd></dl></> : null;
   const prompt = detail ? <><p className="prompt">{detail.prompt || "No prompt recorded"}</p>{detail.negativePrompt ? <p className="prompt">Negative prompt: {detail.negativePrompt}</p> : null}</> : null;
@@ -320,6 +339,8 @@ export function App({ bridge }: { bridge: Bridge }) {
       </div>
     </header>
     <div className="heading"><div><p className="eyebrow">GENERATED ASSET LIBRARY</p><h1>Give great assets a new life.</h1><p>Find models, images, and sounds for your next game.</p></div><span className="admin-badge">{enabled ? "Library access" : "Account access"}</span></div>
+    {account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Coins key={`${generation.current}:${account.accountId}`} request={request} revision={walletRevision} /> : null}
+    {hasSession && account?.connected && (account.capabilities?.coinBilling ?? 0)>=1 ? <Generation key={`${generation.current}:${account.accountId}`} request={request} onChange={()=>setWalletRevision(value=>value+1)} /> : null}
     {login ? <div className="banner" role="status">Enter this code on the Gear Zero page that opened: <strong>{login.code}</strong>. You will connect automatically after authorization.<button onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Cancel connection</button></div> : null}
     {error ? <div className="banner error" role="alert">{error}<button disabled={authBusy || importing} onClick={() => { void reset().then(fresh => connect(fresh)).catch(report); }}>Retry connection</button><button onClick={() => setError("")}>Dismiss</button></div> : null}
     {notice ? <div className="banner" role="status">{notice}</div> : null}
@@ -354,7 +375,8 @@ export function App({ bridge }: { bridge: Bridge }) {
             {detail.assetType === "3d_model" ? <details className="asset-metadata" key={detail.assetId}><summary>Prompt and details</summary>{metadata}{prompt}</details>
               : <>{metadata}<details><summary>Generation prompt</summary>{prompt}</details></>}
           </div>
-          <div className="import-panel">{detail.reuseEnabled !== true ? <p role="status">Asset reuse permission is unavailable or paused. Import is disabled.</p> : null}{detail.downloadCoinCost !== 0 ? <p role="status">{Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost! > 0 ? `Download costs ${detail.downloadCoinCost} coins. Purchases are not supported here yet.` : "Download price unavailable. Import is disabled."}</p> : null}<label>Destination in project<input aria-label="Import path" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || detail.downloadCoinCost !== 0 || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled !== true} onClick={() => void importAsset()}>{importing ? "Downloading and verifying…" : "↓ Import into project"}</button>
+          <div className="import-panel">{detail.reuseEnabled !== true ? <p role="status">Asset reuse permission is unavailable or paused. Import is disabled.</p> : null}{detail.downloadCoinCost !== 0 ? <p role="status">{Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost! > 0 ? `Download costs ${detail.downloadCoinCost} coins. Buy account ownership before importing.` : "Download price unavailable. Import is disabled."}</p> : null}
+            {Number.isSafeInteger(detail.downloadCoinCost) && detail.downloadCoinCost!>0 ? <><button className="primary" disabled={importing || detail.reuseEnabled!==true || page?.reuseEnabled===false || (account?.capabilities?.coinBilling ?? 0)<1} onClick={() => void purchaseAsset()}>{purchasing ? "Checking purchase…" : `Review purchase · ${detail.downloadCoinCost} coins`}</button><small>Purchases belong to your account. A download failure does not refund them.</small><button disabled={importing} onClick={() => { void select(detail); setWalletRevision(value => value+1); }}>Refresh ownership</button></> : null}<label>Destination in project<input aria-label="Import path" value={path} disabled={importing} onChange={event => { setPath(event.target.value); setReceipt(undefined); }} /></label><button className="primary" disabled={!hasProject || importing || detail.downloadCoinCost !== 0 || !path.trim() || page?.reuseEnabled === false || detail.reuseEnabled !== true} onClick={() => void importAsset()}>{purchasing ? "Purchase in progress…" : importing ? "Downloading and verifying…" : "↓ Import into project"}</button>
             {!hasProject ? <p>Open the asset library from your target project to import.</p> : <small>Saves the original file. Existing files will not be overwritten.</small>}
             {receipt ? <div className="receipt" role="status"><strong>{receipt.alreadyImported ? "Already in project" : "Import complete"}</strong><code>{receipt.path}</code><div><button onClick={() => { void request("host.reveal").catch(report); }}>Reveal file</button><button onClick={() => { void request("host.copyPath").then(() => setNotice("Relative path copied.")).catch(report); }}>Copy relative path</button></div></div> : null}
           </div></> : <p className="loading" role="status">Loading asset details…</p>}
