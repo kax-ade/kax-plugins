@@ -1,11 +1,12 @@
 {
   "id": "cadre.game-preview",
   "name": "Game Preview",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": { "cadre": ">=0.2.0" },
   "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Runs no build commands.",
   "permissions": [],
   "icon": { "glyph": "play", "tone": "sky" },
+  "skills": [{"name": "live-controls"}],
   "contributions": [
     { "kind": "editor", "id": "cadre.game-preview.editor", "title": "Game Preview", "entry": "frame/game-preview.editor.html", "frame": "native", "scope": { "min": "project", "max": "session" } },
     { "kind": "service", "id": "cadre.game-preview.service", "name": "Game Preview Service", "runtime": "daemon", "scope": { "min": "project", "max": "session" } }

@@ -21,3 +21,23 @@ play without a contract. Never include secrets in public build files.
 Cadre core must include the matching native player/service support. Browser,
 remote and unsupported desktop connections show an unavailable state. Hidden automated playtests and trusted build/Vite execution
 are being added separately; no passing playtest is fabricated here.
+
+Opt-in Live controls extend the same version-1 game contract with synchronous
+`controls.describe()` and `controls.apply(command)`. Read controls after Play;
+unsupported games continue to play normally. Pause/resume and 1×/2×/4× affect
+only the cooperative simulation, while timers, audio, network and other code may
+continue. Starts and typed value edits are explicit. Values are temporary until
+reload; reported moments are untrusted game output, not playtest scores.
+
+The `live-controls` agent skill ships an original importable fixed-step runtime
+and small static sample under `skills/live-controls/assets/`. Integrating that
+runtime requires game-source changes within the user's request. It does not run
+build/install hooks or enable the plugin automatically. Seeded replay also needs
+the same values, saves, callbacks, inputs and step sequence; matching seed alone
+is insufficient.
+
+Normal reset preserves the runtime's temporary saves. Reset-and-clear requires
+an explicit confirmation naming the current run and exact declared save scope.
+Only the runtime's bounded in-memory save map is cleared. No browser-wide store
+or game file is deleted, and no command retries automatically after ambiguous
+completion. Reload creates a fresh nonpersistent player.
