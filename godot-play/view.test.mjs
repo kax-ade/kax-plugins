@@ -22,6 +22,7 @@ function setup(t, overrides = {}) {
     'host.capabilities': () => ({ native: true, canWrite: true }),
     'project.list': () => ok({ projects: [project] }),
     'scene.list': () => ok({ scenes }),
+    'values.read': () => ok({ file: 'data/values.json', version: 'fixture', groups: [{ id: 'economy', name: 'Economy', values: [{ path: 'economy.speed', key: 'speed', name: 'Speed', value: 2, unit: 'x', note: null, when: 'live' }] }], problem: null }),
     'run.start': params => { run = { id: `run-${++counter}`, state: 'starting', projectId: params.projectId, ...('scenePath' in params ? { scenePath: params.scenePath } : {}) }; return ok({ run }); },
     'run.stop': () => { run = { ...run, state: 'stopped' }; return ok({ run }); },
     'run.poll': (_params) => ok({ run: { ...run, state: run.state === 'starting' ? 'running' : run.state }, logs: [], cursor: 0 }),
@@ -72,6 +73,15 @@ test('discovers a project and runs the main scene with trusted host viewport hin
   assert.equal(cleared.runId, undefined);
   assert.equal(cleared.viewport.visible, false);
   assert.equal(get('main').dataset.state, 'stopped');
+});
+
+test('renders bounded read-only game values from the selected project', async t => {
+  const { view, get } = setup(t);
+  await view.start();
+  await tick();
+  assert.equal(get('[data-values-group="economy"] h3').textContent, 'Economy');
+  assert.equal(get('[data-value-path="economy.speed"] code').textContent, '2');
+  assert.equal(get('[data-value-path="economy.speed"] small').textContent, 'x');
 });
 
 test('late poll cannot resurrect a game after stop', async t => {
