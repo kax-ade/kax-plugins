@@ -262,3 +262,75 @@ test('ambiguous command failure is never retried and requires reading controls a
   const {get,calls}=await controls(t,{'game.control':()=>{throw Error('Native command timed out')}});
   get('[data-live=pause]').click();await settle();assert.match(get('.live-status').textContent,/completion is unknown/);assert.equal(get('[data-live=pause]'),null);assert.equal(calls.filter(c=>c.method==='game.control').length,1);
 });
+const sourceDescriptor=()=>({...liveDescriptor(),sourceValues:{path:'data/values.json',version:'a'.repeat(64)}});
+const sourcePreview=()=>({status:'prepared',path:'data/values.json',version:'a'.repeat(64),token:'12345678-1234-1234-1234-123456789abc',changes:[{id:'motion.grid',before:true,after:false}]});
+test('source persistence requires explicit preview and save and never reloads the captured game',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>ok({status:'saved',path:'data/values.json',stale:true,durable:true})});
+  assert.equal(calls.some(c=>c.method.startsWith('game.source.')),false);assert.equal(get('[data-live=source-save]'),null);
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/motion.grid: true → false/);
+  assert.equal(calls.some(c=>c.method==='game.source.save'),false);
+  get('[data-live=source-save]').click();await settle();
+  assert.deepEqual(calls.find(c=>c.method==='game.source.save').params,{runId:'r-1',token:sourcePreview().token});
+  assert.match(get('.live-source').textContent,/Rebuild and reload/);assert.equal(get('[data-live=source-prepare]').disabled,true);
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.equal(calls.filter(c=>c.method==='run.stop').length,0);
+});
+test('unchanged source offers no save and reading controls invalidates a preview',async t=>{
+  const {get,handlers}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok({status:'unchanged',path:'data/values.json'})});
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/already match/);assert.equal(get('[data-live=source-save]'),null);
+  handlers['game.source.prepare']=()=>ok(sourcePreview());get('[data-live=source-prepare]').click();await settle();assert.ok(get('[data-live=source-save]'));
+  get('[data-live=refresh]').click();await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+test('ambiguous source save consumes its preview without automatic retry',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>{throw Error('timeout')}});
+  get('[data-live=source-prepare]').click();await settle();get('[data-live=source-save]').click();await settle();
+  assert.match(get('.live-source').textContent,/completion may be unknown/);assert.equal(get('[data-live=source-save]'),null);assert.equal(calls.filter(c=>c.method==='game.source.save').length,1);
+});
+test('late source previews cannot publish after the document becomes hidden',async t=>{
+  const pending=deferred();const {dom,get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>pending.promise});
+  get('[data-live=source-prepare]').click();await settle();
+  const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  pending.resolve(ok(prepared));await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+
+test('source change values render as text',async t=>{
+ const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+ const {get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(prepared)});
+ get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/<img/);assert.equal(get('.live-source img'),null);
+});
+
+test('building disables conflicting controls and failed output preserves the current captured player',async t=>{
+  const build=deferred();const {view,get,calls}=setup(t,{'host.build':()=>build.promise,'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');
+  get('[data-build=start]').click();await settle();
+  assert.equal(get('[data-action=stop]').disabled,true);assert.equal(get('[name=directory]').disabled,true);assert.equal(get('[data-build=cancel]').disabled,false);
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.match(get('.preview-revision').textContent,/aaaaaaaaaaaa/);
+  await view.perform('reload');assert.equal(calls.filter(c=>c.method==='run.start').length,1);
+  build.resolve(ok({build:{id:'token',state:'failed',output:{text:'Untrusted build output',truncated:false},error:'Script exited 1',exitCode:1,capture:null}}));await settle();
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.equal(calls.some(c=>c.method==='run.stop'),false);
+  assert.match(get('.preview-build-message').textContent,/Script exited 1/);assert.equal(get('[data-action=stop]').disabled,false);
+});
+
+test('a finished build replaces presentation only with its newly frozen run and clears old observation',async t=>{
+  const next={id:'22345678-1234-4234-8234-123456789abc',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+  const {view,get,calls}=setup(t,{'host.build':()=>ok({build:{id:'token',state:'ready',output:{text:'Built',truncated:false},error:null,exitCode:0,capture:next.capture}}),'host.build.finish':()=>ok({run:next,native:'attached'}),'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');await view.perform('observe');
+  get('[data-build=start]').click();await settle();
+  assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);assert.equal(get('pre').textContent,'No game observation yet.');
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.deepEqual(calls.find(c=>c.method==='host.build.finish').params,{});
+});
+
+test('receipt handoff uses fixed host action and adopts exact captured revision only when advertised',async t=>{
+ const receiptRun={id:'retained',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+ const {view,calls,get}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>ok({run:receiptRun,native:'attached'})});
+ await view.start();
+ assert.deepEqual(calls.find(c=>c.method==='host.receipt.play').params,{});
+ assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);
+ assert.equal(calls.some(c=>c.method==='run.start'),false);
+});
+test('disposed receipt handoff stops its late owned run',async t=>{
+ const pending=deferred();const {view,calls}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>pending.promise});
+ const starting=view.start();await settle();view.dispose();
+ pending.resolve(ok({run:{id:'late-receipt',state:'running',capture,stale:false},native:'attached'}));await starting;
+ assert.ok(calls.some(c=>c.method==='run.stop'&&c.params.runId==='late-receipt'));
+});

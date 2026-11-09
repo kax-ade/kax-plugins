@@ -1,6 +1,7 @@
 import { BUILTIN, BUILTIN_RECIPES, MAX_INPUT_BYTES, type Entry, type Kind, type Library, type PackagedSkill, type Run } from "./model.js";
+import { BoardPanel } from "./board-view.js";
 export interface BuildBridge { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; callBinary(method: string, bytes: Uint8Array, params?: unknown): Promise<unknown> }
-const TABS = ["Prepare", "Flows", "Skills", "Recipes", "Lessons", "Snapshots"] as const;
+const TABS = ["Prepare", "Builds", "Flows", "Skills", "Recipes", "Lessons", "Snapshots"] as const;
 type Tab = typeof TABS[number];
 type Focus = { name: string; body: string };
 type EditorDraft = { entry: Entry; focuses: Focus[] };
@@ -12,15 +13,16 @@ export class BuildView {
   private packaged: PackagedSkill[] = []; private packagedText = ""; private selectedRun?: Run;
   private busy = false; private error = ""; private notice = ""; private disposed = false;
   private task = ""; private project = ""; private flowId = BUILTIN.id; private genre = ""; private engine = ""; private check = ""; private defect = ""; private hits?: Entry[];
+  private board = new BoardPanel({ action: operation => { void this.action(operation); }, call: (method, params) => this.call(method, params), updated: library => { this.library = library; } });
   constructor(private readonly root: HTMLElement, private readonly bridge: BuildBridge) {}
   private async call<T>(method: string, params: unknown = {}): Promise<T> {
-    const full = `build.${method}`, raw = (["save", "import", "skill.import", "prepare"].includes(method)
+    const full = `build.${method}`, raw = (["save", "import", "skill.import", "prepare", "board.import"].includes(method)
       ? await this.bridge.callBinary(full, new TextEncoder().encode(JSON.stringify(params)), {}) : await this.bridge.call(full, params)) as { bytes?: ArrayBuffer; ok?: boolean; value?: T; error?: string };
     const result = raw.bytes ? JSON.parse(new TextDecoder().decode(raw.bytes)) as typeof raw : raw;
     if (!result.ok) throw new Error(result.error || "The build action failed."); return result.value as T;
   }
   async start(): Promise<void> { await this.bridge.connect(); await this.action(() => this.load()); }
-  dispose(): void { this.disposed = true; this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.board.dispose(); this.root.querySelectorAll("video").forEach(video => video.pause()); this.root.replaceChildren(); }
   private editorDraft(): EditorDraft | undefined {
     return this.editing ? { entry: structuredClone(this.editing), focuses: structuredClone(this.focuses) } : undefined;
   }
@@ -80,8 +82,8 @@ export class BuildView {
   private render(): void {
     const layout = this.el("div", undefined, "build-layout"), sidebar = this.el("aside"), main = this.el("main");
     sidebar.append(this.el("h1", "Game Build"), this.el("p", "Keep the way you work. Prepare the next playable change."));
-    for (const tab of TABS) { const button = this.button(tab, async () => { this.tab = tab; this.confirming = undefined; if (tab === "Skills") this.packaged = await this.call("packaged"); }); button.setAttribute("aria-current", String(this.tab === tab)); sidebar.append(button); }
-    sidebar.append(this.button("Reload library", async () => { this.retainEditor(); await this.load(); if (this.editing) this.setEditor(this.library!.entries.find(row => row.id === this.editing!.id)); }),
+    for (const tab of TABS) { const button = this.button(tab, async () => { this.retainEditor(); this.tab = tab; this.confirming = undefined; if (tab === "Skills") this.packaged = await this.call("packaged"); if (tab === "Builds" && this.library) await this.board.reload(this.library); }); button.setAttribute("aria-current", String(this.tab === tab)); sidebar.append(button); }
+    sidebar.append(this.button("Reload library", async () => { this.retainEditor(); const editingId = this.editing?.id; await this.load(); if (editingId) this.setEditor(this.library!.entries.find(row => row.id === editingId)); }),
       this.button("Export backup", async () => this.download(), !this.library));
     layout.append(sidebar, main);
     if (this.error) { const error = this.el("p", this.error, "error"); error.setAttribute("role", "alert"); main.append(error); }
@@ -89,10 +91,11 @@ export class BuildView {
     if (this.busy) main.append(this.el("p", "Working…"));
     if (this.library) {
       if (this.tab === "Prepare") this.renderPrepare(main);
+      else if (this.tab === "Builds") this.board.render(main, this.library, this.busy);
       else if (this.tab === "Snapshots") this.renderSnapshots(main);
       else this.renderLibrary(main, this.tab === "Flows" ? "flow" : this.tab === "Skills" ? "skill" : this.tab === "Recipes" ? "recipe" : "lesson");
     }
-    this.root.replaceChildren(layout);
+    this.root.querySelectorAll("video").forEach(video => video.pause()); this.root.replaceChildren(layout);
   }
   private renderPrepare(main: HTMLElement): void {
     const flows = [BUILTIN, ...this.library!.entries.filter(row => row.kind === "flow" && row.enabled)], flow = flows.find(row => row.id === this.flowId);

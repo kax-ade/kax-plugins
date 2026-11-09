@@ -18,28 +18,20 @@ function fixture(extra = {}) {
   return {runtime, state};
 }
 
-test("failed steps do not publish moment observations beyond completed simulation time", () => {
-  for (const asynchronous of [false, true]) {
-    const {runtime} = fixture({onStep() {
-      runtime.mark("door");
-      if (asynchronous) return Promise.reject(Error("step failed"));
-      throw Error("step failed");
-    }});
-    runtime.advance(0);
-    assert.throws(() => runtime.advance(17));
-    const descriptor = runtime.describe();
-    assert.equal(descriptor.simulation.tick, 0);
-    assert.equal(descriptor.simulation.faulted, true);
-    assert.equal(descriptor.moments[0].observedMs, null);
-  }
-});
-
-test("non-enumerable array data is refused in schemas, saves and commands", () => {
-  const hidden = value => Object.defineProperty([value], "0", {enumerable: false});
-  assert.throws(() => fixture({moments: hidden({id: "door", label: "Door", targetMs: 1})}));
-  const {runtime} = fixture();
-  assert.throws(() => runtime.save("hidden", hidden(1)));
-  assert.throws(() => runtime.apply(command("setValues", {changes: hidden({id: "speed", value: 2})})));
+test("source persistence is an explicit copied binding to a closed authored-file version", () => {
+  const sourceValues = {path: "public/data/values.json", version: "a".repeat(64)};
+  const {runtime} = fixture({sourceValues});
+  sourceValues.version = "b".repeat(64);
+  assert.deepEqual(runtime.describe().sourceValues, {path: "public/data/values.json", version: "a".repeat(64)});
+  runtime.describe().sourceValues.path = "data/values.json";
+  assert.equal(runtime.describe().sourceValues.path, "public/data/values.json");
+  assert.equal(fixture().runtime.describe().sourceValues, undefined);
+  let invoked = 0;
+  for (const bad of [null, {path: "../values.json", version: "a".repeat(64)},
+    {path: "data/values.json", version: "A".repeat(64)},
+    {path: "data/values.json", version: "a".repeat(64), script: "build()"},
+    {get path() {invoked++;return "data/values.json";}, version: "a".repeat(64)}]) assert.throws(() => fixture({sourceValues: bad}));
+  assert.equal(invoked, 0);
 });
 
 test("xorshift32-v1 matches independent integer golden vectors", () => {

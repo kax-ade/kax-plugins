@@ -132,6 +132,19 @@ jobs:
         working-directory: gear-cadre
         run: pnpm --filter "./plugins/**" run --if-present test
 
+      # Browser measurement is explicit: generic plugin tests need no system Chrome. The
+      # provisioned Chromium exercises the same production CDP/viewport/probe path. Local
+      # test:chrome defaults to installed Google Chrome; no missing-browser skip is permitted.
+      - name: Provision the Phone Check browser
+        working-directory: gear-cadre
+        run: pnpm --filter @cadre/phone-check-plugin exec playwright-core install chromium
+
+      - name: Phone Check browser measurement tests
+        working-directory: gear-cadre
+        env:
+          CADRE_PHONE_CHECK_TEST_CHANNEL: chromium
+        run: pnpm --filter @cadre/phone-check-plugin test:chrome
+
       - name: Build and pack every target
         working-directory: gear-cadre
         env:

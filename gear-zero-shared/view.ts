@@ -8,7 +8,7 @@ const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 104857
 const buildNames = { godot: "Godot Web", npm: "npm / Vite", pnpm: "pnpm / Vite", static: "静态 HTML" };
 phases["screenshot-ready"] = "截图就绪 · 等待上传";
 phases["language-check"] = "检查 lang 参数";
-const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Prod"], ["http://127.0.0.1:8082", "本地测试"]];
+const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://gearzero.ai", "Prod"], ["https://zero.alayalab.ai", "Legacy production"], ["http://127.0.0.1:8082", "本地测试"]];
 export class SyncView {
   private locale: "en" | "zh-CN" = "en";
   private t: Translate = translator("en");

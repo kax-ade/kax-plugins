@@ -26,7 +26,7 @@ Opt-in Live controls extend the same version-1 game contract with synchronous
 `controls.describe()` and `controls.apply(command)`. Read controls after Play;
 unsupported games continue to play normally. Pause/resume and 1×/2×/4× affect
 only the cooperative simulation, while timers, audio, network and other code may
-continue. Starts and typed value edits are explicit. Values are temporary until
+continue. Starts and typed value edits are explicit. Apply changes values temporarily until
 reload; reported moments are untrusted game output, not playtest scores.
 
 The `live-controls` agent skill ships an original importable fixed-step runtime
@@ -41,3 +41,18 @@ an explicit confirmation naming the current run and exact declared save scope.
 Only the runtime's bounded in-memory save map is cleared. No browser-wide store
 or game file is deleted, and no command retries automatically after ambiguous
 completion. Reload creates a fresh nonpersistent player.
+
+
+Optional source-bound games offer **Read source changes** followed by **Save
+current values to source**. Only complete typed values matching the original
+grouped JSON at `data/values.json` or `public/data/values.json` are supported.
+The declared build-time SHA-256 must match the current file. Saving splices only
+previewed literals, marks the immutable captured game stale, and requires an
+explicit rebuild/reload before another save. The source sample and binding
+instructions live in the `live-controls` skill. External/shell/fs/sync writers do
+not share the native writer fence; stop them before saving. Unknown completion
+is never retried automatically.
+
+## Exact-source builds and retained captures
+
+The optional exact-source checkbox binds the host quote to a clean repository-root commit, builds in a private detached checkout, rechecks tracked source and HEAD, then freezes the output. It does not install dependencies or link/copy mutable workspace node_modules. Scripts still execute with your account access. Ordinary builds retain only output-content identity. Phone Check's explicit post-build setting runs its native checker against the same frozen capture. Hosts advertising receipt handoff can reopen retained bytes through the normal native player; expiry fails explicitly.

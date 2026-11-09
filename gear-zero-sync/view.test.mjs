@@ -1049,3 +1049,11 @@ test("custom cover rejects invalid files and clears drafts when version, game or
   }
   assert.equal(calls.some(c => c.method === "cover.upload"), false);
 });
+
+
+test("current and legacy production environments remain distinct", async t => {
+  const { document } = await setup(t);
+  const options = Array.from(document.querySelectorAll("#environment-select option"));
+  assert.equal(options.find(o => o.value === "https://gearzero.ai")?.textContent, "Prod");
+  assert.equal(options.find(o => o.value === "https://zero.alayalab.ai")?.textContent, "Legacy production");
+});
