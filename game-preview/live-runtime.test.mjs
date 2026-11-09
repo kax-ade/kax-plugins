@@ -18,6 +18,22 @@ function fixture(extra = {}) {
   return {runtime, state};
 }
 
+test("source persistence is an explicit copied binding to a closed authored-file version", () => {
+  const sourceValues = {path: "public/data/values.json", version: "a".repeat(64)};
+  const {runtime} = fixture({sourceValues});
+  sourceValues.version = "b".repeat(64);
+  assert.deepEqual(runtime.describe().sourceValues, {path: "public/data/values.json", version: "a".repeat(64)});
+  runtime.describe().sourceValues.path = "data/values.json";
+  assert.equal(runtime.describe().sourceValues.path, "public/data/values.json");
+  assert.equal(fixture().runtime.describe().sourceValues, undefined);
+  let invoked = 0;
+  for (const bad of [null, {path: "../values.json", version: "a".repeat(64)},
+    {path: "data/values.json", version: "A".repeat(64)},
+    {path: "data/values.json", version: "a".repeat(64), script: "build()"},
+    {get path() {invoked++;return "data/values.json";}, version: "a".repeat(64)}]) assert.throws(() => fixture({sourceValues: bad}));
+  assert.equal(invoked, 0);
+});
+
 test("xorshift32-v1 matches independent integer golden vectors", () => {
   const random = createSeededRandom(1);
   assert.deepEqual(Array.from({length: 5}, () => random() * 0x100000000), [270369, 67634689, 2647435461, 307599695, 2398689233]);

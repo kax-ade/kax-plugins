@@ -110,8 +110,15 @@ export function createSeededRandom(initialSeed) {
 
 export function createLiveRuntime(options) {
   options = dataRecord(options);
-  keys(options, ["schemaRevision", "seed", "reset", "onStep", "applyValues", "starts", "values", "moments", "saveScope"], ["schemaRevision", "seed", "reset", "onStep", "saveScope"]);
+  keys(options, ["schemaRevision", "seed", "reset", "onStep", "applyValues", "starts", "values", "moments", "saveScope", "sourceValues"], ["schemaRevision", "seed", "reset", "onStep", "saveScope"]);
   const revision = id(options.schemaRevision);
+  let sourceValues;
+  if (options.sourceValues !== undefined) {
+    const binding = dataRecord(options.sourceValues);
+    keys(binding, ["path", "version"]);
+    if (!["data/values.json", "public/data/values.json"].includes(binding.path) || typeof binding.version !== "string" || !/^[a-f0-9]{64}$/.test(binding.version)) fail("Invalid source values binding");
+    sourceValues = Object.freeze({...binding});
+  }
   if (!synchronousCallback(options.reset) || !synchronousCallback(options.onStep) || (options.applyValues !== undefined && !synchronousCallback(options.applyValues))) fail("Live runtime requires synchronous callbacks");
   const {reset: resetGame, onStep, applyValues} = options;
   options.saveScope = dataRecord(options.saveScope);
@@ -158,7 +165,7 @@ export function createLiveRuntime(options) {
   return Object.freeze({
     version: 1,
     describe() {
-      return structuredClone({version: 1, schemaRevision: revision, lastSequence,
+      return structuredClone({version: 1, schemaRevision: revision, lastSequence, ...(sourceValues ? {sourceValues: {...sourceValues}} : {}),
         capabilities: {pause: true, rates: [1, 2, 4], starts: starts.size > 0, values: values.size > 0, reset: true, clearRuntimeSaves: true},
         saveScope: scope, simulation: {paused, rate, tick, timeMs: tick * STEP_MS, seed: currentSeed, startId, faulted, droppedMs},
         starts: [...starts.values()].map(({id, label}) => ({id, label})), values: [...values.values()],
