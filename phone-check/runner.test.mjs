@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { measure } from "./runner.mjs";
+import { measure, mimeType } from "./runner.mjs";
 import { createServer } from "node:http";
 function tracedChrome(commands) {
   let browser;
@@ -37,6 +37,10 @@ function tracedChrome(commands) {
 }
 
 const game = `<!doctype html><canvas id="game" width="844" height="390"></canvas><script>let n=0;const c=game.getContext('2d');function frame(){c.fillStyle=n++%2?'#294f8f':'#824144';c.fillRect(0,0,844,390);requestAnimationFrame(frame)}requestAnimationFrame(frame);fetch('https://example.com/private').catch(()=>{});setTimeout(()=>console.error('measured fixture error'),300);</script>`;
+test("serves WebM assets with the browser video MIME type", () => {
+  assert.equal(mimeType("media/gameplay.webm"), "video/webm");
+  assert.equal(mimeType("media/unknown.bin"), "application/octet-stream");
+});
 const frozen = {
   revision: "a".repeat(64),
   directory: "dist",
