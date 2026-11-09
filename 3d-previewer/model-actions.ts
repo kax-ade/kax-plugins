@@ -41,6 +41,7 @@ export class ModelActions {
   private blenderImportId = "";
   private blenderImportedPath = "";
   private blenderImportedGameId = "";
+  private blenderBindThing = "";
   private blenderStored: BlenderStoredReceipt[] = [];
   private blenderOperation = "simplify";
   private blenderTriangles = 2000;
@@ -52,7 +53,7 @@ export class ModelActions {
   private editorTimer?: ReturnType<typeof setInterval>;
   private editorCards?: HTMLElement;
   private editorRead?: { ticket: number; pending: Promise<void> };
-  private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string; sha256?: string };
+  private blenderResult?: { id: string; size: number; report: unknown; sourcePath: string; sourceVersion: string; gameId: string; sha256?: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
@@ -83,6 +84,7 @@ export class ModelActions {
     this.notice = "";
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
+    this.blenderBindThing = "";
     this.selected.clear();
     this.host.hidden = !path.endsWith(".glb");
     this.render();
@@ -103,7 +105,7 @@ export class ModelActions {
       const info = unwrap<Info>(await this.bridge.call("model.read", { path, ...(source ? { source } : {}) }));
       if (!this.active(ticket)) return;
       this.info = info;
-      if (this.blenderResult && this.blenderResult.gameId !== info.gameId && !this.blenderImportId) this.blenderResult = undefined;
+      if (this.blenderResult && (this.blenderResult.gameId !== info.gameId || this.blenderResult.sourcePath !== info.path || this.blenderResult.sourceVersion !== info.version) && !this.blenderImportId) this.blenderResult = undefined;
       const key = info.source ? `${info.source.path}\n${info.source.version}` : "";
       if (key !== this.sourceKey) {
         this.sourceKey = key;
@@ -196,7 +198,7 @@ export class ModelActions {
         if(this.blenderResult||this.blenderImportId)throw new Error("Import or discard the previous result first.");
         const params={id:editor.id,path:editor.sourcePath,expectedGameId:editor.gameId,expectedVersion:editor.sourceVersion,expectedSavedVersion:editor.savedVersion,thing:editor.thing,executable:this.blenderExecutable};
         this.busy=true;this.blenderRunning=true;this.render();
-        try {const result=unwrap<{id:string;size:number;report:unknown;sourceVersion:string;sha256:string}>(await this.bridge.call("blender.editor.export",params));if(this.active(ticket)){this.blenderResult={...result,gameId:editor.gameId};this.notice="Review this saved export, then explicitly put it back or keep it as a separate asset.";}}
+        try {const result=unwrap<{id:string;size:number;report:unknown;sourceVersion:string;sha256:string}>(await this.bridge.call("blender.editor.export",params));if(this.active(ticket)){this.blenderResult={...result,sourcePath:editor.sourcePath,gameId:editor.gameId};this.notice="Review this saved export, then explicitly put it back or keep it as a separate asset.";}}
         finally {if(this.active(ticket)){this.busy=false;this.blenderRunning=false;this.render();}}
       }));
       card.append(this.button("Forget private Blender editor",async ticket=>{
@@ -219,6 +221,19 @@ export class ModelActions {
     }));
     if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
     this.renderEditors(section,info);
+    const bindable = info.things.filter(row => row.file === info.path && !row.final);
+    if (bindable.length) {
+      const label = this.el("label", "Game thing for Blender result");
+      const thing = this.el("select");
+      thing.setAttribute("aria-label", "Game thing for Blender result");
+      for (const row of bindable) thing.append(this.el("option", row.name));
+      if (!bindable.some(row => row.id === this.blenderBindThing)) this.blenderBindThing = bindable[0]!.id;
+      thing.value = this.blenderBindThing;
+      thing.disabled = this.busy;
+      thing.addEventListener("change", () => { this.blenderBindThing = thing.value; });
+      label.append(thing);
+      section.append(label, this.el("small", "Binding is explicit and version-checked. Final things and stale edits are refused; a failed bind keeps the imported asset."));
+    }
     const operation = this.el("select"); operation.setAttribute("aria-label", "Blender mesh operation");
     for (const [id, label] of [["simplify", "Fewer triangles"], ["repair", "Repair mesh"], ["fit", "Height and facing"]]) { const option = this.el("option", label); option.value = id; operation.append(option); }
     operation.value = this.blenderOperation; operation.disabled = this.busy;
@@ -236,7 +251,7 @@ export class ModelActions {
       this.blenderRunning = true; this.busy = true; this.render();
       try {
         const result = unwrap<{ id: string; size: number; report: unknown; sourceVersion: string }>(await this.bridge.call("blender.run", params));
-        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. The private result is retained for seven days, including daemon restarts."; }
+        if (this.active(ticket)) { this.blenderResult = { ...result, sourcePath: info.path, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. The private result is retained for seven days, including daemon restarts."; }
       } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
     }));
     if (this.blenderRunning) {
@@ -255,6 +270,54 @@ export class ModelActions {
           this.blenderImportedPath=imported.path;this.blenderImportedGameId=result.gameId;
           if(this.active(ticket)){this.notice=imported.bound?"Saved model put back. The previous version remains available for rollback.":`Imported asset kept; game binding needs inspection: ${imported.bindError}`;if(imported.bound)await this.show(imported.path,()=>this.active(ticket));}
         }finally{if(this.blenderImportId===result.id)this.blenderImportId="";if(this.active(ticket)){this.busy=false;this.render();}}
+      }));
+      const bind = bindable.find(row => row.id === this.blenderBindThing);
+      if (!editor && bind) section.append(this.button("Import and bind Blender result", async ticket => {
+        if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before binding again.");
+        const current = this.info;
+        const currentBind = current?.things.find(row => row.id === this.blenderBindThing && row.file === current.path && !row.final);
+        if (!current || current.path !== result.sourcePath || current.version !== result.sourceVersion) {
+          this.blenderResult = undefined;
+          this.notice = "The inspected model changed. Refresh and review the Blender result before binding.";
+          this.render();
+          return;
+        }
+        if (!currentBind) throw new Error("Choose the exact editable game thing currently wearing this model.");
+        this.blenderImportId = result.id; this.busy = true; this.render();
+        try {
+          const imported = unwrap<{ path: string; version: string }>(await this.bridge.call("blender.import", { id: result.id, expectedGameId: result.gameId }));
+          this.blenderImportedPath = imported.path;
+          this.blenderImportedGameId = result.gameId;
+          // The native result is consumed by import even when the later CAS bind refuses.
+          // Clear its review card so a stale id cannot be submitted a second time.
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          const latest = this.info;
+          if (!this.active(ticket) || !latest || latest.gameId !== result.gameId || latest.path !== result.sourcePath || latest.version !== result.sourceVersion) {
+            if (this.active(ticket)) {
+              this.notice = "The inspected model changed while importing. The asset was kept; review it before binding.";
+              this.render();
+            }
+            return;
+          }
+          try {
+            const bound = unwrap<{ path: string; version: string }>(await this.bridge.call("model.replace", {
+              expectedGameId: result.gameId, path: current.path, expectedVersion: current.version,
+              thing: currentBind.id, expectedThingsVersion: current.thingsVersion, source: imported.path,
+              expectedSourceVersion: imported.version,
+            }));
+            if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+            if (this.active(ticket)) { this.notice = "Blender result bound to the selected game thing. The previous model remains available for rollback."; await this.show(bound.path, () => this.active(ticket)); }
+          } catch (error) {
+            if (this.active(ticket)) this.notice = `Imported asset kept; game binding needs inspection: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        } catch (error) {
+          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          throw error;
+        } finally {
+          if (this.blenderImportId === result.id) this.blenderImportId = "";
+          if (this.active(ticket)) this.busy = false;
+          if (!this.disposed) this.render();
+        }
       }));
       section.append(this.el("p", `${result.size} bytes · private result, not bound to a game thing`), this.el("pre", JSON.stringify(result.report, null, 2)), this.button("Import Blender result as new asset", async ticket => {
         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before importing again.");
@@ -295,7 +358,7 @@ export class ModelActions {
         this.busy = true; this.render();
         try {
           const restored = unwrap<BlenderReceipt>(await this.bridge.call("blender.restore", { id: receipt.id, expectedGameId: info.gameId, ...(receipt.status === "import-uncertain" ? { reconcileUncertain: true } : {}) }));
-          if (this.active(ticket)) { this.blenderResult = { ...restored, gameId: info.gameId }; this.notice = "Restored for review only. Inspect the report and existing assets, then explicitly import. No job was rerun."; }
+          if (this.active(ticket)) { this.blenderResult = { ...restored, sourcePath: restored.sourcePath, gameId: info.gameId }; this.notice = "Restored for review only. Inspect the report and existing assets, then explicitly import. No job was rerun."; }
         } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
       }));
       else if (receipt.gameId !== info.gameId) row.append(this.el("p", "This receipt belongs to another game in this workspace; only private cleanup is offered."));
