@@ -13,7 +13,7 @@ test('edited source, map, clips and thing survive validation and backend failure
 const base=()=>({gameId:'g',path:'assets/hero.glb',version:'target',bones:[{index:0,name:'Hips'}],clips:[],thingsVersion:'things-v1',things:[{id:'hero',name:'Hero',file:'assets/hero.glb',final:false}],history:[]});
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 function fixture(t){const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;const calls=[],shown=[],previews=[];let handler=async()=>({ok:true,value:base()});const bridge={async call(method,params){calls.push({method,params});return handler(method,params);}};const view=new ModelActions(bridge,async path=>{shown.push(path);await view.select(path);},async (bytes,current)=>{if(current())previews.push(bytes);});document.body.append(view.host);t.after(()=>{view.dispose();dom.window.close();});return {dom,view,calls,shown,previews,set handler(value){handler=value;},button(text){const button=[...view.host.querySelectorAll('button')].find(button=>button.textContent===text);assert.ok(button,text);return button;}};}
-test('constructing, inspecting and selecting unsupported formats never mutate a model',async t=>{const f=fixture(t);assert.equal(f.calls.length,0);await f.view.select('assets/hero.glb');assert.deepEqual(f.calls.map(c=>c.method),['model.read']);assert.match(f.view.host.textContent,/1 skin joints/);await f.view.select('assets/other.fbx');assert.equal(f.view.host.hidden,true);assert.equal(f.calls.length,1);});
+test('constructing, inspecting and selecting unsupported formats never mutate a model',async t=>{const f=fixture(t);assert.equal(f.calls.length,0);await f.view.select('assets/hero.glb');assert.deepEqual(f.calls.map(c=>c.method),['model.read']);assert.match(f.view.host.textContent,/1 skin joints/);await f.view.select('assets/other.fbx');assert.equal(f.view.host.hidden,false);assert.ok(f.button('Convert and preview FBX'));assert.equal(f.calls.length,2);});
 test('explicit clip/map/thing selection preserves inspected versions and shows the retained output',async t=>{const f=fixture(t);f.handler=async(method,params)=>method==='model.apply'?{ok:true,value:{path:'assets/imported/models/new.glb'}}:{ok:true,value:{...base(),path:params.path,source:{path:'assets/actions.glb',version:'source',bones:[{index:0,name:'Hips'}],clips:[{index:0,name:'Wave',channels:1}]},suggestedMapping:{0:0}}};await f.view.select('assets/hero.glb');const box=f.view.host.querySelector('[type=checkbox]');box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));f.button('Apply imported actions').click();await settle();assert.deepEqual(f.calls.find(c=>c.method==='model.apply').params,{mode:'exact',rootMotionScale:1,keepSeparate:false,expectedGameId:'g',path:'assets/hero.glb',expectedVersion:'target',source:'assets/actions.glb',expectedSourceVersion:'source',expectedThingsVersion:'things-v1',thing:'hero',clips:[0],mapping:{0:0}});assert.deepEqual(f.shown,['assets/imported/models/new.glb']);});
 test('late inspection cannot replace a newly selected model or resurrect a deactivated panel',async t=>{const f=fixture(t);let resolve;f.handler=()=>new Promise(done=>{resolve=done;});const pending=f.view.select('assets/old.glb');f.view.deactivate();resolve({ok:true,value:base()});await pending;assert.equal(f.view.host.hidden,true);assert.equal(f.view.host.querySelector('textarea'),null);});
 test('late apply result cannot navigate after selecting another model',async t=>{const f=fixture(t);let resolve;f.handler=async method=>method==='model.apply'?new Promise(done=>{resolve=done;}):{ok:true,value:{...base(),source:{path:'assets/actions.glb',version:'source',bones:[],clips:[{index:0,name:'Wave',channels:1}]},suggestedMapping:{0:0}}};await f.view.select('assets/hero.glb');const box=f.view.host.querySelector('[type=checkbox]');box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));f.button('Apply imported actions').click();await f.view.select('assets/another.glb');resolve({ok:true,value:{path:'assets/old-output.glb'}});await settle();assert.deepEqual(f.shown,[]);});
@@ -41,4 +41,52 @@ test('preview consumes host-verified transferred bytes and refuses truncated pay
 });
 test('an obsolete preview cannot replace a new selection or update the closed panel',async t=>{
  const f=fixture(t);let resolve;f.handler=async method=>method==='model.preview'?new Promise(done=>{resolve=done;}):{ok:true,value:method==='model.library'?library():base()};await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');f.button('Preview selected offline actions').click();await f.view.select('assets/other.glb');resolve({ok:true,value:{base64:'bad'}});await settle();assert.deepEqual(f.previews,[]);assert.doesNotMatch(f.view.host.textContent,/Invalid|truncated|preview only/);
+});
+
+const poseFixture=()=>({version:1,frame:12,points:Array.from({length:69},(_,i)=>i%3===2?0:.2+(i%9)*.07)});
+test('offline cards draw numeric skeletons and single-action preview preserves selection',async t=>{
+ const f=fixture(t), bytes=Buffer.alloc(24,7), digest='a'.repeat(64);
+ f.handler=async method=>({ok:true,...(method==='model.preview'?{bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)}:{}),value:method==='model.library'?{...library(),actions:library().actions.map(action=>({...action,pose:poseFixture()}))}:method==='model.preview'?{size:bytes.length,sha256:digest}:base()});
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');
+ assert.equal(f.view.host.querySelectorAll('.library-action-card svg').length,2);
+ assert.equal(f.view.host.querySelectorAll('.library-action-card svg line').length,42);
+ assert.equal(f.view.host.querySelector('svg').getAttribute('aria-hidden'),'true');
+ f.button('Preview Wave').click();await new Promise(resolve=>setTimeout(resolve,20));
+ const request=f.calls.find(call=>call.method==='model.preview').params;
+ assert.deepEqual(request.actions,['wave']);assert.equal(request.expectedLibraryVersion,'library-v1');assert.equal(request.expectedVersion,'target');assert.equal(request.rootMotionScale,.02);
+ assert.match(f.view.host.textContent,/1\/24 selected/);assert.equal(f.previews.length,1);assert.equal(f.calls.some(call=>call.method==='model.apply'),false);
+ assert.match(f.view.host.textContent,/Library-person poses/);
+});
+test('older text inventories work, but malformed supplied numeric poses cannot become controls',async t=>{
+ for(const pose of [{...poseFixture(),version:2},{...poseFixture(),frame:-1},{...poseFixture(),frame:4000},{...poseFixture(),points:[0,1]}, {...poseFixture(),points:[Infinity,...poseFixture().points.slice(1)]},{...poseFixture(),points:[2,...poseFixture().points.slice(1)]},null]){
+  const f=fixture(t);f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),actions:[{...library().actions[0],pose}]}:base()});
+  await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+  assert.match(f.view.host.textContent,/Invalid offline/);assert.equal(f.view.host.querySelector('svg'),null);assert.equal([...f.view.host.querySelectorAll('button')].some(b=>b.textContent==='Apply selected offline actions'),false);
+ }
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();assert.ok(f.button('Preview Walk'));assert.equal(f.view.host.querySelector('svg'),null);
+});
+test('keyboard action selection retains focus on the same card',async t=>{
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ const box=f.view.host.querySelector('label input[type=checkbox]');box.focus();selectAction(f,'Walk');
+ assert.equal(f.dom.window.document.activeElement,f.view.host.querySelector('label input[type=checkbox]'));
+});
+test('malformed joint JSON in individual preview reports an error without uncaught exceptions or bridge calls',async t=>{
+ const f=fixture(t),errors=[];f.dom.window.addEventListener('error',event=>{errors.push(event.error);event.preventDefault();});inventory(f);
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ const map=f.view.host.querySelector('[aria-label="Library to model joint map"]');map.value='{bad';map.dispatchEvent(new f.dom.window.Event('input'));
+ f.button('Preview Walk').click();await settle();assert.equal(errors.length,0);assert.equal(f.calls.some(c=>c.method==='model.preview'),false);assert.ok(f.view.host.querySelector('[role=status]'));assert.equal(f.view.host.querySelector('[aria-label="Library to model joint map"]').value,'{bad');
+});
+test('successful inventory then stale refresh removes old preview/apply controls and selection',async t=>{
+ const f=fixture(t);inventory(f);await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();selectAction(f,'Walk');
+ f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),targetVersion:'changed'}:base()});f.button('Search offline actions').click();await settle();
+ assert.match(f.view.host.textContent,/model changed/);assert.equal([...f.view.host.querySelectorAll('button')].some(b=>b.textContent==='Preview Walk'||b.textContent==='Apply selected offline actions'),false);
+ inventory(f);f.button('Search offline actions').click();await settle();assert.match(f.view.host.textContent,/0\/24 selected/);assert.doesNotMatch(f.view.host.textContent,/model changed/);
+});
+test('attempting a25th action visibly explains the limit and retains keyboard focus',async t=>{
+ const f=fixture(t);f.handler=async method=>({ok:true,value:method==='model.library'?{...library(),matched:25,actions:Array.from({length:25},(_,i)=>({id:`m${i}`,name:`Motion ${String(i).padStart(2,'0')}`,seconds:1,loop:false}))}:base()});
+ await f.view.select('assets/hero.glb');f.button('Search offline actions').click();await settle();
+ for(let i=0;i<24;i++)selectAction(f,`Motion ${String(i).padStart(2,'0')}`);
+ const box=f.view.host.querySelector('[data-library-action=m24]');box.focus();box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));
+ assert.match(f.view.host.querySelector('[role=status]')?.textContent??'',/Choose up to24|Choose up to 24/);
+ assert.equal(f.dom.window.document.activeElement,f.view.host.querySelector('[data-library-action=m24]'));assert.equal(f.dom.window.document.activeElement.checked,false);assert.match(f.view.host.textContent,/24\/24 selected/);
 });

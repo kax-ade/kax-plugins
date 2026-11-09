@@ -54,6 +54,11 @@ const STYLE = `
 .model-actions button:disabled { opacity:.45; cursor:default; }
 .model-actions textarea { min-height:80px; font-family:monospace; }
 .model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
+.library-action-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:6px; margin:8px 0; }
+.library-action-card { display:flex; align-items:center; gap:6px; padding:6px; border:1px solid #8885; border-radius:6px; min-width:0; }
+.library-action-card svg { flex:none; color:inherit; background:#8881; border-radius:4px; }
+.library-action-card > div { min-width:0; overflow-wrap:anywhere; }
+.library-action-card label { cursor:pointer; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
 .scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }
@@ -307,6 +312,12 @@ export class Viewer {
     delete this.root.dataset.pbrModel;
     delete this.root.dataset.pbrError;
     this.clearStage();
+    if (file.kind === "fbx") {
+      // FBXLoader expands geometry synchronously. The explicit bounded worker owns that parse.
+      this.showStatus("Choose Convert and preview FBX to inspect this model safely.", false);
+      this.root.dataset.pbrReady = "1";
+      return true;
+    }
     this.showStatus(`${this.strings.loading} ${file.relative}`, false);
     try {
       const answer = await this.bridge.call(PBR_READ, { path: file.relative });
@@ -318,7 +329,7 @@ export class Viewer {
       const name = file.relative.split("/").at(-1) ?? `model.${file.kind}`;
       const modelPath = `${SYNTHETIC_ROOT}${token}/${encodeURIComponent(name)}`;
       const resources = new Map<string, string>();
-      if (file.kind !== "fbx") {
+      {
         const document = gltfJsonOf(modelBytes);
         const unsupported = requiredUnsupportedExtensions(document);
         if (unsupported.length > 0) throw new Error(`${this.strings.unsupported}: ${unsupported.join(", ")}`);

@@ -1,11 +1,16 @@
-type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
+import { motionPoseFigure, validMotionPose, type MotionPose } from "./action-pose.js";
+import type { FbxSnapshot } from "./fbx-converter.js";
+
+type Bridge = { call(method: string, params?: unknown): Promise<unknown>; callBinary?(method:string,bytes:Uint8Array,params?:unknown):Promise<unknown> };
+type FbxConvert = (snapshot:FbxSnapshot,bytes:ArrayBuffer,signal:AbortSignal)=>Promise<Uint8Array>;
+const convertFbx: FbxConvert = async (...args) => (await import("./fbx-converter.js")).convertFbx(...args);
 type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
 type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
 type Bone = { index: number; name: string };
 type Library = {
   version: string; total: number; matched: number; next: number | null; targetVersion: string;
   bones: Bone[]; suggestedMapping: Record<string, number>; suggestedRootMotionScale: number;
-  actions: { id: string; name: string; seconds: number; loop: boolean }[];
+  actions: { id: string; name: string; seconds: number; loop: boolean; pose?: MotionPose }[];
 };
 type Info = {
   gameId: string; path: string; version: string; bones: Bone[];
@@ -28,6 +33,9 @@ export class ModelActions {
   private path = "";
   private busy = false;
   private disposed = false;
+  private fbxAbort?: AbortController;
+  private fbxResult?: {snapshot:FbxSnapshot;bytes:Uint8Array;imported?:string};
+  private fbxHistory: {path:string;version:string;sourceVersion:string}[] = [];
   private info?: Info;
   private notice = "";
   private sourcePath = "";
@@ -57,12 +65,14 @@ export class ModelActions {
   private blenderHistory: BlenderReceipt[] = [];
   private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>,
-    private readonly preview?: (bytes: Uint8Array, current: () => boolean) => Promise<unknown>) {
+    private readonly preview?: (bytes: Uint8Array, current: () => boolean) => Promise<unknown>,
+    private readonly convert: FbxConvert = convertFbx) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
     this.host.hidden = true;
   }
   async select(path: string) {
+    this.fbxAbort?.abort(); this.fbxAbort = undefined; this.fbxResult = undefined; this.fbxHistory = [];
     ++this.ticket;
     this.path = path;
     this.info = undefined;
@@ -73,11 +83,12 @@ export class ModelActions {
     this.library = undefined; this.libraryKey = this.libraryMap = this.libraryQuery = ""; this.librarySelected.clear();
     this.libraryRootScale = this.importedRootScale = 1; this.importedMode = "exact";
     this.selected.clear();
-    this.host.hidden = !path.endsWith(".glb");
+    this.host.hidden = !/\.(?:glb|fbx)$/i.test(path);
     this.render();
-    if (!this.host.hidden && !this.disposed) await this.load();
+    if (!this.host.hidden && !this.disposed && /\.glb$/i.test(path)) await this.load();
+    if (!this.host.hidden && !this.disposed && /\.fbx$/i.test(path)) await this.loadFbxHistory(this.ticket);
   }
-  deactivate() { if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
+  deactivate() { this.fbxAbort?.abort(); this.fbxAbort = undefined; this.fbxResult = undefined; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
   dispose() { this.disposed = true; this.deactivate(); this.host.remove(); }
   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
   private async load(source?: string, ticket = ++this.ticket) {
@@ -115,7 +126,7 @@ export class ModelActions {
     button.addEventListener("click", () => {
       if (this.busy || this.disposed) return;
       const ticket = ++this.ticket;
-      void run(ticket).catch(error => {
+      void (async () => { await run(ticket); })().catch(error => {
         if (!this.active(ticket)) return;
         this.notice = error instanceof Error ? error.message : "Model action failed.";
         this.busy = false;
@@ -170,13 +181,17 @@ export class ModelActions {
       if (typeof library?.version !== "string" || library.version.length > 128 || library.total !== 252 || !Number.isSafeInteger(library.matched) || library.matched < 0 || library.matched > 252 ||
         !(library.next === null || Number.isSafeInteger(library.next) && library.next > offset && library.next <= 252) ||
         !Array.isArray(library.bones) || library.bones.length !== 52 || !Array.isArray(library.actions) || library.actions.length > 32 ||
-        library.actions.some(action => typeof action?.id !== "string" || action.id.length > 160 || typeof action.name !== "string" || action.name.length > 160 || !Number.isFinite(action.seconds) || action.seconds <= 0 || action.seconds > 120 || typeof action.loop !== "boolean") ||
+        library.actions.some(action => typeof action?.id !== "string" || action.id.length > 160 || typeof action.name !== "string" || action.name.length > 160 || !Number.isFinite(action.seconds) || action.seconds <= 0 || action.seconds > 120 || typeof action.loop !== "boolean" || action.pose !== undefined && !validMotionPose(action.pose)) ||
         !library.suggestedMapping || typeof library.suggestedMapping !== "object" || Array.isArray(library.suggestedMapping) ||
         !Number.isFinite(library.suggestedRootMotionScale) || library.suggestedRootMotionScale < .001 || library.suggestedRootMotionScale > 1000) throw new Error("Invalid offline motion inventory.");
       if (library.targetVersion !== info.version) throw new Error("The model changed. Inspect it again.");
       const key = `${info.version}:${library.version}`;
       if (this.libraryKey !== key) { this.libraryKey = key; this.libraryMap = JSON.stringify(library.suggestedMapping,null,2); this.libraryRootScale = library.suggestedRootMotionScale; this.librarySelected.clear(); }
       this.library = library;
+      this.notice = "";
+    } catch (error) {
+      if (this.active(ticket)) { this.library = undefined; this.libraryKey = ""; this.librarySelected.clear(); }
+      throw error;
     } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
   }
   private renderLibrary(info: Info) {
@@ -187,14 +202,30 @@ export class ModelActions {
     section.append(query, this.button("Search offline actions", ticket => this.loadLibrary(ticket)));
     const library = this.library;
     if (library) {
-      section.append(this.el("p", `${library.matched} matching / ${library.total} motions · ${this.librarySelected.size}/24 selected`));
+      section.append(this.el("p", `${library.matched} matching / ${library.total} motions · ${this.librarySelected.size}/24 selected`), this.el("small", "Library-person poses. Preview a motion on your model before applying it."));
+      const cards = this.el("div"); cards.className = "library-action-cards";
       for (const action of library.actions) {
+        const card = this.el("article"); card.className = "library-action-card";
+        if (action.pose) card.append(motionPoseFigure(action.pose));
+        const controls = this.el("div");
         const row = this.el("label"), box = this.el("input"); box.type = "checkbox"; box.checked = this.librarySelected.has(action.id);
         const exists = info.clips.some(clip => clip.name === action.id);
         box.disabled = this.busy || exists;
-        box.addEventListener("change", () => { if (box.checked) { if (this.librarySelected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; return; } this.librarySelected.add(action.id); } else this.librarySelected.delete(action.id); this.render(); });
-        row.append(box, this.el("span", `${action.name} · ${action.seconds.toFixed(1)}s${action.loop ? " · loop" : ""}${exists ? " · already in model" : ""}`)); section.append(row);
+        box.dataset.libraryAction = action.id;
+        box.addEventListener("change", () => {
+          if (box.checked) { if (this.librarySelected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; } else this.librarySelected.add(action.id); } else this.librarySelected.delete(action.id);
+          const focused = this.host.ownerDocument.activeElement === box;
+          this.render();
+          if (focused) [...this.host.querySelectorAll<HTMLInputElement>("input[data-library-action]")].find(input => input.dataset.libraryAction === action.id)?.focus();
+        });
+        row.append(box, this.el("span", `${action.name} · ${action.seconds.toFixed(1)}s${action.loop ? " · loop" : ""}${exists ? " · already in model" : ""}`));
+        const preview = this.button(`Preview ${action.name}`, ticket => this.previewAction({ mode:"library", expectedGameId:info.gameId, path:info.path, expectedVersion:info.version, expectedLibraryVersion:library.version, actions:[action.id], mapping:JSON.parse(this.libraryMap) as unknown, rootMotionScale:this.libraryRootScale }, ticket));
+        preview.disabled = this.busy || exists;
+        if (exists) preview.title = "This clip is already in the model. Use the viewer's clip controls.";
+        controls.append(row, preview);
+        card.append(controls); cards.append(card);
       }
+      section.append(cards);
       if (library.next !== null) section.append(this.button("Next actions", ticket => this.loadLibrary(ticket, library.next!)));
       if (this.librarySelected.size) {
         section.append(this.el("p", `Selected: ${[...this.librarySelected].join(", ")}`), this.button("Clear selected actions", async () => { this.librarySelected.clear(); this.render(); }));
@@ -335,12 +366,66 @@ export class ModelActions {
     section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0;
     this.host.append(section);
   }
+  private renderFbx() {
+    this.host.append(this.el("h4","Convert FBX for offline actions"),this.el("small","Binary FBX 7.4/7.5 only, with an existing humanoid skin. Local conversion preserves supported PNG/JPEG textures; Phong/Lambert materials use a GLB PBR approximation. Constraints, layered/unsupported maps and general rig creation are refused. Inspect the preview before importing. Source plus sibling textures and the output each fit 4 MiB; textures fit 2048 × 2048. No account or native installer is needed."));
+    this.host.append(this.button("Convert and preview FBX",async ticket => {
+      if (!this.preview) throw new Error("In-memory model preview is unavailable in this viewer.");
+      this.fbxResult = undefined; this.fbxAbort?.abort();
+      const controller = new AbortController(); this.fbxAbort = controller;
+      this.busy = true; this.notice = "Converting in an isolated worker…"; this.render();
+      try {
+        const raw = await this.bridge.call("model.fbx.source",{path:this.path});
+        const snapshot = unwrap<FbxSnapshot>(raw), buffer = (raw as {bytes?:unknown}).bytes;
+        if (!this.active(ticket)) return;
+        if (!(buffer instanceof ArrayBuffer) || snapshot.path !== this.path || typeof snapshot.gameId !== "string" || typeof snapshot.sourceVersion !== "string") throw new Error("Invalid FBX source snapshot.");
+        const bytes = await this.convert(snapshot,buffer,controller.signal);
+        if (!this.active(ticket)) return;
+        await this.preview(bytes,() => this.active(ticket));
+        if (this.active(ticket)) {
+          this.fbxResult = {snapshot,bytes};
+          this.notice = "Converted preview only. Inspect skin, texture appearance and scale. Import creates a separate GLB; the original and game catalogue stay intact.";
+        }
+      } finally {
+        if (this.active(ticket)) { this.busy = false; this.fbxAbort = undefined; this.render(); }
+      }
+    }));
+    for (const imported of this.fbxHistory) this.host.append(this.el("p",`Retained import: ${imported.path}`),this.button("Open retained converted GLB",ticket => this.show(imported.path,() => this.active(ticket))));
+    const result = this.fbxResult;
+    if (!result) return;
+    if (result.imported) {
+      this.host.append(this.el("p",`Imported separately: ${result.imported}`),this.button("Open imported GLB for offline actions",ticket => this.show(result.imported!,() => this.active(ticket))));
+    } else {
+      this.host.append(this.button("Import separate GLB",async ticket => {
+        if (!this.bridge.callBinary) throw new Error("Binary model import is unavailable in this viewer.");
+        this.busy = true; this.render();
+        try {
+          const snapshot = result.snapshot;
+          const imported = unwrap<{path:string;version:string;sourceVersion:string}>(await this.bridge.callBinary("model.fbx.import",result.bytes,{path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:"cadre-three-0.185.1-v1",size:result.bytes.length}));
+          if (!this.active(ticket)) return;
+          if (!/^[a-f0-9]{64}$/.test(imported.version) || imported.path !== `assets/imported/models/${imported.version}.glb` || imported.sourceVersion !== snapshot.sourceVersion) throw new Error("Invalid converted-model import receipt. Inspect retained files before retrying.");
+          result.imported = imported.path; this.notice = "Imported as a separate immutable asset. Open it to inspect the offline action library; no game thing was rebound.";
+        } catch (error) { if (this.active(ticket)) this.fbxResult = undefined; throw error; }
+        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+      }));
+    }
+  }
+  private async loadFbxHistory(ticket: number) {
+    try {
+      const answer = unwrap<{gameId:string;imports:{path:string;version:string;sourceVersion:string}[];truncated:boolean}>(await this.bridge.call("model.fbx.history",{path:this.path}));
+      if (!this.active(ticket)) return;
+      if (!Array.isArray(answer.imports) || answer.imports.length > 8 || answer.imports.some(row => !/^[a-f0-9]{64}$/.test(row.version) || row.path !== `assets/imported/models/${row.version}.glb` || !/^[a-f0-9]{64}$/.test(row.sourceVersion))) throw new Error("Invalid retained FBX import inventory.");
+      this.fbxHistory = answer.imports;
+      if (answer.truncated) this.notice = "Showing eight retained source associations. Older receipts remain in .cadre/fbx-imports for inspection.";
+    } catch (error) { if (this.active(ticket)) { this.fbxHistory = []; this.notice = error instanceof Error ? error.message : "Retained FBX imports are unavailable."; } }
+    finally { if (this.active(ticket)) this.render(); }
+  }
   private render() {
     this.host.replaceChildren();
     if (this.host.hidden) return;
     this.host.append(this.el("h3", "Model actions"));
     if (this.notice) { const notice = this.el("p", this.notice); notice.setAttribute("role", "status"); this.host.append(notice); }
     if (this.busy) this.host.append(this.el("p", "Working…"));
+    if (/\.fbx$/i.test(this.path)) { this.renderFbx(); return; }
     const info = this.info;
     if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); return; }
     this.host.append(this.el("p", `${info.bones.length} skin joints · ${info.clips.length} clips`), this.el("small", "Preview actions in memory, then explicitly keep a new asset or replace one exact non-Final game thing. Original files and code references are kept."));

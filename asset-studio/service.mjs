@@ -1,5 +1,6 @@
+import { CatalogueStore } from '../game-design/catalogue.mjs';
 import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
-import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource } from './workspace.mjs';
+import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource, readStaged } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over the
  * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
@@ -536,6 +537,18 @@ async function dispatch(request, blob) {
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
   const params = body.params ?? {};
   if (["resource.save", "document.save", "transfer.assemble"].includes(op)) requireWrite(request);
+  if (op === 'sprite.targets') return [new CatalogueStore(workspace).spriteTargets(params)];
+  if (op === 'sprite.import') {
+    requireWrite(request); const staged = await readStaged(workspace, params.stagedPath);
+    try {
+      if (staged.bytes.length > 4 * 1024 * 1024) throw new Error('The sprite PNG exceeds 4 MiB.');
+      const sharp = (await import('sharp')).default;
+      const image = sharp(staged.bytes, { limitInputPixels: 4 * 1024 * 1024 });
+      const info = await image.metadata(); if (info.format !== 'png' || (info.pages ?? 1) !== 1) throw new Error('Import one static PNG sprite sheet.');
+      await image.raw().toBuffer();
+      return [new CatalogueStore(workspace).spriteImport(params, staged.bytes, request.can_write)];
+    } finally { await unlink(staged.path).catch(() => {}); }
+  }
   if (op === "transfer.assemble") return [await assembleStaged(workspace, params.parts)];
   if (op === "resource.list") { if (request.can_write) await cleanupStaged(workspace); return [{ ...await listResources(workspace, params), canWrite: Boolean(request.can_write) }]; }
   if (op === 'resource.inspect') {
