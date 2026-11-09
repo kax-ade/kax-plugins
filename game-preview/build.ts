@@ -1,6 +1,6 @@
 import type {BuildStatus, Run} from "./contract.js";
 
-type Source = {directory: string; entry: string};
+type Source = {directory: string; entry: string; exactSource?: boolean};
 type Options = {
   call<T>(method: string, params: unknown): Promise<T>;
   source(): Source;
@@ -30,7 +30,7 @@ export class BuildPreviewPanel {
     this.root = host.ownerDocument.createElement("section");
     this.root.className = "preview-build";
     this.root.setAttribute("aria-label", "Build and preview");
-    this.root.innerHTML = '<div class="preview-build-heading"><h2>Build and preview</h2><div><button type="button" data-build="start">Build and preview</button><button type="button" data-build="cancel" hidden>Cancel build</button></div></div><p class="preview-build-boundary">Runs the project’s build script with your access after host approval. Scripts may modify files, run lifecycle hooks, install or download things. Dependencies must already be available; Cadre adds no install or development server command.</p><p class="preview-build-boundary">The selected output must use relative asset URLs. For Vite, set <code>base: &#39;./&#39;</code>.</p><p class="preview-build-message" aria-live="polite"></p><div class="preview-build-diagnostics" hidden><p>Untrusted project output <span class="preview-build-truncated" hidden>· output truncated</span></p><div class="preview-build-output" role="log" aria-label="Build output"></div></div>';
+    this.root.innerHTML = '<div class="preview-build-heading"><h2>Build and preview</h2><div><button type="button" data-build="start">Build and preview</button><button type="button" data-build="cancel" hidden>Cancel build</button></div></div><p class="preview-build-boundary">Runs the project’s build script with your access after host approval. Scripts may modify files, run lifecycle hooks, install or download things. Dependencies must already be available; Cadre adds no install or development server command.</p><p class="preview-build-boundary">The selected output must use relative asset URLs. For Vite, set <code>base: &#39;./&#39;</code>.</p><label><input type="checkbox" name="exact-source"> Build exact committed source in a private checkout (no dependency install or reuse)</label><p class="preview-build-message" aria-live="polite"></p><div class="preview-build-diagnostics" hidden><p>Untrusted project output <span class="preview-build-truncated" hidden>· output truncated</span></p><div class="preview-build-output" role="log" aria-label="Build output"></div></div>';
     host.querySelector(".preview-controls")!.after(this.root);
     this.get<HTMLButtonElement>('[data-build="start"]').addEventListener("click", () => {void this.start();});
     this.get<HTMLButtonElement>('[data-build="cancel"]').addEventListener("click", () => {void this.cancel();});
@@ -46,7 +46,8 @@ export class BuildPreviewPanel {
   }
   async start(): Promise<void> {
     if (this.disposed || this.disabled || this.pending || !this.options.eligible()) return;
-    const generation = ++this.generation, source = {...this.options.source()};
+    const generation = ++this.generation, source: Source = {...this.options.source()};
+    if (this.get<HTMLInputElement>('[name="exact-source"]').checked) source.exactSource = true;
     this.pending = true; this.publishing = false; this.output = ""; this.truncated = false;
     this.message = "Preparing the build for host approval…"; this.update();
     try {
@@ -114,6 +115,7 @@ export class BuildPreviewPanel {
   }
   private render(): void {
     this.get<HTMLButtonElement>('[data-build="start"]').disabled = this.disabled || this.pending;
+    this.get<HTMLInputElement>('[name="exact-source"]').disabled = this.disabled || this.pending;
     this.get<HTMLButtonElement>('[data-build="cancel"]').disabled = !this.pending;
     this.get('[data-build="cancel"]').hidden = !this.pending;
     this.get(".preview-build-message").textContent = this.message;

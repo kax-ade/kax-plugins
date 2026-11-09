@@ -52,3 +52,7 @@ explicit rebuild/reload before another save. The source sample and binding
 instructions live in the `live-controls` skill. External/shell/fs/sync writers do
 not share the native writer fence; stop them before saving. Unknown completion
 is never retried automatically.
+
+## Exact-source builds and retained captures
+
+The optional exact-source checkbox binds the host quote to a clean repository-root commit, builds in a private detached checkout, rechecks tracked source and HEAD, then freezes the output. It does not install dependencies or link/copy mutable workspace node_modules. Scripts still execute with your account access. Ordinary builds retain only output-content identity. Phone Check's explicit post-build setting runs its native checker against the same frozen capture. Hosts advertising receipt handoff can reopen retained bytes through the normal native player; expiry fails explicitly.
