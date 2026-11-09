@@ -31,6 +31,9 @@ export class BlenderPrograms {
   private readonly input = document.createElement("input");
   private readonly status = document.createElement("p");
   private readonly choices = document.createElement("div");
+  private pickerAvailable = false;
+  private readonly picker = document.createElement("button");
+  private readonly pickerNotice = document.createElement("small");
   private readonly find = document.createElement("button");
   private readonly remember = document.createElement("button");
   private readonly reset = document.createElement("button");
@@ -40,6 +43,10 @@ export class BlenderPrograms {
     this.input.value = this.path; this.input.setAttribute("aria-label", "Remembered Blender executable path");
     this.input.addEventListener("input", () => this.setPath(this.input.value));
     this.status.setAttribute("role", "status");
+    this.picker.type = "button"; this.picker.textContent = "Choose Blender application";
+    this.pickerNotice.textContent = "Enter an executable path manually, or use the local Mac desktop to choose an application.";
+    this.picker.addEventListener("click", () => { if (this.pickerAvailable && !this.blocked && !this.busy && this.ready) void this.choose(); });
+    this.host.addEventListener("toggle", () => { if (this.host.open && !this.disposed) void this.findPicker(); });
     for (const [button, label, run] of [
       [this.find, "Find installed Blender", () => this.discover()],
       [this.remember, "Check and remember Blender", () => this.mutate("blender.program.select")],
@@ -48,7 +55,7 @@ export class BlenderPrograms {
       button.type = "button"; button.textContent = label;
       button.addEventListener("click", () => { if (!this.blocked && !this.busy && this.ready) void run(); });
     }
-    this.host.append(title, notice, this.input, this.find, this.choices, this.remember, this.reset, this.status);
+    this.host.append(title, notice, this.input, this.picker, this.pickerNotice, this.find, this.choices, this.remember, this.reset, this.status);
     this.refreshDisabled();
     this.initialized = this.initialize();
   }
@@ -72,6 +79,7 @@ export class BlenderPrograms {
   dispose() { this.disposed = true; ++this.generation; this.host.remove(); }
   private refreshDisabled() {
     this.input.disabled = this.busy || this.blocked;
+    this.picker.disabled = !this.ready || this.busy || this.blocked || !this.pickerAvailable;
     this.find.disabled = !this.ready || this.busy || this.blocked;
     this.remember.disabled = !this.ready || this.busy || this.blocked || this.revision === undefined;
     this.reset.disabled = this.remember.disabled || !this.hasSelection;
@@ -105,6 +113,40 @@ export class BlenderPrograms {
       if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Blender choice metadata is unavailable.";
     } finally {
       if (!this.disposed) { this.ready = true; this.busy = false; this.refreshDisabled(); this.changed(); }
+    }
+  }
+  private async findPicker() {
+    await this.initialized;
+    if (this.disposed || !this.host.open) return;
+    try {
+      const raw = await this.bridge.call("host.blenderProgramPicker", {}) as { ok?: boolean; value?: { available?: boolean } };
+      if (!this.disposed) {
+        this.pickerAvailable = raw?.ok === true && raw.value?.available === true;
+        this.pickerNotice.textContent = this.pickerAvailable
+          ? "Choosing fills the path only. Check and remember separately to run and save it."
+          : "Native chooser needs the local Mac desktop and write access. Enter an executable path manually.";
+        this.refreshDisabled();
+      }
+    } catch {
+      if (!this.disposed) { this.pickerAvailable = false; this.refreshDisabled(); }
+    }
+  }
+  private async choose() {
+    const generation = ++this.generation;
+    this.busy = true; this.refreshDisabled(); this.changed();
+    try {
+      const reply = await this.bridge.call("host.chooseBlenderProgram", {}) as { ok?: boolean; value?: { executable?: unknown }; error?: { message?: string } };
+      if (!reply?.ok) throw new Error(reply?.error?.message ?? "Could not choose Blender. Manual path entry is available.");
+      if (this.disposed || generation !== this.generation) return;
+      const path = reply.value?.executable;
+      if (path === null) return;
+      if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0") || !path.endsWith("/Blender") || path.length >= 4096) throw new Error("Choose a Blender application or its Blender executable.");
+      this.edited = true; this.path = path; this.input.value = path;
+      this.status.textContent = "Chosen path only. Check and remember Blender to run and save this choice.";
+    } catch (error) {
+      if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Could not choose Blender.";
+    } finally {
+      if (!this.disposed) { this.busy = false; this.refreshDisabled(); this.changed(); }
     }
   }
   private async mutate(method: "blender.program.select" | "blender.program.reset") {
