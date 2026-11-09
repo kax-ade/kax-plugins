@@ -95,12 +95,10 @@ identifiers with underscores, up to 64 bytes.
 
 Provide `res://pace_bot.gd` as a Node with `player` and `seed` properties and an
 optional no-argument `finished` signal. Its `Pace` autoload must implement
-`reset()` and expose `step` and `marks`; reset clears marks. Record
-`marks[id] = { "at": secondsSinceStart, "round": secondsSinceRoundStart }` at the
-actual cooperative event. The runner supplies profiles `busy`, `normal`,
-`casual`, seed 123 and `step = 1 / 60`; each profile gets a fresh private copy.
-No values are tuned. A 600 simulated second cap and 90 second total wall limit
-can end the run before a target is reached.
+`reset()` and expose `step` and `marks`; reset clears marks. The runner supplies
+profiles `busy`, `normal`, `casual`, seed 123 and `step = 1 / 60`; each profile gets
+a fresh private copy. No values are tuned. A 600 simulated second cap and 90
+second total wall limit can end the run before a target is reached.
 
 Reading targets executes no project code. Measuring requires the owner's host
 confirmation because Godot imports and runs project code with owner access.

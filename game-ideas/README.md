@@ -8,6 +8,8 @@ Idea assistance uses the machine's existing Prompt enhancement configuration and
 
 ## Shared game manifest
 
+**Retry idea reply** reuses a failed request's saved question, including the final conversation turn. Before calling the provider, chat assistance reserves room for the largest accepted reply (including JSON escaping and its canonical design source); concurrent edits cannot consume that reservation. The reservation is released on completion, failure or interrupted-request recovery. If it cannot fit, no inference starts. Handover retries keep every earlier incomplete folder path visible. When path history fills operation storage, further attempts stop before creating another folder.
+
 `.cadre-game.json` version 1 is the reusable game-library/starter contract (`GameManifestV1` exported from `./model`). `id` is a new game UUID independent of the source idea. Paths are project-relative and use forward slashes. A library can read this file without parsing the idea archive; the archive remains immutable provenance.
 
 ```json

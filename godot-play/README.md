@@ -42,6 +42,7 @@ Service methods return `{ok:true,value}` or `{ok:false,error:{code,message}}`:
 | `status` | `{}` | `{available,version?,executable?,error?}` |
 | `project.list` | `{}` | `{projects:[{id,name,relativePath,mainScene?}]}` |
 | `scene.list` | `{projectId}` | `{scenes:[{path,name,isMain}]}` |
+| `values.read` | `{projectId}` | bounded read-only `data/values.json`/`public/data/values.json` groups, or an explicit problem |
 | `run.start` | `{projectId,scenePath?}` | `{run}`; startup proceeds asynchronously |
 | `run.stop` | `{runId}` | `{run}` |
 | `run.poll` | `{runId,cursor}` | `{run,logs,cursor,truncated?}`; renews the run lease |
@@ -55,6 +56,12 @@ a ten-second lease. The service retains at most 5,000 log records and returns at
 200 records or 32 KiB per poll. A truncated result tells the panel that earlier
 output was discarded. The returned cursor is the end of that response, allowing
 the next poll to fetch the remaining records.
+
+`values.read` never executes a project script. It accepts only a regular file
+under the selected project, caps the file at 256 KiB, returns at most 128 groups
+and 512 entries per group, and emits primitive values plus bounded labels,
+units, notes, ranges, and choices. The response includes a SHA-256 version for
+compare-before-use UI and reports malformed or oversized files explicitly.
 
 The trusted host supplies the workspace, live role, and unique bridge `instanceId`.
 These fields are never accepted from browser method parameters. Running, stopping,

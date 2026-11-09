@@ -7,7 +7,7 @@
  */
 import { callService, el, elapsed, fill, localeOf, ServiceError, type FrameBridge, type Locale } from "../unreal-shared/frame.js";
 
-interface Run { id: string; kind: string; label: string; state: string; elapsedSeconds?: number; projectId?: string }
+interface Run { sleepPrevention?: {state: string; warning: string | null}; id: string; kind: string; label: string; state: string; elapsedSeconds?: number; projectId?: string }
 interface Diagnostic { severity: string; kind: string; relativeFile?: string; file?: string; line?: number; column?: number; code?: string; message: string; count?: number }
 export interface StatusValue {
   run: Run;
@@ -34,6 +34,9 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     cancel: "Cancel",
     starting: "starting", running: "running", cancelling: "cancelling", succeeded: "succeeded", failed_state: "failed", cancelled: "cancelled", lost: "lost",
     actionFailed: "{{message}}",
+    sleepUnavailable: "Sleep prevention is unavailable. Work continues; this machine may sleep.",
+    sleepDisabled: "Sleep prevention is off. This machine may sleep while work continues.",
+    sleepLimit: "The six-hour sleep-prevention limit was reached. Work continues; this machine may sleep.",
   },
   "zh-CN": {
     loading: "正在读取构建…",
@@ -46,6 +49,9 @@ const STRINGS: Record<Locale, Record<string, string>> = {
     cancel: "取消",
     starting: "启动中", running: "运行中", cancelling: "取消中", succeeded: "成功", failed_state: "失败", cancelled: "已取消", lost: "已中断",
     actionFailed: "{{message}}",
+    sleepUnavailable: "无法阻止休眠。任务继续运行，但这台电脑可能进入休眠。",
+    sleepDisabled: "已关闭防休眠。任务运行时，这台电脑可能进入休眠。",
+    sleepLimit: "已达到六小时防休眠时限。任务继续运行，但这台电脑可能进入休眠。",
   },
 };
 
@@ -130,6 +136,13 @@ export class UnrealBuildView {
       state.dataset.state = run.state;
       head.append(state, el(this.doc, "span", undefined, run.label), el(this.doc, "span", "ue-muted", elapsed(run.elapsedSeconds)));
       box.append(head);
+      if (ACTIVE.has(run.state) && run.sleepPrevention?.warning) {
+        const key = run.sleepPrevention.state === "disabled" ? "sleepDisabled" : run.sleepPrevention.state === "limit" ? "sleepLimit" : "sleepUnavailable";
+        const warning = el(this.doc, "div", "ue-muted", this.t(key));
+        warning.dataset.sleepPrevention = run.sleepPrevention.state;
+        warning.setAttribute("role", "status");
+        box.append(warning);
+      }
       if (status.progress && ACTIVE.has(run.state)) {
         const bar = el(this.doc, "div", "ue-progress");
         const fillBar = el(this.doc, "span");
