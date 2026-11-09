@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -45,11 +45,13 @@
         {
           "name": "generation_allowance",
           "method": "generation.allowance",
-          "description": "Read the finite allowance, retained holds and receipts for this chat or its native build. The daemon selects native build membership.",
+          "description": "Read current native funding and eight retained request receipts for this chat or its native build. Use historyNext as historyOffset for older pages. The daemon selects native build membership; only owner Settings can enable automatic spending.",
           "access": "read",
           "inputSchema": {
             "type": "object",
-            "properties": {},
+            "properties": {
+              "historyOffset": { "type": "integer", "minimum": 0, "maximum": 512, "multipleOf": 8 }
+            },
             "required": [],
             "additionalProperties": false
           }
@@ -57,7 +59,7 @@
         {
           "name": "generate_image",
           "method": "generation.submit",
-          "description": "Generate one text-only image using this chat or native build existing finite allowance. Read generation_quote first. Never retry an uncertain request with a new ID; no automatic grants or unlimited spending.",
+          "description": "Generate one text-only image using this chat or native build current funding: a finite allowance or an existing owner Settings automatic-spending decision. Read generation_quote first. Never retry an uncertain request with a new ID. This tool cannot grant funds or enable automatic spending.",
           "access": "write",
           "inputSchema": {
             "type": "object",
@@ -87,7 +89,7 @@
         {
           "name": "generation_job",
           "method": "generation.job",
-          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again. For a message-funded job, preserve the original messageId from its submission state, even after a newer input.",
+          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again. For a message-funded job, preserve the original messageId from its submission state, even after a newer input. For automatic spending, preserve the original automaticId even after Settings is disabled.",
           "access": "write",
           "inputSchema": {
             "type": "object",
@@ -98,6 +100,14 @@
               "messageId": {
                 "type": "string",
                 "format": "uuid"
+              },
+              "automaticId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "originalFinite": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
