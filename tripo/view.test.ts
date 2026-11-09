@@ -18,6 +18,17 @@ function fixture({session=true,connected=true,jobs=[] as Record<string,unknown>[
 test('real view shows own-credit/public policy and routes generation only through host review',async()=>{
  const f=fixture();await f.view.start();assert.match(f.body(),/100 Tripo credits/);assert.match(f.body(),/Basic-plan output is PUBLIC/);f.fill('Model prompt','a wooden bird');f.fill('Faces (1000–100000)','8000');await f.click('Review and generate');assert.deepEqual(f.calls.find(c=>c.method==='host.generate')?.params,{tool:'text-model',prompt:'a wooden bird',faces:8000,keepPrivate:true});assert.ok(!f.calls.some(c=>c.method==='generation.submit'));assert.match(f.body(),/Original task retained/);f.close();
 });
+test('model edit operations expose the retained source project and exact owner review',async()=>{
+ const f=fixture();await f.view.start();
+ const select=f.dom.window.document.querySelector('select') as HTMLSelectElement;assert.ok(select);
+ select.value='simplify';select.dispatchEvent(new f.dom.window.Event('change'));
+ f.fill('Original Tripo project id','project-1');f.fill('Faces (1000–100000)','1500');
+ await f.click('Review and generate');
+ assert.deepEqual(f.calls.find(c=>c.method==='host.generate')?.params,{tool:'simplify',prompt:'',faces:1500,keepPrivate:true,modelProject:'project-1'});
+ select.value='retexture';select.dispatchEvent(new f.dom.window.Event('change'));
+ f.fill('Original Tripo project id','project-1');await f.click('Review and generate');
+ assert.deepEqual(f.calls.find(c=>c.method==='host.generate'&&c.params.tool==='retexture')?.params,{tool:'retexture',prompt:'',faces:1500,keepPrivate:true,modelProject:'project-1'});f.close();
+});
 test('machine view can connect accounts but cannot approve or read chat-bound jobs',async()=>{
  const f=fixture({session:false,connected:false});await f.view.start();assert.equal(f.button('Review and generate').disabled,true);assert.equal(f.button('Review approval for model tool').disabled,true);assert.ok(!f.calls.some(c=>c.method==='jobs.list'));f.fill('Tripo email','person@example.test');await f.click('Review and send email code');assert.deepEqual(f.calls.at(-1),{method:'host.auth.start',params:{email:'person@example.test'}});f.close();
 });
