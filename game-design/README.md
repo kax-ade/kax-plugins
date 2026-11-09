@@ -138,3 +138,54 @@ imports. New receipts refuse at capacity; identical existing imports remain reus
 A failed receipt write may leave a separate output for manual inspection. A dispatched
 write can finish after navigation; returning to the source discovers its receipt.
 Public dependencies and MIT notices are retained under third-party/.
+
+## Assembled 2D characters
+
+Game Assets → 2D rigs reads thing-linked `data/rigs/<id>.json` (also the
+`public/data` layout), displays articulated image parts and data moves, and
+previews declared values-group dials. Explicit confirmed saves change only
+selected numeric literals after checking game/things/rig/pictures/values versions;
+Final and read-only things refuse. Original rig/images and all unrelated values
+bytes remain intact. Correction context is prepared as unsent text in the bound
+chat. No provider call, arbitrary game-code evaluation, code-only move recording
+or live engine broadcast occurs in this data workflow.
+
+Rendering uses conservative full-move fit bounds, finite combined dial products
+(±16) and coordinate budgets. Per-move unsent notes survive navigation; playing
+or tuning clears stale marks. Up to 24 unsaved dial changes can accumulate.
+
+## Named Web move films
+
+Game Assets → Move films uses the daemon's native film manager for code-only or
+rig things with named moves. Game Design 0.9.0 requires an updated client/daemon,
+a Mac daemon with configured Node.js and installed Chrome, and an existing Web build with the public
+`__studio.demo(name)` runtime contract. Only the machine owner can explicitly
+approve starting/cancelling game scripts. No package build command is guessed
+or executed. Other daemon hosts explicitly refuse capture until their process-tree
+teardown is supported; rebuild/export the game after source changes.
+
+Rust owns the frozen build, private browser profile, worker process groups,
+timeout/cancellation, eight-film cache, PNG integrity and attachment creation.
+The worker serves only frozen files over loopback and invokes the declared start.
+It captures 30 PNG frames after a 1.2-second settle, nominally 100 ms apart,
+retaining actual timestamps, with validated crops, 480-pixel image edges and a
+12 MiB film ceiling. External HTTP requests and WebSockets are blocked; owner
+consent still uses Cadre's current execution model, not a protected sandbox.
+
+The frame UI supports pause/seek/step/speed, per-move notes, frame marks and
+local numeric preview values. Preview overlays only the frozen data file.
+`film.values` confirms a CAS save of at most 24 existing numeric literals in
+declared move value groups. Final/read-only/stale saves refuse; unrelated bytes
+are preserved. No Live broadcast occurs.
+
+The confirmed host `host.film.prepare` bridge calls native `film.request` with
+structured identifiers and a note; the frame supplies neither attachment bytes
+nor destination paths. Native code rehashes the source and verifies cached frame
+pixels before creating a marked PNG/contact sheet plus JSON receipt under
+`.cadre/attachments/`. The host rechecks its bound chat before inserting checked
+paths and context into an unsent composer. Changes/refusals preserve correction
+notes. Navigation cancels capture, with a five-second owner-status lease as a
+disconnected-frame fallback. Refilming replaces old IDs; FIFO eviction agrees
+with the view. Restart loses cached films and sweeps abandoned capture runs;
+staged files persist. Direct native engine
+filming, source build automation, protected workspaces and OAuth are separate.
