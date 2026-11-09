@@ -167,8 +167,12 @@ export class GodotPlayView {
     this.scenes = [];
     this.sceneLoading = Boolean(projectId);
     this.scenesSelect.replaceChildren(new this.win.Option("项目主场景", ""));
+    // Values are a separate read-only file. Start it immediately so a scene
+    // discovery error cannot suppress the tuning drawer, and clear the prior
+    // project's values before either request can answer.
+    void this.loadValues(epoch);
     this.render();
-    if (!projectId) { void this.loadValues(epoch); return; }
+    if (!projectId) return;
     try {
       const result = await this.rpc<{ scenes: GodotPlayScene[] }>("scene.list", { projectId });
       if (this.disposed || epoch !== this.selectionEpoch) return;
@@ -176,7 +180,6 @@ export class GodotPlayView {
       for (const scene of this.scenes) this.scenesSelect.append(new this.win.Option(`${scene.path}${scene.isMain ? " · 主场景" : ""}`, scene.path));
       if (this.scenes.some(scene => scene.path === previous)) this.scenesSelect.value = previous;
       else if (!this.project()?.mainScene && this.scenes.length) this.scenesSelect.value = this.scenes[0].path;
-      void this.loadValues(epoch);
     } catch (error) { if (epoch === this.selectionEpoch) this.showError(error); }
     finally { if (epoch === this.selectionEpoch) { this.sceneLoading = false; this.render(); } }
   }
@@ -345,6 +348,12 @@ export class GodotPlayView {
         const val = this.root.ownerDocument.createElement("code"); val.textContent = typeof value.value === "string" ? value.value : JSON.stringify(value.value);
         row.append(name, val);
         if (value.unit) { const unit = this.root.ownerDocument.createElement("small"); unit.textContent = value.unit; row.append(unit); }
+        if (value.when === "restart") {
+          const when = this.root.ownerDocument.createElement("small");
+          when.dataset.valueWhen = "restart";
+          when.textContent = "重启生效";
+          row.append(when);
+        }
         section.append(row);
       }
       body.append(section);

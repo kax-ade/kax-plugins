@@ -15,7 +15,7 @@ export interface GodotPlayProject { id: string; name: string; relativePath: stri
 export interface GodotPlayScene { path: string; name: string; isMain: boolean }
 export type GodotPlayValue = { path: string; key: string; name: string | null; value: number | boolean | string; min?: number; max?: number; step?: number; unit: string | null; note: string | null; when: "live" | "restart"; choices?: string[] };
 export type GodotPlayValueGroup = { id: string; name: string | null; values: GodotPlayValue[] };
-export interface GodotPlayValues { file: "data/values.json" | "public/data/values.json" | null; version?: string; groups: GodotPlayValueGroup[]; problem?: "not-json" | "not-object" | "too-large" | null }
+export interface GodotPlayValues { file: "data/values.json" | "public/data/values.json" | null; version: string | null; groups: GodotPlayValueGroup[]; problem: "not-json" | "not-object" | "too-large" | null }
 export type GodotPlayRunState = "starting" | "running" | "stopped" | "exited" | "failed";
 export interface GodotPlayRun {
   id: string;
