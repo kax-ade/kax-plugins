@@ -1,0 +1,10 @@
+{
+  "motion": {
+    "name": "Motion",
+    "values": {
+      "speed": {"value": 60, "min": 0, "max": 240, "step": 5},
+      "grid": true,
+      "color": {"value": "green", "choices": ["green", "blue"]}
+    }
+  }
+}
