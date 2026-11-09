@@ -203,6 +203,38 @@
           "access": "read"
         },
         {
+          "name": "film.list",
+          "access": "read"
+        },
+        {
+          "name": "film.inspect",
+          "access": "read"
+        },
+        {
+          "name": "film.start",
+          "access": "write"
+        },
+        {
+          "name": "film.status",
+          "access": "read"
+        },
+        {
+          "name": "film.cancel",
+          "access": "write"
+        },
+        {
+          "name": "film.image",
+          "access": "read"
+        },
+        {
+          "name": "film.request",
+          "access": "write"
+        },
+        {
+          "name": "film.values",
+          "access": "write"
+        },
+        {
           "name": "toolbox.shelf",
           "access": "read"
         },

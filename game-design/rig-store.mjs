@@ -18,7 +18,7 @@ function checkPreview(result,changes={}){
   for(const move of Object.values(result.rig.moves??{})){const values=Object.fromEntries(Object.entries(result.slots).filter(([,s])=>s.group===move.values).map(([path,s])=>[s.key,changes[path]??s.value]));rigEnvelope(result.rig,dimensions,move,values);}
 }
 /** Replace only selected number literals, preserving all unrelated source bytes and metadata. */
-function replaceNumbers(text,changes) {
+export function replaceNumbers(text,changes) {
   let at=0;const spans=new Map(),space=()=>{while(/\s/.test(text[at] ?? '')&&at<text.length)at++;};
   function word(){const start=at++;while(at<text.length){const c=text[at++];if(c==='"')return JSON.parse(text.slice(start,at));if(c==='\\')at++;}throw new Error('Invalid JSON string.');}
   function walk(path){space();const start=at,c=text[at];if(c==='{'){at++;space();if(text[at]==='}'){at++;return;}for(;;){space();const key=word();space();at++;walk([...path,key]);space();if(text[at++]==='}')return;}}else if(c==='['){at++;space();if(text[at]===']'){at++;return;}let i=0;for(;;){walk([...path,String(i++)]);space();if(text[at++]===']')return;}}else if(c==='"')word();else{while(at<text.length&&!/[\s,}\]]/.test(text[at]))at++;spans.set(JSON.stringify(path),[start,at]);}}
