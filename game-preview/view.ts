@@ -135,7 +135,7 @@ export class GamePreviewView {
         if (pending && (pending.run.state !== "running" || !pending.native)) invalidResponse();
         if (pending) {
           if(this.disposed || epoch!==this.epoch) {void this.bridge.call("run.stop",{runId:pending.run.id}).catch(()=>undefined);return;}
-          this.epoch++;this.run=pending.run;this.capture=pending.run.capture;this.nativeState=pending.native;
+          this.epoch++;this.run=pending.run;this.capture=pending.run.capture;this.nativeState=pending.native ?? "detached";
           this.observation=undefined;this.snapshot=undefined;this.render();this.viewport();
         }
       }
