@@ -605,7 +605,7 @@ async function dispatch(request, blob) {
     : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: configuredModel(config),
       baseUrl: shownUrl(baseUrlOf(config)), confirmAboveUsd: confirmAbove(config),
       ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }),
-    providers: providerList(config) }];
+    providerRevision: config.providerRevision, providers: providerList(config) }];
   if (op === "providerModels") return [await providerModels(config, request.secret)];
   if (op === "estimate") return [estimate(config, params)];
   if (op === "listProjects") return [await repo.list(params.includeArchived ?? false)];
@@ -618,6 +618,7 @@ async function dispatch(request, blob) {
   if (op === "importPath") {
     const path = await fencedWorkspacePath(workspace, params.path); const bytes = await readFile(path);
     if (bytes.length > config.maxBytes) throw new AssetStudioError("IMAGE_TOO_LARGE", "Import exceeds the configured image limit.");
+    if(params.expectedFileSha256 && sha256(bytes)!==params.expectedFileSha256)throw new AssetStudioError("CONFLICT","The reviewed input changed before import.");
     const staged = relative(resolve(workspace, ".cadre", "asset-studio", ".import-tmp"), path);
     const disposable = staged !== "" && staged !== ".." && !staged.startsWith(`..${sep}`) && !isAbsolute(staged);
     try { return [await importBuffer(repo, params.projectId, bytes, params.label ?? path.split(/[\\/]/).pop(), config.maxBytes)]; }

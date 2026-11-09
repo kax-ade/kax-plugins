@@ -23,3 +23,5 @@
 ## 界面语言
 
 支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
+
+Production uses `https://gearzero.ai`; Legacy production remains selectable at `https://zero.alayalab.ai`. Credentials are isolated by origin and are never copied automatically.

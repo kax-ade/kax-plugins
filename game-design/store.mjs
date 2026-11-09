@@ -89,7 +89,7 @@ export class DesignStore {
   }
   replace(root,before,bytes){
     if(before.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
-    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:before.path.startsWith('assets/imported/')?4*1024*1024:512*1024;
+    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:(before.path.startsWith('assets/imported/')||before.path.startsWith('references/imported/')||/^\.cadre\/toolbox\/results\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(before.path))?4*1024*1024:512*1024;
     if(bytes.length>limit)fail('The saved file exceeds its size limit.');
     const path=this.path(root,before.path),temp=join(dirname(path),`.cadre-design-${randomUUID()}.tmp`);let fd;
     try{
@@ -98,9 +98,13 @@ export class DesignStore {
       if(before.version===null){linkSync(temp,path);unlinkSync(temp);}else renameSync(temp,path);
     }finally{if(fd!==undefined)closeSync(fd);try{unlinkSync(temp);}catch { /* A failed cleanup retains only this operation's exclusive temporary file. */ }}
   }
+  checkCustody(input){
+    const expected=input.expectedToolboxCustody;if(expected===undefined)return;const game=input.game??'',root=this.root(game),identity=path=>{const stat=lstatSync(path,{bigint:true});if(!stat.isDirectory()||stat.isSymbolicLink())fail('The physical game root changed.');return {dev:String(stat.dev),ino:String(stat.ino)};};
+    if(!object(expected)||expected.game!==game||expected.workspace!==this.workspace||JSON.stringify(identity(this.workspace))!==JSON.stringify(expected.workspaceIdentity)||JSON.stringify(identity(root))!==JSON.stringify(expected.gameIdentity)||this.manifest(root).file.version!==expected.manifestSha256)fail('The reviewed physical game or manifest changed. Review it again.');
+  }
   write(input,canWrite,operation){
     if(canWrite!==true)fail('This workspace is read-only. Write permission is required.');
-    if(!object(input))fail('Expected design edit parameters.');
+    if(!object(input))fail('Expected design edit parameters.');this.checkCustody(input);
     const root=this.root(input.game??''),owner={pid:process.pid,host:hostname(),token:randomUUID()},lock=this.path(root,LOCK);let fd,identity;
     try{fd=openSync(lock,C.O_WRONLY|C.O_CREAT|C.O_EXCL|(C.O_NOFOLLOW??0),0o600);}catch(error){if(error.code==='EEXIST')fail(`Another design edit or an abandoned lock exists at ${LOCK}. Close that operation; recover only a verified stopped owner.`);throw error;}
     try{writeFileSync(fd,json(owner));identity=fstatSync(fd);closeSync(fd);fd=undefined;return operation(root);}finally{

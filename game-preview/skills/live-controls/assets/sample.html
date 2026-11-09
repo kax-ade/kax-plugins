@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Cadre cooperative simulation sample</title>
+<style>html,body{margin:0;background:#12202b;color:#fff;font:16px system-ui}canvas{width:100%;height:auto;display:block}p{margin:12px}</style>
+<canvas width="640" height="360" aria-label="Cooperative sample game"></canvas>
+<p>Cadre cooperative sample. Use the player’s Live controls. Saves are temporary.</p>
+<script type="module">
+import {createLiveRuntime} from './live-runtime.mjs';
+const canvas=document.querySelector('canvas'), drawing=canvas.getContext('2d');
+let runtime, position=0, steps=0, pressed=false;
+runtime=createLiveRuntime({
+  schemaRevision:'sample-1',seed:123,
+  saveScope:{id:'sample-progress',revision:'scope-1',label:'Temporary sample progress'},
+  reset(context){position=context.random()*40;steps=0;pressed=false;},
+  onStep(seconds,context){steps++;position+=seconds*context.values.speed*(pressed?2:1);if(position>=500)runtime.mark('first-lap');},
+  starts:[{id:'near-finish',label:'Near the finish',reset(context){position=450+context.random()*20;steps=0;pressed=false;}}],
+  values:[{id:'speed',label:'Movement speed',kind:'number',value:60,min:0,max:240,step:5},
+    {id:'show-grid',label:'Show grid',kind:'boolean',value:true},
+    {id:'color',label:'Player color',kind:'enum',value:'green',options:['green','blue']}],
+  applyValues(){},moments:[{id:'first-lap',label:'Reach the finish',targetMs:8000}],
+});
+runtime.save('progress',{level:3});
+const unrelated={note:'preserved'};
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')runtime.suspend();});
+window.cadreGame={version:1,ready:true,controls:runtime,
+  state(){return {steps,position,saved:runtime.getSave('progress'),unrelated,simulation:runtime.describe().simulation};},
+  input(action){if(action.kind==='key'&&action.key==='ArrowRight')pressed=action.pressed;},
+};
+function render(time){
+  runtime.advance(time);
+  const status=runtime.describe(),values=Object.fromEntries(status.values.map(item=>[item.id,item.value]));
+  drawing.fillStyle='#12202b';drawing.fillRect(0,0,640,360);
+  if(values['show-grid']){drawing.strokeStyle='#294153';for(let x=0;x<640;x+=40){drawing.beginPath();drawing.moveTo(x,0);drawing.lineTo(x,360);drawing.stroke();}}
+  drawing.fillStyle=values.color==='green'?'#32d583':'#53b1fd';drawing.fillRect(20+position%580,150,32,32);
+  drawing.fillStyle='#fff';drawing.font='18px system-ui';drawing.fillText(`Tick ${status.simulation.tick} • ${status.simulation.rate}× • ${status.simulation.paused?'paused':'running'}`,20,35);
+  drawing.fillText(`Save: ${runtime.getSave('progress')?.level??'cleared'}`,20,325);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script></html>
