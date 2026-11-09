@@ -101,13 +101,7 @@ export class SpotEvidenceView {
   setAvailable(evidence: boolean, running: boolean, reason?: string): void {
     if (this.running && !running) this.recordingVersion++;
     if (!evidence && this.available) {
-      this.operation++; this.busy = false; this.recordingVersion++;
-      this.epoch++; for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
-      this.images.clear(); this.selected = []; this.currentStill = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
-      for (const name of ["editor", "stop", "shelf", "outbox", "close-review"]) this.section(name).hidden = true;
-      this.section("images").replaceChildren(); this.get<HTMLTextAreaElement>("text").value = "";
-      this.section("shelf").querySelector("ul")!.replaceChildren(); this.section("outbox").querySelector("ul")!.replaceChildren();
-      this.beforeId = undefined; this.afterId = undefined; this.uncertain = false; this.pointerStart = undefined;
+      this.reset();
     }
     this.available = evidence; this.running = running;
     for (const name of ["comment", "frame", "record"]) this.get<HTMLButtonElement>(name).disabled = !evidence || !running || this.busy;
@@ -195,12 +189,13 @@ export class SpotEvidenceView {
     this.get<HTMLButtonElement>("prepare").hidden = this.frameOnly;
 
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(".spot-editor button,.spot-stop button,.spot-shelf button,.spot-outbox button")) button.disabled = this.busy || !this.available;
-    for (const name of ["save-still", "discard-still"]) this.get<HTMLButtonElement>(name).disabled ||= !this.currentStill;
-    this.get<HTMLButtonElement>("save-comparison").disabled ||= this.selected.length !== 2;
-    this.get<HTMLButtonElement>("reverse").disabled ||= this.selected.length !== 2;
-    this.get<HTMLButtonElement>("save-frame").disabled ||= this.selected.length !== 1 || !!this.mark || !!this.get<HTMLTextAreaElement>("text").value || choosingComparison;
-    this.get<HTMLButtonElement>("save-comment").disabled ||= this.selected.length !== 1 || choosingComparison;
-    this.get<HTMLButtonElement>("prepare").disabled ||= !this.selected.length || this.uncertain || choosingComparison && this.selected.length !== 2;
+    const actionDisabled = this.busy || !this.available;
+    for (const name of ["save-still", "discard-still"]) this.get<HTMLButtonElement>(name).disabled = actionDisabled || !this.currentStill;
+    this.get<HTMLButtonElement>("save-comparison").disabled = actionDisabled || this.selected.length !== 2;
+    this.get<HTMLButtonElement>("reverse").disabled = actionDisabled || this.selected.length !== 2;
+    this.get<HTMLButtonElement>("save-frame").disabled = actionDisabled || this.selected.length !== 1 || !!this.mark || !!this.get<HTMLTextAreaElement>("text").value || choosingComparison;
+    this.get<HTMLButtonElement>("save-comment").disabled = actionDisabled || this.selected.length !== 1 || choosingComparison;
+    this.get<HTMLButtonElement>("prepare").disabled = actionDisabled || !this.selected.length || this.uncertain || choosingComparison && this.selected.length !== 2;
     this.section("mark-tools").hidden = this.selected.length !== 1 || this.frameOnly || choosingComparison;
   }
   private showImages(): void {
@@ -360,5 +355,19 @@ export class SpotEvidenceView {
       item.append(inspect, discard); list.append(item);
     }
   }
-  dispose(): void { for (const id of this.images.keys()) void this.call("evidence.release", { id }).catch(() => undefined); this.disposed = true; this.epoch++; for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url); this.images.clear(); }
+  reset(): void {
+    if (this.disposed) return;
+    this.operation++; this.busy = false; this.recordingVersion++;
+    this.epoch++;
+    const ids = [...this.images.keys()];
+    for (const id of ids) void this.bridge.call("evidence.release", { id }).catch(() => undefined);
+    for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
+    this.images.clear(); this.selected = []; this.currentStill = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
+    for (const name of ["editor", "stop", "shelf", "outbox", "close-review"]) this.section(name).hidden = true;
+    this.section("images").replaceChildren(); this.get<HTMLTextAreaElement>("text").value = "";
+    this.section("shelf").querySelector("ul")!.replaceChildren(); this.section("outbox").querySelector("ul")!.replaceChildren();
+    this.beforeId = undefined; this.afterId = undefined; this.uncertain = false; this.pointerStart = undefined;
+    this.updateButtons();
+  }
+  dispose(): void { this.reset(); this.disposed = true; }
 }

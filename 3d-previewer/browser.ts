@@ -32,7 +32,7 @@ import {
 } from "./contract.js";
 
 import { pbrClient, installImageSourceBridge, SYNTHETIC_ROOT } from "./renderer.js";
-const CALL_TIMEOUT_MS = 600_000;
+const CALL_TIMEOUT_MS = 90_000;
 
 const DEFAULT_STRINGS: ViewerStrings = {
   title: "PBR models",
@@ -355,7 +355,7 @@ class Viewer {
   }
 
   private clearStage(): void {
-    this.evidence?.setAvailable(this.evidenceAvailable, false);
+    this.evidence?.reset();
     this.stage._pbrCleanup?.();
     this.stage._pbrCleanup = undefined;
     this.stage.replaceChildren(this.status);

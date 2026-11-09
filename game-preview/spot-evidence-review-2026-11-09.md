@@ -34,7 +34,19 @@ not additive). The report reviewer requested this explicit evidence rather
 than a blanket per-finding claim. The final focused release review found
 no further concrete defect in that supplied patch.
 
-Game Preview: 76 Node/JSDOM/runtime tests passed, with zero skipped. Strict
+The final independent review found five concrete follow-up defects in the
+published integration: sticky disabled flags, retained host handles lost during
+revocation/reset, stale model evidence surviving a 3D selection change, an
+unnecessarily global ten-minute bridge timeout, and an uncertain-stop flag that
+was not cleared by a context reset. The implementation now recomputes every
+action button from current state, releases retained IDs during reset and
+disposal, resets model evidence before each new model stage, restores the
+existing 25/90-second ordinary bridge timeouts, and clears uncertainty on an
+explicit reset. The uncertain-stop-close concern was rejected because
+unresolved Stop must remain blocking and its visible Retry stop panel remains
+available. New regressions cover button recomputation and reset release.
+
+Game Preview: 78 Node/JSDOM/runtime tests passed, with zero skipped. Strict
 TypeScript of evidence/view passed. Parent packaged browser, wider suites,
 plugin lint/version validation and delivery are pending at this checkpoint.
 JSDOM and browser fixtures do not establish native gameplay or macOS pixels.

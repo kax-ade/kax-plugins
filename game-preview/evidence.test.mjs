@@ -70,6 +70,15 @@ test('access loss refuses delayed captures before allocating their object URLs',
   await s.click('comment');s.view.setAvailable(false,false);pending.resolve(pixels('late',{stopped:true}));await tick();
   assert.equal(created,0);assert.equal(s.section('editor').hidden,true);assert.equal(s.section('images').children.length,0);
 });
+test('button states recompute after edits and stop retry',async t=>{
+  const s=setup(t,{'evidence.comment':()=>pixels('uncertain',{stopped:false}), 'evidence.retryStop':()=>pixels('uncertain',{stopped:true})});
+  await s.click('comment');assert.equal(s.get('prepare').disabled,true);await s.click('retry');assert.equal(s.get('prepare').disabled,false);
+  s.get('text').value='draft';s.get('text').dispatchEvent(new s.dom.window.Event('input'));assert.equal(s.get('save-frame').disabled,true);
+  s.get('text').value='';s.get('text').dispatchEvent(new s.dom.window.Event('input'));assert.equal(s.get('save-frame').disabled,false);
+});
+test('reset releases retained captures and clears the evidence context',async t=>{
+  const s=setup(t);await s.click('comment');s.view.reset();assert.equal(s.section('editor').hidden,true);assert.equal(s.calls.some(c=>c.method==='evidence.release'&&c.params.id==='still-a'),true);
+});
 for(const action of ['shelf','outbox'])test(`late ${action} replies cannot reopen evidence after access loss`,async t=>{
     const pending=deferred(),method=action==='shelf'?'evidence.list':'evidence.outbox',s=setup(t,{[method]:()=>pending.promise});
     await s.click(action);s.view.setAvailable(false,false);
