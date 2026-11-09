@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.2.2",
+  "version": "0.9.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -139,6 +139,78 @@
         {
           "name": "model.rollback",
           "access": "write"
+        },
+        {
+          "name": "model.library",
+          "access": "read"
+        },
+        {
+          "name": "model.preview",
+          "access": "read"
+        },
+        {
+          "name": "model.fbx.source",
+          "access": "read"
+        },
+        {
+          "name": "model.fbx.import",
+          "access": "write"
+        },
+        {
+          "name": "model.fbx.history",
+          "access": "read"
+        },
+        {
+          "name": "rig.list",
+          "access": "read"
+        },
+        {
+          "name": "rig.read",
+          "access": "read"
+        },
+        {
+          "name": "rig.image",
+          "access": "read"
+        },
+        {
+          "name": "rig.save",
+          "access": "write"
+        },
+        {
+          "name": "rig.request",
+          "access": "read"
+        },
+        {
+          "name": "film.list",
+          "access": "read"
+        },
+        {
+          "name": "film.inspect",
+          "access": "read"
+        },
+        {
+          "name": "film.start",
+          "access": "write"
+        },
+        {
+          "name": "film.status",
+          "access": "read"
+        },
+        {
+          "name": "film.cancel",
+          "access": "write"
+        },
+        {
+          "name": "film.image",
+          "access": "read"
+        },
+        {
+          "name": "film.request",
+          "access": "write"
+        },
+        {
+          "name": "film.values",
+          "access": "write"
         }
       ],
       "tools": [
@@ -198,6 +270,157 @@
             "required": [
               "token",
               "offset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_game_model",
+          "method": "model.read",
+          "access": "read",
+          "title": "Inspect a game model rig",
+          "description": "Read the current game/model/catalogue fingerprints, explicit joint indices, existing clips, current non-Final thing bindings and retained version receipts. Optional source inspects a separate action GLB. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Workspace-relative GLB in assets/ or public/assets/."
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "search_model_actions",
+          "method": "model.library",
+          "access": "read",
+          "title": "Search offline model actions",
+          "description": "Search 252 free offline CC0 Quaternius humanoid motions. Returns current library version, paginated actions, reviewed joint-map suggestions and root-motion scale. Suggestions need inspection; missing/ambiguous joints are not guessed. Read only, no network or charges.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Workspace-relative GLB in assets/ or public/assets/."
+              },
+              "expectedGameId": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 252
+              }
+            },
+            "required": [
+              "path",
+              "expectedGameId",
+              "expectedVersion"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "apply_model_actions",
+          "method": "model.apply",
+          "access": "write",
+          "title": "Apply reviewed model actions",
+          "description": "Create an immutable GLB with selected offline actions or imported exact/rest-pose-retargeted clips. Original files and existing clips stay. Library mode needs actions and expectedLibraryVersion; imported modes need source/source fingerprint/clips. Review explicit indices and rootMotionScale. Set keepSeparate=true to retain an independent asset; otherwise name the exact non-Final thing currently wearing the source. Whole catalogue fingerprint is required. Game/source/catalogue changes refuse the write. No inference, download or payment.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Workspace-relative GLB in assets/ or public/assets/."
+              },
+              "expectedGameId": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "library",
+                  "retarget",
+                  "exact"
+                ]
+              },
+              "expectedThingsVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mapping": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "maxProperties": 128
+              },
+              "rootMotionScale": {
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 1000
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 24,
+                "uniqueItems": true
+              },
+              "expectedLibraryVersion": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "expectedSourceVersion": {
+                "type": "string"
+              },
+              "clips": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 1,
+                "maxItems": 24,
+                "uniqueItems": true
+              },
+              "thing": {
+                "type": "string"
+              },
+              "keepSeparate": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path",
+              "expectedGameId",
+              "expectedVersion",
+              "mode",
+              "expectedThingsVersion",
+              "mapping"
             ],
             "additionalProperties": false
           }

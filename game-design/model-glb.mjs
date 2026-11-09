@@ -15,11 +15,55 @@ export function parseModel(bytes){
  if((document.images??[]).some(image=>image.uri)||(document.extensionsRequired??[]).length)fail('External images and required decoder extensions are not supported by model actions.');
  if((document.skins??[]).length>8||(document.animations??[]).length>64||(document.accessors??[]).length>4096||(document.bufferViews??[]).length>4096)fail('This model exceeds the bounded rig/clip limits.');
  for(const view of document.bufferViews??[]){if(view.buffer!==0||!Number.isSafeInteger(view.byteOffset??0)||!Number.isSafeInteger(view.byteLength)||view.byteLength<0||(view.byteOffset??0)<0||(view.byteOffset??0)+view.byteLength>document.buffers[0].byteLength)fail('Invalid model buffer view.');}
+ // Validate every preserved accessor too: appending clips must not publish malformed mesh,
+ // inverse-bind or existing-animation data inherited from the target.
+ let floatComponents=0;
+ for(const accessor of document.accessors??[]){
+  if(accessor?.sparse)fail('Model actions require non-sparse model accessors.');
+  const componentSize={5120:1,5121:1,5122:2,5123:2,5125:4,5126:4}[accessor?.componentType],shape={SCALAR:[1,1],VEC2:[2,1],VEC3:[3,1],VEC4:[4,1],MAT2:[2,2],MAT3:[3,3],MAT4:[4,4]}[accessor?.type];
+  if(!componentSize||!shape||accessor.sparse||!Number.isSafeInteger(accessor.count)||accessor.count<1||accessor.count>1048576||!Number.isSafeInteger(accessor.byteOffset??0)||(accessor.byteOffset??0)<0||(accessor.byteOffset??0)%componentSize)fail('Invalid or unsupported model accessor.');
+  if(accessor.normalized!==undefined&&(typeof accessor.normalized!=='boolean'||accessor.normalized&&![5120,5121,5122,5123].includes(accessor.componentType)))fail('Invalid model accessor normalization.');
+  const [rows,columns]=shape,columnBytes=rows*componentSize,columnStride=Math.ceil(columnBytes/4)*4,elementBytes=columns===1?columnBytes:columnStride*columns,occupiedBytes=columns===1?columnBytes:columnStride*(columns-1)+columnBytes;
+  if(accessor.componentType===5126){floatComponents+=accessor.count*rows*columns;if(floatComponents>1048576)fail('Model float accessors exceed the bounded validation budget.');}
+  if(accessor.bufferView===undefined){if((accessor.byteOffset??0)!==0)fail('A zero-filled accessor cannot have an offset.');continue;}
+  const view=document.bufferViews?.[accessor.bufferView],stride=view?.byteStride??elementBytes;
+  if(!Number.isSafeInteger(accessor.bufferView)||!view||!Number.isSafeInteger(stride)||stride<elementBytes||view.byteStride!==undefined&&(stride<4||stride>252||stride%4)||(view.byteOffset??0)%(columns===1?componentSize:4)||(accessor.byteOffset??0)%(columns===1?componentSize:4)||((accessor.byteOffset??0)+(accessor.count-1)*stride+occupiedBytes)>view.byteLength)fail('Model accessor escapes its buffer view or has invalid alignment.');
+  if(accessor.componentType===5126)for(let row=0;row<accessor.count;row++)for(let component=0;component<rows*columns;component++)if(!Number.isFinite(bin.readFloatLE((view.byteOffset??0)+(accessor.byteOffset??0)+row*stride+component*4)))fail('Model accessor values must be finite.');
+ }
  for(const node of document.nodes){if(!node||typeof node!=='object'||node.matrix||node.rotation!==undefined&&!finite(node.rotation,4)||node.translation!==undefined&&!finite(node.translation,3)||node.scale!==undefined&&!finite(node.scale,3)||node.rotation!==undefined&&Math.abs(Math.hypot(...node.rotation)-1)>1e-3)fail('Model actions require finite TRS nodes without matrix transforms.');}
  const parents=new Map();
  for(const [index,node] of document.nodes.entries())for(const child of node.children??[]){if(!Number.isSafeInteger(child)||child<0||child>=document.nodes.length||child===index||parents.has(child))fail('Invalid or shared rig node hierarchy.');parents.set(child,index);}
  for(let node=0;node<document.nodes.length;node++){const seen=new Set();for(let at=node;at!==undefined;at=parents.get(at)){if(seen.has(at))fail('Cyclic rig hierarchy.');seen.add(at);}}
  const joints=new Set();for(const skin of document.skins??[]){if(!Array.isArray(skin.joints)||skin.joints.length<1||skin.joints.length>128||new Set(skin.joints).size!==skin.joints.length||skin.joints.some(joint=>!Number.isSafeInteger(joint)||!document.nodes[joint]))fail('Invalid skin joints.');for(const joint of skin.joints)joints.add(joint);}
+ for(const skin of document.skins??[])if(skin.inverseBindMatrices!==undefined){const accessor=document.accessors?.[skin.inverseBindMatrices];if(!Number.isSafeInteger(skin.inverseBindMatrices)||!accessor||accessor.componentType!==5126||accessor.type!=='MAT4'||accessor.count<skin.joints.length)fail('Invalid preserved skin inverse-bind reference.');}
+ for(const mesh of document.meshes??[]){
+  if(!Array.isArray(mesh?.primitives)||!mesh.primitives.length)fail('Invalid preserved mesh primitives.');
+  for(const primitive of mesh.primitives){
+   if(!primitive?.attributes||typeof primitive.attributes!=='object'||Array.isArray(primitive.attributes)||!Object.keys(primitive.attributes).length)fail('Invalid preserved mesh attributes.');
+   let count;
+   for(const index of Object.values(primitive.attributes)){const accessor=document.accessors?.[index];if(!Number.isSafeInteger(index)||!accessor||count!==undefined&&count!==accessor.count)fail('Invalid preserved mesh accessor reference.');count=accessor.count;}
+   if(primitive.indices!==undefined){const accessor=document.accessors?.[primitive.indices];if(!Number.isSafeInteger(primitive.indices)||!accessor||accessor.type!=='SCALAR'||![5121,5123,5125].includes(accessor.componentType)||accessor.normalized)fail('Invalid preserved mesh index reference.');}
+   for(const target of primitive.targets??[])for(const index of Object.values(target)){const accessor=document.accessors?.[index];if(!Number.isSafeInteger(index)||!accessor||accessor.type!=='VEC3'||accessor.componentType!==5126||accessor.count!==count)fail('Invalid preserved mesh morph reference.');}
+  }
+ }
+ const checkedTimes=new Set();
+ for(const animation of document.animations??[]){
+  if(!Array.isArray(animation?.samplers)||!animation.samplers.length||animation.samplers.length>512||!Array.isArray(animation.channels)||!animation.channels.length||animation.channels.length>512)fail('Invalid preserved animation.');
+  for(const sampler of animation.samplers){
+   const input=document.accessors?.[sampler?.input],output=document.accessors?.[sampler?.output];
+   if(!Number.isSafeInteger(sampler?.input)||!Number.isSafeInteger(sampler?.output)||!input||!output||input.type!=='SCALAR'||input.componentType!==5126||output.componentType!==5126||!['LINEAR','STEP','CUBICSPLINE',undefined].includes(sampler.interpolation))fail('Invalid preserved animation sampler references.');
+   if(!checkedTimes.has(sampler.input)){const view=document.bufferViews?.[input.bufferView];let previous=-1;for(let index=0;index<input.count;index++){const time=view?bin.readFloatLE((view.byteOffset??0)+(input.byteOffset??0)+index*(view.byteStride??4)):0;if(time<0||time<=previous)fail('Preserved animation times must increase and be nonnegative.');previous=time;}checkedTimes.add(sampler.input);}
+  }
+  const tracks=new Set();
+  for(const channel of animation.channels){
+   const target=channel?.target,sampler=animation.samplers[channel?.sampler],node=document.nodes[target?.node];
+   if(!Number.isSafeInteger(channel?.sampler)||!sampler||!Number.isSafeInteger(target?.node)||!node||!['rotation','translation','scale','weights'].includes(target.path))fail('Invalid preserved animation channel references.');
+   const key=`${target.node}:${target.path}`;if(tracks.has(key))fail('Duplicate animation channels in preserved model data.');tracks.add(key);
+   const input=document.accessors[sampler.input],output=document.accessors[sampler.output],factor=sampler.interpolation==='CUBICSPLINE'?3:1;
+   const primitives=document.meshes?.[node.mesh]?.primitives,morphs=target.path==='weights'?primitives?.[0]?.targets?.length:1;
+   if(output.type!==(target.path==='rotation'?'VEC4':target.path==='weights'?'SCALAR':'VEC3')||!Number.isSafeInteger(morphs)||morphs<1||target.path==='weights'&&primitives.some(primitive=>primitive.targets?.length!==morphs)||output.count!==input.count*factor*morphs)fail('Invalid preserved animation sampler shape.');
+  }
+ }
  return {document,bin,parents,joints};
 }
 export function encodeModel(document,bin){
@@ -29,7 +73,7 @@ export function encodeModel(document,bin){
 export function inspectModel(bytes){const {document,joints}=parseModel(bytes);return {bones:[...joints].map(index=>({index,name:typeof document.nodes[index].name==='string'?document.nodes[index].name.slice(0,80):`Node ${index}`})),clips:(document.animations??[]).map((clip,index)=>({index,name:typeof clip.name==='string'?clip.name.slice(0,80):`Clip ${index+1}`,channels:clip.channels?.length??0})),nodeCount:document.nodes.length};}
 const near=(a,b)=>a.length===b.length&&a.every((value,i)=>Math.abs(value-b[i])<1e-5);
 function rest(node){return [...(node.translation??[0,0,0]),...(node.rotation??[0,0,0,1]),...(node.scale??[1,1,1])];}
-function floats(model,index,type){const accessor=model.document.accessors?.[index],width=type==='SCALAR'?1:type==='VEC3'?3:4;
+export function floats(model,index,type){const accessor=model.document.accessors?.[index],width=type==='SCALAR'?1:type==='VEC3'?3:4;
  if(!accessor||accessor.type!==type||accessor.componentType!==5126||accessor.sparse||accessor.normalized||!Number.isSafeInteger(accessor.count)||accessor.count<1||accessor.count>20000)fail('Actions require bounded, non-sparse float animation accessors.');
  const view=model.document.bufferViews?.[accessor.bufferView],offset=(view?.byteOffset??0)+(accessor.byteOffset??0),stride=view?.byteStride??width*4;
  if(!view||!Number.isSafeInteger(accessor.byteOffset??0)||(accessor.byteOffset??0)<0||!Number.isSafeInteger(stride)||stride<width*4||(accessor.byteOffset??0)+(accessor.count-1)*stride+width*4>view.byteLength)fail('Animation accessor escapes its buffer view.');

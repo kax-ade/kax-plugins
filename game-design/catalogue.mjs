@@ -121,6 +121,28 @@ export class CatalogueStore extends DesignStore {
   if(Object.hasOwn(input.patch,'placeholder')&&!input.patch.placeholder&&original.state==='placeholder')delete next.state;
   validRow(next,input.source==='assets');if(position<0)doc.rows.push(next);else doc.rows[position]=next;if(doc.rows.length>128)fail('The catalogue source holds at most 128 rows.');const bytes=json(doc.value);parseJSON(bytes.toString(),256*1024);this.ensureDirectory(root,input.source==='assets'?'':'data');this.replace(root,doc.file,bytes);return {saved:true};
  });}
+ spriteTargets(input={}){
+  const game=input.game??'',root=this.root(game),{manifest}=this.manifest(root),doc=this.source(root,'things');
+  return {game,gameId:manifest.id,title:manifest.title,version:doc.file.version,things:doc.rows.filter(row=>row.kind===undefined||row.kind==='image').map(row=>({id:row.id,name:row.name||row.id,final:row.final===true||row.state==='final'}))};
+ }
+ /** Import an immutable sheet and descriptor, then CAS a real thing declaration. */
+ spriteImport(input,bytes,canWrite){return this.write(input,canWrite,root=>{
+  this.identity(root,input.expectedGameId);const doc=this.source(root,'things');if(doc.file.version!==input.expectedVersion)fail('Things changed on disk. Refresh before importing.');
+  const position=doc.rows.findIndex(row=>row.id===id(input.thingId));if(position<0)fail('The selected thing was removed.');const original=doc.rows[position];
+  if(original.kind!==undefined&&original.kind!=='image')fail('Choose an image thing for a sprite action.');
+  if((original.final===true||original.state==='final')&&input.acknowledgeFinal!==true)fail('Explicitly acknowledge replacing a Final thing declaration.');
+  const d=input.descriptor;if(!object(d)||d.version!==1||d.order!=='row-major'||typeof d.loop!=='boolean'||!['frameWidth','frameHeight','columns','rows','count','fps'].every(key=>Number.isSafeInteger(d[key])))fail('Invalid sprite descriptor.');
+  if(d.frameWidth<1||d.frameWidth>256||d.frameHeight<1||d.frameHeight>256||d.columns<1||d.columns>16||d.rows<1||d.rows>48||d.count<1||d.count>48||d.count>d.columns*d.rows||d.count<=(d.rows-1)*d.columns||d.fps<1||d.fps>60)fail('Sprite descriptor exceeds its bounds.');
+  const info=imageInfo(bytes,MAX_FILE);if(info.mime!=='image/png'||info.width!==d.frameWidth*d.columns||info.height!==d.frameHeight*d.rows)fail('The PNG does not match the sprite descriptor.');
+  const version=randomUUID(),stem=`sprite-${version}`,path=`assets/imported/${stem}.png`,metadataPath=`assets/imported/${stem}.sprite.json`;
+  const descriptor={version:1,file:path,fingerprint:digest(bytes),frameWidth:d.frameWidth,frameHeight:d.frameHeight,columns:d.columns,rows:d.rows,count:d.count,fps:d.fps,loop:d.loop,order:'row-major'};
+  const rects=Array.from({length:d.count},(_,i)=>[i%d.columns*d.frameWidth,Math.floor(i/d.columns)*d.frameHeight,d.frameWidth,d.frameHeight]);
+  const next={...original,look:{...original.look,kind:'file',file:path,frames:{rects,fps:d.fps,loop:d.loop},sprite:{version:1,descriptor:metadataPath}}};delete next.look.region;delete next.look.tiers;if(original.file!==undefined)next.file=path;
+  doc.rows[position]=next;validRow(next);const output=json(doc.value);parseJSON(output.toString(),256*1024);
+  let sheetSaved=false,metadataSaved=false;
+  try{this.ensureDirectory(root,'assets/imported');this.replace(root,this.file(root,path,MAX_FILE),bytes);sheetSaved=true;this.replace(root,this.file(root,metadataPath),json(descriptor));metadataSaved=true;this.identity(root,input.expectedGameId);this.replace(root,doc.file,output);return {attached:true,path,metadataPath,version,descriptor};}
+  catch(error){if(!sheetSaved)throw error;return {attached:false,path,metadataPath:metadataSaved?metadataPath:null,version,descriptor,error:error.message};}
+ });}
  baseline(input,canWrite){return this.write(input,canWrite,root=>{
   this.identity(root,input.expectedGameId);const current=this.snapshot(input.game??''),loaded=this.baselineFile(root);if(loaded.file.version!==input.expectedVersion||current.fileVersion!==input.expectedFiles)fail('The baseline or asset files changed. Refresh before recording.');if(!current.assetComplete)fail('The asset scan is incomplete. A baseline was not recorded.');if(loaded.value&&loaded.value.gameId!==input.expectedGameId)fail('The baseline game identity changed.');const value={...loaded.value,version:1,gameId:input.expectedGameId,recordedAt:Date.now(),files:Object.fromEntries(current.files.map(file=>[file.path,file.version]))};this.ensureDirectory(root,'.cadre');this.replace(root,loaded.file,json(value));return {recorded:true};
  });}

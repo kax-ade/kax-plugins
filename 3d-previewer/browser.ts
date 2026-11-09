@@ -54,6 +54,11 @@ const STYLE = `
 .model-actions button:disabled { opacity:.45; cursor:default; }
 .model-actions textarea { min-height:80px; font-family:monospace; }
 .model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
+.library-action-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:6px; margin:8px 0; }
+.library-action-card { display:flex; align-items:center; gap:6px; padding:6px; border:1px solid #8885; border-radius:6px; min-width:0; }
+.library-action-card svg { flex:none; color:inherit; background:#8881; border-radius:4px; }
+.library-action-card > div { min-width:0; overflow-wrap:anywhere; }
+.library-action-card label { cursor:pointer; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
 .scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }
@@ -155,6 +160,7 @@ type ActiveModel = {
   resources: Map<string, string>;
   cache: Map<string, Uint8Array>;
   totalBytes: number;
+  preview?: boolean;
 };
 
 export class Viewer {
@@ -175,6 +181,7 @@ export class Viewer {
   private files: ViewerFile[] = [];
   private selected?: ViewerFile;
   private active?: ActiveModel;
+  private readonly frames = new Map<string, { model: ActiveModel; element: HTMLElement; current: () => boolean }>();
   private readonly assets = new Map<PbrEnvironment, Uint8Array>();
   private loadCounter = 0;
   private reloadCounter = 0;
@@ -208,7 +215,7 @@ export class Viewer {
     this.note = document.createElement("div");
     this.note.className = "pbr-note";
     this.note.hidden = true;
-    this.modelActions = new ModelActions(this.bridge, (path, current) => this.reload(path, current));
+    this.modelActions = new ModelActions(this.bridge, (path, current) => this.reload(path, current), (bytes, current) => this.preview(bytes, current));
     side.append(head, this.list, this.note, this.modelActions.host);
 
     this.stage = document.createElement("main");
@@ -239,7 +246,7 @@ export class Viewer {
     this.disposed = true;
     this.reloadCounter++;
     this.loadCounter += 1;
-    this.stage._pbrCleanup?.();
+    this.clearStage();
     this.sceneBrowser.deactivate();
     this.bridge.dispose();
     this.restoreImageSource();
@@ -265,7 +272,7 @@ export class Viewer {
       this.root.dataset.pbrFiles = String(this.files.length);
       const next = (preferred ? this.files.find(file => file.relative === preferred) : this.selected && this.files.find((file) => file.relative === this.selected!.relative)) || this.files[0];
       if (next) await this.select(next, true);
-      else this.clearStage();
+      else { this.loadCounter++; this.selected = undefined; this.modelActions.deactivate(); this.clearStage(); }
     } catch (error) {
       if (valid()) this.fail(error);
     } finally {
@@ -305,6 +312,12 @@ export class Viewer {
     delete this.root.dataset.pbrModel;
     delete this.root.dataset.pbrError;
     this.clearStage();
+    if (file.kind === "fbx") {
+      // FBXLoader expands geometry synchronously. The explicit bounded worker owns that parse.
+      this.showStatus("Choose Convert and preview FBX to inspect this model safely.", false);
+      this.root.dataset.pbrReady = "1";
+      return true;
+    }
     this.showStatus(`${this.strings.loading} ${file.relative}`, false);
     try {
       const answer = await this.bridge.call(PBR_READ, { path: file.relative });
@@ -316,7 +329,7 @@ export class Viewer {
       const name = file.relative.split("/").at(-1) ?? `model.${file.kind}`;
       const modelPath = `${SYNTHETIC_ROOT}${token}/${encodeURIComponent(name)}`;
       const resources = new Map<string, string>();
-      if (file.kind !== "fbx") {
+      {
         const document = gltfJsonOf(modelBytes);
         const unsupported = requiredUnsupportedExtensions(document);
         if (unsupported.length > 0) throw new Error(`${this.strings.unsupported}: ${unsupported.join(", ")}`);
@@ -324,19 +337,8 @@ export class Viewer {
         if (uris.length > MAX_MODEL_RESOURCES) throw new Error(`this model references too many files (${uris.length})`);
         for (const uri of uris) resources.set(new URL(uri, `https://cadre.invalid${modelPath}`).pathname, uri);
       }
-      this.active = { token, file, modelPath, modelBytes, resources, cache: new Map(), totalBytes: modelBytes.byteLength };
-      this.clearStage();
-      const client = await pbrClient;
-      if (this.disposed || ticket !== this.loadCounter) return false;
-      await client.renderFence(this.stage, {
-        model: modelPath,
-        env: "studio",
-        locale: "zh-CN",
-        exposure: 1,
-        label: file.relative,
-      });
-      if (this.disposed || ticket !== this.loadCounter) return false;
-      if (!this.stage.querySelector("canvas")) throw new Error("PBRRender could not draw this model");
+      const model = { token, file, modelPath, modelBytes, resources, cache: new Map(), totalBytes: modelBytes.byteLength };
+      if (!await this.renderModel(model, () => !this.disposed && ticket === this.loadCounter)) return false;
       this.status.hidden = true;
       this.root.dataset.pbrReady = "1";
       this.root.dataset.pbrModel = file.relative;
@@ -351,10 +353,70 @@ export class Viewer {
     }
   }
 
+  /** Preview bytes never become workspace paths or external-resource read capabilities. */
+  private async preview(bytes: Uint8Array, current: () => boolean): Promise<void> {
+    const file = this.selected;
+    if (!file || !current() || this.disposed || !this.sceneBrowser.host.hidden) return;
+    const document = gltfJsonOf(bytes);
+    const unsupported = requiredUnsupportedExtensions(document);
+    if (unsupported.length || collectGltfExternalUris(document).length) throw new Error("The action preview must be a self-contained supported GLB.");
+    const ticket = ++this.loadCounter;
+    const token = randomId();
+    const model: ActiveModel = { token, file, modelPath: `${SYNTHETIC_ROOT}${token}/preview.glb`, modelBytes: bytes,
+      resources: new Map(), cache: new Map(), totalBytes: bytes.byteLength, preview: true };
+    const valid = () => !this.disposed && ticket === this.loadCounter && current() && this.sceneBrowser.host.hidden;
+    if (await this.renderModel(model, valid)) {
+      this.root.dataset.pbrPreview = "1";
+      this.showStatus("Action preview only · original game asset unchanged", false);
+    }
+  }
+
+  /** Each asynchronous renderer owns a container; a late load cannot overwrite a newer view. */
+  private async renderModel(model: ActiveModel, current: () => boolean): Promise<boolean> {
+    const element = document.createElement("div");
+    Object.assign(element.style, { position: "absolute", inset: "0", visibility: "hidden" });
+    this.frames.set(model.token, { model, element, current });
+    this.stage.append(element);
+    let committed = false;
+    element.addEventListener("pbr-object-select", event => {
+      if (committed && this.active === model && current()) this.stage.dispatchEvent(new CustomEvent("pbr-object-select", { detail: (event as CustomEvent).detail }));
+    });
+    try {
+      const client = await pbrClient;
+      if (!current()) return false;
+      await client.renderFence(element, { model: model.modelPath, env: "studio", locale: "zh-CN", exposure: 1,
+        label: `${model.file.relative}${model.preview ? " · action preview" : ""}` });
+      if (!current()) return false;
+      if (!element.querySelector("canvas")) throw new Error("PBRRender could not draw this model");
+      for (const [token, frame] of this.frames) {
+        if (token === model.token) continue;
+        frame.element._pbrCleanup?.(); frame.element.remove(); this.frames.delete(token);
+      }
+      this.active = model;
+      this.stage._pbrSelect = (paths, isolate) => { if (this.active === model && current()) element._pbrSelect?.(paths, isolate); };
+      this.stage._pbrThumbnail = paths => this.active === model && current() ? element._pbrThumbnail?.(paths) ?? "" : "";
+      element.style.visibility = "visible";
+      delete this.root.dataset.pbrPreview;
+      committed = true;
+      return true;
+    } finally {
+      if (!committed) { element._pbrCleanup?.(); element.remove(); this.frames.delete(model.token); }
+    }
+  }
+
   private clearStage(): void {
+    for (const frame of this.frames.values()) { frame.element._pbrCleanup?.(); frame.element.remove(); }
+    this.frames.clear();
+    this.active = undefined;
+    delete this.stage._pbrSelect;
+    delete this.stage._pbrThumbnail;
     this.stage._pbrCleanup?.();
     this.stage._pbrCleanup = undefined;
     this.stage.replaceChildren(this.status);
+    this.status.hidden = true;
+    delete this.root.dataset.pbrModel;
+    delete this.root.dataset.pbrReady;
+    delete this.root.dataset.pbrPreview;
   }
 
   private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -372,11 +434,14 @@ export class Viewer {
       }
       return response(bytes, "image/vnd.radiance");
     }
-    const active = this.active;
-    if (!active || !url.pathname.startsWith(`${SYNTHETIC_ROOT}${active.token}/`)) {
+    const token = url.pathname.startsWith(SYNTHETIC_ROOT) ? url.pathname.slice(SYNTHETIC_ROOT.length).split("/")[0] : "";
+    const frame = this.frames.get(token);
+    const active = frame?.model;
+    if (!active || !frame?.current()) {
       throw new TypeError(`PBRRender refused fetch outside its byte bridge: ${url.pathname}`);
     }
     if (url.pathname === active.modelPath) return response(active.modelBytes, contentType(active.file.relative));
+    if (active.preview) throw new TypeError("Action previews cannot read workspace resources.");
     const prefix = `${SYNTHETIC_ROOT}${active.token}/`;
     const uri = active.resources.get(url.pathname) ?? decodeURIComponent(url.pathname.slice(prefix.length));
     let bytes = active.cache.get(uri);

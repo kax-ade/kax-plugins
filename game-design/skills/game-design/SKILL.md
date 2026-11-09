@@ -17,3 +17,14 @@ The manifest's title, localized `names`, `cover` and `references` belong to the 
 are targets, not evidence that translations exist. Leaderboards are authoring plans, not a
 published service. Values are project data whose use depends on the game's own code. Do not
 claim a runtime update or publication merely because a design file was saved.
+
+For existing skinned GLB models at the game root, inspect with `inspect_game_model`, search
+`search_model_actions`, then review explicit joint indices, root displacement scale and current
+model/library/catalogue versions. `apply_model_actions` retains a new model; `keepSeparate:true`
+keeps it independent, otherwise name the exact non-Final thing currently using the source model.
+Do not call application just to inspect a pose: use 3D Asset Studio's in-memory preview. Preserve
+existing clips and refuse duplicate names. Offline CC0 motions require mapped hips/head/arms/hands/
+legs/feet; incomplete finger maps leave that entire hand's fingers at rest. Imported retargeting
+requires compatible mapped ancestor order, uniform positive scale and no changing limb lengths.
+Verify the resulting model in the engine before calling its game integration complete. Rigging,
+editable pose tuning and FBX conversion are outside this tool's scope.
