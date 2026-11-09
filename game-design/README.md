@@ -138,3 +138,18 @@ imports. New receipts refuse at capacity; identical existing imports remain reus
 A failed receipt write may leave a separate output for manual inspection. A dispatched
 write can finish after navigation; returning to the source discovers its receipt.
 Public dependencies and MIT notices are retained under third-party/.
+
+## Assembled 2D characters
+
+Game Assets → 2D rigs reads thing-linked `data/rigs/<id>.json` (also the
+`public/data` layout), displays articulated image parts and data moves, and
+previews declared values-group dials. Explicit confirmed saves change only
+selected numeric literals after checking game/things/rig/pictures/values versions;
+Final and read-only things refuse. Original rig/images and all unrelated values
+bytes remain intact. Correction context is prepared as unsent text in the bound
+chat. No provider call, arbitrary game-code evaluation, code-only move recording
+or live engine broadcast occurs in this data workflow.
+
+Rendering uses conservative full-move fit bounds, finite combined dial products
+(±16) and coordinate budgets. Per-move unsent notes survive navigation; playing
+or tuning clears stale marks. Up to 24 unsaved dial changes can accumulate.

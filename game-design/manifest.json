@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -158,6 +158,26 @@
         },
         {
           "name": "model.fbx.history",
+          "access": "read"
+        },
+        {
+          "name": "rig.list",
+          "access": "read"
+        },
+        {
+          "name": "rig.read",
+          "access": "read"
+        },
+        {
+          "name": "rig.image",
+          "access": "read"
+        },
+        {
+          "name": "rig.save",
+          "access": "write"
+        },
+        {
+          "name": "rig.request",
           "access": "read"
         }
       ],
