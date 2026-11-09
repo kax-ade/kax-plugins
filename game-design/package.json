@@ -1,14 +1,16 @@
 {
   "name": "@cadre/game-design-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "exports": {
     "./browser": "./browser.ts",
-    "./model": "./model.ts"
+    "./model": "./model.ts",
+    "./catalogue": "./catalogue-browser.ts",
+    "./catalogue-model": "./catalogue-model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs"
+    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*"
@@ -31,6 +33,11 @@
     "skills",
     "README.md",
     "json.mjs",
-    "json.d.mts"
+    "json.d.mts",
+    "catalogue.mjs",
+    "catalogue-browser.ts",
+    "catalogue-view.ts",
+    "catalogue-model.ts",
+    "catalogue.css"
   ]
 }
