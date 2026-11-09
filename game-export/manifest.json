@@ -1,0 +1,38 @@
+{
+  "id": "cadre.game-export",
+  "name": "Game Export",
+  "version": "0.2.1",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Review and save a local ZIP of an existing static web output.",
+  "permissions": [
+    "storage"
+  ],
+  "icon": {
+    "glyph": "library",
+    "tone": "sky"
+  },
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.game-export.editor",
+      "title": "Game Export",
+      "entry": "frame/game-export.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.game-export.service",
+      "name": "Game Export Service",
+      "runtime": "daemon",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    }
+  ]
+}
