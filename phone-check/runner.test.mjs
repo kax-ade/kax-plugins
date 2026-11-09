@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { measure } from "./runner.mjs";
+import { measure, mimeType } from "./runner.mjs";
 import { createServer } from "node:http";
 function tracedChrome(commands) {
   let browser;
@@ -44,6 +44,10 @@ const frozen = {
   bytes: game.length,
   files: new Map([["index.html", Buffer.from(game)]]),
 };
+test("serves WebM assets with the browser video MIME type", () => {
+  assert.equal(mimeType("media/gameplay.webm"), "video/webm");
+  assert.equal(mimeType("media/unknown.bin"), "application/octet-stream");
+});
 test("real headless Chrome runs 4x throttle with phone viewport, samples its own page, records errors and closes", async () => {
   const commands = [],
     chrome = tracedChrome(commands);
