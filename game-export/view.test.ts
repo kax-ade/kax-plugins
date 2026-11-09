@@ -42,3 +42,29 @@ test("decodes the real binary host reply and keeps browser download confirmation
   f.ack.checked = true;f.ack.dispatchEvent(new f.dom.window.Event("change"));f.button("save").click();await tick();
   assert.match(f.dom.window.document.querySelector("[role=status]")!.textContent!, /cannot confirm/);f.view.dispose();
 });
+test("slim selection reaches native review, reports actual savings and changing it invalidates captured consent", async () => {
+  const calls: { method: string; params?: unknown }[]=[];
+  const f=mount(async (method,params)=>{calls.push({method,params});return {ok:true,value:{review:{...review,slim:true,capturedBytes:2000,rawBytes:1000,optimizations:[{path:"model.glb",beforeBytes:1000,afterBytes:500,reason:"Pictures reduced"}],warnings:["Opaque packs retain media."]}}};});
+  const slim=f.dom.window.document.querySelector<HTMLInputElement>('input[name=slim]');assert.ok(slim,"slim choice must be offered");
+  assert.equal(slim.checked,false);slim.checked=true;slim.dispatchEvent(new f.dom.window.Event("change"));
+  f.button("review").click();await tick();assert.deepEqual(calls[0],{method:"export.review",params:{directory:"dist",slim:true}});
+  assert.match(f.dom.window.document.body.textContent!,/Captured: 2,000 bytes/);assert.match(f.dom.window.document.body.textContent!,/1,000 bytes saved/);
+  assert.match(f.dom.window.document.body.textContent!,/model.glb.*1,000.*500/);assert.match(f.dom.window.document.body.textContent!,/Opaque packs retain media/);
+  f.ack.checked=true;f.ack.dispatchEvent(new f.dom.window.Event("change"));assert.equal(f.button("save").disabled,false);
+  slim.checked=false;slim.dispatchEvent(new f.dom.window.Event("change"));assert.equal(f.button("save").disabled,true);assert.equal(calls.at(-1)?.method,"export.release");
+  f.view.dispose();
+});
+
+test("transformed unslimmed files are never labelled unchanged and net runtime growth is disclosed", async () => {
+  for (const slim of [false,true]) {
+    const f=mount(async()=>({ok:true,value:{review:{...review,slim,capturedBytes:10,rawBytes:25,included:[{path:"index.html",bytes:10,reason:"HTML with reviewed declarative touch controls"},{path:"cadre-touch-controls.js",bytes:15,reason:"Generated declarative keyboard-to-touch runtime"}]}}}));
+    f.button("review").click();await tick();
+    assert.ok(f.dom.window.document.querySelector('ul[aria-label="Included files"]'));
+    assert.equal(f.dom.window.document.querySelector('ul[aria-label="Included unchanged"]'),null);
+    assert.match(f.dom.window.document.body.textContent!,/Generated declarative keyboard-to-touch runtime/);
+    assert.match(f.dom.window.document.body.textContent!,/except declarative touch adaptation/);
+    assert.doesNotMatch(f.dom.window.document.body.textContent!,/Without slimming, runtime files are preserved unchanged/);
+    if(slim) assert.match(f.dom.window.document.body.textContent!,/15 bytes added/);
+    f.view.dispose();f.dom.window.close();
+  }
+});
