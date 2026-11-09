@@ -31,10 +31,15 @@ is no automatic repair or cleanup. Inspect and explicitly adopt/restore the reta
 another creation/adoption writes into a different path; its recovery record is not silently replaced. The existing filesystem authorizer’s check-then-use symlink race
 remains a platform limitation; exclusive creation guarantees no existing target file is overwritten.
 
-Rename changes the **display title only**, leaving folder names and manifests unchanged. Pin/unpin,
-Move earlier/later within the displayed pin group and search results, and upload/reset covers organize the library. Unlist hides
+New library entries follow the matching project manifest’s game title and cover. Rename creates a
+local **display title** override, leaving folders and manifests unchanged; **Use game name** removes
+that override. Legacy entries keep their existing local title. A locally uploaded cover wins until
+the project cover ID changes; **Reset cover** removes the local override and uses the project cover. Pin/unpin,
+Move earlier/later within the displayed pin group and search results, search by title/path, and upload/reset covers organize the library. Unlist hides
 the card and retains its metadata, files and chat history. Restore its card under **Show unlisted**,
 or inspect its same manifest-bearing folder again. Open always rechecks the folder identity.
+Unsaved display-title drafts survive reloads and searches. Rename saves the draft; **Discard display
+title draft** restores the displayed saved title. **Use game name** explicitly clears the override.
 
 Library metadata, covers and the default directory live in host IndexedDB, partitioned by connection,
 machine and viewer. They do not sync to another browser/device. Clearing site data loses library

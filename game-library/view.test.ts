@@ -12,6 +12,15 @@ function fixture() {
   const view = new LibraryView(dom.window.document.body, bridge); return { dom, calls, view, library };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+test("display title drafts survive unrelated renders until explicitly discarded", async () => {
+  const f = fixture(); await f.view.start();
+  const field = () => [...f.dom.window.document.querySelectorAll("label")].find(label => label.textContent?.startsWith("Display title"))!.querySelector("input")!;
+  field().value = "Unsaved local label"; field().dispatchEvent(new f.dom.window.Event("input"));
+  button(f.dom, "Reload library").click(); await settle();
+  assert.equal(field().value, "Unsaved local label");
+  button(f.dom, "Discard display title draft").click(); await settle();
+  assert.equal(field().value, "Rain garden"); f.view.dispose();
+});
 function button(dom: JSDOM, text: string): HTMLButtonElement { const button = [...dom.window.document.querySelectorAll("button")].find(button => button.textContent === text); assert.ok(button, text); return button as HTMLButtonElement; }
 test("library exposes starters, default directory, search and non-destructive management", async () => { const f = fixture(); await f.view.start(); const body = f.dom.window.document.body; assert.match(body.textContent!, /Godot 4 · 2D/); assert.match(body.textContent!, /Web · 3D WebGL/); assert.match(body.textContent!, /Games directory: \/games/); assert.match(body.textContent!, /Files and chat history are retained/); assert.equal(body.querySelectorAll('input[type="search"]').length, 1); f.view.dispose(); });
 test("opening chat displays exact roots, nested repositories and explicit unchecked trust", async () => { const f = fixture(); await f.view.start(); button(f.dom, "Open chat").click(); await settle(); const body = f.dom.window.document.body; assert.match(body.textContent!, /Game \/ build root/); assert.match(body.textContent!, /Registered repository root/); assert.match(body.textContent!, /\/games\/rain\/vendor/); assert.match(body.textContent!, /scan is incomplete/); assert.match(body.textContent!, /\/games\/\.claude/); assert.equal(button(f.dom, "Prepare game chat").disabled, true); assert.equal(f.calls.some(call => call.method === "gameLibrary.confirm"), false); f.view.dispose(); });

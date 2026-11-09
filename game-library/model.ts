@@ -8,9 +8,12 @@ export type Starter = `${Engine}-${Dimension}`;
 /** G11 common fields and stable identity; only the origin discriminator is extended. */
 export type GameManifestV1 = Omit<IdeaGameManifest, "origin"> & {
   dimension?: Dimension;
+  names?: Record<string, string>;
+  cover?: { id: string; path: string; mime: string };
+  design?: { version: 1; genre?: string; artStyle?: string; languages?: string[]; leaderboards?: unknown[] };
   origin: IdeaGameManifest["origin"] | { kind: "starter"; starter: Starter } | { kind: "adopted" };
 };
-export type Game = { id: string; path: string; title: string; engine: Engine; dimension?: Dimension; pinned: boolean; unlisted: boolean; cover?: boolean };
+export type Game = { id: string; path: string; title: string; engine: Engine; dimension?: Dimension; pinned: boolean; unlisted: boolean; titleOverride?: boolean; cover?: boolean };
 export type Library = { revision: number; games: Game[]; defaultDirectory?: string; operation?: { id: string; path: string; status: "writing" | "failed"; error?: string } };
 export type Inspection = { path: string; registrationRoot: string; vcs: string; candidates: { path: string; engine: Engine | "unknown"; markers: string[] }[]; nestedRepositories: string[]; configurationPaths: string[]; incomplete: boolean; warnings: string[] };
 export type Review = { token: string; kind: "adopt" | "starter" | "open"; path: string; title: string; engine: Engine; dimension?: Dimension; inspection: Inspection; writes: string[]; existing?: GameManifestV1; starter?: Starter };
