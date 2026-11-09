@@ -334,3 +334,44 @@ test('disposed receipt handoff stops its late owned run',async t=>{
  pending.resolve(ok({run:{id:'late-receipt',state:'running',capture,stale:false},native:'attached'}));await starting;
  assert.ok(calls.some(c=>c.method==='run.stop'&&c.params.runId==='late-receipt'));
 });
+test('pacing reads targets without starting a bot, reports profiles and cancels an independent measurement',async t=>{
+  const authored={capture:{...capture,directory:'.',entry:'project.godot'},targets:{file:'data/pace.json',moments:[{id:'first',name:'<img src=x onerror=alert(1)>',seconds:2,from:'start'}]}};
+  let state='measuring';
+  const {view,get,calls}=setup(t,{'pace.inspect':()=>ok(authored),'pace.start':()=>ok({measurement:{id:'pace-1',state}}),'pace.poll':()=>ok({measurement:{id:'pace-1',state}}),'pace.cancel':()=>{state='cancelled';return ok({measurement:{id:'pace-1',state}})}});
+  await view.start();get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));
+  assert.equal(calls.some(c=>c.method==='pace.start'),false);assert.equal(get('.pacing-results img'),null);assert.match(get('.pacing-results').textContent,/<img src=x/);
+  get('[data-pace=measure]').click();await new Promise(done=>setImmediate(done));
+  assert.deepEqual(calls.find(c=>c.method==='pace.start').params,{directory:'.',revision:capture.revision});
+  assert.equal(calls.some(c=>c.method==='run.start'),false);assert.match(get('.pacing-status').textContent,/Measuring/);
+  get('[data-pace=cancel]').click();await new Promise(done=>setImmediate(done));assert.ok(calls.some(c=>c.method==='pace.cancel'));assert.match(get('.pacing-status').textContent,/cancelled/);
+});
+test('pacing invalidates targets on a folder edit and cancels a start delivered after disposal',async t=>{
+  const pending=deferred();const {view,dom,get,calls}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>pending.promise,'pace.cancel':()=>ok({})});
+  await view.start();get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));
+  get('input[name=pacing-directory]').dispatchEvent(new dom.window.Event('input'));assert.equal(get('[data-pace=measure]').disabled,true);
+  get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));get('[data-pace=measure]').click();await Promise.resolve();view.dispose();pending.resolve(ok({measurement:{id:'late-pace',state:'measuring'}}));await new Promise(done=>setImmediate(done));assert.ok(calls.some(c=>c.method==='pace.cancel'&&c.params.measurementId==='late-pace'));
+});
+test('pacing permission loss clears measuring UI before an asynchronous cancel returns',async t=>{
+  const cancel=deferred();const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.cancel':()=>cancel.promise});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();view.pacing.setAllowed(false);view.pacing.setAllowed(true);
+  assert.match(get('.pacing-status').textContent,/cancelled/);assert.equal(get('[data-pace=measure]').disabled,false);assert.equal(get('[data-pace=cancel]').disabled,true);
+  cancel.resolve(ok({measurement:{id:'pace-1',state:'cancelled'}}));await new Promise(done=>setImmediate(done));assert.match(get('.pacing-status').textContent,/cancelled/);
+});
+test('abandoned failed pacing poll sends cancellation and leaves restart available',async t=>{
+  const {view,get,calls}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.poll':()=>({ok:false,error:{message:'Busy'}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();await view.pacing.poll();assert.ok(calls.some(c=>c.method==='pace.cancel'));assert.equal(get('[data-pace=measure]').disabled,false);assert.match(get('.pacing-error').textContent,/Busy/);
+});
+test('an obsolete pacing poll failure cannot replace the next measurement',async t=>{
+  const pending=deferred();let started=0,polls=0;
+  const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:`pace-${++started}`,state:'measuring'}}),'pace.poll':()=>++polls===1?pending.promise:ok({measurement:{id:'pace-1',state:'completed'}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();const older=view.pacing.poll();await view.pacing.poll();await view.pacing.measure();
+  pending.resolve({ok:false,error:{message:'Old poll failed'}});await older;
+  assert.equal(view.pacing.measurement.id,'pace-2');assert.equal(view.pacing.measurement.state,'measuring');assert.match(get('.pacing-status').textContent,/Measuring/);assert.equal(get('.pacing-error').hidden,true);
+});
+test('an obsolete pacing poll failure preserves an already completed report',async t=>{
+  const pending=deferred();let polls=0;
+  const result={revision:capture.revision,engineVersion:'4.7.2',seed:123,profiles:[]};
+  const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.poll':()=>++polls===1?pending.promise:ok({measurement:{id:'pace-1',state:'completed',result}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();const older=view.pacing.poll();await view.pacing.poll();pending.resolve({ok:false,error:{message:'Old poll failed'}});await older;
+  assert.equal(view.pacing.measurement.state,'completed');assert.deepEqual(view.pacing.measurement.result,result);assert.match(get('.pacing-status').textContent,/Completed/);assert.equal(get('.pacing-error').hidden,true);
+});

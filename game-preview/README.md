@@ -53,6 +53,15 @@ instructions live in the `live-controls` skill. External/shell/fs/sync writers d
 not share the native writer fence; stop them before saving. Unknown completion
 is never retried automatically.
 
+## Godot pacing
+
+Game Preview can inspect `data/pace.json` (or `public/data/pace.json`) and, after
+explicit confirmation, run the project's `pace_bot.gd` through busy, normal and
+casual cooperative profiles. The report records the captured revision, engine
+version, seed, cap and any missing or failed moments. Reading targets does not
+run project code, and measurements are not a substitute for human play or
+physical-device performance.
+
 ## Exact-source builds and retained captures
 
 The optional exact-source checkbox binds the host quote to a clean repository-root commit, builds in a private detached checkout, rechecks tracked source and HEAD, then freezes the output. It does not install dependencies or link/copy mutable workspace node_modules. Scripts still execute with your account access. Ordinary builds retain only output-content identity. Phone Check's explicit post-build setting runs its native checker against the same frozen capture. Hosts advertising receipt handoff can reopen retained bytes through the normal native player; expiry fails explicitly.
