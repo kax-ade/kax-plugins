@@ -102,6 +102,10 @@ snapshot. Source-text reads stop at 4 MiB. File request preparation revalidates 
 and baseline comparison; stale evidence requires refreshing before preparing context.
 The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
 
+## Matching-rig model actions
+
+The existing 3D Asset Studio can inspect a self-contained GLB and a local action GLB, review both joint lists and an explicit joint map, and transfer selected linear/step TRS clips when rest transforms and hierarchy match. The Game Design service retains a new hash-named model, CAS-updates one exact non-Final thing, and records prepared/applied/rolled-back receipts. Rollback preserves both files; an interrupted rollback can reconcile its receipt explicitly. No rig creation, generic rest-pose retargeting, licensed motion collection or pose tuning is included. The core integration owns host confirmation and the shipped service-file list.
+
 ## Toolbox (supported G23 slice)
 
 Open **Toolbox** from the project/chat picker or Game Assets. It discovers the bound machine's installed studio surfaces, saves validated reference/thing request drafts and linked retries, and hands reviewed text to the original chat without sending. Execution reuses the installed native/API/Gear Zero services and their current readiness, models, quotes and retained jobs; mandatory host confirmation and finite native coin allowances apply; Final things cannot be targeted by generation drafts. Read-only tools `read_toolbox` and `read_toolbox_request` expose saved metadata/full drafts to agents.

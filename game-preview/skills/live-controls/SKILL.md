@@ -84,3 +84,25 @@ explicit rebuilt/reloaded run before another source save. An ambiguous save is
 never retried. This source writer shares native-process/exclusive custody;
 external tools, generic file writes, shell jobs and sync do not participate in
 that fence, so stop them before saving. No arbitrary paths or source code run.
+
+Godot headless pacing is a separate explicit workflow in Game Preview. A Godot
+project can supply `data/pace.json` (or `public/data/pace.json`) with up to 24
+moments: `{ "moments": { "first_lap": { "name": "First lap", "seconds": 30,
+"from": "round" } } }`. Positive `minutes` may replace `seconds`; missing or
+invalid targets are unknown, and a valid `minutes` value can supply the target
+when `seconds` is invalid. Targets beyond six hours are unknown. Use lower-case
+identifiers with underscores, up to 64 bytes.
+
+Provide `res://pace_bot.gd` as a Node with `player` and `seed` properties and an
+optional no-argument `finished` signal. Its `Pace` autoload must implement
+`reset()` and expose `step` and `marks`; reset clears marks. The runner supplies
+profiles `busy`, `normal`, `casual`, seed 123 and `step = 1 / 60`; each profile gets
+a fresh private copy. No values are tuned. A 600 simulated second cap and 90
+second total wall limit can end the run before a target is reached.
+
+Reading targets executes no project code. Measuring requires the owner's host
+confirmation because Godot imports and runs project code with owner access.
+Never describe the copy as an OS sandbox or marks as independent measurements.
+Do not initiate a measurement merely because this skill exists. Report engine
+version, captured revision, seed, cap and any failure; do not fabricate missing
+outcomes, human play quality or physical-device performance.
