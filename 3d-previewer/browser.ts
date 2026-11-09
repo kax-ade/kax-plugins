@@ -312,6 +312,12 @@ export class Viewer {
     delete this.root.dataset.pbrModel;
     delete this.root.dataset.pbrError;
     this.clearStage();
+    if (file.kind === "fbx") {
+      // FBXLoader expands geometry synchronously. The explicit bounded worker owns that parse.
+      this.showStatus("Choose Convert and preview FBX to inspect this model safely.", false);
+      this.root.dataset.pbrReady = "1";
+      return true;
+    }
     this.showStatus(`${this.strings.loading} ${file.relative}`, false);
     try {
       const answer = await this.bridge.call(PBR_READ, { path: file.relative });
@@ -323,7 +329,7 @@ export class Viewer {
       const name = file.relative.split("/").at(-1) ?? `model.${file.kind}`;
       const modelPath = `${SYNTHETIC_ROOT}${token}/${encodeURIComponent(name)}`;
       const resources = new Map<string, string>();
-      if (file.kind !== "fbx") {
+      {
         const document = gltfJsonOf(modelBytes);
         const unsupported = requiredUnsupportedExtensions(document);
         if (unsupported.length > 0) throw new Error(`${this.strings.unsupported}: ${unsupported.join(", ")}`);
