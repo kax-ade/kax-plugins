@@ -8,11 +8,11 @@ The package ships prebuilt Host and browser bundles, so installing it runs no bu
 
 ```bash
 npm pack
-dsh plugin --profile web add ./ui-studio-0.6.0-cadre.9.tgz
+dsh plugin --profile web add ./ui-studio-0.6.0-cadre.10.tgz
 dsh web
 ```
 
-The local 0.6.0-cadre.9 candidate adds automatic scene fitting, responsive scene panels, and safe drag cancellation on zoom changes. It also includes editing and save reliability fixes, independent exports for scene-layout copies, concurrent preview cleanup, and unobstructed canvas controls. Version 0.6.0 adopts the UI Studio identity throughout. It registers no compatibility aliases and
+The local 0.6.0-cadre.10 candidate adds automatic scene fitting, responsive scene panels, and safe drag cancellation on zoom changes. It also includes editing and save reliability fixes, independent exports for scene-layout copies, concurrent preview cleanup, and unobstructed canvas controls. Version 0.6.0 adopts the UI Studio identity throughout. It registers no compatibility aliases and
 does not automatically migrate data from earlier plugin identities.
 
 Restart the Web profile after installing or upgrading a plugin. For local development, rebuild and reinstall the tarball because DSH profile membership is intentionally not hot-swapped.

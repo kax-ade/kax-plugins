@@ -4,7 +4,17 @@ import {JSDOM} from 'jsdom';
 import {GamePreviewView} from './view.ts';
 const ok=value=>({ok:true,value});
 const capture={revision:'a'.repeat(64),directory:'dist',entry:'index.html',files:2,bytes:1024};
-const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done});return {promise,resolve}};
+const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail});return {promise,resolve,reject}};
+
+test('Reload retains the original run when Stop still reports it running',async t=>{
+  const {view,get,calls,handlers}=setup(t);
+  await view.start();await view.perform('play');
+  handlers['run.stop']=()=>ok({run:{id:'r-1',state:'running',capture,stale:false},native:'attached'});
+  await view.perform('reload');
+  assert.equal(calls.filter(call=>call.method==='run.start').length,1);
+  assert.match(get('.preview-error').textContent,/stop|running/i);
+  assert.equal(get('[data-action=stop]').disabled,false);
+});
 function setup(t,overrides={}) {
   const dom=new JSDOM('<!doctype html><body></body>',{pretendToBeVisual:true});
   dom.window.ResizeObserver=class{observe(){}disconnect(){}};
@@ -95,6 +105,87 @@ test('hidden-document inspection replies cannot publish an obsolete capture',asy
   dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
   pending.resolve(ok({capture}));await inspecting;
   assert.equal(get('.preview-revision').textContent,'No captured revision');
+  assert.equal(get('[data-action=play]').disabled,true);
+});
+for(const transition of ['hidden','disposed'])test(`Reload does not start after ${transition} during Stop`,async t=>{
+  const pending=deferred();const {view,dom,calls,handlers}=setup(t);
+  await view.start();await view.perform('play');handlers['run.stop']=()=>pending.promise;
+  const reloading=view.perform('reload');
+  if(transition==='disposed')view.dispose();
+  else{Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));}
+  pending.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false}}));await reloading;
+  assert.equal(calls.filter(call=>call.method==='run.start').length,1);
+});
+test('a failed hidden-document stop retains the run for reconciliation',async t=>{
+  const {view,dom,get,handlers}=setup(t);await view.start();await view.perform('play');
+  handlers['run.stop']=()=>{throw Error('Stop not delivered')};
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  await new Promise(done=>setImmediate(done));
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'visible',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  assert.equal(get('[data-action=stop]').disabled,false);
+  assert.match(get('.preview-error').textContent,/Stop not delivered/);
+});
+test('polling stopped status invalidates a concurrent observation',async t=>{
+  const polling=deferred(),observing=deferred();const {view,get}=setup(t,{'run.poll':()=>polling.promise,'game.observe':()=>observing.promise});
+  await view.start();await view.perform('play');const poll=view.poll();const observation=view.perform('observe');
+  polling.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false},native:'detached'}));await poll;
+  observing.resolve(ok({state:'obsolete'}));await observation;
+  assert.equal(get('pre').textContent,'No game observation yet.');
+  assert.equal(get('[data-action=play]').disabled,false);
+});
+test('pending evidence refresh cannot block status polling or queue another refresh',async t=>{
+  const s=setup(t),pending=deferred();await s.view.start();await s.view.perform('play');let refreshes=0,finished=false;
+  s.view.evidence.refresh=()=>{refreshes++;return pending.promise};
+  const poll=s.view.poll().then(()=>{finished=true});await new Promise(done=>setImmediate(done));
+  assert.equal(finished,true);await s.view.poll();assert.equal(refreshes,1);pending.resolve();await poll;
+});
+test('a hidden stop remains pending after returning to the document',async t=>{
+  const pending=deferred();const {view,dom,get,calls}=setup(t,{'run.stop':()=>pending.promise});
+  await view.start();await view.perform('play');
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'visible',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  assert.equal(get('[data-action=observe]').disabled,true);
+  await view.perform('observe');assert.equal(calls.some(call=>call.method==='game.observe'),false);
+  pending.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false}}));await new Promise(done=>setImmediate(done));
+  assert.equal(get('[data-action=play]').disabled,false);
+});
+test('malformed successful replies leave the previous valid controls usable',async t=>{
+  const {view,get,handlers}=setup(t);await view.start();await view.inspect();
+  handlers['run.start']=()=>ok({run:{id:'broken',state:'running'},native:'attached'});
+  await view.perform('play');
+  assert.match(get('.preview-error').textContent,/invalid response/i);
+  assert.equal(get('[data-action=play]').disabled,false);
+  assert.match(get('.preview-revision').textContent,/aaaaaaaaaaaa/);
+});
+test('Stop interrupts a pending observation and discards its late reply',async t=>{
+  const pending=deferred();const {view,get,calls}=setup(t,{'game.observe':()=>pending.promise});
+  await view.start();await view.perform('play');const observing=view.perform('observe');
+  assert.equal(get('[data-action=stop]').disabled,false);
+  await view.perform('stop');
+  assert.ok(calls.some(call=>call.method==='run.stop'&&call.params.runId==='r-1'));
+  assert.equal(get('[data-action=play]').disabled,false);
+  pending.resolve(ok({state:'obsolete observation'}));await observing;
+  assert.equal(get('pre').textContent,'No game observation yet.');
+  assert.equal(get('[data-action=play]').disabled,false);
+});
+test('a rejected old observation cannot overwrite a replacement game status',async t=>{
+  const pending=deferred();const {view,get}=setup(t,{'game.observe':()=>pending.promise});
+  await view.start();await view.perform('play');const observing=view.perform('observe');
+  await view.perform('stop');await view.perform('play');
+  pending.reject(Error('obsolete failure'));await observing;
+  assert.equal(get('.preview-error').textContent,'');
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');
+});
+test('a stopped native failure exposes the error and allows another Play',async t=>{
+  const {view,get,handlers}=setup(t);await view.start();await view.perform('play');
+  handlers['run.stop']=()=>ok({run:{id:'r-1',state:'stopped',capture,stale:false},native:'detached',nativeError:'Native attachment failed'});
+  await view.perform('stop');
+  assert.match(get('.preview-error').textContent,/Native attachment failed/);
+  assert.equal(get('[data-action=play]').disabled,false);
+  await view.perform('play');
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');
 });
 const liveDescriptor=()=>({version:1,schemaRevision:'schema-1',lastSequence:0,capabilities:{pause:true,rates:[1,2,4],starts:true,values:true,reset:true,clearRuntimeSaves:true},saveScope:{id:'sample',revision:'v1',label:'Sample saves'},simulation:{paused:false,rate:1,tick:60,timeMs:1000,seed:7,startId:null,faulted:false,droppedMs:0},starts:[{id:'finish',label:'Near finish'}],values:[{id:'speed',label:'Speed',kind:'number',value:2,min:0,max:10,step:0.5},{id:'sound',label:'Sound',kind:'boolean',value:true},{id:'mode',label:'Mode',kind:'enum',value:'easy',options:['easy','hard']}],moments:[{id:'finish',label:'<img src=x onerror=alert(1)>',targetMs:3000,observedMs:null,source:'game-reported'}]});
 const settle=()=>new Promise(done=>setImmediate(done));
@@ -104,6 +195,22 @@ async function controls(t,overrides={}) {
     'game.control':({command})=>{descriptor=structuredClone(descriptor);if(command.kind==='pause')descriptor.simulation.paused=command.paused;if(command.kind==='rate')descriptor.simulation.rate=command.rate;return ok({status:'applied',descriptor})},...overrides});
   await state.view.start();await state.view.perform('play');state.get('[data-live=refresh]').click();await settle();return state;
 }
+for (const rejectStop of [false,true]) test(`hidden controls stay invalid while Stop ${rejectStop ? 'fails' : 'is pending'}`,async t=>{
+  const stopped=deferred(),read=deferred();
+  const {view,dom,get,calls,handlers}=await controls(t);
+  handlers['game.controls']=()=>read.promise;handlers['run.stop']=()=>stopped.promise;
+  get('[data-live=refresh]').click();
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  if(rejectStop){stopped.reject(Error('Stop failed'));await settle();}
+  read.resolve(ok({status:'available',descriptor:liveDescriptor()}));await settle();
+  assert.equal(get('[data-live=pause]'),null);
+  assert.equal(get('[data-live=refresh]').disabled,true);
+  const reads=calls.filter(call=>call.method==='game.controls').length;
+  await view.live.read();
+  assert.equal(calls.filter(call=>call.method==='game.controls').length,reads);
+  if(!rejectStop){stopped.resolve(ok({run:{id:'r-1',state:'stopped',capture,stale:false}}));await settle();}
+});
 test('Live controls are optional, labelled and never queried before explicit read',async t=>{
   const {view,get,calls}=setup(t);await view.start();await view.perform('play');
   assert.equal(calls.some(c=>c.method==='game.controls'),false);

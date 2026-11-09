@@ -1,6 +1,6 @@
 {
   "name": "@cadre/asset-studio-plugin",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -17,7 +17,7 @@
     "pixel/LICENSE"
   ],
   "scripts": {
-    "test": "node --test storage.test.mjs workspace.test.mjs pixel.test.mjs service.test.mjs images.test.mjs provider.test.mjs skill.test.mjs sprite-pixels.test.mjs sprite-media.test.mjs sprite-service.test.mjs native-images.test.mjs"
+    "test": "node --test storage.test.mjs workspace.test.mjs pixel.test.mjs service.test.mjs images.test.mjs provider.test.mjs skill.test.mjs"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",

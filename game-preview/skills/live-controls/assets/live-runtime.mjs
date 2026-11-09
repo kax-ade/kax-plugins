@@ -38,7 +38,7 @@ function dataArray(value, limit) {
   if (!Number.isInteger(count) || count < 0 || count > limit || Reflect.ownKeys(descriptors).length !== count + 1) fail("Live array exceeds its structure limit");
   const result = [];
   for (let index = 0; index < count; index++) {
-    if (!descriptors[index] || !Object.hasOwn(descriptors[index], "value")) fail("Live arrays cannot contain holes or accessors");
+    if (!descriptors[index] || !Object.hasOwn(descriptors[index], "value") || !descriptors[index].enumerable) fail("Live arrays require enumerable data without holes or accessors");
     result.push(descriptors[index].value);
   }
   return result;
@@ -142,7 +142,7 @@ export function createLiveRuntime(options) {
   if (new TextEncoder().encode(JSON.stringify({values: [...values.values()], starts: [...starts.values()].map(({id, label}) => ({id, label})), moments, scope})).byteLength > 49152) fail("Live schema exceeds its descriptor budget");
   const saves = new Map();
   let currentSeed = seed(options.seed), random = createSeededRandom(currentSeed);
-  let tick = 0, last = null, debt = 0, droppedMs = 0, paused = false, rate = 1, faulted = false, startId = null, busy = false, serializing = false, lastSequence = 0, stepping = false;
+  let tick = 0, last = null, debt = 0, droppedMs = 0, paused = false, rate = 1, faulted = false, startId = null, busy = false, serializing = false, lastSequence = 0, pendingMarks = null;
   const exclusive = callback => {
     if (busy || serializing) fail("Live simulation callbacks cannot re-enter control or advance");
     busy = true;
@@ -231,9 +231,12 @@ export function createLiveRuntime(options) {
       if (requested > count) droppedMs = Math.min(Number.MAX_SAFE_INTEGER, droppedMs + (requested - count) * STEP_MS);
       debt -= requested * STEP_MS;
       for (let index = 0; index < count; index++) {
-        stepping = true;
-        try {invoke(() => onStep(STEP_MS / 1000, {...context(), tick: tick + 1, timeMs: (tick + 1) * STEP_MS})); tick++;}
-        finally {stepping = false;}
+        pendingMarks = new Set();
+        try {
+          invoke(() => onStep(STEP_MS / 1000, {...context(), tick: tick + 1, timeMs: (tick + 1) * STEP_MS}));
+          tick++;
+          for (const moment of pendingMarks) moment.observedMs = tick * STEP_MS;
+        } finally {pendingMarks = null;}
       }
       return count;
       });
@@ -243,7 +246,10 @@ export function createLiveRuntime(options) {
     mark(momentId) {
       if (serializing) fail("Serialization cannot mark simulation progress");
       const moment = moments.find(item => item.id === momentId); if (!moment) fail("Unknown key moment");
-      if (moment.observedMs === null) moment.observedMs = (tick + (stepping ? 1 : 0)) * STEP_MS;
+      if (moment.observedMs === null) {
+        if (pendingMarks) pendingMarks.add(moment);
+        else moment.observedMs = tick * STEP_MS;
+      }
     },
     save(name, value) {
       if (serializing) fail("Runtime save serialization cannot re-enter itself");

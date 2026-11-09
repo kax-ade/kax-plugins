@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-sync",
   "name": "Gear Zero Sync",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -43,12 +43,8 @@
           "label": "Staging"
         },
         {
-          "value": "https://gearzero.ai",
-          "label": "Production"
-        },
-        {
           "value": "https://zero.alayalab.ai",
-          "label": "Legacy production"
+          "label": "Production"
         },
         {
           "value": "http://127.0.0.1:8082",

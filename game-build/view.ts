@@ -3,8 +3,13 @@ import { BoardPanel } from "./board-view.js";
 export interface BuildBridge { connect(): Promise<void>; call(method: string, params?: unknown): Promise<unknown>; callBinary(method: string, bytes: Uint8Array, params?: unknown): Promise<unknown> }
 const TABS = ["Prepare", "Builds", "Flows", "Skills", "Recipes", "Lessons", "Snapshots"] as const;
 type Tab = typeof TABS[number];
+type Focus = { name: string; body: string };
+type EditorDraft = { entry: Entry; focuses: Focus[] };
 export class BuildView {
-  private library?: Library; private tab: Tab = "Prepare"; private editing?: Entry; private recovery?: Entry;
+  private library?: Library; private tab: Tab = "Prepare"; private editing?: Entry; private recovery?: EditorDraft;
+  private focuses: Focus[] = [];
+  private editorBase?: EditorDraft;
+  private confirming?: string;
   private packaged: PackagedSkill[] = []; private packagedText = ""; private selectedRun?: Run;
   private busy = false; private error = ""; private notice = ""; private disposed = false;
   private task = ""; private project = ""; private flowId = BUILTIN.id; private genre = ""; private engine = ""; private check = ""; private defect = ""; private hits?: Entry[];
@@ -18,6 +23,29 @@ export class BuildView {
   }
   async start(): Promise<void> { await this.bridge.connect(); await this.action(() => this.load()); }
   dispose(): void { this.disposed = true; this.board.dispose(); this.root.querySelectorAll("video").forEach(video => video.pause()); this.root.replaceChildren(); }
+  private editorDraft(): EditorDraft | undefined {
+    return this.editing ? { entry: structuredClone(this.editing), focuses: structuredClone(this.focuses) } : undefined;
+  }
+  private editorChanged(): boolean {
+    if (!this.editing || this.editing.id === BUILTIN.id || BUILTIN_RECIPES.some(row => row.id === this.editing!.id)) return false;
+    return JSON.stringify(this.editorDraft()) !== JSON.stringify(this.editorBase);
+  }
+  private retainEditor(): void {
+    if (!this.editorChanged()) return;
+    const draft = this.editorDraft()!;
+    if (this.recovery && JSON.stringify(this.recovery) !== JSON.stringify(draft)) throw new Error("Restore or discard your retained edits before replacing another unsaved draft.");
+    this.recovery ??= draft;
+  }
+  private setEditor(entry?: Entry): void {
+    this.editing = entry ? structuredClone(entry) : undefined;
+    this.focuses = Object.entries(entry?.focuses ?? {}).map(([name, body]) => ({ name, body }));
+    const saved = entry && this.library?.entries.find(row => row.id === entry.id);
+    const baseline = entry && (saved ?? { id: "", kind: entry.kind, title: "", body: "", enabled: true,
+      ...(entry.kind === "flow" ? { category: "build" as const, focuses: {} } : {}) });
+    this.editorBase = baseline ? { entry: structuredClone(baseline), focuses: Object.entries(baseline.focuses ?? {}).map(([name, body]) => ({ name, body })) } : undefined;
+    this.confirming = undefined;
+  }
+  private switchEditor(entry: Entry): void { this.retainEditor(); this.setEditor(entry); }
   private async load(): Promise<void> {
     const result = await this.call<{ library: Library }>("load"); this.library = result.library;
     if (this.selectedRun) this.selectedRun = this.library.runs.find(run => run.id === this.selectedRun!.id);
@@ -54,8 +82,8 @@ export class BuildView {
   private render(): void {
     const layout = this.el("div", undefined, "build-layout"), sidebar = this.el("aside"), main = this.el("main");
     sidebar.append(this.el("h1", "Game Build"), this.el("p", "Keep the way you work. Prepare the next playable change."));
-    for (const tab of TABS) { const button = this.button(tab, async () => { this.tab = tab; if (tab === "Skills") this.packaged = await this.call("packaged"); if (tab === "Builds" && this.library) await this.board.reload(this.library); }); button.setAttribute("aria-current", String(this.tab === tab)); sidebar.append(button); }
-    sidebar.append(this.button("Reload library", async () => { if (this.editing) this.recovery = structuredClone(this.editing); await this.load(); if (this.editing) this.editing = structuredClone(this.library!.entries.find(row => row.id === this.editing!.id)); }),
+    for (const tab of TABS) { const button = this.button(tab, async () => { this.retainEditor(); this.tab = tab; this.confirming = undefined; if (tab === "Skills") this.packaged = await this.call("packaged"); if (tab === "Builds" && this.library) await this.board.reload(this.library); }); button.setAttribute("aria-current", String(this.tab === tab)); sidebar.append(button); }
+    sidebar.append(this.button("Reload library", async () => { this.retainEditor(); const editingId = this.editing?.id; await this.load(); if (editingId) this.setEditor(this.library!.entries.find(row => row.id === editingId)); }),
       this.button("Export backup", async () => this.download(), !this.library));
     layout.append(sidebar, main);
     if (this.error) { const error = this.el("p", this.error, "error"); error.setAttribute("role", "alert"); main.append(error); }
@@ -98,17 +126,21 @@ export class BuildView {
     const run = this.selectedRun; if (!run) return;
     main.append(this.el("h3", run.flow.title), this.el("p", `${run.project} · ${new Date(run.created).toLocaleString()}`), this.el("pre", run.prompt),
       this.button("Open unsent build chat", async () => { await this.call("open", { id: run.id, project: run.project }); this.notice = "The frozen instructions are in an unsent chat. Choose a provider and press Send there to start work."; }),
-      this.button("Delete this snapshot", async () => { if (!window.confirm("Delete this saved snapshot? Export a backup first if you need its instructions.")) return; this.library = await this.call("run.remove", { id: run.id, revision: this.library!.revision }); this.selectedRun = undefined; }));
+      this.button(this.confirming === `run:${run.id}` ? "Confirm snapshot deletion" : "Delete this snapshot", async () => {
+        if (this.confirming !== `run:${run.id}`) { this.confirming = `run:${run.id}`; return; }
+        this.library = await this.call("run.remove", { id: run.id, revision: this.library!.revision }); this.selectedRun = undefined; this.confirming = undefined;
+      }));
+    if (this.confirming === `run:${run.id}`) main.append(this.el("p", "Export a backup before deleting instructions you may need again."), this.button("Keep snapshot", async () => { this.confirming = undefined; }));
   }
   private renderLibrary(main: HTMLElement, kind: Kind): void {
     main.append(this.el("h2", this.tab), this.el("p", kind === "skill" ? "User skills apply as frozen instructions only to work prepared here. Packaged skills use the vendor's native loader for future chats." : kind === "lesson" ? "Your own lessons are preserved. Add or import them explicitly; automatic learning is disabled." : kind === "recipe" ? "Write a technique and its failed check or matching words. It is retrieved only for a reported failure." : "Edit reusable instructions and genre focuses. Quick flows suit small changes; build flows suit a longer playable change."),
-      this.button(`New ${kind}`, async () => { this.editing = { id: "", kind, title: "", body: "", enabled: true, ...(kind === "flow" ? { category: "build", focuses: {} } : {}) }; }));
-    if (kind === "flow") main.append(this.button(`Read built-in: ${BUILTIN.title}`, async () => { this.editing = structuredClone(BUILTIN); }),
-      this.fileInput("Import flow Markdown", ".md,text/markdown", async files => { const file = files[0]!; if (file.size > 32_000) throw new Error("Flow Markdown is limited to 32 KiB."); this.editing = { id: "", kind, title: file.name.replace(/\.md$/i, ""), body: await file.text(), enabled: true, category: "build", focuses: {} }; }));
-    if (kind === "recipe") for (const recipe of BUILTIN_RECIPES) main.append(this.button(`Read starter recipe: ${recipe.title}`, async () => { this.editing = structuredClone(recipe); }));
+      this.button(`New ${kind}`, async () => { this.switchEditor({ id: "", kind, title: "", body: "", enabled: true, ...(kind === "flow" ? { category: "build", focuses: {} } : {}) }); }));
+    if (kind === "flow") main.append(this.button(`Read built-in: ${BUILTIN.title}`, async () => { this.switchEditor(BUILTIN); }),
+      this.fileInput("Import flow Markdown", ".md,text/markdown", async files => { const file = files[0]!; if (file.size > 32_000) throw new Error("Flow Markdown is limited to 32 KiB."); this.switchEditor({ id: "", kind, title: file.name.replace(/\.md$/i, ""), body: await file.text(), enabled: true, category: "build", focuses: {} }); }));
+    if (kind === "recipe") for (const recipe of BUILTIN_RECIPES) main.append(this.button(`Read starter recipe: ${recipe.title}`, async () => { this.switchEditor(recipe); }));
     if (kind === "lesson" || kind === "recipe") main.append(this.fileInput(`Import ${kind} Markdown`, ".md,text/markdown", async files => {
       const file = files[0]!; if (file.size > 32_000) throw new Error("Markdown is limited to 32 KiB.");
-      this.editing = { id: "", kind, title: file.name.replace(/\.md$/i, ""), body: await file.text(), enabled: true };
+      this.switchEditor({ id: "", kind, title: file.name.replace(/\.md$/i, ""), body: await file.text(), enabled: true });
     }));
     if (kind === "skill") {
       const importFiles = async (files: File[]) => {
@@ -119,20 +151,23 @@ export class BuildView {
     }
     main.append(this.fileInput("Import library backup (append)", ".json,application/json", async files => { if (files[0]!.size > MAX_INPUT_BYTES) throw new Error("Library imports are limited to 4 MiB."); this.library = await this.call("import", { revision: this.library!.revision, json: await files[0]!.text() }); this.notice = "Imported items were appended. Your existing lessons and snapshots were kept."; }));
     for (const item of this.library!.entries.filter(row => row.kind === kind)) {
-      const row = this.el("div", undefined, "library-row"); row.append(this.button(`${item.title} · ${item.enabled ? "Enabled" : "Disabled"}`, async () => { this.editing = structuredClone(item); })); main.append(row);
+      const row = this.el("div", undefined, "library-row"); row.append(this.button(`${item.title} · ${item.enabled ? "Enabled" : "Disabled"}`, async () => { this.switchEditor(item); })); main.append(row);
     }
     const draft = this.editing;
     if (draft?.kind === kind) {
       const builtin = draft.id === BUILTIN.id || BUILTIN_RECIPES.some(row => row.id === draft.id);
       main.append(this.el("h3", builtin ? "Built-in instructions (copy to edit)" : draft.id ? "Edit saved item" : "Create item"));
-      if (builtin) main.append(this.el("pre", draft.body), this.button(`Copy built-in ${kind}`, async () => { this.editing = { ...structuredClone(draft), id: "", title: `${draft.title} copy` }; }));
+      if (builtin) main.append(this.el("pre", draft.body), this.button(`Copy built-in ${kind}`, async () => { this.switchEditor({ ...structuredClone(draft), id: "", title: `${draft.title} copy` }); }));
       else {
         main.append(this.field("Title", draft.title, value => { draft.title = value; }, false, 100), this.field("Instructions", draft.body, value => { draft.body = value; if (draft.files?.["SKILL.md"]) draft.files["SKILL.md"] = value; }, true));
         const label = this.el("label", "Enabled"), enabled = this.el("input"); enabled.type = "checkbox"; enabled.checked = draft.enabled; enabled.disabled = this.busy; enabled.onchange = () => { draft.enabled = enabled.checked; }; label.prepend(enabled); main.append(label);
-        if (kind === "flow") main.append(this.choice("Flow category", draft.category ?? "build", [["quick", "Quick change"], ["build", "Build"]], value => { draft.category = value as "quick" | "build"; }),
-          this.field("Genre focuses (one genre | instruction per line)", Object.entries(draft.focuses ?? {}).map(([name, body]) => `${name} | ${body}`).join("\n"), value => {
-            draft.focuses = Object.fromEntries(value.split("\n").filter(line => line.trim()).map(line => { const at = line.indexOf("|"); return at < 0 ? [line.trim(), ""] : [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
-          }, true));
+        if (kind === "flow") {
+          main.append(this.choice("Flow category", draft.category ?? "build", [["quick", "Quick change"], ["build", "Build"]], value => { draft.category = value as "quick" | "build"; }));
+          for (const focus of this.focuses) main.append(this.field("Focus name", focus.name, value => { focus.name = value; }, true, 60),
+            this.field("Focus instructions", focus.body, value => { focus.body = value; }, true, 2000),
+            this.button("Remove focus", async () => { this.focuses = this.focuses.filter(row => row !== focus); }));
+          main.append(this.button("Add focus", async () => { this.focuses.push({ name: "", body: "" }); }, this.focuses.length >= 20));
+        }
         if (kind === "skill") {
           main.append(this.field("When to use", draft.description ?? "", value => { draft.description = value; }, false, 1000), this.field("Engines (comma separated; empty means all)", (draft.engines ?? []).join(", "), value => { draft.engines = value.split(",").map(word => word.trim()).filter(Boolean); }, false, 500));
           for (const [path, body] of Object.entries(draft.files ?? {}).filter(([path]) => path !== "SKILL.md")) main.append(this.field(`Reference: ${path}`, body, value => { draft.files![path] = value; }, true));
@@ -141,11 +176,25 @@ export class BuildView {
           main.append(this.field("Failed check id to match", draft.check ?? "", value => { draft.check = value; }, false, 100), this.field("Matching words (comma separated)", (draft.tags ?? []).join(", "), value => { draft.tags = value.split(",").map(word => word.trim()).filter(Boolean); }, false, 1000), this.field("Only this project (optional)", draft.project ?? "", value => { draft.project = value; }, false, 2000));
           const retired = this.el("input"), retireLabel = this.el("label", "Retired (excluded from retrieval)"); retired.type = "checkbox"; retired.checked = draft.retired === true; retired.disabled = this.busy; retired.onchange = () => { draft.retired = retired.checked; }; retireLabel.prepend(retired); main.append(retireLabel);
         }
-        main.append(this.button("Save item", async () => { this.library = await this.call("save", { revision: this.library!.revision, entry: { ...draft, ...(draft.id ? {} : { id: undefined }) } }); this.editing = undefined; }),
-          this.button("Delete item", async () => { if (!window.confirm("Delete this saved item? Existing prepared snapshots keep their copies.")) return; this.library = await this.call("remove", { revision: this.library!.revision, id: draft.id }); this.editing = undefined; }, !draft.id));
+        main.append(this.button("Save item", async () => {
+          const focuses: Record<string, string> = Object.create(null) as Record<string, string>;
+          for (const focus of this.focuses) { const name = focus.name.trim(); if (!name || Object.hasOwn(focuses, name)) throw new Error("Each genre focus needs a distinct name."); focuses[name] = focus.body; }
+          this.library = await this.call("save", { revision: this.library!.revision, entry: { ...draft, ...(kind === "flow" ? { focuses } : {}), ...(draft.id ? {} : { id: undefined }) } }); this.setEditor();
+        }),
+          this.button(this.confirming === `item:${draft.id}` ? "Confirm item deletion" : "Delete item", async () => {
+            if (this.confirming !== `item:${draft.id}`) { this.confirming = `item:${draft.id}`; return; }
+            this.library = await this.call("remove", { revision: this.library!.revision, id: draft.id }); this.setEditor();
+          }, !draft.id),
+          this.button("Discard current edits", async () => { this.setEditor(this.library!.entries.find(row => row.id === draft.id)); }));
+        if (this.confirming === `item:${draft.id}`) main.append(this.el("p", "Existing prepared snapshots keep their copies."), this.button("Keep item", async () => { this.confirming = undefined; }));
       }
     }
-    if (this.recovery?.kind === kind) main.append(this.button("Restore my unsaved edits for review", async () => { this.editing = structuredClone(this.recovery); this.recovery = undefined; }));
+    if (this.recovery?.entry.kind === kind) main.append(this.button("Restore my unsaved edits for review", async () => {
+      if (this.editorChanged() && JSON.stringify(this.editorDraft()) !== JSON.stringify(this.recovery)) throw new Error("Save or discard the current edits before restoring retained edits.");
+      const recovery = this.recovery!, entry = structuredClone(recovery.entry);
+      if (entry.id && !this.library!.entries.some(row => row.id === entry.id)) entry.id = "";
+      this.setEditor(entry); this.focuses = structuredClone(recovery.focuses); this.recovery = undefined;
+    }), this.button("Discard retained edits", async () => { this.recovery = undefined; }));
     if (kind === "skill") {
       main.append(this.el("h3", "Packaged skills · future chats"), this.el("p", "Individual switches require a current daemon and machine-owner permission. Plugin enablement and dependency checks still apply. Existing chats keep their copies."));
       if (!this.packaged.length) main.append(this.el("p", "No packaged skills were advertised. Older daemons need an update to expose individual skill controls."));

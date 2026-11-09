@@ -16,7 +16,7 @@ export class IdeasView {
   private generation = 0;
   private urls: string[] = [];
   private draft?: Draft;
-  private recovery?: { id: string; draft: Draft };
+  private recoveries = new Map<string, Draft>();
   private chatText = "";
   private chatDrafts = new Map<string, string>();
   private deleting = false;
@@ -88,20 +88,21 @@ export class IdeasView {
       main.append(title, engine);
       if (this.error) main.append(this.button("Reload saved idea", async () => {
         const recovered = await this.call<Idea>("load", { id: idea.id });
-        this.recovery = { id: idea.id, draft: structuredClone(draft) }; this.setIdea(recovered);
+        if (!this.recoveries.has(idea.id)) this.recoveries.set(idea.id, structuredClone(draft));
+        this.setIdea(recovered);
       }));
-      if (this.recovery?.id === idea.id && !locked) main.append(this.element("p", "Your previous brief edits are kept in this tab. Restore them to review before saving."),
+      if (this.recoveries.has(idea.id) && !locked) main.append(this.element("p", "Your previous brief edits are kept in this tab. Restore them to review before saving."),
         this.button("Restore my unsaved edits", async () => {
-          const saved = this.draft!, recovery = this.recovery!.draft;
+          const saved = this.draft!, recovery = this.recoveries.get(idea.id)!;
           this.draft = { ...structuredClone(recovery), references: saved.references.map(ref => {
             const previous = recovery.references.find(row => row.id === ref.id);
             return previous ? { ...ref, caption: previous.caption, inUse: previous.inUse } : ref;
-          }) }; this.recovery = undefined;
+          }) }; this.recoveries.delete(idea.id);
         }));
       if (this.deleting) main.append(this.element("p", "Delete this saved idea and its reference copies? Created game folders are kept."),
         this.button("Keep idea", async () => { this.deleting = false; }),
         this.button("Delete saved idea", async () => {
-          await this.call("delete", this.current()); this.chatDrafts.delete(idea.id);
+          await this.call("delete", this.current()); this.chatDrafts.delete(idea.id); this.recoveries.delete(idea.id);
           this.idea = undefined; this.draft = undefined; this.chatText = ""; this.deleting = false; this.summaries = await this.call("list");
         }));
       else main.append(this.button("Delete idea…", async () => { this.deleting = true; }, !!idea.pending || idea.handover?.status === "writing"));
@@ -123,6 +124,16 @@ export class IdeasView {
         try { this.setIdea(await this.call("assist", { ...this.current(), mode: "chat", text: this.chatText })); this.chatText = ""; this.chatDrafts.delete(idea.id); }
         catch (error) { this.setIdea(await this.call("load", { id: idea.id })); throw error; }
       }, locked));
+      const retryMessage = idea.messages.at(-1);
+      if (idea.retryMessageId && retryMessage?.id === idea.retryMessageId && retryMessage.role === "user") {
+        conversation.append(this.button("Retry idea reply", async () => {
+          await this.save();
+          try {
+            this.setIdea(await this.call("assist", { ...this.current(), mode: "chat", retry: true }));
+            if (this.chatText === retryMessage.text) { this.chatText = ""; this.chatDrafts.delete(idea.id); }
+          } catch (error) { this.setIdea(await this.call("load", { id: idea.id })); throw error; }
+        }, locked || !!idea.pending));
+      }
       board.append(this.element("h2", "Design brief"));
       for (const key of Object.keys(FIELD_LABELS) as (keyof Brief)[]) {
         const label = this.element("label", FIELD_LABELS[key]), input = this.element("textarea"); input.rows = 3; input.maxLength = 1200;
@@ -172,6 +183,7 @@ export class IdeasView {
       }, locked));
       if (idea.error) { const error = this.element("p", idea.error, "error"); error.setAttribute("role", "alert"); board.append(error); }
       if (idea.handover) board.append(this.element("p", `${idea.handover.status === "ready" ? "Project created" : "Project creation may be incomplete"}: ${idea.handover.path}`));
+      for (const previous of idea.handoverHistory ?? []) board.append(this.element("p", `Earlier project creation may be incomplete: ${previous.path}`));
       board.append(this.element("p", "Make it a game creates a new folder under a parent you choose, with this engine, brief and selected reference images. It prepares the first chat; work starts only after you choose a provider/model and press Send.", "hint"),
         this.button(idea.handover?.status === "ready" ? "Open prepared game chat" : "Make it a game", async () => {
           await this.save();
