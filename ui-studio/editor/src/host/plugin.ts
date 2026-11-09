@@ -31,6 +31,8 @@ export interface Config {
 }
 
 interface HostContext {
+  /** Optional native host lease, released after asynchronous capture cleanup settles. */
+  activity?: { begin(): () => void }
   connection: {
     rpc: {
       handle(
@@ -260,6 +262,7 @@ export function apply(ctx: HostContext, config: Config = {}): void | (() => Prom
         if ([...captures.values()].some(job => job.projectRoot === project.root && (job.status.state === 'running' || job.status.state === 'cancelling'))) throw new PluginError('CAPTURE_BUSY', 'This project already has a capture in progress. Wait for it to finish or cancel it.')
         const captureId = randomUUID()
         const job: CaptureJob = { projectRoot: project.root, controller: new AbortController(), status: { state: 'running', phase: 'Preparing capture' }, task: Promise.resolve() }
+        const finishActivity = ctx.activity?.begin()
         captures.set(captureId, job)
         job.task = (async () => {
           let captured: Awaited<ReturnType<typeof captureRuntime>> | undefined
@@ -275,6 +278,7 @@ export function apply(ctx: HostContext, config: Config = {}): void | (() => Prom
             if (captured) await rm(path.join(project.root, path.dirname(captured.scenePath)), { recursive: true, force: true }).catch(() => undefined)
             job.status = job.controller.signal.aborted ? { state: 'cancelled' } : { state: 'failed', message: asPluginError(error).message }
           } finally {
+            finishActivity?.()
             if (!disposed) job.expiry = setTimeout(() => captures.delete(captureId), 5 * 60_000).unref()
           }
         })()

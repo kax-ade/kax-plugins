@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-help",
   "name": "Gear Zero Assistant",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -24,7 +24,7 @@
     {
       "kind": "editor",
       "id": "cadre.gear-zero-help.delivery",
-      "title": "Gear Zero Assistant \u00b7 Delivery",
+      "title": "Gear Zero Assistant · Delivery",
       "entry": "frame/gear-zero-help.delivery.html",
       "scope": {
         "min": "project",
@@ -54,12 +54,8 @@
           "label": "Staging"
         },
         {
-          "value": "https://gearzero.ai",
-          "label": "Production"
-        },
-        {
           "value": "https://zero.alayalab.ai",
-          "label": "Legacy production"
+          "label": "Production"
         },
         {
           "value": "http://127.0.0.1:8082",
