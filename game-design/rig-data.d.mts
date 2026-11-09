@@ -1,0 +1,12 @@
+export type Part = {file:string;over?:string;name?:string;region?:[number,number,number,number];scale?:number;pivot?:[number,number];tint?:string};
+export type Piece = {id:string;part:string;parent?:string|null;at?:[number,number];scale?:number;tint?:string;hidden?:boolean};
+export type Move = {length:number;loop?:boolean;values?:string;dials?:Record<string,{what:string;pieces?:string[]}>;keys:Record<string,{turn?:[number,number][];move?:[number,[number,number]][];stretch?:[number,[number,number]][];show?:[number,boolean][];part?:[number,string][]}>};
+export type Rig = {parts:Record<string,Part>;pose:Piece[];moves?:Record<string,Move>};
+export type State = {turn:number;move:number[];stretch:number[];show:boolean|null;part:string|null};
+export function parseRig(raw:unknown):Rig;
+export function rigAssetPath(file:unknown):string;
+export function rigRate(move:Move,values?:Record<string,number>):number;
+export function rigFrameSeconds(move:Move,frame:number):number;
+export function assertRigDials(move:Move,values?:Record<string,number>):void;
+export function rigEnvelope(rig:Rig,dimensions:Record<string,number[]>,move?:Move,values?:Record<string,number>):number[];
+export function rigMoment(move:Move,seconds:number,values?:Record<string,number>):Map<string,State>;
