@@ -135,6 +135,12 @@ test('polling stopped status invalidates a concurrent observation',async t=>{
   assert.equal(get('pre').textContent,'No game observation yet.');
   assert.equal(get('[data-action=play]').disabled,false);
 });
+test('pending evidence refresh cannot block status polling or queue another refresh',async t=>{
+  const s=setup(t),pending=deferred();await s.view.start();await s.view.perform('play');let refreshes=0,finished=false;
+  s.view.evidence.refresh=()=>{refreshes++;return pending.promise};
+  const poll=s.view.poll().then(()=>{finished=true});await new Promise(done=>setImmediate(done));
+  assert.equal(finished,true);await s.view.poll();assert.equal(refreshes,1);pending.resolve();await poll;
+});
 test('a hidden stop remains pending after returning to the document',async t=>{
   const pending=deferred();const {view,dom,get,calls}=setup(t,{'run.stop':()=>pending.promise});
   await view.start();await view.perform('play');
