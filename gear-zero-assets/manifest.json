@@ -1,7 +1,7 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -87,17 +87,46 @@
         {
           "name": "generation_job",
           "method": "generation.job",
-          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again.",
+          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again. For a message-funded job, preserve the original messageId from its submission state, even after a newer input.",
           "access": "write",
           "inputSchema": {
             "type": "object",
             "properties": {
               "requestId": {
                 "type": "string"
+              },
+              "messageId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "requestId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "propose_message_coins",
+          "method": "generation.propose",
+          "description": "Propose a finite allowance by quoting an exact substring of the accepted native human message this chat is answering. Defaults to 50 coins, maximum 200. This NEVER authorizes spending: the owner must review the exact words and financial scope in the chat Message coins control. Build workers cannot use message allowances.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "coins": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            },
+            "required": [
+              "words"
             ],
             "additionalProperties": false
           }

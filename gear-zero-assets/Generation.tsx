@@ -2,7 +2,7 @@ import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 type Receipt = {requestId:string;cost:number;phase:string;status:string;jobId?:string;assetId?:string};
 type Build = {id:string;title:string;phase:string;admitting:boolean};
-type State = {build?:{id:string;title:string;project:string}|null;accountId:string;sessionId:string;server:string;authorizationCurrent:boolean;allowance:{active:boolean;limit:number;spent:number;held:number;remaining:number;requests:Receipt[]}};
+type State = {messageId?:string|null;build?:{id:string;title:string;project:string}|null;accountId:string;sessionId:string;server:string;authorizationCurrent:boolean;allowance:{active:boolean;limit:number;spent:number;held:number;remaining:number;requests:Receipt[]}};
 type Quote = {cost:number;operation:string;coins:number};
 type Request = <T>(method:string,params?:Record<string,unknown>)=>Promise<T>;
 export function Generation({request,onChange,hasSession=true}:{request:Request;onChange:()=>void;hasSession?:boolean}) {
@@ -52,7 +52,7 @@ function GenerationPurse({request,onChange,onBusy}:{request:Request;onChange:()=
   const permitted=!!a?.active&&state?.authorizationCurrent===true;
   const build=state?.build;
   return <details className="coins-panel generation-panel"><summary>{build?"Build":"Chat"} generation allowance · {a ? `${a.remaining} coins remaining` : "0 coins by default"}</summary>
-    <p>A finite total for this {build?"native build":"chat"} and account. Spending and pending reservations survive restarts, lower limits, and regrants. Agent tool approvals still apply.</p>
+    <p>{state?.messageId?"This allowance belongs to the accepted native message. A new input pauses it. Review spoken grants in the chat’s Message coins control. ":""}A finite total for this {build?"native build":"chat"} and account. Spending and pending reservations survive restarts, lower limits, and regrants. Agent tool approvals still apply.</p>
     {state ? <p>Last read · {build?"Build":"Chat"}: <code>{build?build.title:state.sessionId}</code>{build?<><br/>Build ID: <code>{build.id}</code> · Project: <code>{build.project}</code></>:null} · Account: <code>{state.accountId}</code><br/>Limit {a!.limit} · Spent {a!.spent} · Held {a!.held} · Remaining {a!.remaining}{!permitted ? " · Grant required" : ""}</p> : null}
     <label>Total {build?"build":"chat"} allowance (0–200 coins)<input aria-label={build?"Total build allowance":"Total chat allowance"} type="number" min={0} max={200} step={1} value={limit} disabled={busy} onChange={e=>setLimit(e.target.value)}/></label>
     <div className="filters"><button disabled={busy||!state||!/^\d+$/.test(limit)||Number(limit)>200} onClick={()=>void action(()=>request("generation.grant",{limit:Number(limit)}))}>Review allowance</button>
@@ -64,6 +64,6 @@ function GenerationPurse({request,onChange,onBusy}:{request:Request;onChange:()=
     <button className="primary" disabled={busy||!permitted||!quote||a!.remaining<quote.cost||!prompt.trim()} onClick={()=>{const id=crypto.randomUUID().replaceAll("-","");void action(()=>request("generation.submit",{requestId:id,prompt,expectedCoinCost:quote!.cost}));}}>{busy ? "Working…" : quote ? `Generate image · ${quote.cost} coins` : "Generation price unavailable"}</button>
     <small>One text-only image. Prices are checked again before submission. Each click starts different work. Read an existing request below to check progress.</small>
     {error ? <p role="alert">{error}</p> : null}
-    {a?.requests.length ? <ol aria-label={build?"Build generation requests":"Chat generation requests"}>{[...a.requests].reverse().map(r=><li key={r.requestId}><code>{r.requestId}</code> · {r.cost} coins · {r.status} ({r.phase}) {r.assetId?<code>{r.assetId}</code>:null}<button disabled={busy} onClick={()=>void action(()=>request("generation.job",{requestId:r.requestId}))}>Read request</button></li>)}</ol> : null}
+    {a?.requests.length ? <ol aria-label={build?"Build generation requests":"Chat generation requests"}>{[...a.requests].reverse().map(r=><li key={r.requestId}><code>{r.requestId}</code> · {r.cost} coins · {r.status} ({r.phase}) {r.assetId?<code>{r.assetId}</code>:null}<button disabled={busy} onClick={()=>void action(()=>request("generation.job",{requestId:r.requestId,...(state?.messageId?{messageId:state.messageId}:{})}))}>Read request</button></li>)}</ol> : null}
   </details>;
 }
