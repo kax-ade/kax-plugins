@@ -1,10 +1,13 @@
 import { AREAS, MAX_REPORT_BYTES, boardOf, roundTotal, type BoardObservation, type BoardReport, type BoardMedia, type BoardRound, type Score } from "./board.js";
 import type { Library } from "./model.js";
+import { type NativeObservation } from "./native-board.js";
+import { renderNativeBuild } from "./native-board-view.js";
 type Host = { action(operation: () => Promise<void>): void; call<T>(method: string, params?: unknown): Promise<T>; updated(library: Library): void };
-type Screen = "Board" | "Steps" | "Workers" | "Versions" | "Evidence" | "Optimization";
+type Screen = "Board" | "Steps" | "Workers" | "Versions" | "Evidence" | "Optimization" | "Morning";
 /** Read-only projections and explicit imports/follow-up drafts; no worker/process/model controls. */
 export class BoardPanel {
   private snapshotId = ""; private sessionId = ""; private observation?: BoardObservation; private observedSnapshot = "";
+  private native?: NativeObservation; private nativeError = ""; private nativeRunId = ""; private refreshToken = 0;
   private screen: Screen = "Board"; private roundId = ""; private before = ""; private after = ""; private busy = false;
   constructor(private readonly host: Host) {}
   private el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -18,41 +21,58 @@ export class BoardPanel {
     for (const [value, title] of choices) { const option = this.el("option", title); option.value = value; select.append(option); }
     select.value = selected; select.onchange = () => this.host.action(() => change(select.value)); wrapper.append(select); return wrapper;
   }
+  dispose(): void { this.refreshToken++; this.observation = undefined; this.native = undefined; }
   async reload(library: Library): Promise<void> {
-    if (!library.runs.some(each => each.id === this.snapshotId)) this.snapshotId = library.runs.at(-1)?.id ?? "";
-    if (!this.snapshotId) { this.observation = undefined; return; }
-    this.observation = undefined;
-    this.observation = await this.host.call("observe", { id: this.snapshotId, ...(this.sessionId ? { sessionId: this.sessionId } : {}) });
-    this.sessionId = this.observation!.selectedSessionId ?? ""; this.observedSnapshot = this.snapshotId;
+    if (!library.runs.some(each => each.id === this.snapshotId)) { this.snapshotId = library.runs.at(-1)?.id ?? ""; this.sessionId = ""; this.nativeRunId = ""; }
+    const token = ++this.refreshToken, snapshotId = this.snapshotId, sessionId = this.sessionId, nativeRunId = this.nativeRunId;
+    this.observation = undefined; this.native = undefined; this.nativeError = "";
+    if (!snapshotId) return;
+    const [project, native] = await Promise.allSettled([
+      this.host.call<BoardObservation>("observe", { id: snapshotId, ...(sessionId ? { sessionId } : {}) }),
+      this.host.call<NativeObservation>("native.observe", { id: snapshotId, ...(nativeRunId ? { runId: nativeRunId } : {}) }),
+    ]);
+    if (token !== this.refreshToken || snapshotId !== this.snapshotId) return;
+    this.observedSnapshot = snapshotId;
+    if (native.status === "fulfilled" && native.value.complete === true && Array.isArray(native.value.runs)) { this.native = native.value; this.nativeError = native.value.error ?? ""; }
+    else this.nativeError = native.status === "rejected" ? String(native.reason instanceof Error ? native.reason.message : native.reason).slice(0, 1000) : "This host has no native execution reader.";
+    if (project.status === "rejected") throw project.reason;
+    this.observation = project.value; this.sessionId = project.value.selectedSessionId ?? "";
   }
   render(main: HTMLElement, library: Library, busy: boolean): void {
     this.busy = busy;
-    if (!library.runs.some(each => each.id === this.snapshotId)) { this.snapshotId = library.runs.at(-1)?.id ?? ""; this.observation = undefined; }
+    if (!library.runs.some(each => each.id === this.snapshotId)) { this.snapshotId = library.runs.at(-1)?.id ?? ""; this.sessionId = ""; this.nativeRunId = ""; this.dispose(); }
     const snapshot = library.runs.find(each => each.id === this.snapshotId), report = library.boards?.find(each => each.snapshotId === this.snapshotId);
     const observation = this.observedSnapshot === this.snapshotId ? this.observation : undefined;
     main.classList.add("build-board-main"); main.append(this.el("h2", "Builds"), this.el("p", "Project sessions and commits come from this connection. Prepared instructions do not start a coordinated build."));
     if (!snapshot) { main.append(this.el("p", "Prepare a snapshot first, then open Builds to inspect its project and keep a build report.", "empty-board")); return; }
-    main.append(this.select("Prepared work", snapshot.id, [...library.runs].reverse().map(each => [each.id, each.task.slice(0, 100)]), async value => { this.snapshotId = value; this.sessionId = ""; this.roundId = ""; this.before = ""; this.after = ""; await this.reload(library); }), this.el("p", snapshot.project, "project"),
+    main.append(this.select("Prepared work", snapshot.id, [...library.runs].reverse().map(each => [each.id, each.task.slice(0, 100)]), async value => { this.snapshotId = value; this.sessionId = ""; this.nativeRunId = ""; this.roundId = ""; this.before = ""; this.after = ""; await this.reload(library); }), this.el("p", snapshot.project, "project"),
       this.button("Refresh project observations", () => this.reload(library)));
     const earlier = library.runs.filter(each => each.project === snapshot.project && each.created < snapshot.created).sort((a, b) => b.created.localeCompare(a.created))[0];
-    if (earlier) main.append(this.button("Earlier prepared work", async () => { this.snapshotId = earlier.id; this.sessionId = ""; this.roundId = ""; await this.reload(library); }));
-    main.append(this.el("p", "Coordinated execution, trusted judge/capture provenance and native preview/version handoff are unavailable in this build. A session finishing is not proof of a delivered, healthy or landed game.", "board-limitation"));
+    if (earlier) main.append(this.button("Earlier prepared work", async () => { this.snapshotId = earlier.id; this.sessionId = ""; this.nativeRunId = ""; this.roundId = ""; await this.reload(library); }));
+    main.append(this.el("p", "Native execution facts are read separately for an explicitly selected run. Trusted judge/capture provenance and native preview/version handoff remain unavailable. A session finishing is not proof of a delivered, healthy or landed game.", "board-limitation"));
     if (observation) {
       const sessions = [["", "No session selected"], ...observation.sessions.map(each => [each.sessionId, `${each.name} · ${each.status}`])] as [string, string][];
       main.append(this.select("Observed project chat", this.sessionId, sessions, async value => { this.sessionId = value; await this.reload(library); }), this.el("p", `Observed ${new Date(observation.observedAt).toLocaleString()} · ${observation.history} held history. ${observation.omittedSessions} older project chat(s) omitted.`, "observation-note"));
     } else main.append(this.el("p", "Project observations have not been refreshed. No worker activity or version is inferred."));
+    if (this.nativeError) main.append(this.el("p", `Native execution unavailable: ${this.nativeError}`, "board-limitation"));
+    if (this.native) {
+      main.append(this.select("Observed native run", this.nativeRunId, [["", "No native run selected"], ...this.native.runs.map(each => [each.id, `${each.title} · ${each.phase}`] as [string, string]), ...(this.nativeRunId && !this.native.runs.some(each => each.id === this.nativeRunId) ? [[this.nativeRunId, "Selected run · absent from earlier list"] as [string, string]] : [])], async value => { this.nativeRunId = value; await this.reload(library); }),
+        this.el("p", `Complete native run list · UUID order, not chronology · observed ${this.native.observedAt}. Selecting a run does not associate it with these prepared instructions.`));
+    }
     const controls = this.el("nav", undefined, "board-tabs"); controls.setAttribute("aria-label", "Build detail views");
-    for (const screen of ["Board", "Steps", "Workers", "Versions", "Evidence", "Optimization"] as Screen[]) {
+    for (const screen of ["Board", "Steps", "Workers", "Versions", "Morning", "Evidence", "Optimization"] as Screen[]) {
       const button = this.button(screen, async () => { this.screen = screen; }); button.setAttribute("aria-current", String(screen === this.screen)); controls.append(button);
     }
     main.append(controls);
+    renderNativeBuild(main, this.native, this.screen);
+    if (this.screen === "Morning" && !this.native?.report) main.append(this.el("p", "Select and refresh an available native run to read its observed morning report."));
     if (report) this.resultCard(main, report, library);
     if (this.screen === "Workers") this.workers(main, observation);
     else if (this.screen === "Versions") this.versions(main, report, observation);
     else if (this.screen === "Evidence") this.evidence(main, report);
     else if (this.screen === "Optimization") this.optimizations(main, report);
     else if (this.screen === "Steps") this.steps(main, report, observation);
-    else this.board(main, report, library);
+    else if (this.screen !== "Morning") this.board(main, report, library);
     const details = this.el("details"), summary = this.el("summary", report ? "Replace imported report" : "Keep an external build report"); details.append(summary, this.el("p", "Import version-1 JSON tied to this prepared snapshot. Scores and result claims remain externally supplied and unverified. File bytes are checked against declared hashes; no URL or local path is fetched. This never changes the project, starts work or makes a version live."));
     const label = this.el("label", "Import external build report"), input = this.el("input"); input.type = "file"; input.accept = ".json,application/json"; input.disabled = busy;
     input.onchange = () => { const file = input.files?.[0]; if (file) this.host.action(async () => {
@@ -139,7 +159,7 @@ export class BoardPanel {
       const request = this.el("li"); request.append(this.el("strong", "You asked"), this.el("p", report.title)); graph.append(request);
       for (const step of report.steps) { const row = this.el("li"); row.append(this.el("strong", `${step.label}${step.roundIds.length > 1 ? ` ×${step.roundIds.length}` : ""}`), this.el("p", `${step.outcome} · ${step.note}`)); for (const key of step.roundIds) { const round = report.rounds.find(each => each.id === key)!; row.append(this.button(`${round.id} · ${roundTotal(round) ?? "Unjudged"}/10`, async () => { this.roundId = round.id; this.screen = "Board"; })); } graph.append(row); }
       const result = this.el("li"); result.append(this.el("strong", "Reported result"), this.el("p", report.summary)); graph.append(result); main.append(graph);
-    } else main.append(this.el("p", "No coordinated build graph exists. The run journal prerequisite currently exposes no execution reader."));
+    } else main.append(this.el("p", "No imported build graph exists. Native steps, when available, are shown separately above."));
     main.append(this.el("h3", "Observed chat turns · held live stream"));
     for (const each of observation?.rounds ?? []) { const row = this.el("article", undefined, "worker-row"); row.append(this.el("h4", each.prompt || "Turn began before the held stream"), this.el("p", `${each.toolCalls} tool call(s) · ${each.closed ? "followed by another human turn" : "latest held turn"}`)); main.append(row); }
     if (observation?.omittedRounds) main.append(this.el("p", `${observation.omittedRounds} older held turn(s) omitted.`));

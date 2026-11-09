@@ -65,13 +65,17 @@ function skillHeader(body: string): { title: string; description: string } {
 }
 export function entry(raw: unknown, id: string): Entry {
   const input = record(raw), kind = input.kind;
-  if (!["flow", "skill", "recipe", "lesson"].includes(String(kind))) throw new Error("Choose a flow, skill, recipe or lesson.");
+  if (typeof kind !== "string" || !["flow", "skill", "recipe", "lesson"].includes(kind)) throw new Error("Choose a flow, skill, recipe or lesson.");
   const result: Entry = { id, kind: kind as Kind, title: text(input.title, 100, "Title"), body: content(input.body, 32_000, "Instructions"), enabled: input.enabled !== false };
   if (kind === "flow") {
     result.category = input.category === "quick" ? "quick" : "build"; result.focuses = Object.create(null) as Record<string, string>;
     const focuses = input.focuses === undefined ? {} : record(input.focuses);
     if (Object.keys(focuses).length > 20) throw new Error("A flow holds at most 20 genre focuses.");
-    for (const [name, focus] of Object.entries(focuses)) result.focuses[text(name, 60, "Genre")] = text(focus, 2000, "Genre focus");
+    for (const [name, focus] of Object.entries(focuses)) {
+      const key = text(name, 60, "Genre");
+      if (Object.hasOwn(result.focuses, key)) throw new Error("Each genre focus needs a distinct name.");
+      result.focuses[key] = text(focus, 2000, "Genre focus");
+    }
   }
   if (kind === "skill") {
     result.description = text(input.description, 1000, "When to use", true); result.files = files(input.files); result.engines = strings(input.engines, 8);

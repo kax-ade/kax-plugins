@@ -1,15 +1,19 @@
 {
   "name": "@cadre/game-build-plugin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": {
     "./browser": "./browser.ts",
     "./model": "./model.ts",
-    "./board": "./board.ts"
+    "./execution-browser": "./execution-browser.ts",
+    "./execution-model": "./execution-model.ts",
+    "./board": "./board.ts",
+    "./native-board": "./native-board.ts",
+    "./proof-model": "./proof-model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test model.test.ts view.test.ts board.test.ts board-view.test.ts"
+    "test": "node --import tsx --test model.test.ts view.test.ts execution-view.test.ts board.test.ts board-view.test.ts native-board.test.ts proof-model.test.ts proof-view.test.ts"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*"
@@ -23,10 +27,17 @@
     "browser.ts",
     "view.ts",
     "model.ts",
-    "board.ts",
-    "board-view.ts",
     "style.css",
     "README.md",
-    "report-format.md"
+    "execution-browser.ts",
+    "execution-view.ts",
+    "execution-model.ts",
+    "board.ts",
+    "board-view.ts",
+    "report-format.md",
+    "native-board.ts",
+    "native-board-view.ts",
+    "proof-model.ts",
+    "proof-view.ts"
   ]
 }

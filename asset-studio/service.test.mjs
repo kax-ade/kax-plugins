@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ async function setup(t) {
  const workspace=await mkdtemp(join(tmpdir(),'cadre-2d-service-'));const child=spawn(process.execPath,['service.mjs'],{cwd:import.meta.dirname,stdio:['pipe','pipe','pipe']});let incoming=Buffer.alloc(0),id=0;const pending=new Map();
  child.stdout.on('data',chunk=>{incoming=Buffer.concat([incoming,chunk]);while(incoming.length>=8){const json=incoming.readUInt32BE(0),blob=incoming.readUInt32BE(4),total=8+json+blob;if(incoming.length<total)return;const head=JSON.parse(incoming.subarray(8,8+json));const bytes=incoming.subarray(8+json,total);incoming=incoming.subarray(total);pending.get(head.id)?.({head,bytes});pending.delete(head.id);}});
  t.after(async()=>{child.kill();await rm(workspace,{recursive:true,force:true});});
- const call=(op,params={},can_write=true)=>new Promise((resolve,reject)=>{const n=++id,timer=setTimeout(()=>reject(new Error('service timed out')),10000);pending.set(n,result=>{clearTimeout(timer);resolve(result)});const body=Buffer.from(JSON.stringify({id:n,op,workspace,can_write,body:{params,config:{provider:'deterministic'}}}));const header=Buffer.alloc(8);header.writeUInt32BE(body.length);child.stdin.write(Buffer.concat([header,body]));});
+ const call=(op,params={},can_write=true,config={provider:'deterministic'})=>new Promise((resolve,reject)=>{const n=++id,timer=setTimeout(()=>reject(new Error('service timed out')),10000);pending.set(n,result=>{clearTimeout(timer);resolve(result)});const body=Buffer.from(JSON.stringify({id:n,op,workspace,can_write,body:{params,config}}));const header=Buffer.alloc(8);header.writeUInt32BE(body.length);child.stdin.write(Buffer.concat([header,body]));});
  const stage=async(bytes,name)=>{const dir=join(workspace,'.cadre/asset-studio/.import-tmp');await mkdir(dir,{recursive:true});const path=join(dir,name);await writeFile(path,bytes);return path;};
  return {workspace,call,stage};
 }
@@ -51,4 +52,20 @@ test('real conversion/download/save uses a scoped token, preserves SVG source an
  assert.equal((await call('resource.save', output)).head.ok.value.saved, true);
  const result = await sharp(await readFile(join(workspace, 'animation.gif')), { animated: true }).metadata();
  assert.equal(result.pages, 2); assert.deepEqual(result.delay, [120,120]);
+});
+
+test('real IPC pins imported bytes and exposes the native provider revision', async t => {
+ const {workspace,call}=await setup(t);
+ const png=await sharp({create:{width:4,height:4,channels:4,background:'#abcdef'}}).png().toBuffer();
+ await writeFile(join(workspace,'reviewed.png'),png);
+ const project=(await call('createProject',{name:'Reviewed source'})).head.ok.value;
+ const before=(await call('getProject',{projectId:project.id},false)).head.ok.value.project;
+ const refused=await call('importPath',{projectId:project.id,path:'reviewed.png',expectedFileSha256:'0'.repeat(64)});
+ assert.equal(refused.head.err.code,'CONFLICT');
+ assert.deepEqual((await call('getProject',{projectId:project.id},false)).head.ok.value.project,before);
+ const imported=(await call('importPath',{projectId:project.id,path:'reviewed.png',expectedFileSha256:createHash('sha256').update(png).digest('hex')})).head.ok.value;
+ assert.equal(imported.operations.length,1); assert.equal(imported.operations[0].kind,'import');
+ assert.deepEqual(await readFile(join(workspace,'reviewed.png')),png);
+ const ready=(await call('readiness',{},false,{provider:'deterministic',providerRevision:'native-config-digest'})).head.ok.value;
+ assert.equal(ready.providerRevision,'native-config-digest'); assert.equal(ready.ready,true);
 });
