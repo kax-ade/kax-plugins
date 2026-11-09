@@ -38,6 +38,7 @@ export class ModelActions {
   private blenderHeight = 1;
   private blenderTurn = 0;
   private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string };
+  private blenderInspection?: { report: unknown; sourceVersion: string; version: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
@@ -49,6 +50,7 @@ export class ModelActions {
     this.info = undefined;
     if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; }
     this.notice = "";
+    this.blenderInspection = undefined;
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
     this.selected.clear();
@@ -121,6 +123,17 @@ export class ModelActions {
       } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
     }));
     if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
+    section.append(this.button("Inspect model with Blender", async ticket => {
+      if (this.blenderResult || this.blenderImportId) throw new Error("Finish the pending import, or import/discard the previous result before inspecting again.");
+      this.blenderRunning = true; this.busy = true; this.render();
+      try {
+        const result = unwrap<{ report: unknown; sourceVersion: string; version: string }>(await this.bridge.call("blender.inspect", {
+          path: info.path, expectedVersion: info.version, executable: this.blenderExecutable,
+        }));
+        if (this.active(ticket)) { this.blenderInspection = result; this.notice = "Read-only inspection complete; no Blender asset was created."; }
+      } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+    }));
+    if (this.blenderInspection) section.append(this.el("pre", JSON.stringify(this.blenderInspection.report, null, 2)));
     const operation = this.el("select"); operation.setAttribute("aria-label", "Blender mesh operation");
     for (const [id, label] of [["simplify", "Fewer triangles"], ["repair", "Repair mesh"], ["fit", "Height and facing"]]) { const option = this.el("option", label); option.value = id; operation.append(option); }
     operation.value = this.blenderOperation; operation.disabled = this.busy;
@@ -176,7 +189,7 @@ export class ModelActions {
       section.append(this.el("p", `Imported Blender asset: ${path}`), this.button("Open last imported Blender asset", ticket => this.show(path, () => this.active(ticket))));
     }
     // Preserve the open review while a job is active and whenever it has a result.
-    section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath;
+    section.open = this.busy || !!result || !!this.blenderInspection || !!this.blenderImportId || !!this.blenderImportedPath;
     this.host.append(section);
   }
   private render() {
