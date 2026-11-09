@@ -291,6 +291,14 @@ export class ModelActions {
           // The native result is consumed by import even when the later CAS bind refuses.
           // Clear its review card so a stale id cannot be submitted a second time.
           if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+          const latest = this.info;
+          if (!this.active(ticket) || !latest || latest.gameId !== result.gameId || latest.path !== result.sourcePath || latest.version !== result.sourceVersion) {
+            if (this.active(ticket)) {
+              this.notice = "The inspected model changed while importing. The asset was kept; review it before binding.";
+              this.render();
+            }
+            return;
+          }
           try {
             const bound = unwrap<{ path: string; version: string }>(await this.bridge.call("model.replace", {
               expectedGameId: result.gameId, path: current.path, expectedVersion: current.version,
