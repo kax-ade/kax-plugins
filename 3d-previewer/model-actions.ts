@@ -1,3 +1,4 @@
+import { BlenderPrograms } from "./blender-programs.js";
 type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean };
 type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
 type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
@@ -35,7 +36,8 @@ export class ModelActions {
   private mapping = "";
   private selected = new Set<number>();
   private thing = "";
-  private blenderExecutable = "/Applications/Blender.app/Contents/MacOS/Blender";
+  private readonly programs: BlenderPrograms;
+  private get blenderExecutable() { return this.programs.path; }
   private blenderVersion = "";
   private blenderRunning = false;
   private blenderImportId = "";
@@ -57,6 +59,7 @@ export class ModelActions {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
     this.host.hidden = true;
+    this.programs = new BlenderPrograms(this.bridge, () => this.syncProgramControls());
     this.renderRecovery();
   }
   private renderRecovery() {
@@ -64,17 +67,31 @@ export class ModelActions {
     const host=this.recoveryHost;host.className="model-actions";host.setAttribute("aria-label","Retained Blender editing recovery");host.replaceChildren();
     const details=this.el("details");details.open=this.recoveryBusy||this.recoveryRows.length>0||!!this.recoveryNotice;
     details.append(this.el("summary","Retained Blender editors"),this.el("small","Find private editors in this workspace even when the original game model is missing. Reopening never changes game assets."));
-    const input=this.el("input");input.value=this.blenderExecutable;input.disabled=this.recoveryBusy;input.setAttribute("aria-label","Blender executable path for recovery");input.addEventListener("input",()=>{this.blenderExecutable=input.value;});details.append(input);
-    const action=(label:string,run:()=>Promise<void>)=>{const button=this.el("button",label);button.type="button";button.disabled=this.recoveryBusy;button.addEventListener("click",()=>{
-      if(this.recoveryBusy||this.disposed)return;this.recoveryBusy=true;this.recoveryNotice="";this.renderRecovery();
+    host.append(this.programs.host);
+    const action=(label:string,run:()=>Promise<void>)=>{const button=this.el("button",label);button.type="button";button.disabled=this.recoveryBusy||this.busy;button.addEventListener("click",()=>{
+      if(this.recoveryBusy||this.busy||this.programs.busy||!this.programs.ready||this.disposed)return;this.recoveryBusy=true;this.recoveryNotice="";this.renderRecovery();
       void run().catch(error=>{if(!this.disposed)this.recoveryNotice=error instanceof Error?error.message:"Retained editor recovery failed.";}).finally(()=>{this.recoveryBusy=false;this.renderRecovery();});
     });return button;};
     details.append(action("Find retained Blender editors",async()=>{const result=unwrap<{editors:BlenderEditor[]}>(await this.bridge.call("blender.editor.history",{}));if(!this.disposed){this.recoveryRows=result.editors;this.recoveryNotice=result.editors.length?"Choose an editor to reopen. Resolve original-source conflicts before exporting.":"No retained editors in this workspace.";}}));
     for(const editor of this.recoveryRows){const card=this.el("article");card.append(this.el("p",`${editor.gameId} · ${editor.thing} · saved revision ${editor.revision}`),this.el("code",editor.sourcePath));if(editor.available)card.append(action("Reopen retained Blender editor",async()=>{unwrap(await this.bridge.call("blender.editor.reopen",{id:editor.id,expectedGameId:editor.gameId,executable:this.blenderExecutable}));if(!this.disposed)this.recoveryNotice="Retained Blender editor reopened. Game assets were kept.";}));details.append(card);}
-    if(this.recoveryNotice){const notice=this.el("p",this.recoveryNotice);notice.setAttribute("role","status");details.append(notice);}host.append(details);
+    if(this.recoveryNotice){const notice=this.el("p",this.recoveryNotice);notice.setAttribute("role","status");details.append(notice);}host.append(details);this.syncProgramControls();
+  }
+  private syncProgramControls() {
+    if (this.disposed || !this.programs) return;
+    this.programs.setBlocked(this.busy || this.recoveryBusy);
+    for (const input of this.host.querySelectorAll<HTMLInputElement>('[aria-label="Blender executable path"]')) input.value = this.blenderExecutable;
+    const blocked = this.busy || this.programs.busy || !this.programs.ready || this.recoveryBusy;
+    for (const button of [...this.host.querySelectorAll("button"), ...this.recoveryHost.querySelectorAll<HTMLButtonElement>('button:not([data-program-button])')]) {
+      if (this.programs.host.contains(button)) continue;
+      if (blocked) { if (!button.hasAttribute("data-program-blocked")) button.setAttribute("data-program-blocked", String(button.disabled)); button.disabled = true; }
+      else if (button.hasAttribute("data-program-blocked")) { button.disabled = button.getAttribute("data-program-blocked") === "true"; button.removeAttribute("data-program-blocked"); }
+    }
+    for (const input of this.host.querySelectorAll<HTMLInputElement>('[aria-label="Blender executable path"]')) input.disabled = this.busy || blocked;
   }
   async select(path: string) {
     const ticket = ++this.ticket;
+    if (!this.programs.ready) await this.programs.initialized;
+    if (this.disposed || ticket !== this.ticket) return;
     if (this.editorTimer) clearInterval(this.editorTimer);
     this.editorTimer = undefined; this.blenderEditors = []; this.editorStorage=[];
     this.path = path;
@@ -88,8 +105,8 @@ export class ModelActions {
     this.render();
     if (!this.host.hidden && !this.disposed) { await this.load(undefined, ticket); if (this.info && this.active(ticket)) { void this.refreshEditors(); this.editorTimer=setInterval(()=>{if (!this.busy) void this.refreshEditors();},2500); (this.editorTimer as unknown as {unref?:()=>void}).unref?.(); } }
   }
-  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
-  dispose() { this.disposed = true; this.deactivate(); this.host.remove(); this.recoveryHost.remove(); }
+  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
+  dispose() { this.disposed = true; this.programs.dispose(); this.deactivate(); this.host.remove(); this.recoveryHost.remove(); }
   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
   private async load(source?: string, ticket = ++this.ticket) {
     const path = this.path;
@@ -124,7 +141,7 @@ export class ModelActions {
     const button = document.createElement("button");
     button.type = "button"; button.textContent = text; button.disabled = this.busy;
     button.addEventListener("click", () => {
-      if (this.busy || this.disposed) return;
+      if (this.busy || this.programs.busy || !this.programs.ready || this.recoveryBusy || this.disposed) return;
       const ticket = ++this.ticket;
       void run(ticket).catch(error => {
         if (!this.active(ticket)) return;
@@ -209,7 +226,7 @@ export class ModelActions {
     section.append(this.el("summary", "Local Blender mesh tools"), this.el("small", "Static self-contained GLBs only. Runs Blender 4.2–5.x with your OS access. Originals stay unchanged; inspect and import a result explicitly. No isolation, installer or arbitrary scripts."));
     const executable = this.el("input"); executable.value = this.blenderExecutable; executable.disabled = this.busy;
     executable.setAttribute("aria-label", "Blender executable path");
-    executable.addEventListener("input", () => { this.blenderExecutable = executable.value; this.blenderVersion = ""; });
+    executable.addEventListener("input", () => { this.programs.setPath(executable.value); this.blenderVersion = ""; });
     section.append(executable, this.button("Check Blender", async ticket => {
       this.blenderRunning = true; this.busy = true; this.render();
       try {
@@ -339,13 +356,14 @@ export class ModelActions {
     this.host.append(section);
   }
   private render() {
+    this.programs.setBlocked(this.busy || this.recoveryBusy);
     this.host.replaceChildren();
     if (this.host.hidden) return;
     this.host.append(this.el("h3", "Model actions"));
     if (this.notice) { const notice = this.el("p", this.notice); notice.setAttribute("role", "status"); this.host.append(notice); }
     if (this.busy) this.host.append(this.el("p", "Working…"));
     const info = this.info;
-    if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); return; }
+    if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); this.syncProgramControls(); return; }
     this.host.append(this.el("p", `${info.bones.length} skin joints · ${info.clips.length} clips`), this.el("small", "Existing playback controls preview clips. Actions below create a new file and update one non-Final game thing; code references are kept."));
     const bones = this.el("details");
     bones.append(this.el("summary", "Inspect bones and clips"), this.el("pre", JSON.stringify({ target: { bones: info.bones, clips: info.clips }, ...(info.source ? { source: { path: info.source.path, bones: info.source.bones, clips: info.source.clips } } : {}) }, null, 2)));
@@ -399,5 +417,6 @@ export class ModelActions {
       this.host.append(history);
     }
     this.renderBlender(info);
+    this.syncProgramControls();
   }
 }
