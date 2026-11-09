@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -179,6 +179,38 @@
         {
           "name": "rig.request",
           "access": "read"
+        },
+        {
+          "name": "film.list",
+          "access": "read"
+        },
+        {
+          "name": "film.inspect",
+          "access": "read"
+        },
+        {
+          "name": "film.start",
+          "access": "write"
+        },
+        {
+          "name": "film.status",
+          "access": "read"
+        },
+        {
+          "name": "film.cancel",
+          "access": "write"
+        },
+        {
+          "name": "film.image",
+          "access": "read"
+        },
+        {
+          "name": "film.request",
+          "access": "write"
+        },
+        {
+          "name": "film.values",
+          "access": "write"
         }
       ],
       "tools": [
