@@ -24,7 +24,7 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 
 下载页独立展示云端游戏与下载位置，不要求配置上传项目、不扫描上传清单，完成后保留下载结果。下载位置默认使用当前选定项目目录，可选择“直接到此目录”或“在此目录新建子目录”，默认新建子目录，并显示最终目标路径。直接导出要求目录完全为空，隐藏文件、`.git` 和空子目录均算非空；目录非空时保留用户输入并提示选择空目录或新建子目录，不提供覆盖入口。需要支持 `emptyDirectoryDownload` 的新版 daemon。下载期间新增文件会阻止写回，重试与恢复仅识别本次任务自己的文件和日志，不覆盖后来出现的用户内容。已关联目录可在下载页展开“用云端版本更新当前本地项目”，确认覆盖范围后更新。拉取完整覆盖本地受管理文件，上传完整覆盖云端源码，不做三方合并。取消或重启后可重试原任务。用户 Git index、分支、remote 和历史保持不变。
 
-上传前，页面会检查根目录和嵌套目录中的 `.gitignore`，并展示源码清单和排除范围。没有 `.gitignore` 时仍可上传，内置安全规则继续排除敏感目录、凭据、依赖缓存、符号链接和超限文件。规则不必命中当前已有文件。例如，可用根目录规则持久排除本地验收产物：
+上传前，页面会检查根目录和嵌套目录中的 `.gitignore`，并展示源码清单和排除范围。没有 `.gitignore` 时仍可上传，内置安全规则继续排除敏感目录、凭据、依赖缓存、符号链接。超限源码会阻止上传，不会静默丢弃。规则不必命中当前已有文件。例如，可用根目录规则持久排除本地验收产物：
 
 ```text
 # 截图、录屏和验收记录留在本机
@@ -73,3 +73,35 @@ Production uses `https://gearzero.ai`; Legacy production remains selectable at `
 ## Arcade review
 
 The separate **Gear Zero Arcade** editor reads the current personal Sync binding. Connect/upload in Sync first, then refresh Arcade. Public publication and remix changes each require a host confirmation naming the native account, origin, game and uploaded version/effect. The local macOS owner and current cloud owner/capabilities are rechecked. Player notifications are disabled. Help delivery is excluded. Each review expires after two minutes and can be committed once; changed state requires a fresh review. Uncertain public writes are never automatically retried. OAuth is outside this package change.
+
+
+### Review cloud changes locally
+
+For an existing private project with a pinned source base, **Merge cloud changes
+(review first)** prepares base/local/cloud snapshots. Resolve text, binary,
+delete/modify or tree conflicts, then inspect the added/modified/deleted paths.
+**Apply reviewed merge** confirms the folder, account and exact versions before
+conditionally writing local files. No upload or publication occurs. Typed tuning
+values can merge independently while preserving other metadata and text layout.
+References removed remotely remain local. Agreed exclusion rules protect local
+excluded files. Over-limit required source refuses preparation rather than being
+silently omitted. Folder-case aliases across versions require a consistent rename.
+
+**Undo this merge** conditionally restores both local files and the previous
+source base. Later edits refuse undo; a successful upload retires it. Recover an
+interrupted write before starting another task. The controls stay hidden with an
+older daemon or in Help delivery. OAuth and protected workspaces are outside this
+feature.
+
+
+### 源码上传计划
+
+上传与接单交付先检查路径和实际大小：最多 20,000 个源码文件、单文件 256 MiB、总计 512 MiB。
+超限时仅可舍弃的 `references/` 参考资料能留在本机，按聊天/链接、散放参考、图板顺序，优先考虑较大文件。
+笔记（md/txt/json）、隐藏路径、关键帧、截图、必要源码和云端已有路径始终受保护。
+页面列出包含与留在本机的文件、大小及最大阻塞文件，需要明确确认后才能继续。
+必要文件仍超限时请调整项目或明确排除规则，取消后重新检查。本地文件不会删除。
+
+接受的计划随任务持久保存，路径、大小、规则或固定云端元数据变化后重新检查；复制期间内容变化会拒绝快照。
+冻结后的重试只用已冻结源码。上传完整替换云端源码，不自动保留仅在云端的文件；构建设置只在清单中传递，不新增源码文件。
+有留在本机或超限文件时仅检查元数据，不显示内容改动数量。独立云端合并仍扫描完整范围，不执行参考裁剪。
