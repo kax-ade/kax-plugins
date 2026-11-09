@@ -1,3 +1,4 @@
+import { ModelActions } from "./model-actions.js";
 import { SpotEvidenceView } from "../game-preview/evidence.js";
 import "../game-preview/evidence.css";
 /**
@@ -51,6 +52,14 @@ const STYLE = `
 .dark .pbr-evidence { background:#1e1e23; color:#f2f2f5; color-scheme:dark; }
 .pbr-evidence[open] { top:8px; bottom:auto; width:min(760px,calc(100% - 16px)); }
 .pbr-side { width:280px !important; overflow:auto; }
+.model-actions { padding:8px; border-top:1px solid #8885; font-size:12px; }
+.model-actions input:not([type=checkbox]), .model-actions textarea, .model-actions select { box-sizing:border-box; width:100%; margin:4px 0; padding:6px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; font:inherit; }
+.model-actions pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; }
+.model-actions label { display:block; }
+.model-actions button { display:block; margin:6px 0; padding:6px 8px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; cursor:pointer; font:inherit; }
+.model-actions button:disabled { opacity:.45; cursor:default; }
+.model-actions textarea { min-height:80px; font-family:monospace; }
+.model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
 .scene-assets { display:flex; flex:1; min-height:0; flex-direction:column; gap:6px; padding:8px; }
@@ -154,10 +163,11 @@ type ActiveModel = {
   totalBytes: number;
 };
 
-class Viewer {
+export class Viewer {
   private readonly evidence: SpotEvidenceView;
   private evidenceAvailable = false;
   private readonly sceneBrowser: SceneBrowser;
+  private readonly modelActions: ModelActions;
   private readonly bridge = new CadreBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly root: HTMLDivElement;
   private readonly list: HTMLUListElement;
@@ -175,6 +185,7 @@ class Viewer {
   private active?: ActiveModel;
   private readonly assets = new Map<PbrEnvironment, Uint8Array>();
   private loadCounter = 0;
+  private reloadCounter = 0;
   private disposed = false;
 
   constructor(host: HTMLElement) {
@@ -205,7 +216,8 @@ class Viewer {
     this.note = document.createElement("div");
     this.note.className = "pbr-note";
     this.note.hidden = true;
-    side.append(head, this.list, this.note);
+    this.modelActions = new ModelActions(this.bridge, (path, current) => this.reload(path, current));
+    side.append(head, this.list, this.note, this.modelActions.host);
 
     this.stage = document.createElement("main");
     this.stage.className = "pbr-stage";
@@ -218,7 +230,7 @@ class Viewer {
     const models = document.createElement("button"); models.textContent = "模型文件";
     const scenes = document.createElement("button"); scenes.textContent = "Godot 场景";
     models.addEventListener("click", () => { this.loadCounter++; this.clearStage(); this.sceneBrowser.deactivate(); this.list.hidden = false; void this.reload(); });
-    scenes.addEventListener("click", () => { this.loadCounter++; this.clearStage(); this.list.hidden = true; void this.sceneBrowser.activate(); });
+    scenes.addEventListener("click", () => { this.reloadCounter++; this.refresh.disabled = false; this.modelActions.deactivate(); this.loadCounter++; this.clearStage(); this.list.hidden = true; void this.sceneBrowser.activate(); });
     modes.append(models, scenes); side.insertBefore(modes, this.list); side.append(this.sceneBrowser.host);
     this.root.append(side, this.stage);
     const evidencePanel = document.createElement("details"); evidencePanel.className = "pbr-evidence";
@@ -244,6 +256,9 @@ class Viewer {
   }
 
   dispose(): void {
+    this.modelActions.dispose();
+    this.disposed = true;
+    this.reloadCounter++;
     this.evidence.dispose(); this.disposed = true;
     this.loadCounter += 1;
     this.stage._pbrCleanup?.();
@@ -253,11 +268,13 @@ class Viewer {
     if (globalThis.fetch === this.installedFetch) globalThis.fetch = this.nativeFetch;
   }
 
-  private async reload(): Promise<void> {
+  private async reload(preferred?: string, current: () => boolean = () => true): Promise<void> {
+    const ticket = ++this.reloadCounter;
+    const valid = () => !this.disposed && ticket === this.reloadCounter && current() && this.sceneBrowser.host.hidden;
     this.refresh.disabled = true;
     try {
       const answer = await this.bridge.call(PBR_LIST);
-      if (this.disposed || !this.sceneBrowser.host.hidden) return;
+      if (!valid()) return;
       if (isViewerRefusal(answer)) throw new Error(answer.error);
       const list = answer as ViewerList;
       this.strings = { ...DEFAULT_STRINGS, ...list.strings };
@@ -268,13 +285,13 @@ class Viewer {
       this.note.hidden = !(list.truncated || this.files.length === 0);
       this.note.textContent = this.files.length === 0 ? this.strings.empty : this.strings.truncated;
       this.root.dataset.pbrFiles = String(this.files.length);
-      const next = this.selected && this.files.find((file) => file.relative === this.selected!.relative) || this.files[0];
-      if (next) await this.select(next);
+      const next = (preferred ? this.files.find(file => file.relative === preferred) : this.selected && this.files.find((file) => file.relative === this.selected!.relative)) || this.files[0];
+      if (next) await this.select(next, true);
       else this.clearStage();
     } catch (error) {
-      if (!this.disposed) this.fail(error);
+      if (valid()) this.fail(error);
     } finally {
-      this.refresh.disabled = false;
+      if (ticket === this.reloadCounter) this.refresh.disabled = false;
     }
   }
 
@@ -300,7 +317,10 @@ class Viewer {
     }
   }
 
-  private async select(file: ViewerFile): Promise<boolean> {
+  private async select(file: ViewerFile, fromReload = false): Promise<boolean> {
+    if (!fromReload) { this.reloadCounter++; this.refresh.disabled = false; }
+    if (this.sceneBrowser.host.hidden) void this.modelActions.select(file.relative);
+    else this.modelActions.deactivate();
     this.selected = file;
     this.markSelected();
     const ticket = ++this.loadCounter;
