@@ -1,6 +1,6 @@
 export const PLUGIN_ID = "cadre.gear-zero-assets";
 export const EDITOR_ID = "cadre.gear-zero-assets.editor";
-export const METHODS = ["status", "view.open", "view.reset", "auth.start", "auth.poll", "auth.logout", "assets.list", "assets.search", "assets.detail", "assets.read", "assets.import", "wallet.read", "wallet.ledger", "assets.purchase", "generation.allowance", "generation.capabilities", "generation.operations", "generation.grant", "generation.revoke", "generation.submit", "generation.job"] as const;
+export const METHODS = ["status", "view.open", "view.reset", "auth.start", "auth.poll", "auth.logout", "assets.list", "assets.search", "assets.detail", "assets.read", "assets.import", "wallet.read", "wallet.ledger", "assets.purchase", "generation.propose", "generation.builds", "generation.allowance", "generation.capabilities", "generation.operations", "generation.grant", "generation.revoke", "generation.submit", "generation.job"] as const;
 export type Asset = {
   assetId: string; assetType: "3d_model" | "2d_image" | "audio" | "pbr_material";
   prompt: string | null; negativePrompt?: string | null; tags: string[]; gameRole: string | null;
