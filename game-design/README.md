@@ -156,6 +156,21 @@ A failed receipt write may leave a separate output for manual inspection. A disp
 write can finish after navigation; returning to the source discovers its receipt.
 Public dependencies and MIT notices are retained under third-party/.
 
+## Assembled 2D characters
+
+Game Assets → 2D rigs reads thing-linked `data/rigs/<id>.json` (also the
+`public/data` layout), displays articulated image parts and data moves, and
+previews declared values-group dials. Explicit confirmed saves change only
+selected numeric literals after checking game/things/rig/pictures/values versions;
+Final and read-only things refuse. Original rig/images and all unrelated values
+bytes remain intact. Correction context is prepared as unsent text in the bound
+chat. No provider call, arbitrary game-code evaluation, code-only move recording
+or live engine broadcast occurs in this data workflow.
+
+Rendering uses conservative full-move fit bounds, finite combined dial products
+(±16) and coordinate budgets. Per-move unsent notes survive navigation; playing
+or tuning clears stale marks. Up to 24 unsaved dial changes can accumulate.
+
 ## Toolbox (supported G23 slice)
 
 Open **Toolbox** from the project/chat picker or Game Assets. It discovers the bound machine's installed studio surfaces, saves validated reference/thing request drafts and linked retries, and hands reviewed text to the original chat without sending. Execution reuses the installed native/API/Gear Zero services and their current readiness, models, quotes and retained jobs; mandatory host confirmation and finite native coin allowances apply; Final things cannot be targeted by generation drafts. Read-only tools `read_toolbox` and `read_toolbox_request` expose saved metadata/full drafts to agents.

@@ -57,3 +57,15 @@ test('actual FBX intake IPC never accepts a payload write bit and exposes verifi
  const imported=(await call({op:'model.fbx.import',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,imported.path)),output);
  const retained=(await call({op:'model.fbx.history',workspace:root,can_write:false,body:{params:{path:snapshot.path}}})).ok.value;assert.equal(retained.imports[0].path,imported.path);assert.deepEqual(readFileSync(join(root,snapshot.path)),source);
 });
+
+
+// Procedural CC0 fixture; this exercises the real child IPC authority and source files.
+test('assembled rig IPC previews exact picture bytes, refuses forged write bit, saves a checked dial and rejects stale context',async t=>{
+ const {writeRobot}=await import('./rig-test-fixture.mjs');const root=fixture(t);writeRobot(root);const call=child(t);
+ const read=await call({op:'rig.read',workspace:root,can_write:false,body:{params:{thing:'robot',expectedGameId:'robot-game'}}});assert.equal(read.ok.value.rigId,'robot');
+ const p={thing:'robot',expectedGameId:'robot-game',expectedSnapshot:read.ok.value.token,changes:{'robot_wave.swing':1.5}},image=read.ok.value.resources[0];
+ const chunk=await call({op:'rig.image',workspace:root,can_write:false,body:{params:{...p,path:image.path,offset:0}}});assert.deepEqual(Buffer.from(chunk.ok.value.base64,'base64'),readFileSync(join(root,image.path)));
+ const denied=await call({op:'rig.save',workspace:root,can_write:false,body:{params:{...p,can_write:true}}});assert.match(denied.err.message,/read-only/);
+ const saved=await call({op:'rig.save',workspace:root,can_write:true,body:{params:p}});assert.equal(saved.ok.value.slots['robot_wave.swing'].value,1.5);assert.equal(JSON.parse(readFileSync(join(root,'data/values.json'))).robot_wave.values.swing.value,1.5);
+ assert.match((await call({op:'rig.request',workspace:root,body:{params:{...p,start:'robot-wave',frame:15,note:'Fix the arm'}}})).err.message,/changed/);
+});
