@@ -185,6 +185,14 @@
         {
           "name": "toolbox.choices",
           "access": "read"
+        },
+        {
+          "name": "boards.read",
+          "access": "read"
+        },
+        {
+          "name": "boards.save",
+          "access": "write"
         }
       ],
       "tools": [

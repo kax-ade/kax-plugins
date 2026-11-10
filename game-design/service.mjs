@@ -1,10 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { serve } from './cadre-ipc.mjs';
-import { DesignStore } from './store.mjs';
+import { RuntimeBoardStore as DesignStore } from './runtime-board-store.mjs';
 import { ModelActionsStore } from './model-actions.mjs';
 import { ToolboxStore } from './toolbox.mjs';
 import { CatalogueStore } from './catalogue.mjs';
-const METHODS={'design.read':'read','image.read':'imageRead','notes.save':'notes','metadata.save':'metadata','values.save':'values','image.attach':'image','references.edit':'references','lock.recover':'recoverLock'};
+const METHODS={'boards.read':'boardsRead','boards.save':'boardsSave','design.read':'read','image.read':'imageRead','notes.save':'notes','metadata.save':'metadata','values.save':'values','image.attach':'image','references.edit':'references','lock.recover':'recoverLock'};
 const CATALOGUE={'catalogue.read':'catalogue','catalogue.page':'page','catalogue.edit':'edit','catalogue.baseline':'baseline','catalogue.request':'request','catalogue.preview':'preview','catalogue.import.begin':'importBegin','catalogue.import.chunk':'importChunk','catalogue.import.finish':'importFinish','catalogue.import.discard':'importDiscard','catalogue.trash':'trash','catalogue.restore':'restore'};
 const TOOLBOX={'toolbox.shelf':'shelf','toolbox.read':'read','toolbox.choices':'choices','toolbox.inspect':'inspect','toolbox.draft':'draft','toolbox.saveRequest':'saveRequest','toolbox.request':'request','toolbox.record':'record','toolbox.import':'import'};
 const MODEL_ACTIONS={'model.read':'readModel','model.apply':'applyModel','model.rollback':'rollbackModel'};
