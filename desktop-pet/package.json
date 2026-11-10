@@ -1,10 +1,6 @@
 {
   "name": "@cadre/desktop-pet-plugin",
-<<<<<<< HEAD
   "version": "0.1.4",
-=======
-  "version": "0.1.1",
->>>>>>> b767cc99 (feat(desktop): mirror user activity in pet)
   "private": true,
   "type": "module",
   "exports": {
