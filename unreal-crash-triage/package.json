@@ -1,6 +1,6 @@
 {
   "name": "@cadre/unreal-crash-triage-plugin",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Unreal crash reports reduced to symbolized project frames, grouped by signature.",

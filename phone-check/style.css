@@ -1,0 +1,227 @@
+:root {
+  font-family: var(--cadre-font-family, system-ui, sans-serif);
+  color: var(--cadre-color-fg, #e7e9ed);
+  background: var(--cadre-color-bg, #15191f);
+  font-size: 14px;
+  color-scheme: dark light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.phone-check {
+  max-width: 1080px;
+  margin: auto;
+  padding: 28px;
+}
+header,
+.report-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+h1 {
+  font-size: 26px;
+  margin: 0;
+}
+h2 {
+  font-size: 19px;
+  margin: 0 0 6px;
+}
+h3 {
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+p {
+  line-height: 1.55;
+  color: var(--cadre-color-muted, #a5afbd);
+  margin: 7px 0;
+}
+.mark {
+  font-size: 36px;
+  color: #93c5fd;
+}
+.badge {
+  margin-left: auto;
+  white-space: nowrap;
+  border: 1px solid #64748b60;
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 6px 10px;
+  color: var(--cadre-color-muted, #a5afbd);
+}
+.limits {
+  background: #6090b916;
+  border: 1px solid #679bd548;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 24px 0;
+}
+.limits strong {
+  color: var(--cadre-color-fg, #e7e9ed);
+}
+.limits p {
+  max-width: 850px;
+}
+.source {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  gap: 14px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--cadre-color-muted, #a5afbd);
+}
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--cadre-color-fg, #e7e9ed);
+  background: var(--cadre-color-bg, #15191f);
+  border: 1px solid #64748b70;
+  border-radius: 7px;
+  padding: 10px;
+  min-width: 0;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+button {
+  font: inherit;
+  padding: 9px 13px;
+  background: transparent;
+  border: 1px solid #64748b70;
+  border-radius: 7px;
+  color: inherit;
+  cursor: pointer;
+}
+button.primary {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
+}
+.status {
+  min-height: 22px;
+}
+.error {
+  color: #fca5a5;
+  border-left: 3px solid #ef4444;
+  padding: 10px;
+}
+.empty {
+  padding: 48px 20px;
+  text-align: center;
+  border: 1px dashed #64748b60;
+  border-radius: 12px;
+  margin: 24px 0;
+}
+.report {
+  margin-top: 26px;
+  border-top: 1px solid #64748b60;
+  padding-top: 24px;
+}
+.stamp {
+  font-size: 12px;
+}
+.revision {
+  font-family: monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  margin: 14px 0 20px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.metrics section {
+  border: 1px solid #64748b50;
+  border-radius: 10px;
+  padding: 16px;
+}
+.metrics strong {
+  font-size: 24px;
+  font-weight: 600;
+}
+.metrics p {
+  font-size: 11px;
+}
+.report pre {
+  font: 12px/1.6 monospace;
+  background: #64748b12;
+  border-radius: 8px;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+summary {
+  cursor: pointer;
+  margin-top: 20px;
+}
+li {
+  color: var(--cadre-color-muted, #a5afbd);
+  line-height: 1.6;
+  margin: 7px 0;
+}
+.fix-label {
+  margin: 16px 0;
+}
+textarea {
+  width: 100%;
+  font: 12px/1.5 monospace;
+}
+footer {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--cadre-color-muted, #a5afbd);
+  margin-top: 30px;
+  border-top: 1px solid #64748b40;
+  padding-top: 18px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 650px) {
+  .phone-check {
+    padding: 18px;
+  }
+  .source,
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+  header .badge {
+    display: none;
+  }
+  .report-title {
+    align-items: flex-start;
+  }
+  .report-title .badge {
+    font-size: 10px;
+  }
+  .metrics strong {
+    font-size: 22px;
+  }
+}
+
+.phone-check .postbuild-toggle{display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:16px}.phone-check .postbuild-toggle input{width:auto;flex:0 0 auto}.phone-check .live-frame{margin:20px 0}.phone-check .live-frame img{display:block;max-width:100%;border-radius:12px}.phone-check figcaption{color:var(--text-secondary,#aaa);font-size:12px;margin-top:8px}

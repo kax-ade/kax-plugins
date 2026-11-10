@@ -1,7 +1,7 @@
 {
   "id": "cadre.git-panel",
   "name": "Git",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "engines": {
     "cadre": ">=0.2.0"
   },

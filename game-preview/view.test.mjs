@@ -262,3 +262,116 @@ test('ambiguous command failure is never retried and requires reading controls a
   const {get,calls}=await controls(t,{'game.control':()=>{throw Error('Native command timed out')}});
   get('[data-live=pause]').click();await settle();assert.match(get('.live-status').textContent,/completion is unknown/);assert.equal(get('[data-live=pause]'),null);assert.equal(calls.filter(c=>c.method==='game.control').length,1);
 });
+const sourceDescriptor=()=>({...liveDescriptor(),sourceValues:{path:'data/values.json',version:'a'.repeat(64)}});
+const sourcePreview=()=>({status:'prepared',path:'data/values.json',version:'a'.repeat(64),token:'12345678-1234-1234-1234-123456789abc',changes:[{id:'motion.grid',before:true,after:false}]});
+test('source persistence requires explicit preview and save and never reloads the captured game',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>ok({status:'saved',path:'data/values.json',stale:true,durable:true})});
+  assert.equal(calls.some(c=>c.method.startsWith('game.source.')),false);assert.equal(get('[data-live=source-save]'),null);
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/motion.grid: true → false/);
+  assert.equal(calls.some(c=>c.method==='game.source.save'),false);
+  get('[data-live=source-save]').click();await settle();
+  assert.deepEqual(calls.find(c=>c.method==='game.source.save').params,{runId:'r-1',token:sourcePreview().token});
+  assert.match(get('.live-source').textContent,/Rebuild and reload/);assert.equal(get('[data-live=source-prepare]').disabled,true);
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.equal(calls.filter(c=>c.method==='run.stop').length,0);
+});
+test('unchanged source offers no save and reading controls invalidates a preview',async t=>{
+  const {get,handlers}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok({status:'unchanged',path:'data/values.json'})});
+  get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/already match/);assert.equal(get('[data-live=source-save]'),null);
+  handlers['game.source.prepare']=()=>ok(sourcePreview());get('[data-live=source-prepare]').click();await settle();assert.ok(get('[data-live=source-save]'));
+  get('[data-live=refresh]').click();await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+test('ambiguous source save consumes its preview without automatic retry',async t=>{
+  const {get,calls}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(sourcePreview()),'game.source.save':()=>{throw Error('timeout')}});
+  get('[data-live=source-prepare]').click();await settle();get('[data-live=source-save]').click();await settle();
+  assert.match(get('.live-source').textContent,/completion may be unknown/);assert.equal(get('[data-live=source-save]'),null);assert.equal(calls.filter(c=>c.method==='game.source.save').length,1);
+});
+test('late source previews cannot publish after the document becomes hidden',async t=>{
+  const pending=deferred();const {dom,get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>pending.promise});
+  get('[data-live=source-prepare]').click();await settle();
+  const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  pending.resolve(ok(prepared));await settle();assert.equal(get('[data-live=source-save]'),null);
+});
+
+test('source change values render as text',async t=>{
+ const prepared=sourcePreview();prepared.changes[0].after='<img src=x onerror=alert(1)>';
+ const {get}=await controls(t,{'game.controls':()=>ok({status:'available',descriptor:sourceDescriptor()}),'game.source.prepare':()=>ok(prepared)});
+ get('[data-live=source-prepare]').click();await settle();assert.match(get('.live-source').textContent,/<img/);assert.equal(get('.live-source img'),null);
+});
+
+test('building disables conflicting controls and failed output preserves the current captured player',async t=>{
+  const build=deferred();const {view,get,calls}=setup(t,{'host.build':()=>build.promise,'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');
+  get('[data-build=start]').click();await settle();
+  assert.equal(get('[data-action=stop]').disabled,true);assert.equal(get('[name=directory]').disabled,true);assert.equal(get('[data-build=cancel]').disabled,false);
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.match(get('.preview-revision').textContent,/aaaaaaaaaaaa/);
+  await view.perform('reload');assert.equal(calls.filter(c=>c.method==='run.start').length,1);
+  build.resolve(ok({build:{id:'token',state:'failed',output:{text:'Untrusted build output',truncated:false},error:'Script exited 1',exitCode:1,capture:null}}));await settle();
+  assert.equal(get('.preview-status').textContent,'Playing the captured build');assert.equal(calls.some(c=>c.method==='run.stop'),false);
+  assert.match(get('.preview-build-message').textContent,/Script exited 1/);assert.equal(get('[data-action=stop]').disabled,false);
+});
+
+test('a finished build replaces presentation only with its newly frozen run and clears old observation',async t=>{
+  const next={id:'22345678-1234-4234-8234-123456789abc',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+  const {view,get,calls}=setup(t,{'host.build':()=>ok({build:{id:'token',state:'ready',output:{text:'Built',truncated:false},error:null,exitCode:0,capture:next.capture}}),'host.build.finish':()=>ok({run:next,native:'attached'}),'host.build.cancel':()=>ok({cancelled:true})});
+  await view.start();await view.perform('play');await view.perform('observe');
+  get('[data-build=start]').click();await settle();
+  assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);assert.equal(get('pre').textContent,'No game observation yet.');
+  assert.equal(calls.filter(c=>c.method==='run.start').length,1);assert.deepEqual(calls.find(c=>c.method==='host.build.finish').params,{});
+});
+
+test('receipt handoff uses fixed host action and adopts exact captured revision only when advertised',async t=>{
+ const receiptRun={id:'retained',state:'running',capture:{...capture,revision:'b'.repeat(64)},stale:false};
+ const {view,calls,get}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>ok({run:receiptRun,native:'attached'})});
+ await view.start();
+ assert.deepEqual(calls.find(c=>c.method==='host.receipt.play').params,{});
+ assert.match(get('.preview-revision').textContent,/bbbbbbbbbbbb/);
+ assert.equal(calls.some(c=>c.method==='run.start'),false);
+});
+test('disposed receipt handoff stops its late owned run',async t=>{
+ const pending=deferred();const {view,calls}=setup(t,{'host.capabilities':()=>({native:true,canWrite:true,receiptHandoff:true}),'host.receipt.play':()=>pending.promise});
+ const starting=view.start();await settle();view.dispose();
+ pending.resolve(ok({run:{id:'late-receipt',state:'running',capture,stale:false},native:'attached'}));await starting;
+ assert.ok(calls.some(c=>c.method==='run.stop'&&c.params.runId==='late-receipt'));
+});
+test('pacing reads targets without starting a bot, reports profiles and cancels an independent measurement',async t=>{
+  const authored={capture:{...capture,directory:'.',entry:'project.godot'},targets:{file:'data/pace.json',moments:[{id:'first',name:'<img src=x onerror=alert(1)>',seconds:2,from:'start'}]}};
+  let state='measuring';
+  const {view,get,calls}=setup(t,{'pace.inspect':()=>ok(authored),'pace.start':()=>ok({measurement:{id:'pace-1',state}}),'pace.poll':()=>ok({measurement:{id:'pace-1',state}}),'pace.cancel':()=>{state='cancelled';return ok({measurement:{id:'pace-1',state}})}});
+  await view.start();get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));
+  assert.equal(calls.some(c=>c.method==='pace.start'),false);assert.equal(get('.pacing-results img'),null);assert.match(get('.pacing-results').textContent,/<img src=x/);
+  get('[data-pace=measure]').click();await new Promise(done=>setImmediate(done));
+  assert.deepEqual(calls.find(c=>c.method==='pace.start').params,{directory:'.',revision:capture.revision});
+  assert.equal(calls.some(c=>c.method==='run.start'),false);assert.match(get('.pacing-status').textContent,/Measuring/);
+  get('[data-pace=cancel]').click();await new Promise(done=>setImmediate(done));assert.ok(calls.some(c=>c.method==='pace.cancel'));assert.match(get('.pacing-status').textContent,/cancelled/);
+});
+test('pacing invalidates targets on a folder edit and cancels a start delivered after disposal',async t=>{
+  const pending=deferred();const {view,dom,get,calls}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>pending.promise,'pace.cancel':()=>ok({})});
+  await view.start();get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));
+  get('input[name=pacing-directory]').dispatchEvent(new dom.window.Event('input'));assert.equal(get('[data-pace=measure]').disabled,true);
+  get('[data-pace=inspect]').click();await new Promise(done=>setImmediate(done));get('[data-pace=measure]').click();await Promise.resolve();view.dispose();pending.resolve(ok({measurement:{id:'late-pace',state:'measuring'}}));await new Promise(done=>setImmediate(done));assert.ok(calls.some(c=>c.method==='pace.cancel'&&c.params.measurementId==='late-pace'));
+});
+test('pacing permission loss clears measuring UI before an asynchronous cancel returns',async t=>{
+  const cancel=deferred();const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.cancel':()=>cancel.promise});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();view.pacing.setAllowed(false);view.pacing.setAllowed(true);
+  assert.match(get('.pacing-status').textContent,/cancelled/);assert.equal(get('[data-pace=measure]').disabled,false);assert.equal(get('[data-pace=cancel]').disabled,true);
+  cancel.resolve(ok({measurement:{id:'pace-1',state:'cancelled'}}));await new Promise(done=>setImmediate(done));assert.match(get('.pacing-status').textContent,/cancelled/);
+});
+test('abandoned failed pacing poll sends cancellation and leaves restart available',async t=>{
+  const {view,get,calls}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.poll':()=>({ok:false,error:{message:'Busy'}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();await view.pacing.poll();assert.ok(calls.some(c=>c.method==='pace.cancel'));assert.equal(get('[data-pace=measure]').disabled,false);assert.match(get('.pacing-error').textContent,/Busy/);
+});
+test('an obsolete pacing poll failure cannot replace the next measurement',async t=>{
+  const pending=deferred();let started=0,polls=0;
+  const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:`pace-${++started}`,state:'measuring'}}),'pace.poll':()=>++polls===1?pending.promise:ok({measurement:{id:'pace-1',state:'completed'}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();const older=view.pacing.poll();await view.pacing.poll();await view.pacing.measure();
+  pending.resolve({ok:false,error:{message:'Old poll failed'}});await older;
+  assert.equal(view.pacing.measurement.id,'pace-2');assert.equal(view.pacing.measurement.state,'measuring');assert.match(get('.pacing-status').textContent,/Measuring/);assert.equal(get('.pacing-error').hidden,true);
+});
+test('an obsolete pacing poll failure preserves an already completed report',async t=>{
+  const pending=deferred();let polls=0;
+  const result={revision:capture.revision,engineVersion:'4.7.2',seed:123,profiles:[]};
+  const {view,get}=setup(t,{'pace.inspect':()=>ok({capture:{...capture,directory:'.'},targets:{file:'data/pace.json',moments:[]}}),'pace.start':()=>ok({measurement:{id:'pace-1',state:'measuring'}}),'pace.poll':()=>++polls===1?pending.promise:ok({measurement:{id:'pace-1',state:'completed',result}}),'pace.cancel':()=>ok({})});
+  await view.start();await view.pacing.inspect();await view.pacing.measure();const older=view.pacing.poll();await view.pacing.poll();pending.resolve({ok:false,error:{message:'Old poll failed'}});await older;
+  assert.equal(view.pacing.measurement.state,'completed');assert.deepEqual(view.pacing.measurement.result,result);assert.match(get('.pacing-status').textContent,/Completed/);assert.equal(get('.pacing-error').hidden,true);
+});

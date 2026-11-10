@@ -320,3 +320,45 @@ test("a run that wrote its done marker succeeded, whatever its exit code; one th
   const crashed = await startRun(workspace, { kind: "asset-export", label: "Crashed halfway", doneMarker: "done", ...node("process.exit(3)") });
   assert.equal((await settle(dir, crashed.id)).state, "failed");
 });
+
+test("sleep protection reports only fresh bounded native states and warns on an active released hold", async () => {
+  const { writeFile } = await import("node:fs/promises");
+  const dir = await runsDir(workspace, { create: true });
+  const id = "run-zzzzzzzz-0badf00d";
+  const now = new Date().toISOString();
+  await fabricate(dir, id, { createdAt: now, heartbeatAt: now, pid: process.pid });
+  const marker = join(dir, id, "sleep-prevention.json");
+  for (const state of ["held", "disabled", "unavailable", "limit", "released"]) {
+    await writeFile(marker, JSON.stringify({ schema: 1, state, updatedAt: Date.now(), warning: "SECRET_PROVIDER_ERROR" }));
+    const run = await readRun(dir, id);
+    assert.equal(run.state, "running");
+    assert.equal(run.sleepPrevention.state, state === "released" ? "unavailable" : state);
+    assert.equal(Boolean(run.sleepPrevention.warning), state !== "held");
+    assert.ok(!JSON.stringify(run.sleepPrevention).includes("SECRET_PROVIDER_ERROR"));
+  }
+  for (const protection of [
+    { schema: 1, state: "held", updatedAt: Date.now() - 60_000 },
+    { schema: 1, state: "held", updatedAt: Date.now() + 60_000 },
+    { schema: 2, state: "held", updatedAt: Date.now() },
+    { schema: 1, state: "invalid", updatedAt: Date.now() },
+  ]) {
+    await writeFile(marker, JSON.stringify(protection));
+    assert.equal((await readRun(dir, id)).sleepPrevention.state, "unavailable");
+  }
+});
+
+test("a configured native helper that cannot start rejects without a fallback or replay", async () => {
+  const previous = process.env.CADRE_PLUGIN_JOB_HELPER;
+  process.env.CADRE_PLUGIN_JOB_HELPER = join(workspace, "missing-cadre-helper");
+  const marker = join(workspace, "no-fallback-marker");
+  try {
+    await assert.rejects(startRun(workspace, { kind: "build", label: "Missing helper", exclusive: "helper-failure", ...node(`require('fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected')`) }), /ENOENT/);
+    assert.equal(existsSync(marker), false);
+  } finally {
+    if (previous === undefined) delete process.env.CADRE_PLUGIN_JOB_HELPER;
+    else process.env.CADRE_PLUGIN_JOB_HELPER = previous;
+  }
+  // The failed launch gives up its exclusive lock; a later explicit request can proceed.
+  const next = await startRun(workspace, { kind: "build", label: "Explicit retry", exclusive: "helper-failure", ...node("") });
+  await settle(await runsDir(workspace), next.id);
+});
