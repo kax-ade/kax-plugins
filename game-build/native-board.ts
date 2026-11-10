@@ -1,3 +1,4 @@
+import type {ProofReport,ProofFrame} from "./proof-model.js";
 /** Native observations are supplied only by the fixed host reader, never a library import. */
 import { record, text } from "./model.js";
 import type { Run, RunSummary } from "./execution-model.js";
@@ -9,7 +10,7 @@ export interface NativeReport {
   versions: { commit: string; configuredChecksPassed: boolean; checks: { checkId: string; commandSha256: string; latestEvidenceIndex: number | null; definitionMatches: boolean }[] }[];
   requiredPartsIntegrated: boolean; integrationCheckpoint: string | null; landingReceiptMatches: boolean;
 }
-export interface NativeObservation { observedAt: string; complete: true; runs: RunSummary[]; selectedRunId?: string; report?: NativeReport; error?: string }
+export interface NativeObservation { observedAt: string; complete: true; runs: RunSummary[]; selectedRunId?: string; report?: NativeReport; proofs?: ProofReport; proofFrames?: ProofFrame[]; proofError?: string; error?: string }
 const PHASES = ["preparing", "planning", "awaiting-plan", "working", "waiting", "stopping", "conflict", "paused", "wrapping-up", "checking", "ready-to-land", "recovery-required", "closed"];
 export function nativeRunId(raw: unknown): string {
   const id = text(raw, 36, "Native run identity");

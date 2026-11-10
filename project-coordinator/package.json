@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/project-coordinator-plugin", "version": "0.1.0", "private": true, "type": "module",
+  "name": "@cadre/project-coordinator-plugin", "version": "0.1.1", "private": true, "type": "module",
   "exports": { "./browser": "./browser.ts", "./model": "./model.ts" },
   "scripts": { "test": "node --import tsx --test view.test.ts" },
   "dependencies": { "@cadre/plugin-frame-runtime": "workspace:*" },

@@ -1,7 +1,7 @@
 {
   "id": "cadre.project-coordinator",
   "name": "Project Coordinator",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -428,6 +428,32 @@
               "revision",
               "confirmation"
             ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_nested_repositories",
+          "method": "nested.inspect",
+          "access": "read",
+          "title": "Inspect nested adoption and recovery custody",
+          "description": "Read the current reviewed snapshot and actual original/candidate classification. No files or Git operations are replayed.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "review_nested_repositories",
+          "method": "nested.review",
+          "access": "write",
+          "title": "Prepare a frozen file-bearing nested repository review",
+          "description": "Local owner only. Prepares a retained copy from clean committed bytes; original nested metadata and files stay intact. This grants no consent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
             "additionalProperties": false
           }
         }

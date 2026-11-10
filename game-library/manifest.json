@@ -1,0 +1,6 @@
+{
+  "id": "cadre.game-library", "name": "Game Library", "version": "0.1.1", "engines": { "cadre": ">=0.2.0" },
+  "description": "Organize games, create original Godot or browser starters, and review existing folders before opening a build chat.",
+  "permissions": ["storage"], "icon": { "glyph": "library", "tone": "sky" },
+  "contributions": [{ "kind": "editor", "id": "cadre.game-library.editor", "title": "Game Library", "entry": "frame/game-library.editor.html", "scope": { "min": "machine", "max": "machine" } }]
+}

@@ -3,12 +3,15 @@ export interface Check { id: string; title: string; program: string; args: strin
 export interface Part { id: string; title: string; prompt: string; owns: string[]; outcomes: string[] }
 export interface RunSummary { id: string; title: string; revision: number; phase: string; message: string; workedMs: number; totalMs: number }
 export interface Run extends Omit<RunSummary, "title" | "totalMs"> {
+  judgments?: import("./proof-model.js").Judgment[];
   request: { title: string; prompt: string; vendor: string; model?: string; totalMs: number; wrapMs: number; parallelWorkers: number; mode: string; automaticLanding: boolean; checks: Check[] };
   root: { canonical: string }; originHead: string; originBranch: string;
   plan?: { summary: string; outcomes: string[]; parts: Part[] };
   tasks: { id: string; role: string; phase: string; part?: Part; sessionId?: string; error?: string; thread?: { worktree: string; base: string } }[];
   evidence: { commit: string; checkId: string; exitCode?: number; timedOut: boolean; unchanged: boolean; output: string; outputSha256: string; commandSha256: string; omittedBytes: number; elapsedMs: number }[];
   firstPassing?: string; latestPassing?: string; landed?: string; reviewedCommit?: string; review?: { complete: boolean; summary: string; repairs: { partId: string; prompt: string }[] };
+  observedDelivery?: string;
+  landingRepairs?: { operationId: string; source: string; destination: string; destinationBranch: string; stage: "preparing" | "prepared" | "accepting" | "accepted"; result?: string; thread?: { worktree: string; phase: string } }[];
   integration?: { worktree: string }; intent?: { kind: string; before: string; source: string; branch: string }; events: string[]; omittedEvents: number;
 }
 export function parseChecks(input: string): Check[] {

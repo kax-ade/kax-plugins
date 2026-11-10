@@ -22,6 +22,7 @@ function setup(t, overrides = {}) {
     'host.capabilities': () => ({ native: true, canWrite: true }),
     'project.list': () => ok({ projects: [project] }),
     'scene.list': () => ok({ scenes }),
+    'values.read': () => ok({ file: 'data/values.json', version: 'fixture', groups: [{ id: 'economy', name: 'Economy', values: [{ path: 'economy.speed', key: 'speed', name: 'Speed', value: 2, unit: 'x', note: null, when: 'live' }, { path: 'economy.start_cash', key: 'start_cash', name: 'Start cash', value: 100, unit: null, note: null, when: 'restart' }] }], problem: null }),
     'run.start': params => { run = { id: `run-${++counter}`, state: 'starting', projectId: params.projectId, ...('scenePath' in params ? { scenePath: params.scenePath } : {}) }; return ok({ run }); },
     'run.stop': () => { run = { ...run, state: 'stopped' }; return ok({ run }); },
     'run.poll': (_params) => ok({ run: { ...run, state: run.state === 'starting' ? 'running' : run.state }, logs: [], cursor: 0 }),
@@ -63,7 +64,7 @@ test('discovers a project and runs the main scene with trusted host viewport hin
   assert.deepEqual(calls.filter(call => call.method === 'host.viewport').at(-1).params,
     { runId: 'run-1', viewport: { x: 12, y: 141, width: 640, height: 360, visible: true } });
   stage.getBoundingClientRect = () => ({ x: 12, y: 141, width: 480, height: 210 });
-  get('details').dispatchEvent(new (get('details').ownerDocument.defaultView.Event)('toggle'));
+  get('.play-logs').dispatchEvent(new (get('.play-logs').ownerDocument.defaultView.Event)('toggle'));
   await tick();
   assert.equal(calls.filter(call => call.method === 'host.viewport').at(-1).params.viewport.height, 210);
   await view.stopGame();
@@ -72,6 +73,26 @@ test('discovers a project and runs the main scene with trusted host viewport hin
   assert.equal(cleared.runId, undefined);
   assert.equal(cleared.viewport.visible, false);
   assert.equal(get('main').dataset.state, 'stopped');
+});
+
+test('renders bounded read-only game values from the selected project', async t => {
+  const { view, get } = setup(t);
+  await view.start();
+  await tick();
+  assert.equal(get('[data-values-group="economy"] h3').textContent, 'Economy');
+  assert.equal(get('[data-value-path="economy.speed"] code').textContent, '2');
+  assert.equal(get('[data-value-path="economy.speed"] small').textContent, 'x');
+  assert.equal(get('[data-value-path="economy.start_cash"] [data-value-when="restart"]').textContent, '重启生效');
+});
+
+test('values are read independently when scene discovery fails', async t => {
+  const { view, get } = setup(t, {
+    'scene.list': () => { throw new Error('scene scan failed'); },
+  });
+  await view.start();
+  await tick();
+  assert.equal(get('[data-values-group="economy"] h3').textContent, 'Economy');
+  assert.match(get('[role=alert]').textContent, /scene scan failed/);
 });
 
 test('late poll cannot resurrect a game after stop', async t => {

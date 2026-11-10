@@ -172,3 +172,61 @@ test("a cancel for a request that already answered is ignored: its signal stays 
   assert.equal(seen.aborted, false);
   assert.deepEqual(frames(Buffer.concat(chunks)).map((f) => f.head), [{ id: 1, ok: { value: "quick" } }]);
 });
+
+test("negotiated activity follows asynchronous work after the reply, renews and settles without polling", async () => {
+  const { createActivity } = await import("./service-ipc.mjs");
+  const activity = createActivity();
+  const stdin = new PassThrough(), stdout = new PassThrough(), chunks = [];
+  stdout.on("data", c => chunks.push(c));
+  let finish, tick, stopped = false;
+  serve({ start: () => { finish = activity.begin(); return "queued"; } }, {
+    stdin, stdout, exit: () => {}, activity,
+    interval: callback => { tick = callback; return { unref() {} }; },
+    clear: () => { stopped = true; },
+  });
+  stdin.write(encodeFrame({ id: 1, op: "start", activityProtocol: 1 }));
+  await new Promise(resolve => setImmediate(resolve));
+  const heads = () => frames(Buffer.concat(chunks)).map(frame => frame.head);
+  assert.equal(heads().find(head => head.id === 1).ok.value, "queued");
+  assert.equal(heads().filter(head => head.activity).at(-1).activity.busy, true);
+  const count = heads().length;
+  tick();
+  assert.equal(heads().length, count + 1, "heartbeat renews after the request returned");
+  finish(); finish();
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(heads().filter(head => head.activity).at(-1).activity.busy, false);
+  const revisions = heads().filter(head => head.activity).map(head => head.activity.sequence);
+  assert.deepEqual(revisions, revisions.map((_, i) => i + 1));
+  stdin.end();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stopped, true, "shutdown clears its only timer");
+});
+
+test("old daemons receive no unsolicited activity frames and completed requests cannot leak holds", async () => {
+  const { createActivity } = await import("./service-ipc.mjs");
+  const activity = createActivity();
+  const stdin = new PassThrough(), stdout = new PassThrough(), chunks = [];
+  stdout.on("data", c => chunks.push(c));
+  let finish;
+  serve({ start: () => { finish = activity.begin(); return "queued"; } }, { stdin, stdout, exit: () => {}, activity });
+  stdin.write(encodeFrame({ id: 1, op: "start" }));
+  await new Promise(resolve => setImmediate(resolve));
+  finish();
+  assert.deepEqual(frames(Buffer.concat(chunks)).map(frame => frame.head), [{ id: 1, ok: { value: "queued" } }]);
+  stdin.end();
+});
+
+test("activity scopes release on failed or cancelled work and cap outstanding scopes", async () => {
+  const { createActivity } = await import("./service-ipc.mjs");
+  const activity = createActivity();
+  const release = Array.from({ length: 1024 }, () => activity.begin());
+  assert.throws(() => activity.begin(), /activity limit/);
+  release.forEach(finish => finish());
+  await assert.rejects(activity.run(async () => { throw new Error("failed work"); }), /failed work/);
+  assert.equal(activity.busy, false);
+  let finish;
+  const promise = activity.run(() => new Promise(resolve => { finish = resolve; }));
+  assert.equal(activity.busy, true);
+  finish(); await promise;
+  assert.equal(activity.busy, false);
+});

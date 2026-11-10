@@ -1,7 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { BUILTIN_RECIPES, emptyLibrary, editEntry, importLibrary, importSkill, prepareRun, recipesForFailure, type Library } from "./model.js";
 const create = (library: Library, kind: string, patch: Record<string, unknown>) => editEntry(library, { kind, ...patch }, () => `id-${library.entries.length}`);
+test("import refuses genre names that collide after normalization without changing the library", () => {
+  const library = emptyLibrary();
+  assert.throws(() => importLibrary(library, JSON.stringify({ version: 1, entries: [{ kind: "flow", title: "Flow", body: "Instructions", focuses: { puzzle: "First", "puzzle\n": "Second" } }] }), () => "id"), /distinct/);
+  assert.deepEqual(library.entries, []);
+});
+test("the opaque export frame declares its required download permission", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8")) as { permissions: string[] };
+  assert.ok(manifest.permissions.includes("downloads"));
+});
+test("non-string imported kinds cannot become invisible saved items", () => {
+  const library = emptyLibrary();
+  assert.throws(() => importLibrary(library, JSON.stringify({ version: 1, entries: [{ kind: ["lesson"], title: "Hidden", body: "Unreachable" }] }), () => "id"));
+  assert.deepEqual(library.entries, []);
+});
 test("snapshots freeze the selected genre and enabled skill text across later edits", () => {
   const library = emptyLibrary();
   create(library, "flow", { title: "Test flow", body: "Check the playable", focuses: { puzzle: "Keep the rules readable" } });
