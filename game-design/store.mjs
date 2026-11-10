@@ -81,6 +81,12 @@ export class DesignStore {
     let uploads=[],uploadsError=null;try{uploads=this.uploads(root);}catch(error){uploadsError=error.message;}
     return {game,manifest,manifestVersion:file.version,metadataError,notes:{path:manifest.notes,text:notes.text??'',version:notes.version,sections:chapters(notes.text??''),suggested:SUGGESTED_CHAPTERS},values:{path:'data/values.json',text:values.text??'',version:values.version,error:valuesError},uploads,uploadsError,consistency:'Each source is read separately; this is not a transaction across files.'};
   }
+  readSaved(game){
+    try{return this.read(game);}catch(error){
+      const result=new Error('The edit was saved, but refreshing project files failed. Refresh before another save. '+error.message);
+      result.code='EDIT_SAVED_REFRESH_FAILED';throw result;
+    }
+  }
   ensureDirectory(root,path){if(path==='')return;relative(path);let next=root;for(const part of path.split('/')){next=join(next,part);try{mkdirSync(next);}catch(error){if(error.code!=='EEXIST')throw error;}const stat=lstatSync(next);if(!stat.isDirectory()||stat.isSymbolicLink())fail('Linked or non-directory paths cannot be written.');}}
   check(root,before){
     const now=this.file(root,before.path,before.bytes?Math.max(before.bytes.length,512*1024):512*1024);
@@ -89,7 +95,7 @@ export class DesignStore {
   }
   replace(root,before,bytes,beforeCommit=()=>{}){
     if(before.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
-    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:512*1024;
+    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:(before.path.startsWith('assets/imported/')||before.path.startsWith('references/imported/')||/^\.cadre\/toolbox\/results\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(before.path))?4*1024*1024:512*1024;
     if(bytes.length>limit)fail('The saved file exceeds its size limit.');
     const path=this.path(root,before.path),temp=join(dirname(path),`.cadre-design-${randomUUID()}.tmp`);let fd;
     try{
@@ -99,9 +105,13 @@ export class DesignStore {
       if(before.version===null){linkSync(temp,path);unlinkSync(temp);}else renameSync(temp,path);
     }finally{if(fd!==undefined)closeSync(fd);try{unlinkSync(temp);}catch { /* A failed cleanup retains only this operation's exclusive temporary file. */ }}
   }
+  checkCustody(input){
+    const expected=input.expectedToolboxCustody;if(expected===undefined)return;const game=input.game??'',root=this.root(game),identity=path=>{const stat=lstatSync(path,{bigint:true});if(!stat.isDirectory()||stat.isSymbolicLink())fail('The physical game root changed.');return {dev:String(stat.dev),ino:String(stat.ino)};};
+    if(!object(expected)||expected.game!==game||expected.workspace!==this.workspace||JSON.stringify(identity(this.workspace))!==JSON.stringify(expected.workspaceIdentity)||JSON.stringify(identity(root))!==JSON.stringify(expected.gameIdentity)||this.manifest(root).file.version!==expected.manifestSha256)fail('The reviewed physical game or manifest changed. Review it again.');
+  }
   write(input,canWrite,operation){
     if(canWrite!==true)fail('This workspace is read-only. Write permission is required.');
-    if(!object(input))fail('Expected design edit parameters.');
+    if(!object(input))fail('Expected design edit parameters.');this.checkCustody(input);
     const root=this.root(input.game??''),owner={pid:process.pid,host:hostname(),token:randomUUID()},lock=this.path(root,LOCK);let fd,identity;
     try{fd=openSync(lock,C.O_WRONLY|C.O_CREAT|C.O_EXCL|(C.O_NOFOLLOW??0),0o600);}catch(error){if(error.code==='EEXIST')fail(`Another design edit or an abandoned lock exists at ${LOCK}. Close that operation; recover only a verified stopped owner.`);throw error;}
     try{writeFileSync(fd,json(owner));identity=fstatSync(fd);closeSync(fd);fd=undefined;return operation(root);}finally{
@@ -109,12 +119,16 @@ export class DesignStore {
       const current=this.utf8(root,LOCK,2048);if(identity&&current.stat?.ino===identity.ino&&current.stat?.dev===identity.dev&&current.text===json(owner))unlinkSync(lock);
     }
   }
-  notes(input,canWrite){return this.write(input,canWrite,root=>{const {manifest}=this.manifest(root);if(manifest.id!==input.expectedGameId||manifest.notes!==input.expectedPath)fail('The game identity or notes target changed. Keep your draft, refresh and review the new target.');const file=this.utf8(root,manifest.notes,512*1024);const result=replaceChapter(file.text??'',input);if(Buffer.byteLength(result)>512*1024)fail('The notes exceed the 512 KiB document limit.');this.ensureDirectory(root,dirname(manifest.notes)==='.'?'':dirname(manifest.notes));this.replace(root,file,Buffer.from(result));return this.read(input.game);});}
-  metadata(input,canWrite){return this.write(input,canWrite,root=>{const {file,manifest}=this.manifest(root);if(file.version!==input.expectedVersion)fail('The game manifest changed on disk. Keep your draft and refresh.');validatePatch(input.patch,manifest);const next={...manifest,...input.patch};if(input.patch.design){next.design={...manifest.design,version:1,...input.patch.design};if(input.patch.design.leaderboards)next.design.leaderboards=input.patch.design.leaderboards.map(board=>({...manifest.design?.leaderboards?.find(saved=>saved.id===board.id),...board}));}parseJSON(json(next),128*1024);this.replace(root,file,Buffer.from(json(next)));return this.read(input.game);});}
-  values(input,canWrite){return this.write(input,canWrite,root=>{const {manifest}=this.manifest(root);if(manifest.id!==input.expectedGameId)fail('The game identity changed. Keep your draft and refresh.');parseJSON(input.text);const file=this.utf8(root,'data/values.json');if(file.version!==input.expectedVersion)fail('Values changed on disk. Keep your draft and refresh.');this.ensureDirectory(root,'data');this.replace(root,file,Buffer.from(input.text));return this.read(input.game);});}
-  uploads(root){
+  notes(input,canWrite){return this.write(input,canWrite,root=>{const {manifest}=this.manifest(root);if(manifest.id!==input.expectedGameId||manifest.notes!==input.expectedPath)fail('The game identity or notes target changed. Keep your draft, refresh and review the new target.');const file=this.utf8(root,manifest.notes,512*1024);const result=replaceChapter(file.text??'',input);if(Buffer.byteLength(result)>512*1024)fail('The notes exceed the 512 KiB document limit.');this.ensureDirectory(root,dirname(manifest.notes)==='.'?'':dirname(manifest.notes));this.replace(root,file,Buffer.from(result));return this.readSaved(input.game);});}
+  metadata(input,canWrite){return this.write(input,canWrite,root=>{const {file,manifest}=this.manifest(root);if(file.version!==input.expectedVersion)fail('The game manifest changed on disk. Keep your draft and refresh.');validatePatch(input.patch,manifest);const next={...manifest,...input.patch};if(input.patch.design){next.design={...manifest.design,version:1,...input.patch.design};if(input.patch.design.leaderboards)next.design.leaderboards=input.patch.design.leaderboards.map(board=>({...manifest.design?.leaderboards?.find(saved=>saved.id===board.id),...board}));}parseJSON(json(next),128*1024);this.replace(root,file,Buffer.from(json(next)));return this.readSaved(input.game);});}
+  values(input,canWrite){return this.write(input,canWrite,root=>{const {manifest}=this.manifest(root);if(manifest.id!==input.expectedGameId)fail('The game identity changed. Keep your draft and refresh.');parseJSON(input.text);const file=this.utf8(root,'data/values.json');if(file.version!==input.expectedVersion)fail('Values changed on disk. Keep your draft and refresh.');this.ensureDirectory(root,'data');this.replace(root,file,Buffer.from(input.text));return this.readSaved(input.game);});}
+  uploadEntries(root){
     const dir=this.path(root,UPLOADS,true);let entries;try{entries=readdirSync(dir,{withFileTypes:true});}catch(error){if(error.code==='ENOENT')return [];throw error;}
     if(entries.length>96)fail('The design upload directory has more than 96 files. Manage retained files outside the editor before adding more.');
+    return entries;
+  }
+  uploads(root){
+    const entries=this.uploadEntries(root);
     let total=0;return entries.filter(entry=>/^[a-f0-9]{64}\.(png|jpg|webp)$/.test(entry.name)).map(entry=>{const file=this.file(root,`${UPLOADS}/${entry.name}`,MAX_IMAGE);total+=file.bytes?.length??0;if(total>32*1024*1024)fail('Retained design uploads exceed 32 MiB. Manage files outside the editor.');const info=imageInfo(file.bytes,MAX_IMAGE);return {id:entry.name.split('.')[0],path:file.path,mime:info.mime,size:file.bytes.length};});
   }
   image(input,canWrite){return this.write(input,canWrite,root=>{
@@ -127,7 +141,7 @@ export class DesignStore {
       const bytes=Buffer.from(input.base64,'base64'),info=imageInfo(bytes),id=hash(bytes),path=`${UPLOADS}/${id}.${info.extension}`;
       upload={id,path,mime:info.mime,size:bytes.length};
       if(!existing.some(item=>item.path===path)){
-        if(existing.length>=96||existing.reduce((sum,item)=>sum+item.size,0)+bytes.length>32*1024*1024)fail('The retained upload limit is 96 files and 32 MiB. Reuse an image or manage files outside the editor.');
+        if(this.uploadEntries(root).length>=96||existing.reduce((sum,item)=>sum+item.size,0)+bytes.length>32*1024*1024)fail('The retained upload limit is 96 files and 32 MiB. Reuse an image or manage files outside the editor.');
       }
       upload.bytes=bytes;
     }
@@ -136,13 +150,13 @@ export class DesignStore {
     this.check(root,file);
     if(upload.bytes){this.ensureDirectory(root,UPLOADS);const image=this.file(root,upload.path,MAX_IMAGE);if(image.version===null)this.replace(root,image,upload.bytes);else if(image.version!==upload.id)fail('An existing upload has unexpected content.');}
     const attachment={id:upload.id,path:upload.path,mime:upload.mime};const next=input.kind==='cover'?{...manifest,cover:attachment}:{...manifest,references:[...manifest.references,{...attachment,caption}]};
-    this.replace(root,file,Buffer.from(json(next)));return this.read(input.game);
+    this.replace(root,file,Buffer.from(json(next)));return this.readSaved(input.game);
   });}
   references(input,canWrite){return this.write(input,canWrite,root=>{
     const {file,manifest}=this.manifest(root);if(file.version!==input.expectedVersion)fail('The game manifest changed on disk. Keep your draft and refresh.');let references=manifest.references;
     if(input.action==='order'){if(!Array.isArray(input.ids)||input.ids.length!==references.length||new Set(input.ids).size!==references.length||input.ids.some(id=>!references.some(ref=>ref.id===id)))fail('Reference order must include every existing reference exactly once.');references=input.ids.map(id=>references.find(ref=>ref.id===id));}
     else{if(!references.some(ref=>ref.id===input.id))fail('This reference no longer exists.');if(input.action==='remove')references=references.filter(ref=>ref.id!==input.id);else if(input.action==='caption')references=references.map(ref=>ref.id===input.id?{...ref,caption:text(input.caption,'caption',2000)}:ref);else fail('Choose caption, remove or order.');}
-    this.replace(root,file,Buffer.from(json({...manifest,references})));return this.read(input.game);
+    this.replace(root,file,Buffer.from(json({...manifest,references})));return this.readSaved(input.game);
   });}
   imageRead(input){
     if(!object(input))fail('Expected image parameters.');const root=this.root(input.game??''),{manifest}=this.manifest(root);
