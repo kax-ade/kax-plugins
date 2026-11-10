@@ -42,7 +42,7 @@ test("worker completion and failed or changed-tree checks never render as a pass
   const view = new ExecutionView(dom.window.document.body, { connect: async () => {}, call: async method => ({ ok: true, value: method === "run.list" ? [{ id: "run", title: "Movement", phase: "waiting" }] : run }) });
   t.after(() => { view.dispose(); dom.window.close(); });
   await view.start(); [...dom.window.document.querySelectorAll("button")].find(node => node.textContent === "Movement · waiting")!.click(); await new Promise(resolve => setTimeout(resolve, 0));
-  assert.match(dom.window.document.body.textContent!, /worker · Unattributed worker · completed/); assert.match(dom.window.document.body.textContent!, /Changed tracked files/); assert.match(dom.window.document.body.textContent!, /Gameplay and visual judge scores remain unmeasured/); assert.match(dom.window.document.body.textContent!, /Landed: None/); assert.ok(![...dom.window.document.querySelectorAll("button")].some(node => node.textContent === "Land exact checked integration")); view.dispose(); dom.window.close();
+  assert.match(dom.window.document.body.textContent!, /worker · Unattributed worker · completed/); assert.match(dom.window.document.body.textContent!, /Changed tracked files/); assert.match(dom.window.document.body.textContent!, /Command checks do not measure gameplay or visual quality/); assert.match(dom.window.document.body.textContent!, /Landed: None/); assert.ok(![...dom.window.document.querySelectorAll("button")].some(node => node.textContent === "Land exact checked integration")); view.dispose(); dom.window.close();
 });
 
 test("New build requires fresh acceptance and a new operation identity for unchanged settings", async t => {
@@ -94,4 +94,20 @@ test("landing handoff renders exact parents, blocks Resume until acceptance, and
   assert.ok(button("Resume with a fresh lead"));
   assert.equal(button("Land exact checked integration"), undefined);
   assert.match(dom.window.document.body.textContent!, /Earlier checks apply to their recorded commits only/);
+});
+
+test("polling preserves the proof form caret and cannot roll back a completed refresh",async t=>{
+ const {report}=await import("./proof-fixture.js");const proof=report();
+ const dom=new JSDOM("<!doctype html><body></body>");Object.assign(globalThis,{document:dom.window.document,Option:dom.window.Option});
+ let current:Run={id:proof.runId,revision:1,phase:"closed",message:"Initial revision",workedMs:0,request:{title:"Movement",prompt:"Movement",vendor:"codex",totalMs:60000,wrapMs:10000,parallelWorkers:1,mode:"goal",automaticLanding:false,checks:[]},root:{canonical:"/game"},originHead:"a".repeat(40),originBranch:"refs/heads/main",tasks:[],evidence:[],events:[],omittedEvents:0};
+ let delayed:Promise<Run>|undefined;
+ const view=new ExecutionView(document.body,{connect:async()=>{},call:async method=>({ok:true,value:method==="run.list"?[{id:current.id,title:"Movement",phase:"closed"}]:method==="run.read"?delayed?await delayed:current:method==="proof.read"?{...proof,revision:current.revision}:null})});
+ t.after(()=>{view.dispose();dom.window.close();});await view.start();
+ const button=(label:string)=>[...document.querySelectorAll("button")].find(node=>node.textContent===label)!;
+ button("Movement · closed").click();for(let i=0;i<100&&!document.querySelector('[data-proof-focus="model"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
+ const field=document.querySelector<HTMLInputElement>('[data-proof-focus="model"]')!;field.value="claude-model";field.dispatchEvent(new dom.window.Event("input"));field.focus();field.setSelectionRange(3,7);
+ await (view as unknown as {pollRun():Promise<void>}).pollRun();
+ const restored=document.querySelector<HTMLInputElement>('[data-proof-focus="model"]')!;assert.equal(document.activeElement,restored);assert.equal(restored.value,"claude-model");assert.equal(restored.selectionStart,3);assert.equal(restored.selectionEnd,7);
+ let release!:(run:Run)=>void;delayed=new Promise(resolve=>{release=resolve;});const old=current;const pending=(view as unknown as {pollRun():Promise<void>}).pollRun();delayed=undefined;current={...current,revision:2,message:"New current revision"};button("Refresh").click();for(let i=0;i<100&&!document.body.textContent!.includes("New current revision");i++)await new Promise(resolve=>setTimeout(resolve,5));release(old);await pending;
+ assert.match(document.body.textContent!,/New current revision/);assert.doesNotMatch(document.body.textContent!,/Initial revision/);
 });

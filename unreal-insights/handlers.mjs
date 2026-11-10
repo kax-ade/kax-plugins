@@ -219,7 +219,14 @@ export const handlers = {
     // Created a component at a time on its real path: a link planted in Saved/ cannot send the trace out.
     const outDir = await fencedMkdir(request.workspace, toWorkspaceRelative(project.root, join(project.dir, "Saved", "Profiling", "Cadre")));
     const out = join(outDir, `${name}.utrace`);
-    if (existsSync(out) && (await lstat(out)).isSymbolicLink()) fail("PATH_OUTSIDE_WORKSPACE", `${name}.utrace is a link; pick another name.`);
+    // One lstat, not existsSync: existsSync follows links, so a dangling one would read as absent
+    // and the engine would follow it out of the workspace.
+    const occupant = await lstat(out).catch((error) => { if (error.code === "ENOENT") return undefined; throw error; });
+    if (occupant?.isSymbolicLink()) fail("PATH_OUTSIDE_WORKSPACE", `${name}.utrace is a link; pick another name.`);
+    // The engine will not write over an existing trace: it logs "Trace file ... already exists",
+    // fails to connect, and runs to the end anyway -- exit 0, so the run would read as a capture
+    // that worked while the file still holds the old trace. Refuse here, where it can be said.
+    if (occupant) fail("TRACE_EXISTS", `Something is already at ${name}.utrace (${occupant.isDirectory() ? "a folder" : "a trace"}). Pick another name: the engine will not write over it, and a capture under this name would leave it in place.`);
     const args = [project.file, ...(p.map ? [p.map] : []), "-game", "-nullrhi", "-nosound", "-unattended", "-nosplash",
       `-trace=${channels.join(",")}`, `-tracefile=${out}`, "-benchmark", `-benchmarkseconds=${seconds}`,
       ...(commands.length ? [`-ExecCmds=${commands.join(",")}`] : []), "-stdout"];

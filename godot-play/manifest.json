@@ -1,7 +1,7 @@
 {
   "id": "cadre.godot-play",
   "name": "Godot Play",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -60,6 +60,21 @@
           "access": "read",
           "title": "Scenes in a Godot project",
           "description": "List the scenes (.tscn files) of one Godot project in this workspace, including which one is the project's main scene. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "projectId": { "type": "string", "description": "A projectId from list_projects." }
+            },
+            "required": ["projectId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_values",
+          "method": "values.read",
+          "access": "read",
+          "title": "Read Godot tuning values",
+          "description": "Read bounded, primitive tuning metadata from data/values.json or public/data/values.json in a Godot project. This does not execute project code or modify files.",
           "inputSchema": {
             "type": "object",
             "properties": {

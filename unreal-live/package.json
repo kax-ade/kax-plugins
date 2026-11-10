@@ -1,6 +1,6 @@
 {
   "name": "@cadre/unreal-live-plugin",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "A running Unreal editor driven through its own Python Remote Execution.",

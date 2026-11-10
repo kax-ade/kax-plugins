@@ -31,8 +31,13 @@ export interface PetExtent {
 /** What the agent behind the active session is doing, as far as the pet cares. */
 export type PetMood = "sleeping" | "idle" | "working" | "thinking" | "waiting" | "error";
 
+/** What the person using CADRE is doing in the host page. */
+export type PetActivity = "idle" | "typing" | "viewing";
+
 export interface PetState {
   mood: PetMood;
+  /** The user's current page activity, which selects the pet's main sprite scene. */
+  activity?: PetActivity;
   /** The speech bubble for `mood`; empty hides the bubble. Already localised by the host. */
   text: string;
   /** Said once when a turn finishes, then the pet goes back to `idle`. */

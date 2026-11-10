@@ -1,8 +1,15 @@
+import { ProofPanel } from "./proof-view.js";
 import { randomId } from "@cadre/plugin-frame-runtime";
 import { checkStatus, parseChecks, type ExecutionBridge, type Run, type RunSummary } from "./execution-model.js";
 function operationId(): string { const id = randomId(); return id.length === 32 ? `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20)}` : id; }
 export class ExecutionView {
   private poll?: ReturnType<typeof setTimeout>;
+  private operationGeneration = 0;
+  private readonly proof = new ProofPanel({
+    call: <T>(method: string, params: unknown) => this.call<T>(method, params),
+    action: operation => { void this.action(operation); },
+    mutate: (method, extra) => this.mutate(method, extra),
+  });
   private runs: RunSummary[] = []; private run?: Run; private busy = false; private disposed = false; private uncertain = false; private connected = false; private error = "";
   private title = ""; private prompt = ""; private vendor = "codex"; private model = ""; private minutes = "10"; private wrap = "60"; private workers = "2"; private mode = "goal"; private autoLand = false; private accepted = false; private operation?: string;
   private checks = '[\n  { "id": "smoke", "title": "Project smoke check", "program": "", "args": [], "timeoutMs": 60000 }\n]';
@@ -14,12 +21,15 @@ export class ExecutionView {
   }
   private async pollRun(): Promise<void> {
     if (this.busy || !this.run || this.uncertain || !this.connected) return;
-    const id = this.run.id;
+    const id = this.run.id, generation = this.operationGeneration;
     try {
       const next = await this.call<Run>("run.read", { id });
-      if (!this.disposed && !this.busy && this.run?.id === id && next.revision > this.run.revision) { this.run = next; this.render(); }
+      if (!this.disposed && !this.busy && this.run?.id === id && generation === this.operationGeneration && next.revision >= this.run.revision) {
+        await this.proof.refresh(next);
+        if (!this.disposed && !this.busy && this.run?.id === id && generation === this.operationGeneration && next.revision >= this.run.revision) { this.run = next; this.render(); }
+      }
     } catch (error) {
-      if (!this.disposed && !this.busy && this.run?.id === id) { this.error = error instanceof Error ? error.message : String(error); this.render(); }
+      if (!this.disposed && !this.busy && this.run?.id === id && generation === this.operationGeneration) { this.proof.invalidate(); this.error = error instanceof Error ? error.message : String(error); this.render(); }
     }
   }
   private invalidate(): void {
@@ -35,7 +45,7 @@ export class ExecutionView {
     if (!result?.ok) throw new Error(result?.error?.message ?? "Execution result is uncertain. Refresh to inspect retained work before another action.");
     return result.value as T;
   }
-  private async load(): Promise<void> { this.runs = await this.call<RunSummary[]>("run.list"); if (this.run) this.run = await this.call<Run>("run.read", { id: this.run.id }); this.uncertain = false; }
+  private async load(): Promise<void> { this.runs = await this.call<RunSummary[]>("run.list"); if (this.run) this.run = await this.call<Run>("run.read", { id: this.run.id }); this.uncertain = false; if (this.run) await this.proof.refresh(this.run); }
   private async refresh(): Promise<void> { if (!this.connected) { await this.bridge.connect(); this.connected = true; } await this.load(); }
   private async mutate(method: string, extra: object = {}): Promise<void> {
     if (!this.run || this.uncertain) throw new Error("Refresh the selected run before acting.");
@@ -43,9 +53,9 @@ export class ExecutionView {
     catch (error) { if (!(error instanceof Error) || error.message !== "this call needs a confirmation in CADRE's own interface") this.uncertain = true; throw error; }
   }
   private async action(operation: () => Promise<void>): Promise<void> {
-    if (this.busy || this.disposed) return; this.busy = true; this.error = ""; this.render();
+    if (this.busy || this.disposed) return; this.operationGeneration++; this.proof.invalidate(); this.busy = true; this.error = ""; this.render();
     try { await operation(); } catch (error) { this.error = error instanceof Error ? error.message : String(error); }
-    finally { this.busy = false; if (!this.disposed) this.render(); }
+    finally { this.busy = false; if (this.uncertain) this.proof.invalidate(); if (!this.disposed) this.render(); }
   }
   private el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; }
   private button(text: string, action: () => Promise<void>, safe = false): HTMLButtonElement { const node = this.el("button", text); node.type = "button"; node.disabled = this.busy || this.uncertain && !safe; node.onclick = () => { void this.action(action); }; return node; }
@@ -57,14 +67,22 @@ export class ExecutionView {
     const label = this.el("label", labelText), select = this.el("select"); for (const [value, title] of values) { const option = this.el("option", title); option.value = value; select.append(option); } select.value = value; select.disabled = this.busy || this.uncertain; select.onchange = () => { update(select.value); this.invalidate(); }; label.append(select); return label;
   }
   private render(): void {
+    const active = this.root.ownerDocument.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+    const focused = active?.dataset.proofFocus;
+    const selection = focused && active && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : undefined;
     const layout = this.el("div"), aside = this.el("aside"), main = this.el("main"); layout.className = "build-layout";
     aside.append(this.el("h1", "Run Game Build"), this.button("Refresh", () => this.refresh(), true), this.button("New build", async () => { this.run = undefined; this.invalidate(); }, true));
-    for (const run of this.runs) aside.append(this.button(`${run.title} · ${run.phase}`, async () => { this.run = await this.call<Run>("run.read", { id: run.id }); }, true));
+    for (const run of this.runs) aside.append(this.button(`${run.title} · ${run.phase}`, async () => { this.run = await this.call<Run>("run.read", { id: run.id }); await this.proof.refresh(this.run); }, true));
     if (this.error) { const alert = this.el("p", this.error); alert.className = "error"; alert.setAttribute("role", "alert"); main.append(alert); }
     if (this.uncertain) main.append(this.el("p", "Refresh before another action. Native inputs and Git mutations are never automatically retried."));
     if (this.busy) main.append(this.el("p", "Working…"));
     if (this.run) this.detail(main, this.run); else this.create(main);
     layout.append(aside, main); this.root.replaceChildren(layout);
+    if (focused) {
+      const next = [...this.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-proof-focus]")].find(node => node.dataset.proofFocus === focused);
+      next?.focus({preventScroll:true});
+      if (next && "setSelectionRange" in next && selection?.[0] !== null && selection?.[1] !== null && selection?.[0] !== undefined && selection?.[1] !== undefined) next.setSelectionRange(selection[0],selection[1]);
+    }
   }
   private create(main: HTMLElement): void {
     main.append(this.el("h2", "Accept a coordinated build"), this.el("p", "A lead proposes required outcomes and disjoint file ownership for your review. Workers run in retained worktrees. You choose the checks and whether checked integration may land automatically."), this.el("p", "Accepted runs continue when this tab disconnects. Programs run with your local account. Choose a clean Git project; nested repositories need a separately reviewed and accepted snapshot in Project Coordinator."),
@@ -111,12 +129,13 @@ export class ExecutionView {
     main.append(this.el("h3", "Native workers and retained work"));
     for (const task of run.tasks) main.append(this.el("pre", `${task.role} · ${task.part?.title ?? (task.role === "lead" || task.role === "review" ? "lead" : "Unattributed worker")} · ${task.phase}\n${task.sessionId ?? "No native target"}\n${task.thread?.worktree ?? "Worktree pending"}${task.error ? `\n${task.error}` : ""}`));
     if (run.integration) main.append(this.el("p", "Daemon integration worktree"), this.el("pre", run.integration.worktree));
-    main.append(this.el("h3", "Configured check evidence"), this.el("p", "Worker completion, integration, command checks and landing are separate facts. Gameplay and visual judge scores remain unmeasured."));
+    main.append(this.el("h3", "Configured check evidence"), this.el("p", "Worker completion, integration, command checks and landing are separate facts. Command checks do not measure gameplay or visual quality; native vision appraisals are listed separately below."));
     for (const check of run.request.checks) main.append(this.el("pre", `${check.title}: ${JSON.stringify([check.program, ...check.args])}\nTimeout ${check.timeoutMs / 1000}s`));
     for (const evidence of run.evidence) main.append(this.el("pre", `${evidence.checkId}: ${checkStatus(evidence)}\nExact commit: ${evidence.commit}\nCommand SHA-256: ${evidence.commandSha256}\nOutput SHA-256: ${evidence.outputSha256}\n${evidence.elapsedMs}ms · ${evidence.omittedBytes} output bytes omitted\n${evidence.output}`));
     if (run.review) main.append(this.el("h3", "Settled lead review"), this.el("pre", `${run.reviewedCommit}\n${run.review.summary}\n${run.review.repairs.map(repair => `${repair.partId}: ${repair.prompt}`).join("\n")}`));
     main.append(this.el("h3", "Preserved revisions"), this.el("pre", `First passing: ${run.firstPassing ?? "None"}\nLatest passing: ${run.latestPassing ?? "None"}\nLanded: ${run.landed ?? "None"}`));
     if (run.intent) main.append(this.el("p", "Retained operation intent; inspect facts without replay"), this.el("pre", JSON.stringify(run.intent, null, 2)));
+    this.proof.render(main, run, this.busy || this.uncertain);
     main.append(this.el("h3", "Durable journal"), this.el("pre", `${run.omittedEvents} older execution messages omitted\n${run.events.join("\n")}`));
   }
   private async reconcile(method: string): Promise<void> { if (!window.confirm("Confirm that you personally stopped EVERY recorded worker/check process for this project, including processes from the interrupted daemon. This records your manual assertion; it cannot verify unknown processes.")) return; await this.mutate(method, { confirmation: "I stopped every worker process for this project" }); }
