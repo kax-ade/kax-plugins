@@ -1,7 +1,38 @@
 import type { Capture, Envelope, Run } from "./contract.js";
+import {BuildPreviewPanel} from "./build.js";
+import { SpotEvidenceView } from "./evidence.js";
 
-type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown, options?: {timeoutMs?:number}): Promise<unknown>; dispose(): void };
-type Capabilities = { native: boolean; canWrite: boolean; reason?: string };
+type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown, options?: {timeoutMs?: number}): Promise<unknown>; dispose(): void };
+type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; evidence?: boolean; evidenceReason?: string; reason?: string };
+type Status = { run: Run; native?: string; nativeError?: string };
+const invalidResponse = (): never => { throw new Error("Game Preview returned an invalid response"); };
+const text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
+function readCapture(value: unknown): Capture {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const capture = value as Capture;
+  if (!text(capture.revision) || !/^[a-f0-9]{64}$/.test(capture.revision) || !text(capture.directory) || !text(capture.entry)
+    || !Number.isSafeInteger(capture.files) || capture.files < 0 || !Number.isSafeInteger(capture.bytes) || capture.bytes < 0) return invalidResponse();
+  return capture;
+}
+function readStatus(value: unknown): Status {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const status = value as Status, run = status.run;
+  if (!run || !text(run.id) || !["running", "stopped"].includes(run.state) || typeof run.stale !== "boolean") return invalidResponse();
+  readCapture(run.capture);
+  if (status.native !== undefined && !["attached", "attaching", "detached"].includes(status.native)) return invalidResponse();
+  if (status.nativeError !== undefined && (!text(status.nativeError) || status.nativeError.length > 2000)) return invalidResponse();
+  return status;
+}
+function readCapabilities(value: unknown): Capabilities {
+  if (!value || typeof value !== "object") return invalidResponse();
+  const capabilities = value as Capabilities;
+  if (typeof capabilities.native !== "boolean" || typeof capabilities.canWrite !== "boolean"
+    || (capabilities.receiptHandoff !== undefined && typeof capabilities.receiptHandoff !== "boolean")
+    || (capabilities.evidence !== undefined && typeof capabilities.evidence !== "boolean")
+    || (capabilities.reason !== undefined && (!text(capabilities.reason) || capabilities.reason.length > 2000))
+    || (capabilities.evidenceReason !== undefined && (!text(capabilities.evidenceReason) || capabilities.evidenceReason.length > 2000))) return invalidResponse();
+  return capabilities;
+}
 
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
@@ -17,14 +48,20 @@ export class GamePreviewView {
   private snapshot?: {base64: string; width: number; height: number};
   private readonly bridge: Bridge;
   private readonly live: LiveControlsPanel;
+  private readonly build: BuildPreviewPanel;
+  private readonly evidence: SpotEvidenceView;
   private readonly pacing: PacingPanel;
   private disposed = false;
   private busy = false;
+  private interruptible = false;
+  private stopping = false;
+  private operation = 0;
   private error?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private epoch = 0;
   private viewportInFlight = false;
   private viewportAgain = false;
+  private evidenceRefreshInFlight = false;
 
   constructor(host: HTMLElement, bridge: Bridge) {
     this.bridge = bridge;
@@ -39,10 +76,20 @@ export class GamePreviewView {
       <p class="preview-error" role="alert" hidden></p>
       <p class="preview-stale" hidden>The source changed. You are still playing the captured revision. Rebuild the export, then reload when you are ready.</p>
       <section class="preview-stage" aria-label="Game surface"><div class="preview-empty"><span aria-hidden="true">▷</span><h2>Choose a public build</h2><p>Inspect a built HTML export, then play it here.</p></div></section>
-      <footer><span class="preview-revision">No captured revision</span><span>Build commands are never run here.</span></footer>
+      <footer><span class="preview-revision">No captured revision</span><span>Build scripts require approval each time.</span></footer>
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
     this.stage = this.get(".preview-stage");
+    this.build = new BuildPreviewPanel(this.root, {
+      call: (method, params) => this.call(method, params), source: () => this.source(),
+      eligible: () => !this.disposed && !this.busy && !!this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden",
+      changed: () => { if (!this.disposed) this.render(); },
+      publish: result => {
+        this.epoch += 1; this.run = result.run; this.capture = result.run.capture; this.nativeState = result.native;
+        this.observation = undefined; this.snapshot = undefined; this.render(); this.viewport();
+      },
+    });
+    this.get(".preview-source").addEventListener("input", () => {void this.build.cancel();});
     this.live = new LiveControlsPanel(this.root, {
       guard: work => this.guarded(work),
       read: runId => this.call("game.controls", {runId}),
@@ -50,6 +97,7 @@ export class GamePreviewView {
       prepareSource: runId => this.call("game.source.prepare", {runId}),
       saveSource: (runId,token) => this.call("game.source.save", {runId,token}),
     });
+    this.evidence = new SpotEvidenceView(this.root, bridge);
     this.pacing = new PacingPanel(this.root, this.bridge);
     this.get("[data-action=inspect]").addEventListener("click", () => { void this.inspect(); });
     this.get(".preview-source").addEventListener("keydown", event => {
@@ -81,26 +129,47 @@ export class GamePreviewView {
     try {
       await this.bridge.connect();
       if (this.disposed) return;
-      this.capabilities = await this.bridge.call("host.capabilities", {}) as Capabilities;
+      this.capabilities = readCapabilities(await this.bridge.call("host.capabilities", {}));
+      if (this.capabilities.receiptHandoff && this.capabilities.native && this.capabilities.canWrite) {
+        const epoch=this.epoch;
+        const pendingRaw = await this.call<unknown>("host.receipt.play",{});
+        const pending = pendingRaw === null ? null : readStatus(pendingRaw);
+        if (pending && (pending.run.state !== "running" || !pending.native)) invalidResponse();
+        if (pending) {
+          if(this.disposed || epoch!==this.epoch) {void this.bridge.call("run.stop",{runId:pending.run.id}).catch(()=>undefined);return;}
+          this.epoch++;this.run=pending.run;this.capture=pending.run.capture;this.nativeState=pending.native ?? "detached";
+          this.observation=undefined;this.snapshot=undefined;this.render();this.viewport();
+        }
+      }
     } catch (error) { this.fail(error); }
     if (!this.disposed) { this.render(); this.pollLater(); }
   }
-  private async guarded(work: () => Promise<void>): Promise<void> {
-    if (this.disposed || this.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
-    this.busy = true; this.error = undefined; this.render();
-    try { await work(); } catch (error) { if (!this.disposed) this.fail(error); }
-    finally { this.busy = false; if (!this.disposed) { this.render(); this.viewport(); } }
+  private async guarded(work: () => Promise<void>, interruptible = false): Promise<void> {
+    if (this.disposed || this.busy || this.stopping || this.root.ownerDocument.visibilityState === "hidden" || this.build.busy || !this.capabilities?.native || !this.capabilities.canWrite) return;
+    const operation = ++this.operation;
+    this.busy = true; this.interruptible = interruptible; this.error = undefined; this.render();
+    try { await work(); } catch (error) { if (!this.disposed && operation === this.operation) this.fail(error); }
+    finally { if (operation === this.operation) { this.busy = false; this.interruptible = false; if (!this.disposed) { this.render(); this.viewport(); } } }
   }
   async inspect(): Promise<void> {
     await this.guarded(async () => {
       const epoch = this.epoch;
-      const result = await this.call<{capture: Capture}>("inspect", this.source());
-      if (!this.disposed && epoch === this.epoch) this.capture = result.capture;
+      const result = await this.call<{capture: unknown}>("inspect", this.source());
+      const capture = readCapture(result?.capture);
+      if (!this.disposed && epoch === this.epoch) this.capture = capture;
     });
   }
   async perform(action: "play" | "stop" | "reload" | "observe" | "capture"): Promise<void> {
+    if (action === "stop") {
+      if (this.disposed || this.stopping || (this.busy && !this.interruptible) || !this.capabilities?.native || !this.capabilities.canWrite) return;
+      this.operation += 1; this.busy = false; this.interruptible = false; this.stopping = true; this.error = undefined; this.render();
+      const operation = this.operation;
+      try { await this.stop(); } catch (error) { if (!this.disposed && operation === this.operation) this.fail(error); }
+      finally { this.stopping = false; if (!this.disposed) { this.render(); this.viewport(); } }
+      return;
+    }
     await this.guarded(async () => {
-      if (action === "stop") { await this.stop(); return; }
+      const operation = this.operation;
       if (action === "observe" || action === "capture") {
         if (!this.run || this.run.state !== "running") return;
         const epoch = this.epoch, id = this.run.id;
@@ -124,49 +193,56 @@ export class GamePreviewView {
       if (this.run?.state === "running") {
         if (action !== "reload") return;
         await this.stop();
+        if (this.disposed || operation !== this.operation || this.root.ownerDocument.visibilityState === "hidden") return;
       }
       const epoch = ++this.epoch;
-      const result = await this.call<{run: Run; native: string}>("run.start", this.source());
+      const result = readStatus(await this.call<unknown>("run.start", this.source()));
       if (this.disposed || epoch !== this.epoch) {
         void this.bridge.call("run.stop", {runId: result.run.id}).catch(() => undefined);
         return;
       }
-      this.run = result.run; this.nativeState = result.native; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined;
-    });
+      this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined;
+    }, action === "observe" || action === "capture");
   }
   private async stop(): Promise<void> {
     const run = this.run;
     this.epoch += 1;
     if (!run || run.state !== "running") return;
-    const result = await this.call<{run: Run}>("run.stop", {runId: run.id});
-    if (!this.disposed && this.run?.id === run.id) this.run = result.run;
+    const result = readStatus(await this.call<unknown>("run.stop", {runId: run.id}));
+    if (result.run.id !== run.id || result.run.state !== "stopped") throw new Error("The game is still running. Stop it before reloading.");
+    if (!this.disposed && this.run?.id === run.id) { this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; }
   }
   private fail(error: unknown): void { this.error = (error instanceof Error ? error.message : String(error)).slice(0, 2000); }
   private pollLater(): void {
     if (!this.disposed) this.timer = setTimeout(() => { void this.poll(); }, 1000);
   }
   private async poll(): Promise<void> {
+    const run = this.run, epoch = this.epoch;
     try {
-      const run = this.run, epoch = this.epoch;
-      if (!this.disposed && !this.busy && run?.state === "running") {
-        const result = await this.call<{run: Run; native: string}>("run.poll", {runId: run.id});
+      if (!this.disposed && !this.busy && !this.stopping && !this.build.busy && run?.state === "running") {
+        const result = readStatus(await this.call<unknown>("run.poll", {runId: run.id}));
+        if (result.run.id !== run.id) invalidResponse();
         if (!this.disposed && this.epoch === epoch && this.run?.id === run.id) {
-          this.run = result.run; this.nativeState = result.native; this.render(); this.viewport();
+          if (result.run.state !== "running") { this.epoch += 1; this.operation += 1; this.busy = false; this.interruptible = false; }
+          this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.render(); this.viewport();
         }
+      }
+      if (!this.disposed && !this.evidenceRefreshInFlight) {
+        this.evidenceRefreshInFlight = true;
+        void this.evidence.refresh().catch(() => undefined).finally(() => { this.evidenceRefreshInFlight = false; });
       }
     } catch (error) { if (!this.disposed) { this.fail(error); this.render(); } }
     finally { this.pollLater(); }
   }
   private readonly visibility = (): void => {
     if (this.root.ownerDocument.visibilityState === "hidden") {
+      void this.build.cancel();
       const run = this.run;
       this.epoch += 1;
-      if (run?.state === "running") {
-        this.run = {...run, state: "stopped"};
-        void this.bridge.call("run.stop", {runId: run.id}).catch(() => undefined);
-        this.render();
-      }
+      this.operation += 1; this.busy = false; this.interruptible = false;
+      if (run?.state === "running") void this.perform("stop");
     }
+    this.render();
     this.viewport();
   };
   private readonly viewport = (): void => {
@@ -182,10 +258,15 @@ export class GamePreviewView {
       });
   };
   private render(): void {
-    const allowed = this.capabilities?.native && this.capabilities.canWrite, running = this.run?.state === "running";
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("button")) button.disabled = this.busy || !allowed;
+    const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running";
+    this.evidence.setAvailable(this.capabilities?.evidence === true,
+      running && this.nativeState === "attached" && this.root.ownerDocument.visibilityState !== "hidden",
+      this.capabilities?.evidenceReason);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || this.stopping || this.build.busy || !allowed;
+    for (const input of this.root.querySelectorAll<HTMLInputElement>(".preview-source input")) input.disabled = this.busy || this.stopping || this.build.busy || !allowed;
+    this.build.setDisabled(this.busy || this.stopping || this.build.busy || !allowed);
     this.get<HTMLButtonElement>("[data-action=play]").disabled ||= running;
-    this.get<HTMLButtonElement>("[data-action=stop]").disabled ||= !running;
+    this.get<HTMLButtonElement>("[data-action=stop]").disabled = !running || !allowed || this.stopping || this.build.busy || (this.busy && !this.interruptible);
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
     this.get<HTMLButtonElement>("[data-action=capture]").disabled ||= !running || this.nativeState !== "attached";
     this.get(".preview-status").textContent = this.busy ? "Working…" : this.capabilities?.reason ?? (running ? this.nativeState === "attached" ? "Playing the captured build" : "Attaching the native game…" : this.run ? "Stopped. Play captures the current build again." : this.capabilities ? "Ready to inspect a public build" : "Connecting to this workspace…");
@@ -200,12 +281,13 @@ export class GamePreviewView {
     if (this.snapshot) { image.src = `data:image/png;base64,${this.snapshot.base64}`; image.width = this.snapshot.width; image.height = this.snapshot.height; }
     else image.removeAttribute("src");
     this.get(".preview-observation pre").textContent = this.observation === undefined ? "No game observation yet." : JSON.stringify(this.observation, null, 2);
+    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || this.stopping || this.build.busy || !allowed);
     this.pacing.setAllowed(!!allowed);
-    this.live.setSession(running && this.nativeState === "attached" && allowed ? {runId:this.run!.id,revision:this.run!.capture.revision} : undefined, this.busy || !allowed);
   }
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.epoch += 1;
+    this.disposed = true; this.epoch += 1; this.operation += 1;
+    this.build.dispose();
     this.live.setSession(undefined,true);
     this.pacing.dispose();
     if (this.timer) clearTimeout(this.timer);
@@ -214,11 +296,97 @@ export class GamePreviewView {
     this.win.removeEventListener("resize", this.viewport);
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
+    this.evidence.dispose();
     this.bridge.dispose();
   }
 }
 
 /** Values have already crossed the fixed native schema validator. */
+type Moment = {id:string;name:string;seconds:number|null;from:"start"|"round"};
+type Inspection = {capture:Capture;targets:{file:string;moments:Moment[]}};
+type Outcome = {profile:string;capped:boolean;moments:{id:string;observedSeconds:number|null;verdict:string}[]};
+type Measurement = {id:string;state:string;error?:string;result?:{revision:string;engineVersion:string;seed:number;capSeconds:number;profiles:Outcome[]}};
+type PacingBridge = {call(method:string,params:unknown,options?:{timeoutMs?:number}):Promise<unknown>};
+/** Headless pacing has its own lifetime and never attaches to the web player. */
+export class PacingPanel {
+  readonly root:HTMLElement;
+  private inspection?:Inspection;
+  private measurement?:Measurement;
+  private busy=false;
+  private allowed=false;
+  private disposed=false;
+  private epoch=0;
+  private error?:string;
+  private timer?:ReturnType<typeof setTimeout>;
+  private readonly bridge:PacingBridge;
+  constructor(parent:HTMLElement,bridge:PacingBridge) {
+    this.bridge=bridge;
+    this.root=parent.ownerDocument.createElement("section");this.root.className="preview-pacing";this.root.setAttribute("aria-label","Godot pacing");
+    this.root.innerHTML=`<div class="pacing-heading"><div><h2>Godot pacing</h2><p>Compare authored moments with your game's own bot.</p></div><span>Game/bot reports</span></div><div class="pacing-actions"><label>Godot project folder<input name="pacing-directory" value="." spellcheck="false"></label><button type="button" data-pace="inspect">Read pace targets</button><button type="button" data-pace="measure" class="primary">Measure three profiles</button><button type="button" data-pace="cancel">Cancel measurement</button></div><p class="pacing-notice">Measuring runs project scripts with your local owner access after confirmation. Busy, normal and casual profiles use seed 123, up to 10 simulated minutes each, with a 90 second wall limit. These are cooperative bot reports.</p><p class="pacing-status" role="status" aria-live="polite">Read authored targets to begin.</p><p class="pacing-error" role="alert" hidden></p><div class="pacing-results"></div>`;
+    parent.append(this.root);
+    this.get<HTMLInputElement>("input").addEventListener("input",()=>{this.epoch++;this.inspection=undefined;this.error=undefined;this.render();});
+    this.get('[data-pace="inspect"]').addEventListener("click",()=>{void this.inspect();});
+    this.get('[data-pace="measure"]').addEventListener("click",()=>{void this.measure();});
+    this.get('[data-pace="cancel"]').addEventListener("click",()=>{void this.cancel();});
+    this.render();
+  }
+  private get<T extends HTMLElement=HTMLElement>(selector:string):T {return this.root.querySelector<T>(selector)!;}
+  private async call<T>(method:string,params:unknown):Promise<T> {const answer=await this.bridge.call(method,params,method==="pace.start"?{timeoutMs:120_000}:undefined) as Envelope<T>;if(answer?.ok!==true)throw new Error(answer&&!answer.ok?answer.error.message:"Invalid pacing response");return answer.value;}
+  setAllowed(allowed:boolean):void {if(this.allowed&&!allowed){this.epoch++;void this.cancel();}this.allowed=allowed;this.render();}
+  private async work(action:()=>Promise<void>):Promise<void> {
+    if(this.disposed||this.busy||!this.allowed)return;
+    this.busy=true;this.error=undefined;this.render();
+    try{await action();}catch(error){if(!this.disposed)this.error=error instanceof Error?error.message:String(error);}
+    finally{this.busy=false;if(!this.disposed)this.render();}
+  }
+  async inspect():Promise<void> {await this.work(async()=>{
+    const epoch=++this.epoch;this.inspection=undefined;this.measurement=undefined;
+    const inspection=await this.call<Inspection>("pace.inspect",{directory:this.get<HTMLInputElement>("input").value.trim()});
+    if(!this.disposed&&epoch===this.epoch)this.inspection=inspection;
+  });}
+  async measure():Promise<void> {await this.work(async()=>{
+    const inspection=this.inspection;if(!inspection)return;
+    const epoch=++this.epoch;
+    const result=await this.call<{measurement:Measurement}>("pace.start",{directory:inspection.capture.directory,revision:inspection.capture.revision});
+    if(this.disposed||epoch!==this.epoch||!this.allowed){void this.bridge.call("pace.cancel",{measurementId:result.measurement.id}).catch(()=>undefined);return;}
+    this.measurement=result.measurement;this.pollLater();
+  });}
+  async cancel():Promise<void> {
+    const measurement=this.measurement;if(measurement?.state!=="measuring")return;
+    if(this.timer)clearTimeout(this.timer);
+    const epoch=++this.epoch;this.measurement={...measurement,state:"cancelled"};if(!this.disposed)this.render();
+    try{await this.call("pace.cancel",{measurementId:measurement.id});}
+    catch(error){if(!this.disposed&&epoch===this.epoch)this.error=error instanceof Error?error.message:String(error);}
+    if(!this.disposed)this.render();
+  }
+  private pollLater():void {if(this.timer)clearTimeout(this.timer);if(!this.disposed&&this.measurement?.state==="measuring")this.timer=setTimeout(()=>{void this.poll();},500);}
+  async poll():Promise<void> {
+    const measurement=this.measurement;if(this.disposed||measurement?.state!=="measuring")return;
+    const epoch=this.epoch;
+    try{const result=await this.call<{measurement:Measurement}>("pace.poll",{measurementId:measurement.id});if(!this.disposed&&epoch===this.epoch&&this.measurement?.id===measurement.id){this.measurement=result.measurement;if(result.measurement.state!=="measuring")this.epoch++;this.error=result.measurement.error;this.render();}}
+    catch(error){if(!this.disposed&&epoch===this.epoch&&this.measurement?.id===measurement.id){this.epoch++;this.error=error instanceof Error?error.message:String(error);this.measurement={...measurement,state:"failed"};void this.bridge.call("pace.cancel",{measurementId:measurement.id}).catch(()=>undefined);this.render();}}
+    this.pollLater();
+  }
+  private render():void {
+    const running=this.measurement?.state==="measuring";
+    this.get<HTMLButtonElement>('[data-pace="inspect"]').disabled=this.busy||!this.allowed||running;
+    this.get<HTMLButtonElement>('[data-pace="measure"]').disabled=this.busy||!this.allowed||running||!this.inspection;
+    this.get<HTMLButtonElement>('[data-pace="cancel"]').disabled=!this.allowed||!running;
+    this.get<HTMLInputElement>("input").disabled=this.busy||running||!this.allowed;
+    const revision=this.inspection?.capture.revision;
+    const result=this.measurement?.result;
+    this.get(".pacing-status").textContent=this.busy?"Working…":running?"Measuring busy, normal and casual profiles…":result?`Completed · ${result.revision.slice(0,12)} · ${result.engineVersion} · seed ${result.seed}`:this.measurement?.state==="cancelled"?"Measurement cancelled.":revision?`Authored targets · ${this.inspection!.targets.file} · ${revision.slice(0,12)}`:"Read authored targets to begin.";
+    this.get(".pacing-error").hidden=!this.error;this.get(".pacing-error").textContent=this.error??"";
+    const container=this.get(".pacing-results");container.replaceChildren();if(!this.inspection)return;
+    const table=this.root.ownerDocument.createElement("table"),head=table.createTHead().insertRow();
+    for(const label of ["Authored moment","Target","Busy bot","Normal bot","Casual bot"]){const cell=this.root.ownerDocument.createElement("th");cell.scope="col";cell.textContent=label;head.append(cell);}
+    const body=table.createTBody();
+    for(const moment of this.inspection.targets.moments){const row=body.insertRow();row.insertCell().textContent=`${moment.name} · from ${moment.from}`;row.insertCell().textContent=moment.seconds===null?"No target":`${moment.seconds} s`;
+      for(const profile of ["busy","normal","casual"]){const outcome=result?.profiles.find(value=>value.profile===profile),observed=outcome?.moments.find(value=>value.id===moment.id);row.insertCell().textContent=observed?`${observed.observedSeconds===null?"—":`${Number(observed.observedSeconds.toFixed(2))} s`} · ${observed.verdict}${outcome?.capped?" (capped)":""}`:"Not measured";}}
+    container.append(table);
+  }
+  dispose():void {if(this.disposed)return;void this.cancel();this.disposed=true;this.epoch++;if(this.timer)clearTimeout(this.timer);}
+}
 export interface LiveDescriptor {
   version: 1; schemaRevision: string; lastSequence: number;
   sourceValues?: {path: "data/values.json" | "public/data/values.json"; version: string};
@@ -436,90 +604,4 @@ export class LiveControlsPanel {
     for (const moment of d.moments) moments.append(element("p",`${moment.label} · target ${(moment.targetMs/1000).toFixed(2)} s · ${moment.observedMs === null ? "not observed" : `game-reported ${(moment.observedMs/1000).toFixed(2)} s`} · seed ${sim.seed} · start ${sim.startId ?? "default"}`));
     this.updateDisabled();
   }
-}
-
-type Moment = {id:string;name:string;seconds:number|null;from:"start"|"round"};
-type Inspection = {capture:Capture;targets:{file:string;moments:Moment[]}};
-type Outcome = {profile:string;capped:boolean;moments:{id:string;observedSeconds:number|null;verdict:string}[]};
-type Measurement = {id:string;state:string;error?:string;result?:{revision:string;engineVersion:string;seed:number;capSeconds:number;profiles:Outcome[]}};
-type PacingBridge = {call(method:string,params:unknown,options?:{timeoutMs?:number}):Promise<unknown>};
-/** Headless pacing has its own lifetime and never attaches to the web player. */
-export class PacingPanel {
-  readonly root:HTMLElement;
-  private inspection?:Inspection;
-  private measurement?:Measurement;
-  private busy=false;
-  private allowed=false;
-  private disposed=false;
-  private epoch=0;
-  private error?:string;
-  private timer?:ReturnType<typeof setTimeout>;
-  private readonly bridge:PacingBridge;
-  constructor(parent:HTMLElement,bridge:PacingBridge) {
-    this.bridge=bridge;
-    this.root=parent.ownerDocument.createElement("section");this.root.className="preview-pacing";this.root.setAttribute("aria-label","Godot pacing");
-    this.root.innerHTML=`<div class="pacing-heading"><div><h2>Godot pacing</h2><p>Compare authored moments with your game's own bot.</p></div><span>Game/bot reports</span></div><div class="pacing-actions"><label>Godot project folder<input name="pacing-directory" value="." spellcheck="false"></label><button type="button" data-pace="inspect">Read pace targets</button><button type="button" data-pace="measure" class="primary">Measure three profiles</button><button type="button" data-pace="cancel">Cancel measurement</button></div><p class="pacing-notice">Measuring runs project scripts with your local owner access after confirmation. Busy, normal and casual profiles use seed 123, up to 10 simulated minutes each, with a 90 second wall limit. These are cooperative bot reports.</p><p class="pacing-status" role="status" aria-live="polite">Read authored targets to begin.</p><p class="pacing-error" role="alert" hidden></p><div class="pacing-results"></div>`;
-    parent.append(this.root);
-    this.get<HTMLInputElement>("input").addEventListener("input",()=>{this.epoch++;this.inspection=undefined;this.error=undefined;this.render();});
-    this.get('[data-pace="inspect"]').addEventListener("click",()=>{void this.inspect();});
-    this.get('[data-pace="measure"]').addEventListener("click",()=>{void this.measure();});
-    this.get('[data-pace="cancel"]').addEventListener("click",()=>{void this.cancel();});
-    this.render();
-  }
-  private get<T extends HTMLElement=HTMLElement>(selector:string):T {return this.root.querySelector<T>(selector)!;}
-  private async call<T>(method:string,params:unknown):Promise<T> {const answer=await this.bridge.call(method,params,method==="pace.start"?{timeoutMs:120_000}:undefined) as Envelope<T>;if(answer?.ok!==true)throw new Error(answer&&!answer.ok?answer.error.message:"Invalid pacing response");return answer.value;}
-  setAllowed(allowed:boolean):void {if(this.allowed&&!allowed){this.epoch++;void this.cancel();}this.allowed=allowed;this.render();}
-  private async work(action:()=>Promise<void>):Promise<void> {
-    if(this.disposed||this.busy||!this.allowed)return;
-    this.busy=true;this.error=undefined;this.render();
-    try{await action();}catch(error){if(!this.disposed)this.error=error instanceof Error?error.message:String(error);}
-    finally{this.busy=false;if(!this.disposed)this.render();}
-  }
-  async inspect():Promise<void> {await this.work(async()=>{
-    const epoch=++this.epoch;this.inspection=undefined;this.measurement=undefined;
-    const inspection=await this.call<Inspection>("pace.inspect",{directory:this.get<HTMLInputElement>("input").value.trim()});
-    if(!this.disposed&&epoch===this.epoch)this.inspection=inspection;
-  });}
-  async measure():Promise<void> {await this.work(async()=>{
-    const inspection=this.inspection;if(!inspection)return;
-    const epoch=++this.epoch;
-    const result=await this.call<{measurement:Measurement}>("pace.start",{directory:inspection.capture.directory,revision:inspection.capture.revision});
-    if(this.disposed||epoch!==this.epoch||!this.allowed){void this.bridge.call("pace.cancel",{measurementId:result.measurement.id}).catch(()=>undefined);return;}
-    this.measurement=result.measurement;this.pollLater();
-  });}
-  async cancel():Promise<void> {
-    const measurement=this.measurement;if(measurement?.state!=="measuring")return;
-    if(this.timer)clearTimeout(this.timer);
-    const epoch=++this.epoch;this.measurement={...measurement,state:"cancelled"};if(!this.disposed)this.render();
-    try{await this.call("pace.cancel",{measurementId:measurement.id});}
-    catch(error){if(!this.disposed&&epoch===this.epoch)this.error=error instanceof Error?error.message:String(error);}
-    if(!this.disposed)this.render();
-  }
-  private pollLater():void {if(this.timer)clearTimeout(this.timer);if(!this.disposed&&this.measurement?.state==="measuring")this.timer=setTimeout(()=>{void this.poll();},500);}
-  async poll():Promise<void> {
-    const measurement=this.measurement;if(this.disposed||measurement?.state!=="measuring")return;
-    const epoch=this.epoch;
-    try{const result=await this.call<{measurement:Measurement}>("pace.poll",{measurementId:measurement.id});if(!this.disposed&&epoch===this.epoch&&this.measurement?.id===measurement.id){this.measurement=result.measurement;if(result.measurement.state!=="measuring")this.epoch++;this.error=result.measurement.error;this.render();}}
-    catch(error){if(!this.disposed&&epoch===this.epoch&&this.measurement?.id===measurement.id){this.epoch++;this.error=error instanceof Error?error.message:String(error);this.measurement={...measurement,state:"failed"};void this.bridge.call("pace.cancel",{measurementId:measurement.id}).catch(()=>undefined);this.render();}}
-    this.pollLater();
-  }
-  private render():void {
-    const running=this.measurement?.state==="measuring";
-    this.get<HTMLButtonElement>('[data-pace="inspect"]').disabled=this.busy||!this.allowed||running;
-    this.get<HTMLButtonElement>('[data-pace="measure"]').disabled=this.busy||!this.allowed||running||!this.inspection;
-    this.get<HTMLButtonElement>('[data-pace="cancel"]').disabled=!this.allowed||!running;
-    this.get<HTMLInputElement>("input").disabled=this.busy||running||!this.allowed;
-    const revision=this.inspection?.capture.revision;
-    const result=this.measurement?.result;
-    this.get(".pacing-status").textContent=this.busy?"Working…":running?"Measuring busy, normal and casual profiles…":result?`Completed · ${result.revision.slice(0,12)} · ${result.engineVersion} · seed ${result.seed}`:this.measurement?.state==="cancelled"?"Measurement cancelled.":revision?`Authored targets · ${this.inspection!.targets.file} · ${revision.slice(0,12)}`:"Read authored targets to begin.";
-    this.get(".pacing-error").hidden=!this.error;this.get(".pacing-error").textContent=this.error??"";
-    const container=this.get(".pacing-results");container.replaceChildren();if(!this.inspection)return;
-    const table=this.root.ownerDocument.createElement("table"),head=table.createTHead().insertRow();
-    for(const label of ["Authored moment","Target","Busy bot","Normal bot","Casual bot"]){const cell=this.root.ownerDocument.createElement("th");cell.scope="col";cell.textContent=label;head.append(cell);}
-    const body=table.createTBody();
-    for(const moment of this.inspection.targets.moments){const row=body.insertRow();row.insertCell().textContent=`${moment.name} · from ${moment.from}`;row.insertCell().textContent=moment.seconds===null?"No target":`${moment.seconds} s`;
-      for(const profile of ["busy","normal","casual"]){const outcome=result?.profiles.find(value=>value.profile===profile),observed=outcome?.moments.find(value=>value.id===moment.id);row.insertCell().textContent=observed?`${observed.observedSeconds===null?"—":`${Number(observed.observedSeconds.toFixed(2))} s`} · ${observed.verdict}${outcome?.capped?" (capped)":""}`:"Not measured";}}
-    container.append(table);
-  }
-  dispose():void {if(this.disposed)return;void this.cancel();this.disposed=true;this.epoch++;if(this.timer)clearTimeout(this.timer);}
 }

@@ -19,6 +19,11 @@ async function mount() {
       const idea = documents.get(String(params.id));
       if (method === "ideas.load") value = idea;
       if (method === "ideas.save") { if (params.expectedRevision !== idea!.revision) return { ok: false, error: "This idea changed in another tab." }; value = { ...patchIdea(idea!, params.patch), revision: idea!.revision + 1 }; documents.set(idea!.id, value as Idea); }
+      if (method === "ideas.assist") {
+        assert.equal(params.retry, true); assert.equal(params.mode, "chat");
+        value = { ...idea!, revision: idea!.revision + 1, retryMessageId: undefined, messages: [...idea!.messages, { id: "reply", role: "assistant", text: "A recovered reply" }] };
+        documents.set(idea!.id, value as Idea);
+      }
       if (method === "ideas.handover") {
         if (failHandover) { documents.set(idea!.id, { ...idea!, handover: { status: "failed", path: "/games/partial" } }); return { ok: false, error: "The new folder was kept." }; }
         value = { ...idea!, handover: { status: "ready", path: "/games/new-game" } }; documents.set(idea!.id, value as Idea);
@@ -82,5 +87,40 @@ test("a stale tab can reload independently and restore its own unsaved brief for
   assert.equal(f.dom.window.document.querySelector<HTMLTextAreaElement>("label textarea")!.value, "My unsaved design");
   assert.equal(f.documents.get("idea-1")!.title, "Other window's title");
   await f.click("Save brief"); assert.equal(f.documents.get("idea-1")!.brief.concept, "My unsaved design");
+  f.view.dispose(); f.dom.window.close();
+});
+
+test("retrying a saved question preserves a different unsent composer draft", async () => {
+  const f = await mount(); await f.click("New idea");
+  const idea = f.documents.get("idea-1")!;
+  Object.assign(idea, { messages: [{ id: "failed-question", role: "user", text: "My retained question" }], retryMessageId: "failed-question" });
+  await f.click("New idea"); await f.click("Untitled idea · Godot");
+  const input = f.dom.window.document.querySelector<HTMLTextAreaElement>('[aria-label="Idea message"]')!;
+  input.value = "A different unsent thought"; input.dispatchEvent(new f.dom.window.Event("input"));
+  await f.click("Retry idea reply");
+  assert.equal(f.documents.get("idea-1")!.messages.length, 2);
+  assert.equal(f.dom.window.document.querySelector<HTMLTextAreaElement>('[aria-label="Idea message"]')!.value, "A different unsent thought");
+  f.view.dispose(); f.dom.window.close();
+});
+
+test("prior incomplete handover paths remain visible beside the latest attempt", async () => {
+  const f = await mount(); await f.click("New idea");
+  Object.assign(f.documents.get("idea-1")!, { handoverHistory: [{ status: "failed", path: "/games/older-partial" }], handover: { status: "failed", path: "/games/newer-partial" } });
+  await f.click("New idea"); await f.click("Untitled idea · Godot");
+  assert.match(f.dom.window.document.body.textContent!, /older-partial/); assert.match(f.dom.window.document.body.textContent!, /newer-partial/);
+  f.view.dispose(); f.dom.window.close();
+});
+
+test("repeated reloads and another idea's recovery preserve the first retained brief", async () => {
+  const f = await mount(); await f.click("New idea");
+  const edit = (value: string) => { const input = f.dom.window.document.querySelector<HTMLTextAreaElement>("label textarea")!; input.value = value; input.dispatchEvent(new f.dom.window.Event("input")); };
+  const conflict = () => { const idea = f.documents.get("idea-1")!; f.documents.set("idea-1", { ...idea, revision: idea.revision + 1 }); };
+  edit("My original unsaved brief"); conflict(); await f.click("Save brief"); await f.click("Reload saved idea");
+  conflict(); await f.click("Save brief"); await f.click("Reload saved idea");
+  await f.click("New idea"); edit("My second unsaved brief");
+  const second = f.documents.get("idea-2")!; f.documents.set("idea-2", { ...second, revision: second.revision + 1 });
+  await f.click("Save brief"); await f.click("Reload saved idea");
+  await f.click("Untitled idea · Godot"); await f.click("Restore my unsaved edits");
+  assert.equal(f.dom.window.document.querySelector<HTMLTextAreaElement>("label textarea")!.value, "My original unsaved brief");
   f.view.dispose(); f.dom.window.close();
 });
