@@ -21,6 +21,14 @@ test('actual model service IPC transfers a clip and binds the exact thing only w
  const result=await call({op:'model.apply',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');const after=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:result.ok.value.path}}})).ok.value;assert.equal(after.clips[0].name,'Wave');assert.equal(after.things[0].file,result.ok.value.path);
 });
 
+test('actual replacement IPC binds imported edits only with daemon authority and exact catalogue CAS',async t=>{
+ const root=fixture(t),call=child(t);mkdirSync(join(root,'assets/imported'),{recursive:true});mkdirSync(join(root,'data'));writeFileSync(join(root,'assets/hero.glb'),fixtureModel());writeFileSync(join(root,'assets/imported/edited.glb'),fixtureModel(true));writeFileSync(join(root,'data/things.json'),JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]}));
+ const read=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:'assets/hero.glb',source:'assets/imported/edited.glb'}}})).ok.value;
+ const params={expectedGameId:read.gameId,path:read.path,expectedVersion:read.version,source:read.source.path,expectedSourceVersion:read.source.version,expectedThingsVersion:read.thingsVersion,thing:'hero',can_write:true};
+ const denied=await call({op:'model.replace',workspace:root,can_write:false,body:{params}});assert.match(denied.err.message,/read-only/);const stale=await call({op:'model.replace',workspace:root,can_write:true,body:{params:{...params,expectedThingsVersion:'old'}}});assert.match(stale.err.message,/catalogue changed/);
+ const result=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,result.ok.value.path);const duplicate=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.ok(duplicate.err);assert.ok(readFileSync(join(root,'assets/imported/edited.glb')).length);
+});
+
 test('actual offline library IPC previews skinned bytes read-only, applies exact thing and rolls back',async t=>{
  const {fixtureHumanoid}=await import('./model-test-fixture.mjs'),{createHash}=await import('node:crypto'),{parseModel}=await import('./model-glb.mjs');
  const root=fixture(t),call=child(t);mkdirSync(join(root,'assets'));mkdirSync(join(root,'data'));const original=await fixtureHumanoid();writeFileSync(join(root,'assets/hero.glb'),original);const things=JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]});writeFileSync(join(root,'data/things.json'),things);

@@ -1,6 +1,6 @@
 {
   "name": "@cadre/3d-previewer-plugin",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,16 +11,14 @@
     "./scene-contract": "./scene-contract.ts"
   },
   "files": [
-    "manifest.json",
-    "third-party"
+    "manifest.json"
   ],
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
-    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz",
-    "three": "0.185.1"
+    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz"
   },
   "scripts": {
-    "test": "node --import tsx --test model-actions.test.mjs viewer-reload.test.mjs blender-tools.test.mjs fbx-images.test.mjs fbx-intake.test.mjs"
+    "test": "node --import tsx --test model-actions.test.mjs viewer-reload.test.mjs blender-tools.test.mjs blender-editors.test.mjs"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

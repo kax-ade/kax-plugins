@@ -85,3 +85,5 @@ Interrupted jobs never replay; uncertain imports need explicit reconciliation wi
 Confirmed cleanup removes only private custody, including minimal recovery for other workspaces.
 No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
 version swap is included. This is partial G27 in the Gear Zero parity tracker.
+
+Retained Blender editing in 3D Asset Studio0.5.1 requires its paired Cadre daemon/client and Game Design0.8.1. Documents remain in owner-private daemon state; saves offer review, and a separately confirmed put-back retains immutable checked model versions. Local-owner macOS/static GLBs only; arbitrary scripts, installer and rigged editing are separate.
