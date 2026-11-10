@@ -2,7 +2,7 @@ export const RPC_CHANNEL = '/ui-studio'
 export const PATCH_SCHEMA_VERSION = 1 as const
 export const SNAPSHOT_SCHEMA_VERSION = 1 as const
 /** Keep in sync with package.json; the single source used on the wire and in patches. */
-export const PLUGIN_VERSION = '0.6.0-cadre.9'
+export const PLUGIN_VERSION = '0.6.0-cadre.10'
 export const SCREEN_DESIGN_SCHEMA_VERSION = 1 as const
 export const PROJECT_LAYOUT_SCHEMA_VERSION = 1 as const
 

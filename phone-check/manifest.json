@@ -1,0 +1,122 @@
+{
+  "id": "cadre.phone-check",
+  "name": "Phone Check",
+  "version": "0.1.1",
+  "engines": {
+    "cadre": ">=0.2.19"
+  },
+  "description": "Check a frozen public web export in headless desktop Chrome with a phone viewport and 4\u00d7 CPU slowdown. Reports callback cadence, errors, JS heap and workload proxies; never physical phone or temperature evidence.",
+  "permissions": [
+    "storage"
+  ],
+  "icon": {
+    "glyph": "play",
+    "tone": "sky"
+  },
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.phone-check.editor",
+      "title": "Phone Check",
+      "entry": "frame/phone-check.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.phone-check.service",
+      "name": "Phone Check Service",
+      "runtime": "daemon",
+      "entry": "service/browser-dependencies.mjs",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "methods": [
+        {
+          "name": "status",
+          "access": "read"
+        },
+        {
+          "name": "start",
+          "access": "write"
+        },
+        {
+          "name": "cancel",
+          "access": "write"
+        },
+        {
+          "name": "report",
+          "access": "read"
+        },
+        {
+          "name": "frame",
+          "access": "read"
+        },
+        {
+          "name": "postbuild.get",
+          "access": "read"
+        },
+        {
+          "name": "postbuild.set",
+          "access": "write"
+        }
+      ],
+      "tools": [
+        {
+          "name": "phone_check",
+          "method": "start",
+          "access": "write",
+          "title": "Start desktop phone simulation",
+          "description": "Run the bounded opening/play/named-start/long-play program in native-supervised desktop Chrome. Cooperative controls apply the seed and named starts with self-reported readback. Poll status. No builds, paid inference or real-phone certification.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "directory": {
+                "type": "string"
+              },
+              "entry": {
+                "type": "string"
+              },
+              "durationMs": {
+                "type": "integer",
+                "enum": [
+                  15000,
+                  60000,
+                  180000
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "phone_check_status",
+          "method": "status",
+          "access": "read",
+          "title": "Read phone simulation status/report",
+          "description": "Read the active desktop simulation or persisted last report with its exact revision and measurement limits. Incomplete/cancelled checks preserve the previous report.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_phone_check",
+          "method": "cancel",
+          "access": "write",
+          "title": "Cancel phone simulation",
+          "description": "Close this workspace's running check and its owned Chrome process.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
