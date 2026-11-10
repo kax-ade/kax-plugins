@@ -3,5 +3,5 @@ import { GamePreviewView } from "./view.js";
 import "./style.css";
 import "./phone.css";
 import "./evidence.css";
-const view = new GamePreviewView(document.body, new CadreBridge({label: "Game Preview", callTimeoutMs: 600_000}));
+const view = new GamePreviewView(document.body, new CadreBridge({label: "Game Preview", callTimeoutMs: 90_000}));
 void view.start().finally(() => window.addEventListener("pagehide", () => view.dispose(), {once: true}));

@@ -15,7 +15,7 @@ Runtime capture executes trusted game code and is not a sandbox. It captures one
 
 ```sh
 pnpm --filter ui-studio build
-pnpm --dir plugins/ui-studio/editor pack --out ../vendor/ui-studio-0.6.0-cadre.9.tgz
+pnpm --dir plugins/ui-studio/editor pack --out ../vendor/ui-studio-0.6.0-cadre.10.tgz
 pnpm --filter @cadre/ui-studio-plugin update ui-studio
 pnpm --filter ui-studio verify:vendor
 ```

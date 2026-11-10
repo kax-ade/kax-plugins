@@ -31,6 +31,8 @@ export class SpotEvidenceView {
   private busy = false;
   private disposed = false;
   private epoch = 0;
+  private operation = 0;
+  private recordingVersion = 0;
   private uncertain = false;
   private frameOnly = false;
   private available = false;
@@ -39,7 +41,6 @@ export class SpotEvidenceView {
   private afterId?: string;
   private mode: "point" | "rectangle" = "point";
   private pointerStart?: { x: number; y: number };
-  private closeAfterSave = false;
   readonly sourceKind: "native-game" | "image" | "model-view";
   constructor(host: HTMLElement, bridge: EvidenceBridge, sourceKind: "native-game" | "image" | "model-view" = "native-game") {
     this.sourceKind = sourceKind; this.document = host.ownerDocument; this.win = this.document.defaultView!; this.bridge = bridge;
@@ -65,7 +66,7 @@ export class SpotEvidenceView {
       const button = (event.target as Element).closest<HTMLButtonElement>("button[data-spot]");
       if (button && !button.disabled) void this.action(button.dataset.spot!);
     });
-    this.get<HTMLInputElement>("record").addEventListener("change", () => { void this.work(async () => {
+    this.get<HTMLInputElement>("record").addEventListener("change", () => { this.recordingVersion++; void this.work(async () => {
       const value = await this.call<{ recording: boolean }>("evidence.history", { enabled: this.get<HTMLInputElement>("record").checked });
       this.get<HTMLInputElement>("record").checked = value.recording;
       this.status(value.recording ? "Recording sampled game frames · at most 2 per second, 24 frames, 12 seconds." : "Recent frame recording is off.");
@@ -79,23 +80,28 @@ export class SpotEvidenceView {
   private section(name: string): HTMLElement { return this.root.querySelector<HTMLElement>(`.spot-${name}`)!; }
   private status(text: string): void { this.section("status").textContent = text; }
   private problem(error?: unknown): void { const element = this.section("problem"); element.hidden = !error; element.textContent = error ? error instanceof Error ? error.message : String(error) : ""; }
+  private current(epoch: number): boolean { return !this.disposed && this.available && this.epoch === epoch; }
+  private check(epoch: number): void { if (!this.current(epoch)) throw new Error("Evidence context changed"); }
   private async call<T>(method: string, params: unknown = {}): Promise<T> {
+    const epoch = this.epoch;
+    this.check(epoch);
     const answer = await this.bridge.call(method, params) as { ok?: boolean; value?: T; error?: { message?: string } };
+    this.check(epoch);
     if (!answer?.ok) throw new Error(answer?.error?.message ?? "Evidence is unavailable in this context");
     return answer.value as T;
   }
   private async work(task: () => Promise<void>): Promise<void> {
-    if (this.busy || this.disposed) return;
+    if (this.busy || this.disposed || !this.available) return;
+    const epoch = this.epoch;
+    const operation = ++this.operation;
     this.busy = true; this.problem(); this.updateButtons();
-    try { await task(); } catch (error) { if (!this.disposed) this.problem(error); }
-    finally { this.busy = false; if (!this.disposed) this.updateButtons(); }
+    try { await task(); } catch (error) { if (this.current(epoch)) this.problem(error); }
+    finally { if (operation === this.operation) { this.busy = false; if (!this.disposed) this.updateButtons(); } }
   }
   setAvailable(evidence: boolean, running: boolean, reason?: string): void {
+    if (this.running && !running) this.recordingVersion++;
     if (!evidence && this.available) {
-      this.epoch++; for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
-      this.images.clear(); this.selected = []; this.currentStill = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
-      for (const name of ["editor", "stop", "shelf", "outbox", "close-review"]) this.section(name).hidden = true;
-      this.section("images").replaceChildren(); this.get<HTMLTextAreaElement>("text").value = "";
+      this.reset();
     }
     this.available = evidence; this.running = running;
     for (const name of ["comment", "frame", "record"]) this.get<HTMLButtonElement>(name).disabled = !evidence || !running || this.busy;
@@ -105,15 +111,16 @@ export class SpotEvidenceView {
   }
   async refresh(): Promise<void> {
     if (this.disposed || !this.get<HTMLInputElement>("record").checked) return;
+    const epoch = this.epoch, recordingVersion = this.recordingVersion;
     try {
       const value = await this.call<{ recording: boolean; problem?: string }>("evidence.history");
-      if (this.disposed) return;
+      if (!this.current(epoch) || !this.running || recordingVersion !== this.recordingVersion) return;
       this.get<HTMLInputElement>("record").checked = value.recording;
       if (value.problem) this.status(`A sampled frame was skipped: ${value.problem}`);
       else if (!value.recording) this.status("Recent frame recording stopped.");
-    } catch { if (!this.disposed) { this.get<HTMLInputElement>("record").checked = false; this.status("Recording stopped: evidence authorization is unavailable."); } }
+    } catch { if (this.current(epoch) && recordingVersion === this.recordingVersion) { this.get<HTMLInputElement>("record").checked = false; this.status("Recording stopped: evidence authorization is unavailable."); } }
   }
-  private async pixels(answer: unknown): Promise<Pixels | undefined> {
+  private pixels(answer: unknown): Pixels | undefined {
     if (this.disposed) return undefined;
     const value = answer as { ok?: boolean; value?: { cancelled?: boolean }; bytes?: ArrayBuffer; receipt?: SpotReceipt; stopped?: boolean; problem?: string };
     if (value?.ok && value.value?.cancelled) return undefined;
@@ -130,29 +137,38 @@ export class SpotEvidenceView {
     if (action === "close-discard") { await this.work(async () => { await this.call("evidence.discard"); await this.hideEditor(); }); return; }
     await this.work(async () => {
       if (action === "comment" || action === "frame" || action === "retry") {
+        if (this.uncertain && action !== "retry") throw new Error("Confirm the pending stop before selecting other evidence.");
         if (this.dirty) throw new Error("Save or close the current annotation first.");
-        if (action !== "retry") await this.releaseImages();
         const epoch = this.epoch;
-        const image = await this.pixels(await this.bridge.call(action === "comment" ? "evidence.comment" : action === "retry" ? "evidence.retryStop" : "evidence.capture", {}));
-        if (!image || this.disposed || epoch !== this.epoch) return;
+        if (action !== "retry") await this.hideEditor();
+        this.check(epoch);
+        const answer = await this.bridge.call(action === "comment" ? "evidence.comment" : action === "retry" ? "evidence.retryStop" : "evidence.capture", {});
+        if (!this.current(epoch)) return;
+        const image = this.pixels(answer);
+        if (!image) return;
         this.beforeId = undefined; this.afterId = undefined; this.frameOnly = action === "frame";
         this.currentStill = image.receipt.id; this.selected = [image.receipt.id]; this.draft = undefined; this.mark = undefined;
         this.get<HTMLTextAreaElement>("text").value = "";
         this.uncertain = action !== "frame" && image.stopped !== true;
         this.section("stop").hidden = !this.uncertain; this.section("editor").hidden = this.uncertain;
         this.get<HTMLInputElement>("record").checked = false;
+        this.recordingVersion++;
         if (this.uncertain) { this.problem(image.problem ?? "Game stop was not confirmed"); return; }
         const recent = this.sourceKind === "native-game" ? await this.call<{ receipts: SpotReceipt[] }>("evidence.history") : { receipts: [] };
+        this.check(epoch);
         this.history = recent.receipts; this.renderHistory(); this.showImages(); this.changed();
         this.section("editor").scrollIntoView?.({ block: "start" }); return;
       }
-      if (action === "discard-still") { if (this.currentStill) await this.release(this.currentStill); this.uncertain = false; this.section("stop").hidden = true; return; }
+      if (action === "discard-still") {
+        const id = this.currentStill; this.currentStill = undefined; this.selected = [];
+        if (id) await this.release(id);
+        return;
+      }
       if (action === "save-still") { await this.save("frame"); this.status("Still saved. The game stop remains unconfirmed."); return; }
       if (action === "clear-mark") { this.mark = undefined; this.drawMark(); this.changed(); return; }
       if (action === "reverse") { [this.beforeId, this.afterId] = [this.afterId, this.beforeId]; this.selected.reverse(); this.showImages(); this.changed(); return; }
       if (action === "save-comment" || action === "save-frame" || action === "save-comparison" || action === "close-save") {
-        this.closeAfterSave = action === "close-save";
-        await this.save(action === "save-frame" ? "frame" : action === "save-comparison" || this.selected.length === 2 ? "comparison" : "comment"); return;
+        await this.save(action === "save-frame" || action === "close-save" && this.frameOnly ? "frame" : action === "save-comparison" || this.selected.length === 2 ? "comparison" : "comment", action === "close-save"); return;
       }
       if (action === "prepare") {
         await this.syncDraft(this.selected.length === 2 ? "comparison" : "comment");
@@ -172,12 +188,14 @@ export class SpotEvidenceView {
     this.get<HTMLButtonElement>("save-comment").hidden = this.frameOnly;
     this.get<HTMLButtonElement>("prepare").hidden = this.frameOnly;
 
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".spot-editor button,.spot-stop button,.spot-shelf button,.spot-outbox button")) button.disabled = this.busy;
-    this.get<HTMLButtonElement>("save-comparison").disabled ||= this.selected.length !== 2;
-    this.get<HTMLButtonElement>("reverse").disabled ||= this.selected.length !== 2;
-    this.get<HTMLButtonElement>("save-frame").disabled ||= this.selected.length !== 1 || !!this.mark || !!this.get<HTMLTextAreaElement>("text").value || choosingComparison;
-    this.get<HTMLButtonElement>("save-comment").disabled ||= this.selected.length !== 1 || choosingComparison;
-    this.get<HTMLButtonElement>("prepare").disabled ||= !this.selected.length || this.uncertain || choosingComparison && this.selected.length !== 2;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".spot-editor button,.spot-stop button,.spot-shelf button,.spot-outbox button")) button.disabled = this.busy || !this.available;
+    const actionDisabled = this.busy || !this.available;
+    for (const name of ["save-still", "discard-still"]) this.get<HTMLButtonElement>(name).disabled = actionDisabled || !this.currentStill;
+    this.get<HTMLButtonElement>("save-comparison").disabled = actionDisabled || this.selected.length !== 2;
+    this.get<HTMLButtonElement>("reverse").disabled = actionDisabled || this.selected.length !== 2;
+    this.get<HTMLButtonElement>("save-frame").disabled = actionDisabled || this.selected.length !== 1 || !!this.mark || !!this.get<HTMLTextAreaElement>("text").value || choosingComparison;
+    this.get<HTMLButtonElement>("save-comment").disabled = actionDisabled || this.selected.length !== 1 || choosingComparison;
+    this.get<HTMLButtonElement>("prepare").disabled = actionDisabled || !this.selected.length || this.uncertain || choosingComparison && this.selected.length !== 2;
     this.section("mark-tools").hidden = this.selected.length !== 1 || this.frameOnly || choosingComparison;
   }
   private showImages(): void {
@@ -225,44 +243,64 @@ export class SpotEvidenceView {
     this.section("history-label").textContent = frames.length < 2 ? "Earlier frames unavailable" : "Actual sampled frames; gaps remain visible in elapsed times.";
   }
   private async scrub(index: number): Promise<void> {
+    const epoch = this.epoch;
     if (this.dirty && (this.mark || this.get<HTMLTextAreaElement>("text").value)) throw new Error("Save or discard this annotation before selecting another frame.");
     const receipt = [...this.history, ...(this.currentStill ? [this.images.get(this.currentStill)!.receipt] : [])][index]; if (!receipt) return;
-    if (!this.images.has(receipt.id)) await this.pixels(await this.bridge.call("evidence.select", { id: receipt.id }));
+    if (!this.images.has(receipt.id)) { const answer = await this.bridge.call("evidence.select", { id: receipt.id }); this.check(epoch); this.pixels(answer); }
+    this.check(epoch);
     const previous = this.selected[0]; this.selected = [receipt.id];
-    if (previous && previous !== this.currentStill && previous !== receipt.id) await this.release(previous);
     this.mark = undefined; this.draft = undefined; this.showImages(); this.changed();
     this.section("history-label").textContent = `${Math.round(receipt.elapsedMs)} ms · ${receipt.image.width} × ${receipt.image.height} · ${receipt.representation}`;
+    if (previous && previous !== this.currentStill && previous !== receipt.id) await this.release(previous);
+    this.check(epoch);
   }
   private async syncDraft(kind: Draft["document"]["kind"]): Promise<void> {
+    const epoch = this.epoch;
     if (!this.selected.length || kind === "comparison" && this.selected.length !== 2) throw new Error("Choose retained evidence first.");
     const text = this.get<HTMLTextAreaElement>("text").value, mark = kind === "comment" ? this.mark : undefined;
     const state = await this.call<{ draft?: Draft }>("evidence.state");
+    this.check(epoch);
     const same = state.draft && this.draft?.document.id === state.draft.document.id && state.draft.document.kind === kind
       && JSON.stringify(state.draft.document.attachments.map(r => r.id)) === JSON.stringify(this.selected);
     if (same && state.draft!.document.text === text && JSON.stringify(state.draft!.document.mark) === JSON.stringify(mark)) { this.draft = state.draft; return; }
     const result = same ? await this.call<{ draft: Draft }>("evidence.edit", { text, ...(mark ? { mark } : {}) })
       : await this.call<{ draft?: Draft; cancelled?: boolean }>("evidence.begin", { kind, ids: this.selected, text, ...(mark ? { mark } : {}) });
+    this.check(epoch);
     if (!("draft" in result) || !result.draft) throw new Error("Evidence review was cancelled");
     this.draft = result.draft;
   }
-  private async save(kind: Draft["document"]["kind"]): Promise<void> {
+  private async save(kind: Draft["document"]["kind"], closeAfterSave = false): Promise<void> {
+    const epoch = this.epoch;
     const text = this.get<HTMLTextAreaElement>("text").value, mark = JSON.stringify(this.mark), selected = this.selected.join();
     await this.syncDraft(kind);
+    this.check(epoch);
     const result = await this.call<{ status: string; draft: Draft }>("evidence.save");
+    this.check(epoch);
     this.draft = result.draft;
     this.dirty = result.status !== "saved" || text !== this.get<HTMLTextAreaElement>("text").value || mark !== JSON.stringify(this.mark) || selected !== this.selected.join();
     this.section("saved").textContent = this.dirty ? "Newer edits are unsaved" : "Saved";
-    if (this.closeAfterSave && !this.dirty) await this.hideEditor(); this.closeAfterSave = false;
+    if (closeAfterSave && !this.dirty) await this.hideEditor();
   }
   private requestClose(): void { if (this.busy) { this.status("Wait for the current evidence action before closing."); return; } if (this.dirty) this.section("close-review").hidden = false; else void this.work(() => this.hideEditor()); }
-  private async hideEditor(): Promise<void> { this.epoch++; await this.releaseImages(); this.beforeId = undefined; this.afterId = undefined; this.history = []; this.section("editor").hidden = true; this.section("close-review").hidden = true; this.dirty = false; this.mark = undefined; this.draft = undefined; this.selected = []; }
-  private async releaseImages(): Promise<void> {
-    for (const id of [...this.images.keys()]) await this.release(id);
-    this.currentStill = undefined; this.history = [];
+  private async hideEditor(): Promise<void> {
+    const ids = [...this.images.keys()];
+    for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
+    this.images.clear(); this.currentStill = undefined; this.beforeId = undefined; this.afterId = undefined; this.history = [];
+    this.section("editor").hidden = true; this.section("close-review").hidden = true; this.section("images").replaceChildren();
+    this.get<HTMLTextAreaElement>("text").value = ""; this.dirty = false; this.mark = undefined; this.draft = undefined; this.selected = [];
+    const epoch = this.epoch, released = await Promise.allSettled(ids.map(id => this.call("evidence.release", { id })));
+    const failed = released.find(result => result.status === "rejected");
+    if (failed?.status === "rejected" && this.current(epoch)) this.problem(failed.reason);
   }
-  private async release(id: string): Promise<void> { await this.call("evidence.release", { id }); const image = this.images.get(id); if (image) this.win.URL.revokeObjectURL(image.url); this.images.delete(id); }
+  private async release(id: string): Promise<void> {
+    const image = this.images.get(id);
+    try { await this.call("evidence.release", { id }); }
+    finally { if (image) this.win.URL.revokeObjectURL(image.url); if (this.images.get(id) === image) this.images.delete(id); }
+  }
   private async shelf(): Promise<void> {
+    const epoch = this.epoch;
     const rows = await this.call<{ document: Draft["document"]; revision: number }[]>("evidence.list"), list = this.section("shelf").querySelector("ul")!;
+    this.check(epoch);
     list.replaceChildren(); this.section("shelf").hidden = false;
     if (!rows.length) { list.textContent = "No saved evidence in this authorized profile and workspace."; return; }
     for (const row of rows) {
@@ -270,15 +308,19 @@ export class SpotEvidenceView {
       for (const action of ["Open", "Use as Before", "Use as After", "Delete"] as const) {
         const button = this.document.createElement("button"); button.type = "button"; button.textContent = action;
         button.addEventListener("click", () => { void this.work(async () => {
+          this.check(epoch);
+          if (this.uncertain && action !== "Delete") throw new Error("Confirm the pending stop before selecting other evidence.");
           if (this.dirty && !((action === "Use as Before" || action === "Use as After") && (this.beforeId || this.afterId) && !this.mark && !this.get<HTMLTextAreaElement>("text").value)) throw new Error("Save or discard the current annotation first.");
           if (action === "Delete") { await this.call("evidence.delete", { id: row.document.id, revision: row.revision }); await this.shelf(); return; }
           if (action === "Open") {
             const result = await this.call<{ opened: boolean; draft?: Draft }>("evidence.reopen", { id: row.document.id });
+            this.check(epoch);
             if (!result.opened || !result.draft) return; this.beforeId = undefined; this.afterId = undefined; this.frameOnly = false; this.draft = result.draft; this.selected = result.draft.document.attachments.map(r => r.id);
             this.mark = result.draft.document.mark; this.get<HTMLTextAreaElement>("text").value = result.draft.document.text; this.dirty = false; this.section("saved").textContent = "Saved";
           } else {
             if (row.document.attachments.length !== 1) throw new Error("Choose a saved frame or single-image comment for each comparison side.");
             const receipts = await this.call<SpotReceipt[]>("evidence.retainSaved", { id: row.document.id }); if (!receipts.length) return;
+            this.check(epoch);
             const id = receipts[0].id;
             if (action === "Use as Before" ? this.afterId === id : this.beforeId === id) throw new Error("Choose two distinct retained captures.");
             if (action === "Use as Before") this.beforeId = id; else this.afterId = id;
@@ -288,8 +330,10 @@ export class SpotEvidenceView {
             this.status(this.beforeId && this.afterId ? "Before and After are selected. Their view and revision labels remain separate." : `${action === "Use as Before" ? "Before" : "After"} selected. Choose the other side from Saved evidence.`);
           }
           this.currentStill = undefined; this.history = [];
-          for (const id of [...this.images.keys()]) if (!this.selected.includes(id)) await this.release(id);
-          for (const id of this.selected) if (!this.images.has(id)) await this.pixels(await this.bridge.call("evidence.select", { id }));
+          this.section("history").hidden = true;
+          for (const id of [...this.images.keys()]) if (!this.selected.includes(id)) { await this.release(id); this.check(epoch); }
+          for (const id of this.selected) if (!this.images.has(id)) { const answer = await this.bridge.call("evidence.select", { id }); this.check(epoch); this.pixels(answer); }
+          this.check(epoch);
           this.section("editor").hidden = false; this.showImages();
         }); }); item.append(button);
       }
@@ -297,17 +341,33 @@ export class SpotEvidenceView {
     }
   }
   private async outbox(): Promise<void> {
+    const epoch = this.epoch;
     const rows = await this.call<{ id: string; status: string; sessionId: string; text: string; attachments?: { id: string; name?: string }[] }[]>("evidence.outbox"), list = this.section("outbox").querySelector("ul")!;
+    this.check(epoch);
     list.replaceChildren(); this.section("outbox").hidden = false;
     if (!rows.length) list.textContent = "No retained draft operations in this scope.";
     for (const row of rows) {
       const item = this.document.createElement("li"), label = this.document.createElement("p"), text = this.document.createElement("textarea");
       label.textContent = `${row.status} · ${row.sessionId}`; text.readOnly = true; text.value = row.text; text.setAttribute("aria-label", "Retained unsent text to inspect or copy"); item.append(label, text);
       for (const attachment of row.attachments ?? []) { const note = this.document.createElement("p"); note.textContent = `Retained attachment: ${attachment.name ?? attachment.id}. Inspect evidence to review its content and download its retained original.`; item.append(note); }
-      const inspect = this.document.createElement("button"); inspect.textContent = "Inspect evidence"; inspect.addEventListener("click", () => { void this.work(async () => { await this.call("evidence.inspectOperation", { id: row.id }); }); });
-      const discard = this.document.createElement("button"); discard.textContent = "Discard retained operation"; discard.addEventListener("click", () => { void this.work(async () => { await this.call("evidence.discardOperation", { id: row.id }); await this.outbox(); }); });
+      const inspect = this.document.createElement("button"); inspect.textContent = "Inspect evidence"; inspect.addEventListener("click", () => { void this.work(async () => { this.check(epoch); await this.call("evidence.inspectOperation", { id: row.id }); }); });
+      const discard = this.document.createElement("button"); discard.textContent = "Discard retained operation"; discard.addEventListener("click", () => { void this.work(async () => { this.check(epoch); await this.call("evidence.discardOperation", { id: row.id }); this.check(epoch); await this.outbox(); }); });
       item.append(inspect, discard); list.append(item);
     }
   }
-  dispose(): void { for (const id of this.images.keys()) void this.call("evidence.release", { id }).catch(() => undefined); this.disposed = true; this.epoch++; for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url); this.images.clear(); }
+  reset(): void {
+    if (this.disposed) return;
+    this.operation++; this.busy = false; this.recordingVersion++;
+    this.epoch++;
+    const ids = [...this.images.keys()];
+    for (const id of ids) void this.bridge.call("evidence.release", { id }).catch(() => undefined);
+    for (const image of this.images.values()) this.win.URL.revokeObjectURL(image.url);
+    this.images.clear(); this.selected = []; this.currentStill = undefined; this.history = []; this.draft = undefined; this.mark = undefined; this.dirty = false;
+    for (const name of ["editor", "stop", "shelf", "outbox", "close-review"]) this.section(name).hidden = true;
+    this.section("images").replaceChildren(); this.get<HTMLTextAreaElement>("text").value = "";
+    this.section("shelf").querySelector("ul")!.replaceChildren(); this.section("outbox").querySelector("ul")!.replaceChildren();
+    this.beforeId = undefined; this.afterId = undefined; this.uncertain = false; this.pointerStart = undefined;
+    this.updateButtons();
+  }
+  dispose(): void { this.reset(); this.disposed = true; }
 }
