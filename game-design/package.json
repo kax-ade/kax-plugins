@@ -1,6 +1,6 @@
 {
   "name": "@cadre/game-design-plugin",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,10 +10,13 @@
     "./catalogue-model": "./catalogue-model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs"
+    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs model-retarget.test.mjs model-motion-library.test.mjs model-motion-poses.test.mjs model-fbx-budget.test.mjs model-fbx.test.mjs rig-data.test.mjs rig-store.test.mjs rig-view.test.mjs film-store.test.mjs film-view.test.mjs film-worker.test.mjs"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@cadre/plugin-frame-runtime": "workspace:*",
+    "fflate": "0.8.3",
+    "playwright-core": "1.63.0",
+    "pngjs": "7.0.0"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"
@@ -40,6 +43,20 @@
     "catalogue-model.ts",
     "catalogue.css",
     "model-actions.mjs",
-    "model-glb.mjs"
+    "model-glb.mjs",
+    "model-retarget.mjs",
+    "model-motion-library.mjs",
+    "motions",
+    "model-fbx.mjs",
+    "model-fbx-budget.mjs",
+    "third-party",
+    "rig-data.mjs",
+    "rig-data.d.mts",
+    "rig-store.mjs",
+    "rig-canvas.ts",
+    "rig-view.ts",
+    "film-worker.mjs",
+    "film-store.mjs",
+    "film-view.ts"
   ]
 }

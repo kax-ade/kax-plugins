@@ -20,10 +20,49 @@ test('actual model service IPC transfers a clip and binds the exact thing only w
  const refused=await call({op:'model.apply',workspace:root,can_write:false,body:{params}});assert.match(refused.err.message,/read-only/);
  const result=await call({op:'model.apply',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');const after=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:result.ok.value.path}}})).ok.value;assert.equal(after.clips[0].name,'Wave');assert.equal(after.things[0].file,result.ok.value.path);
 });
+
 test('actual replacement IPC binds imported edits only with daemon authority and exact catalogue CAS',async t=>{
  const root=fixture(t),call=child(t);mkdirSync(join(root,'assets/imported'),{recursive:true});mkdirSync(join(root,'data'));writeFileSync(join(root,'assets/hero.glb'),fixtureModel());writeFileSync(join(root,'assets/imported/edited.glb'),fixtureModel(true));writeFileSync(join(root,'data/things.json'),JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]}));
  const read=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:'assets/hero.glb',source:'assets/imported/edited.glb'}}})).ok.value;
  const params={expectedGameId:read.gameId,path:read.path,expectedVersion:read.version,source:read.source.path,expectedSourceVersion:read.source.version,expectedThingsVersion:read.thingsVersion,thing:'hero',can_write:true};
  const denied=await call({op:'model.replace',workspace:root,can_write:false,body:{params}});assert.match(denied.err.message,/read-only/);const stale=await call({op:'model.replace',workspace:root,can_write:true,body:{params:{...params,expectedThingsVersion:'old'}}});assert.match(stale.err.message,/catalogue changed/);
  const result=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,result.ok.value.path);const duplicate=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.ok(duplicate.err);assert.ok(readFileSync(join(root,'assets/imported/edited.glb')).length);
+});
+
+test('actual offline library IPC previews skinned bytes read-only, applies exact thing and rolls back',async t=>{
+ const {fixtureHumanoid}=await import('./model-test-fixture.mjs'),{createHash}=await import('node:crypto'),{parseModel}=await import('./model-glb.mjs');
+ const root=fixture(t),call=child(t);mkdirSync(join(root,'assets'));mkdirSync(join(root,'data'));const original=await fixtureHumanoid();writeFileSync(join(root,'assets/hero.glb'),original);const things=JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]});writeFileSync(join(root,'data/things.json'),things);
+ const read=(await call({op:'model.read',workspace:root,body:{params:{path:'assets/hero.glb'}}})).ok.value;
+ const query={path:read.path,expectedGameId:read.gameId,expectedVersion:read.version,query:'walk'};
+ const library=(await call({op:'model.library',workspace:root,can_write:false,body:{params:query}})).ok.value;assert.equal(library.total,252);assert.equal(library.bones.length,52);assert.equal(Object.keys(library.suggestedMapping).length,52);assert.ok(library.actions.length>1);
+ const params={...query,mode:'library',expectedThingsVersion:read.thingsVersion,expectedLibraryVersion:library.version,actions:[library.actions[0].id],mapping:library.suggestedMapping,rootMotionScale:library.suggestedRootMotionScale,thing:'hero'};
+ const preview=(await call({op:'model.preview',workspace:root,can_write:false,body:{params}})).ok.value,bytes=Buffer.from(preview.base64,'base64');assert.equal(bytes.length,preview.size);assert.equal(createHash('sha256').update(bytes).digest('hex'),preview.sha256);assert.equal(parseModel(bytes).document.animations[0].channels.length,53);assert.deepEqual(readFileSync(join(root,'assets/hero.glb')),original);assert.equal(readFileSync(join(root,'data/things.json'),'utf8'),things);
+ assert.match((await call({op:'model.apply',workspace:root,can_write:false,body:{params:{...params,can_write:true}}})).err.message,/read-only/);
+ assert.match((await call({op:'model.preview',workspace:root,body:{params:{...params,path:'assets/../../outside.glb'}}})).err.message,/path|escape|relative|symlink/i);
+ const applied=(await call({op:'model.apply',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,applied.path)),bytes);const after=(await call({op:'model.read',workspace:root,body:{params:{path:applied.path}}})).ok.value;
+ const rolled=await call({op:'model.rollback',workspace:root,can_write:true,body:{params:{expectedGameId:read.gameId,id:applied.id,expectedThingsVersion:after.thingsVersion}}});assert.equal(rolled.ok.value.path,read.path);assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,read.path);
+});
+
+test('actual FBX intake IPC never accepts a payload write bit and exposes verified retained imports read-only',async t=>{
+ const {createHash}=await import('node:crypto');const root=fixture(t),call=child(t);mkdirSync(join(root,'assets'));
+ const source=readFileSync(new URL('./fixtures/fbx/humanoid-sidecar.fbx',import.meta.url)),output=readFileSync(new URL('./fixtures/fbx/humanoid-converted.glb',import.meta.url));
+ writeFileSync(join(root,'assets/person.fbx'),source);writeFileSync(join(root,'assets/checker.png'),readFileSync(new URL('./fixtures/fbx/checker.png',import.meta.url)));
+ const snapshot=(await call({op:'model.fbx.source',workspace:root,can_write:false,body:{params:{path:'assets/person.fbx'}}})).ok.value;assert.equal(snapshot.resources.length,1);
+ const params={path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:'cadre-three-0.185.1-v1',base64:output.toString('base64'),size:output.length,sha256:createHash('sha256').update(output).digest('hex'),can_write:true};
+ assert.match((await call({op:'model.fbx.import',workspace:root,can_write:false,body:{params}})).err.message,/read-only/);
+ const before=(await call({op:'model.fbx.history',workspace:root,can_write:false,body:{params:{path:snapshot.path}}})).ok.value;assert.deepEqual(before.imports,[]);
+ const imported=(await call({op:'model.fbx.import',workspace:root,can_write:true,body:{params}})).ok.value;assert.deepEqual(readFileSync(join(root,imported.path)),output);
+ const retained=(await call({op:'model.fbx.history',workspace:root,can_write:false,body:{params:{path:snapshot.path}}})).ok.value;assert.equal(retained.imports[0].path,imported.path);assert.deepEqual(readFileSync(join(root,snapshot.path)),source);
+});
+
+
+// Procedural CC0 fixture; this exercises the real child IPC authority and source files.
+test('assembled rig IPC previews exact picture bytes, refuses forged write bit, saves a checked dial and rejects stale context',async t=>{
+ const {writeRobot}=await import('./rig-test-fixture.mjs');const root=fixture(t);writeRobot(root);const call=child(t);
+ const read=await call({op:'rig.read',workspace:root,can_write:false,body:{params:{thing:'robot',expectedGameId:'robot-game'}}});assert.equal(read.ok.value.rigId,'robot');
+ const p={thing:'robot',expectedGameId:'robot-game',expectedSnapshot:read.ok.value.token,changes:{'robot_wave.swing':1.5}},image=read.ok.value.resources[0];
+ const chunk=await call({op:'rig.image',workspace:root,can_write:false,body:{params:{...p,path:image.path,offset:0}}});assert.deepEqual(Buffer.from(chunk.ok.value.base64,'base64'),readFileSync(join(root,image.path)));
+ const denied=await call({op:'rig.save',workspace:root,can_write:false,body:{params:{...p,can_write:true}}});assert.match(denied.err.message,/read-only/);
+ const saved=await call({op:'rig.save',workspace:root,can_write:true,body:{params:p}});assert.equal(saved.ok.value.slots['robot_wave.swing'].value,1.5);assert.equal(JSON.parse(readFileSync(join(root,'data/values.json'))).robot_wave.values.swing.value,1.5);
+ assert.match((await call({op:'rig.request',workspace:root,body:{params:{...p,start:'robot-wave',frame:15,note:'Fix the arm'}}})).err.message,/changed/);
 });
