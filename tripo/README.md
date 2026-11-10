@@ -6,10 +6,15 @@ these are separate from Gear Zero coins. It asks for no password and stores the 
 in macOS Keychain. JWTs stay in daemon memory. Disable blocks work; Sign out forgets the
 local session and attempts remote revocation.
 
-Open from a writable native chat to review a text prompt, face count and privacy before
-one generation/export. Basic-plan outputs are public. Unknown plans default private;
+Open from a writable native chat to review a Tripo operation, its source assets, face count and privacy before
+one generation/export. Text, image, multiview, rig, preset-animation, fewer-faces and new-texture operations use the
+provider contracts exposed by Tripo Studio. Image paths are read from the bound workspace and
+fingerprinted before upload; rig and animation operations require the original provider project id. Basic-plan outputs are public. Unknown plans default private;
 unknown balances/prices are displayed honestly. You can approve a request for a model tool
 to dispatch in that exact chat within90s. The tool cannot approve or change its inputs.
+
+Model edits require both a retained local job from this plugin and the selected project in
+Tripo's current account history; older or missing provider history fails closed for review.
 
 Job receipts survive restart. Sent/uncertain generation and export are never replayed.
 Refresh reads real provider progress; Retrieve original uses the existing task's free

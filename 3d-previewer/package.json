@@ -1,6 +1,6 @@
 {
   "name": "@cadre/3d-previewer-plugin",
-  "version": "0.1.3",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,5 +16,11 @@
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
     "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz"
+  },
+  "scripts": {
+    "test": "node --import tsx --test model-actions.test.mjs viewer-reload.test.mjs blender-tools.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
   }
 }

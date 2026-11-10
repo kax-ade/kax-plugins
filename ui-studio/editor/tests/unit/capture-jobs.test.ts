@@ -14,6 +14,7 @@ describe('runtime capture jobs', () => {
     let handler!: Parameters<HostContext['connection']['rpc']['handle']>[1]
     let finishCleanup: (() => void) | undefined
     let signalAborted = false
+    let active = 0
     capture.mockImplementation((_project, _binary, _input, signal: AbortSignal, progress: (phase: string) => void) => {
       progress('Importing game assets')
       return new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
@@ -26,7 +27,7 @@ describe('runtime capture jobs', () => {
       await writeFile(path.join(root, name, 'project.godot'), `[application]\nconfig/features=PackedStringArray("4.5")\nconfig/name="${name}"\nrun/main_scene="res://main.tscn"\n`)
       await writeFile(path.join(root, name, 'main.tscn'), '[gd_scene format=3]\n[node name="Root" type="Control"]\n')
     }
-    const dispose = apply({ connection: { rpc: { handle: (_channel, callback) => { handler = callback } } }, agents: { get: () => undefined }, workspaceRegistry: { get: () => ({ path: root }) } })
+    const dispose = apply({ activity: { begin: () => { active++; return () => { active-- } } }, connection: { rpc: { handle: (_channel, callback) => { handler = callback } } }, agents: { get: () => undefined }, workspaceRegistry: { get: () => ({ path: root }) } })
     const call = (endpoint: string, params = {}) => handler(endpoint, { workspaceId: 'fixture', ...params }, new AbortController().signal)
     try {
       const discovery = await call('project.discover')
@@ -39,6 +40,7 @@ describe('runtime capture jobs', () => {
       const captureId = (started.value as { captureId: string }).captureId
       const job = { projectId: params.projectId, captureId }
       await expect.poll(() => capture.mock.calls.length).toBe(1)
+      expect(active).toBe(1)
       const pending = await call('layout.captureStatus', job)
       expect(pending).toMatchObject({ ok: true, value: { state: 'running', phase: 'Importing game assets' } })
       expect(await call('scene.list', { projectId: params.projectId })).toMatchObject({ ok: true })
@@ -46,12 +48,16 @@ describe('runtime capture jobs', () => {
       expect(await call('layout.captureStatus', { ...job, projectId: projects[1].id })).toMatchObject({ ok: false, error: { details: { pluginCode: 'CAPTURE_NOT_FOUND' } } })
       expect(await call('layout.cancelCapture', job)).toMatchObject({ ok: true, value: { state: 'cancelling' } })
       expect(signalAborted).toBe(true)
+      expect(active).toBe(1)
       expect(await call('layout.captureStatus', job)).toMatchObject({ ok: true, value: { state: 'cancelling' } })
       finishCleanup!()
       await expect.poll(() => call('layout.captureStatus', job)).toMatchObject({ ok: true, value: { state: 'cancelled' } })
+      expect(active).toBe(0)
     } finally {
+      const disposal = dispose?.()
+      await new Promise(resolve => setImmediate(resolve))
       finishCleanup?.()
-      await dispose?.()
+      await disposal
       await rm(root, { recursive: true, force: true })
     }
   })

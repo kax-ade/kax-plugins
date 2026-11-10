@@ -139,6 +139,18 @@
           "access": "write"
         },
         {
+          "name": "model.read",
+          "access": "read"
+        },
+        {
+          "name": "model.apply",
+          "access": "write"
+        },
+        {
+          "name": "model.rollback",
+          "access": "write"
+        },
+        {
           "name": "toolbox.shelf",
           "access": "read"
         },
