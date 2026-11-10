@@ -24,7 +24,7 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 
 下载页独立展示云端游戏与下载位置，不要求配置上传项目、不扫描上传清单，完成后保留下载结果。下载位置默认使用当前选定项目目录，可选择“直接到此目录”或“在此目录新建子目录”，默认新建子目录，并显示最终目标路径。直接导出要求目录完全为空，隐藏文件、`.git` 和空子目录均算非空；目录非空时保留用户输入并提示选择空目录或新建子目录，不提供覆盖入口。需要支持 `emptyDirectoryDownload` 的新版 daemon。下载期间新增文件会阻止写回，重试与恢复仅识别本次任务自己的文件和日志，不覆盖后来出现的用户内容。已关联目录可在下载页展开“用云端版本更新当前本地项目”，确认覆盖范围后更新。拉取完整覆盖本地受管理文件，上传完整覆盖云端源码，不做三方合并。取消或重启后可重试原任务。用户 Git index、分支、remote 和历史保持不变。
 
-上传前，页面会检查根目录和嵌套目录中的 `.gitignore`，并展示源码清单和排除范围。没有 `.gitignore` 时仍可上传，内置安全规则继续排除敏感目录、凭据、依赖缓存、符号链接和超限文件。规则不必命中当前已有文件。例如，可用根目录规则持久排除本地验收产物：
+上传前，页面会检查根目录和嵌套目录中的 `.gitignore`，并展示源码清单和排除范围。没有 `.gitignore` 时仍可上传，内置安全规则继续排除敏感目录、凭据、依赖缓存、符号链接。超限源码会阻止上传，不会静默丢弃。规则不必命中当前已有文件。例如，可用根目录规则持久排除本地验收产物：
 
 ```text
 # 截图、录屏和验收记录留在本机
@@ -56,7 +56,7 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 
 升级一次性继承旧合包启用状态和接单配置，此后两包分别安装、启停。接单项目在旧同步入口显示迁移按钮，跳转接单助手的项目交付页。旧纯源码任务按原清单恢复，完成后明确显示尚未构建试玩。旧可玩任务在转移或提交前必须补拍；已创建但未提交的清单变更会先取消旧导入，再以新导入 ID 注册相同冻结内容。已经排队或提交的任务只查询原结果，避免重复生成版本。凭据、绑定、共同版本、操作目录与 `.gear-zero/sync-recovery/` 保留。
 
-本包包含本机 Web 构建和私有试玩上传，不包含名称翻译和公开发布入口。需要接单时独立安装 `gear-zero-help`，接单授权不能通过个人同步入口使用。
+本包包含本机 Web 构建和私有试玩上传。独立的 Gear Zero Arcade 编辑器可在每次宿主确认后公开当前已上传的试玩版本，或修改房主的 remix 权限；普通同步页不自动公开，名称翻译仍独立。需要接单时独立安装 `gear-zero-help`，接单授权不能通过个人同步入口使用。
 
 ## 开发与验证
 
@@ -69,3 +69,39 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
 
 Production uses `https://gearzero.ai`; Legacy production remains selectable at `https://zero.alayalab.ai`. Credentials are isolated by origin and are never copied automatically.
+
+## Arcade review
+
+The separate **Gear Zero Arcade** editor reads the current personal Sync binding. Connect/upload in Sync first, then refresh Arcade. Public publication and remix changes each require a host confirmation naming the native account, origin, game and uploaded version/effect. The local macOS owner and current cloud owner/capabilities are rechecked. Player notifications are disabled. Help delivery is excluded. Each review expires after two minutes and can be committed once; changed state requires a fresh review. Uncertain public writes are never automatically retried. OAuth is outside this package change.
+
+
+### Review cloud changes locally
+
+For an existing private project with a pinned source base, **Merge cloud changes
+(review first)** prepares base/local/cloud snapshots. Resolve text, binary,
+delete/modify or tree conflicts, then inspect the added/modified/deleted paths.
+**Apply reviewed merge** confirms the folder, account and exact versions before
+conditionally writing local files. No upload or publication occurs. Typed tuning
+values can merge independently while preserving other metadata and text layout.
+References removed remotely remain local. Agreed exclusion rules protect local
+excluded files. Over-limit required source refuses preparation rather than being
+silently omitted. Folder-case aliases across versions require a consistent rename.
+
+**Undo this merge** conditionally restores both local files and the previous
+source base. Later edits refuse undo; a successful upload retires it. Recover an
+interrupted write before starting another task. The controls stay hidden with an
+older daemon or in Help delivery. OAuth and protected workspaces are outside this
+feature.
+
+
+### 源码上传计划
+
+上传与接单交付先检查路径和实际大小：最多 20,000 个源码文件、单文件 256 MiB、总计 512 MiB。
+超限时仅可舍弃的 `references/` 参考资料能留在本机，按聊天/链接、散放参考、图板顺序，优先考虑较大文件。
+笔记（md/txt/json）、隐藏路径、关键帧、截图、必要源码和云端已有路径始终受保护。
+页面列出包含与留在本机的文件、大小及最大阻塞文件，需要明确确认后才能继续。
+必要文件仍超限时请调整项目或明确排除规则，取消后重新检查。本地文件不会删除。
+
+接受的计划随任务持久保存，路径、大小、规则或固定云端元数据变化后重新检查；复制期间内容变化会拒绝快照。
+冻结后的重试只用已冻结源码。上传完整替换云端源码，不自动保留仅在云端的文件；构建设置只在清单中传递，不新增源码文件。
+有留在本机或超限文件时仅检查元数据，不显示内容改动数量。独立云端合并仍扫描完整范围，不执行参考裁剪。
