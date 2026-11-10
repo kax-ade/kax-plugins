@@ -2,7 +2,7 @@ export const SUGGESTED_CHAPTERS = ['Overview','Gameplay','Content','Things','Val
 const MAX_CHAPTER = 64 * 1024;
 function invalid(message) { throw new Error(message); }
 /** A chapter is a level-two ATX heading outside fenced code. Offsets retain every untouched byte. */
-export function chapters(text) {
+function scan(text) {
   const found=[];let offset=0,fence;
   for (const line of text.match(/[^\n]*(?:\n|$)/g) ?? []) {
     if (!line) continue;
@@ -21,12 +21,17 @@ export function chapters(text) {
     }
     offset+=line.length;
   }
+  return {found,fence};
+}
+export function chapters(text) {
+  const {found}=scan(text);
   return found.map((chapter,index)=>({ ...chapter, end:found[index+1]?.start ?? text.length, text:text.slice(chapter.bodyStart,found[index+1]?.start ?? text.length), duplicate:found.filter(other=>other.title===chapter.title).length>1 }));
 }
 export function replaceChapter(text,input) {
   if (!input || typeof input.title!=='string' || !input.title || input.title.length>160 || /[\r\n\0]/.test(input.title)) invalid('Choose a valid chapter.');
   if (typeof input.text!=='string' || input.text.includes('\0') || Buffer.byteLength(input.text)>MAX_CHAPTER) invalid('The chapter is too large or contains invalid text.');
   if (chapters(input.text).length) invalid('Use smaller headings inside a chapter; a level-two heading starts another chapter.');
+  if (scan(input.text).fence) invalid('Close the code fence before saving this chapter.');
   const matches=chapters(text).filter(chapter=>chapter.title===input.title);
   if (matches.length>1) invalid('This chapter has duplicate headings. Resolve the ambiguous document in a text editor first.');
   const current=matches[0];
@@ -36,9 +41,11 @@ export function replaceChapter(text,input) {
   if (current) {
     if (body===current.text) return text;
     if (current.end<text.length && body && !body.endsWith('\n')) body+=eol;
-    return text.slice(0,current.bodyStart)+body+text.slice(current.end);
+    const prefix=text.slice(0,current.bodyStart);
+    return prefix+(prefix.endsWith('\n')?'':eol)+body+text.slice(current.end);
   }
   if (!SUGGESTED_CHAPTERS.includes(input.title)) invalid('Choose a suggested chapter to add.');
+  if (scan(text).fence) invalid('Close the existing code fence before adding a chapter.');
   const separator=!text?'':text.endsWith(eol+eol)?'':text.endsWith(eol)?eol:eol+eol;
   return `${text}${separator}## ${input.title}${eol}${body}${body.endsWith('\n')?'':eol}`;
 }

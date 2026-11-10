@@ -58,6 +58,17 @@ def main():
         if kind == 'morph':
             assert doc['meshes'][0]['primitives'][0]['targets'], 'fixture must have morph targets'
         before_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+        inspect_folder = fixture / 'inspect'
+        inspect_folder.mkdir()
+        shutil.copy(source, inspect_folder / 'input.glb')
+        shutil.copy(helper, inspect_folder / 'blender-tools.py')
+        (inspect_folder / 'request.json').write_text(json.dumps({'operation': 'inspect'}))
+        run(inspect_folder, ['--python', 'blender-tools.py', '--', 'request.json'])
+        inspection = json.loads((inspect_folder / 'report.json').read_text())
+        assert inspection['before'] == inspection['after']
+        assert not (inspect_folder / 'output.glb').exists()
+        assert hashlib.sha256((inspect_folder / 'input.glb').read_bytes()).hexdigest() == before_hash
+        reports[f'{kind}/inspect'] = inspection
         for operation, params in [('simplify', {'triangles': 500}), ('repair', {}), ('fit', {'height': 1.5, 'turn': 90})]:
             folder = fixture / operation
             folder.mkdir()

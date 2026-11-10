@@ -5,6 +5,7 @@ import { tmpdir, hostname } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { DesignStore } from './store.mjs';
+import { imageInfo } from './images.mjs';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=', 'base64');
 function fixture(t) {
  const root=mkdtempSync(join(tmpdir(),'cadre-design-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -15,6 +16,30 @@ function fixture(t) {
  return {root,store:new DesignStore(root),manifest};
 }
 function section(snapshot,title){const s=snapshot.notes.sections.find(s=>s.title===title);assert.ok(s,`chapter ${title}`);return s;}
+test('unrelated title saves refuse numeric tokens that would silently change',t=>{
+ const {root,store}=fixture(t),path=join(root,'.cadre-game.json');
+ for(const number of ['9007199254740990.5','1e-400','1.234567890123456789']){
+  const original=JSON.stringify(fixtureManifest()).slice(0,-1)+',"unknown":'+number+'}';writeFileSync(path,original);
+  assert.throws(()=>store.read(),/number|represent|JSON/i);assert.equal(readFileSync(path,'utf8'),original);
+ }
+ function fixtureManifest(){return {version:1,id:'garden',title:'Garden',engine:'web',notes:'NOTES.md',references:[]};}
+});
+test('a committed edit reports its saved state when refreshing another source fails',t=>{
+ const {root,store}=fixture(t),before=store.read();mkdirSync(join(root,'data'));writeFileSync(join(root,'data/values.json'),Buffer.from([255]));
+ assert.throws(()=>store.metadata({expectedVersion:before.manifestVersion,patch:{title:'Saved title'}},true),error=>error.code==='EDIT_SAVED_REFRESH_FAILED'&&/saved/i.test(error.message));
+ assert.equal(JSON.parse(readFileSync(join(root,'.cadre-game.json'),'utf8')).title,'Saved title');
+});
+test('unknown retained directory entries count toward attachment admission',t=>{
+ const {root,store}=fixture(t);mkdirSync(join(root,'references/cadre-design'),{recursive:true});
+ for(let i=0;i<96;i++)writeFileSync(join(root,'references/cadre-design',`unknown-${i}`),'unowned');
+ const before=store.read();assert.throws(()=>store.image({expectedVersion:before.manifestVersion,kind:'reference',base64:png.toString('base64')},true),/96|limit/i);
+ assert.equal(readdirSync(join(root,'references/cadre-design')).length,96);assert.equal(store.read().manifest.references.length,0);
+});
+test('PNG metadata mentioning the animation chunk name does not mark an image animated',()=>{
+ const chunk=Buffer.alloc(16);chunk.writeUInt32BE(4,0);chunk.write('tEXt',4);chunk.write('acTL',8);
+ const staticPng=Buffer.concat([png.subarray(0,-12),chunk,png.subarray(-12)]);
+ assert.equal(imageInfo(staticPng).mime,'image/png');
+});
 test('reads actual game files and saving one chapter preserves unrelated concurrent notes and instructions',t=>{
  const {root,store}=fixture(t);const before=store.read();assert.ok(before,'loads actual files');
  const old=section(before,'Overview');writeFileSync(join(root,'NOTES.md'),readFileSync(join(root,'NOTES.md'),'utf8')+'\n## External\n\nA newer agent note.\n');
@@ -48,13 +73,17 @@ test('values edit the actual JSON and reject stale, non-finite or invalid input 
  const next=store.read();for(const text of ['no JSON','{"x":1e999}']){assert.throws(()=>store.values({expectedGameId:'garden',expectedVersion:next.values.version,text},true));assert.equal(readFileSync(join(root,'data/values.json'),'utf8'),current);}
 });
 test('absent values are created only by an explicit save',t=>{const {root,store}=fixture(t);const s=store.read();assert.ok(s);assert.equal(s.values.version,null);assert.equal(existsSync(join(root,'data')),false);store.values({expectedGameId:'garden',expectedVersion:null,text:'{"speed":2}'},true);assert.equal(JSON.parse(readFileSync(join(root,'data/values.json'),'utf8')).speed,2);});
-test('read-only writes, path escape, linked files and hardlinked write targets are refused',t=>{
+test('read-only writes, path escape, linked files and hardlinked write targets are refused',async t=>{
  const {root,store}=fixture(t);const s=store.read();assert.ok(s);const original=readFileSync(join(root,'.cadre-game.json'),'utf8');
  assert.throws(()=>store.metadata({expectedVersion:s.manifestVersion,patch:{title:'Denied'}},false),/read.only|write|permission/i);assert.equal(readFileSync(join(root,'.cadre-game.json'),'utf8'),original);
  for(const game of ['../outside','/tmp','C:/tmp','a\\b','\0'])assert.throws(()=>store.read(game));
  const other=mkdtempSync(join(tmpdir(),'cadre-design-outside-'));t.after(()=>rmSync(other,{recursive:true,force:true}));writeFileSync(join(other,'NOTES.md'),'External');
- rmSync(join(root,'NOTES.md'));symlinkSync(join(other,'NOTES.md'),join(root,'NOTES.md'));assert.throws(()=>store.read(),/link|regular/i);assert.equal(readFileSync(join(other,'NOTES.md'),'utf8'),'External');
- rmSync(join(root,'NOTES.md'));linkSync(join(other,'NOTES.md'),join(root,'NOTES.md'));assert.throws(()=>store.notes({expectedGameId:'garden',expectedPath:'NOTES.md',title:'Overview',expected:null,text:'No'},true),/link/i);assert.equal(readFileSync(join(other,'NOTES.md'),'utf8'),'External');
+ rmSync(join(root,'NOTES.md'));
+ await t.test('file symlink reads are refused',sub=>{
+  try{symlinkSync(join(other,'NOTES.md'),join(root,'NOTES.md'));}catch(error){if(process.platform==='win32'&&error.code==='EPERM'){sub.skip('Windows file symlinks require an unavailable privilege.');return;}throw error;}
+  assert.throws(()=>store.read(),/link|regular/i);assert.equal(readFileSync(join(other,'NOTES.md'),'utf8'),'External');
+ });
+ rmSync(join(root,'NOTES.md'),{force:true});linkSync(join(other,'NOTES.md'),join(root,'NOTES.md'));assert.throws(()=>store.notes({expectedGameId:'garden',expectedPath:'NOTES.md',title:'Overview',expected:null,text:'No'},true),/link/i);assert.equal(readFileSync(join(other,'NOTES.md'),'utf8'),'External');
 });
 test('uploaded covers and references are real files; caption, order and removal retain every image',t=>{
  const {root,store}=fixture(t);let s=store.read();assert.ok(s);store.image({expectedVersion:s.manifestVersion,kind:'cover',base64:png.toString('base64'),caption:''},true);s=store.read();assert.ok(s.manifest.cover);assert.deepEqual(readFileSync(join(root,s.manifest.cover.path)),png);
@@ -91,7 +120,7 @@ test('a late manifest conflict retains the completed image, preserves external e
  assert.throws(()=>store.image({expectedVersion:snapshot.manifestVersion,kind:'reference',base64:png.toString('base64')},true),/changed/i);const after=store.read();assert.equal(after.manifest.title,'External title');assert.equal(after.manifest.references.length,0);assert.equal(after.uploads.length,1);assert.deepEqual(readFileSync(join(root,after.uploads[0].path)),png);assert.equal(existsSync(join(root,'.cadre-design.lock')),false);
 });
 test('a valid sibling game and linked game directory cannot be selected outside the authorized root',t=>{
- const {root,store,manifest}=fixture(t),parent=mkdtempSync(join(tmpdir(),'cadre-design-boundary-'));t.after(()=>rmSync(parent,{recursive:true,force:true}));const inside=join(parent,'inside'),outside=join(parent,'outside');mkdirSync(inside);mkdirSync(outside);writeFileSync(join(outside,'.cadre-game.json'),JSON.stringify(manifest));writeFileSync(join(outside,'NOTES.md'),'## Overview\nOutside private design');const confined=new DesignStore(inside);assert.throws(()=>confined.read('../outside'),/relative/i);symlinkSync(outside,join(root,'linked-game'));assert.throws(()=>store.read('linked-game'),/link/i);
+ const {root,store,manifest}=fixture(t),parent=mkdtempSync(join(tmpdir(),'cadre-design-boundary-'));t.after(()=>rmSync(parent,{recursive:true,force:true}));const inside=join(parent,'inside'),outside=join(parent,'outside');mkdirSync(inside);mkdirSync(outside);writeFileSync(join(outside,'.cadre-game.json'),JSON.stringify(manifest));writeFileSync(join(outside,'NOTES.md'),'## Overview\nOutside private design');const confined=new DesignStore(inside);assert.throws(()=>confined.read('../outside'),/relative/i);symlinkSync(outside,join(root,'linked-game'),process.platform==='win32'?'junction':'dir');assert.throws(()=>store.read('linked-game'),/link/i);
 });
 test('a real-format image with excessive byte length is refused before creating uploads',t=>{const {root,store}=fixture(t);const bytes=Buffer.concat([png,Buffer.alloc(513*1024)]);assert.throws(()=>store.image({expectedVersion:store.read().manifestVersion,kind:'cover',base64:bytes.toString('base64')},true),/bounded|512|image/i);assert.equal(existsSync(join(root,'references')),false);});
 
