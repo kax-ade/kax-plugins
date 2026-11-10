@@ -1,0 +1,52 @@
+{
+  "name": "@cadre/game-design-plugin",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser": "./browser.ts",
+    "./model": "./model.ts",
+    "./catalogue": "./catalogue-browser.ts",
+    "./catalogue-model": "./catalogue-model.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs toolbox.test.mjs toolbox-view.test.mjs toolbox-shelves-view.test.mjs"
+  },
+  "dependencies": {
+    "@cadre/plugin-frame-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  },
+  "files": [
+    "manifest.json",
+    "icon.svg",
+    "browser.ts",
+    "view.ts",
+    "model.ts",
+    "style.css",
+    "service.mjs",
+    "store.mjs",
+    "notes.mjs",
+    "images.mjs",
+    "cadre-ipc.mjs",
+    "skills",
+    "README.md",
+    "json.mjs",
+    "json.d.mts",
+    "catalogue.mjs",
+    "catalogue-browser.ts",
+    "catalogue-view.ts",
+    "catalogue-model.ts",
+    "catalogue.css",
+    "model-actions.mjs",
+    "model-glb.mjs",
+    "toolbox.mjs",
+    "toolbox-browser.ts",
+    "toolbox-view.ts",
+    "toolbox-shelves-view.ts",
+    "toolbox.css",
+    "toolbox-operations.mjs",
+    "toolbox-operations.d.mts"
+  ]
+}

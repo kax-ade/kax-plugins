@@ -1,0 +1,14 @@
+{
+  "id": "cadre.game-preview",
+  "name": "Game Preview",
+  "version": "0.1.7",
+  "engines": { "cadre": ">=0.2.0" },
+  "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Build scripts run only after explicit host approval. Separately confirm headless Godot pacing measurements on a private project copy.",
+  "permissions": [],
+  "icon": { "glyph": "play", "tone": "sky" },
+  "skills": [{"name": "live-controls"}],
+  "contributions": [
+    { "kind": "editor", "id": "cadre.game-preview.editor", "title": "Game Preview", "entry": "frame/game-preview.editor.html", "frame": "native", "scope": { "min": "project", "max": "session" } },
+    { "kind": "service", "id": "cadre.game-preview.service", "name": "Game Preview Service", "runtime": "daemon", "scope": { "min": "project", "max": "session" } }
+  ]
+}

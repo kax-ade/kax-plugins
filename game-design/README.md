@@ -1,0 +1,117 @@
+# Game Design
+
+An optional project/session editor for the files a game team and its agents already share.
+Create or adopt the game in Game Library, enable **Game Design**, and open it from the project
+or chat plugin picker. If the registered project contains several games, enter a safe relative
+**Game subfolder**. Leave it blank when the workspace is the game.
+
+- **Notes** edits existing level-two chapters in the manifest's `NOTES.md`. Suggested chapters
+  are added only on Save. Unknown chapters, preamble, fenced examples and Rules stay intact.
+  A save keeps the original game ID/notes path, rereads the document and refuses a changed chapter; edits elsewhere can merge.
+  Chapters are identified by unique title and exact body. Moving an unchanged chapter is allowed;
+  a delete/recreate with identical text is indistinguishable. Duplicate titles refuse edits.
+- **Name & direction** edits the manifest title, localized names, genre, art direction, target
+  languages and leaderboard plans. A leaderboard has a stable ID, localized names, score order,
+  run/total aggregation and finite bounds. These describe authoring intent; publication, score
+  submission, translation and runtime integration are separate work. Malformed or future-version
+  design fields show a readable warning and raw metadata; the form preserves those files and other
+  design pages stay available.
+- **Values** edits actual `data/values.json`, with quick controls for top-level scalar values
+  and the complete JSON. Missing values are created only on explicit Save. Nested/unknown values
+  survive quick edits. Duplicate keys, unsafe integers, non-finite numbers and deeply nested JSON
+  are refused rather than silently rounded or discarded. Invalid values remain visible for repair.
+- **Reference board** stores static PNG/JPEG/WebP covers and references as actual project files
+  under `references/cadre-design/`. Selecting an image stays local until **Save selected image**;
+  Cancel writes nothing. Limits: 512 KiB per new image, 4096 pixels per side, 16 million pixels,
+  24 references, 96 retained upload files and 32 MiB retained images. Legacy Ideas images can be
+  read up to 4 MiB. Header dimensions are checked before browser decoding; no server decoder runs.
+  Caption/order/removal changes only metadata; images remain on disk. Interrupted uploads and
+  removed images are listed for explicit reuse. Manage retained files outside the editor if full. A damaged or over-quota retained image
+  directory reports a warning and refuses new attachments; notes, values and metadata stay editable.
+
+Refresh keeps drafts and their original save baseline. Compare the latest saved content, then
+explicitly keep the draft against that baseline or discard it. Opening another folder asks
+before discarding unsaved work. A selected image keeps its original manifest baseline through
+refresh; after a conflict, cancel and reselect it for the current files. A caption draft for a
+changed reference has a latest-saved comparison and explicit baseline recovery, preserving current
+typing until Save. Chapter bodies must close code fences so unrelated chapters stay editable.
+Numbers whose decimal tokens change when read and rewritten are refused before metadata edits.
+If an edit commits but another source prevents refreshing, the service reports
+`EDIT_SAVED_REFRESH_FAILED` and explicitly says the edit was saved. Refresh the files before
+retrying; the original draft remains available.
+Any caption draft for a
+removed reference stays visible for copying or explicit discard. Removed custom chapter drafts stay
+in the Notes sidebar. If refreshed metadata becomes unsupported, an existing metadata draft stays
+visible for copying and explicit discard. Reopening reads disk. Browser-only drafts are not presented as saved.
+
+The shared manifest keeps `id`, `origin`, `engine`, notes path and unknown keys. It adds optional
+`names`, `cover: { id, path, mime }` and `design: { version: 1, genre, artStyle, languages,
+leaderboards }`. Game Library follows the project title/cover for new entries. Explicit local
+names remain overrides (**Use game name** resets them); legacy names remain overrides. A local
+cover wins until the project's cover ID changes; Reset cover returns to the project cover.
+
+The read-only `cadre_game_design__read_design` agent tool reads the same files and paths. The
+bundled skill explains them. Saves do not run models or change project instructions, README,
+engine/build configuration or Git settings.
+
+## Storage and concurrency limits
+
+The existing generic Node router authorizes the workspace and method access; the service checks
+its trusted write bit again. Every path is relative to the selected game. Symlink components,
+symlink files, special files and hardlinked write targets are refused. Reads are bounded before
+allocation; new files are published exclusively and existing files replaced atomically after a
+fingerprint/inode recheck. This is protection against ordinary stale edits, not a transactional
+sandbox against a malicious concurrent process swapping directory components or writing after
+the final check. That residual race applies to reads, opens and replacements; Node's portable
+path API provides no directory-handle custody. `O_NOFOLLOW` is used where the platform exposes it.
+Each file is read separately; `read_design` is not a multi-file transactional snapshot.
+
+An exclusive per-game `.cadre-design.lock` serializes cooperating writers. A crashed writer's
+lock is retained. **Recover stopped owner lock** removes one only after verifying its stored local
+host/PID is no longer running and rechecking the lock's identity/content. Live, unknown or remote
+owners remain locked for manual inspection. A PID reused by another live process safely refuses
+automatic recovery. A bounded write already dispatched may finish after a frame disconnects.
+
+
+## Game Assets contribution
+
+The same package includes **Game Assets**, a project/chat catalogue backed by `catalogue.mjs` and
+the generic authorized Node service. It reads supported things/needs rows and assets.json descriptions,
+preserves unknown content/array shapes, and saves known fields with original game ID and whole-file
+SHA-256 CAS. It shelves assets/public/assets with literal source references, explicit Final declarations
+and opt-in durable baseline comparisons. No static label claims runtime integration.
+
+Review quoted selections and make requests before explicitly adding an unsent draft to the bound chat.
+Make accepts requirements, excludes Final and performs no generation/upload/payment/send action.
+Project-only views offer copyable request text. Studio links verify the selected game identity
+and open its selected subfolder; a nested game opens at project scope rather than reusing the
+original chat's directory. Closing the requesting frame cancels pending navigation.
+
+Explicit imports stage full ordered 24 KiB chunks (except the final part), at most 4 MiB/file and
+two retained imports. Bounded receipts persist each accepted part’s size and SHA-256 before publishing
+hash-prefixed files exclusively under assets/imported. Only that prefix can be fingerprint-checked
+into retained trash (32 files/64 MiB), and restore refuses occupied paths/changed payloads.
+Completed retained imports offer **Finish import** to retry publication/cleanup after interruption.
+Discard removes bounded, regular import parts, including an unrecorded part left by interruption;
+unknown files preserve the receipt for outside inspection. Publication and restore retain intent
+before changing the destination so matching completed work can resume cleanup. Restore also
+reconciles a pending trash move that left the original unchanged. Empty files are not trashed.
+No automatic binding or recursive cleanup occurs.
+Requirement bindings and references share a cache capped at 128 fingerprints and 64 MiB per
+snapshot. Source-text reads stop at 4 MiB. File request preparation revalidates current usage
+and baseline comparison; stale evidence requires refreshing before preparing context.
+The cooperative lock/no-follow/CAS boundary and portable Node race limits described above also apply.
+
+## Matching-rig model actions
+
+The existing 3D Asset Studio can inspect a self-contained GLB and a local action GLB, review both joint lists and an explicit joint map, and transfer selected linear/step TRS clips when rest transforms and hierarchy match. The Game Design service retains a new hash-named model, CAS-updates one exact non-Final thing, and records prepared/applied/rolled-back receipts. Rollback preserves both files; an interrupted rollback can reconcile its receipt explicitly. No rig creation, generic rest-pose retargeting, licensed motion collection or pose tuning is included. The core integration owns host confirmation and the shipped service-file list.
+
+## Toolbox (supported G23 slice)
+
+Open **Toolbox** from the project/chat picker or Game Assets. It discovers the bound machine's installed studio surfaces, saves validated reference/thing request drafts and linked retries, and hands reviewed text to the original chat without sending. Execution reuses the installed native/API/Gear Zero services and their current readiness, models, quotes and retained jobs; mandatory host confirmation and finite native coin allowances apply; Final things cannot be targeted by generation drafts. Read-only tools `read_toolbox` and `read_toolbox_request` expose saved metadata/full drafts to agents.
+
+Explicitly record selected local files into immutable SHA-256 snapshots under `.cadre/toolbox/`. Reference copies stay outside shipping assets. Result lineage and optional request IDs survive restart. Explicit imports create unique `assets/imported/` copies and optionally associate compatible things with whole-file CAS and Final acknowledgement; originals and old versions remain. Snapshot and source availability are reported separately. Bounds: 64 requests, 64 results, 4 MiB per result, 64 MiB aggregate; eight records per page. Supported formats: PNG/JPEG/WebP, self-contained GLB, MP4/WebM, MP3/WAV/OGG/M4A. GLTF/FBX/external-sidecar GLB are refused. Bytes/extension metadata do not prove media or engine validity. Failed late index/thing updates return retained recovery file paths.
+
+Choose a saved request and an explicit provider route to dispatch once. Native Codex images consume ChatGPT included limits; configured image API supports create/edit/action grids; Gear Zero supports its available image/model/video/audio operations. Read live parameter descriptors and supply bounded options/server IDs or fingerprinted local inputs, including multiview sides. Retained job status is polled from the actual provider. Copy completed verified bytes into references and an immutable shelf snapshot, then import separately. Ambiguous dispatch is retained and never replayed. Host receipts are limited to 64 per game/chat and 256 per profile. No shared/remote execution shelf or deletion UI; files over 4 MiB remain in provider history. Origin checks support macOS/Linux and are not an OS sandbox. Production inference was not invoked during validation.
+
+**Results across games** reads bounded metadata from listed games in the local owner’s Game Library (up to 200 games, 64 results each). Search names/game titles and filter by media or game; the default is the loaded game. Missing or inaccessible shelves remain partial-search warnings. This view does not revalidate snapshots/source bytes. Open the original game Toolbox for inspection and explicit imports; foreign imports and agent sends are not offered. Opening requires an existing registered project/subfolder. Searches expire after five minutes or a library/connection change. This is local-owner browsing, with no shared/remote shelf.

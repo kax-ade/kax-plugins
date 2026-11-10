@@ -28,6 +28,25 @@ export function serviceError(error) {
   };
 }
 
+/** Real background work scopes. Release in finally; queued work counts until it settles. */
+export function createActivity() {
+  let count = 0;
+  const listeners = new Set();
+  const changed = () => { for (const listener of listeners) listener(count > 0); };
+  return {
+    get busy() { return count > 0; },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    begin() {
+      if (count >= 1024) throw new Error("service activity limit");
+      if (++count === 1) changed();
+      let released = false;
+      return () => { if (!released) { released = true; if (--count === 0) changed(); } };
+    },
+    async run(work) { const finish = this.begin(); try { return await work(); } finally { finish(); } },
+  };
+}
+export const serviceActivity = createActivity();
+
 /**
  * Serve `handlers` (`{ [op]: async (request, blob) => value | [value] | [value, blob] }`) until
  * stdin ends. An array is the tuple, so a value that is itself an array goes back as `[array]`.
@@ -46,9 +65,39 @@ export function serviceError(error) {
  * an `id` that already answered is ignored. A daemon sends this only to a service whose manifest
  * declares `cancellable` -- an older helper would answer the frame with a stray `UNKNOWN_METHOD`.
  */
-export function serve(handlers, { stdin = process.stdin, stdout = process.stdout, exit = (code) => process.exit(code) } = {}) {
+export function serve(handlers, {
+  stdin = process.stdin, stdout = process.stdout, exit = (code) => process.exit(code),
+  activity = serviceActivity, interval = (callback, ms) => setInterval(callback, ms), clear = clearInterval,
+} = {}) {
   const write = (head, blob) => stdout.write(encodeFrame(head, blob));
   const inFlight = new Map();
+  let negotiated = false, sequence = 0, heartbeat, settling, advertisedBusy;
+  const sendActivity = () => {
+    if (!negotiated || stopped) return;
+    advertisedBusy = activity.busy;
+    write({ activity: { version: 1, sequence: ++sequence, busy: advertisedBusy } });
+  };
+  const announce = () => {
+    if (!negotiated || stopped) return;
+    if (activity.busy) {
+      clearTimeout(settling); settling = undefined;
+      if (advertisedBusy !== true) sendActivity();
+    } else if (advertisedBusy === undefined) sendActivity();
+    else if (advertisedBusy && settling === undefined) {
+      // Coalesce rapid job batches: a busy edge is immediate, settlement needs 100 ms of quiet.
+      // The channel therefore stays bounded without dropping a real job's initial hold.
+      settling = setTimeout(() => { settling = undefined; sendActivity(); }, 100);
+      settling.unref?.();
+    }
+  };
+  const unsubscribe = activity.subscribe(announce);
+  const negotiate = request => {
+    if (request.activityProtocol !== 1 || negotiated) return;
+    negotiated = true;
+    announce();
+    heartbeat = interval(() => { if (activity.busy) sendActivity(); }, 5000);
+    heartbeat?.unref?.();
+  };
   async function handle(request, blob) {
     const controller = new AbortController();
     inFlight.set(request.id, controller);
@@ -76,7 +125,11 @@ export function serve(handlers, { stdin = process.stdin, stdout = process.stdout
   // `process.exit` never returns, but an injected `exit` does: once it has run, nothing that
   // follows on stdin is read and `end` does not call it a second time.
   let stopped = false;
-  const stop = (code) => { stopped = true; input = Buffer.alloc(0); exit(code); };
+  const stop = (code) => {
+    stopped = true; input = Buffer.alloc(0); unsubscribe(); clearTimeout(settling);
+    if (heartbeat !== undefined) clear(heartbeat);
+    exit(code);
+  };
   stdin.on("data", (chunk) => {
     if (stopped) return;
     input = Buffer.concat([input, chunk]);
@@ -101,6 +154,7 @@ export function serve(handlers, { stdin = process.stdin, stdout = process.stdout
         inFlight.get(request.cancel)?.abort();
         continue;
       }
+      negotiate(request);
       void handle(request, blob);
     }
   });
