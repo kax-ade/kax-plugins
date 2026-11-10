@@ -15,7 +15,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { apply } from "ui-studio";
-import { serve } from "./cadre-ipc.mjs";
+import { serve, serviceActivity } from "./cadre-ipc.mjs";
 
 /** Every endpoint the upstream `apply()` dispatches. A copy of `contract.ts`'s list. */
 export const ENDPOINTS = new Set([
@@ -52,6 +52,7 @@ function rpcError(code, message, pluginCode) {
 const workspaces = new Map();
 let handler;
 const ctx = {
+  activity: serviceActivity,
   connection: {
     rpc: {
       handle(_channel, next) {

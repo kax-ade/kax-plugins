@@ -1,6 +1,6 @@
 /**
- * The frame half of the Desktop Pet plugin: a sprite-sheet character that mirrors what the active
- * session's agent is doing, polled from the host over CADRE's MessagePort bridge.
+ * The frame half of the Desktop Pet plugin: a sprite-sheet character that mirrors what the person
+ * is doing in CADRE, with the active session's mood available for messages and fallback scenes.
  *
  * The document runs in a `sandbox="allow-scripts"` iframe with an opaque origin and can fetch
  * nothing, so the sheet is inlined by the build (`assetsInlineLimit`) and the stylesheet is a
@@ -11,7 +11,7 @@
 /// <reference path="./assets.d.ts" />
 import {
   CELL_H, CELL_W, PET_EXTENT, PET_HIDE, PET_MOVE, PET_STATE, POSE, SHEET_COLUMNS, SHEET_ROWS,
-  type PetExtent, type PetMood, type PetMove, type PetState, type Pose,
+  type PetActivity, type PetExtent, type PetMood, type PetMove, type PetState, type Pose,
 } from "./contract.js";
 import sheetUrl from "./sprites.webp";
 import { CadreBridge } from "@cadre/plugin-frame-runtime";
@@ -31,8 +31,8 @@ const CROSS_POKES = 4;
 type Motion = "bob" | "type" | "hop" | "breathe" | "still";
 interface Scene { poses: readonly Pose[]; dwell: readonly [number, number]; motion: Motion }
 
-/** What the pet does in each mood: the poses it cycles through, how long it holds one, how it moves. */
-const SCENES: Record<PetMood, Scene> = {
+/** The fallback scenes for older hosts that do not send user activity yet. */
+const MOOD_SCENES: Record<PetMood, Scene> = {
   idle: { poses: [POSE.stand, POSE.stand, POSE.stand, POSE.read, POSE.ponder, POSE.window, POSE.snack, POSE.sweep, POSE.wave, POSE.smug, POSE.wink], dwell: [6000, 14000], motion: "bob" },
   working: { poses: [POSE.laptop, POSE.laptop, POSE.laptop, POSE.run, POSE.wobble], dwell: [4000, 9000], motion: "type" },
   thinking: { poses: [POSE.ponder, POSE.puzzled, POSE.read], dwell: [5000, 10000], motion: "bob" },
@@ -40,6 +40,14 @@ const SCENES: Record<PetMood, Scene> = {
   error: { poses: [POSE.cry, POSE.sulk, POSE.angry], dwell: [6000, 12000], motion: "still" },
   sleeping: { poses: [POSE.bedSleep, POSE.armchairNap], dwell: [30000, 60000], motion: "breathe" },
 };
+/** The primary scenes: the pet follows the person using CADRE, even when the agent is busy in the background. */
+const ACTIVITY_SCENES: Record<PetActivity, Scene> = {
+  idle: { poses: [POSE.bedSleep, POSE.armchairNap], dwell: [30000, 60000], motion: "breathe" },
+  typing: { poses: [POSE.laptop, POSE.laptop, POSE.laptop, POSE.run, POSE.wobble], dwell: [4000, 9000], motion: "type" },
+  viewing: { poses: [POSE.read, POSE.window, POSE.ponder, POSE.stand], dwell: [6000, 14000], motion: "bob" },
+};
+const isPetActivity = (value: unknown): value is PetActivity =>
+  value === "idle" || value === "typing" || value === "viewing";
 const DONE_POSES: readonly Pose[] = [POSE.confetti, POSE.thumbsUp, POSE.cheer, POSE.sunglasses];
 const POKE_POSES: readonly Pose[] = [POSE.giggle, POSE.wink, POSE.wave];
 
@@ -88,6 +96,7 @@ class Pet {
   private readonly sprite: HTMLDivElement;
   private hideButton!: HTMLButtonElement;
   private mood: PetMood | undefined;
+  private activity: PetActivity | undefined;
   private text = "";
   /** The last height told to the host, so a render that changed nothing sends nothing. */
   private reportedHeight = 0;
@@ -170,25 +179,31 @@ class Pet {
     } finally {
       this.polling = false;
     }
-    if (this.disposed || !state || typeof state.mood !== "string" || !(state.mood in SCENES)) return;
+    if (this.disposed || !state || typeof state.mood !== "string" || !(state.mood in MOOD_SCENES)
+      || (state.activity !== undefined && !isPetActivity(state.activity))) return;
     delete this.widget.dataset.petError;
     this.apply(state);
   }
 
   private apply(state: PetState): void {
-    const previous = this.mood;
+    const previousMood = this.mood;
+    const previousActivity = this.activity;
+    const nextActivity = state.activity;
     this.text = typeof state.text === "string" ? state.text : "";
     this.doneText = typeof state.doneText === "string" ? state.doneText : "";
     this.widget.classList.toggle("dark", state.dark === true);
     if (typeof state.hideText === "string" && state.hideText.length > 0) this.hideButton.setAttribute("aria-label", state.hideText);
-    if (state.mood !== previous) {
+    if (state.mood !== previousMood || nextActivity !== previousActivity) {
       this.mood = state.mood;
+      this.activity = nextActivity;
       this.widget.dataset.petMood = state.mood;
+      if (nextActivity === undefined) delete this.widget.dataset.petActivity;
+      else this.widget.dataset.petActivity = nextActivity;
       // A turn that just finished: celebrate before settling into idle.
-      if ((previous === "working" || previous === "thinking") && state.mood === "idle") {
+      if ((previousMood === "working" || previousMood === "thinking") && state.mood === "idle" && nextActivity !== "idle") {
         this.override = { pose: pick(DONE_POSES), text: this.doneText, until: Date.now() + DONE_MS };
       }
-      this.pose = SCENES[state.mood].poses[0]!;
+      this.pose = this.scene().poses[0]!;
       this.schedule(0);
     }
     this.render();
@@ -197,7 +212,7 @@ class Pet {
   /** Hold the current pose for `delay`, then pick another from the mood's scene. */
   private schedule(delay?: number): void {
     if (this.sceneTimer !== undefined) clearTimeout(this.sceneTimer);
-    const scene = SCENES[this.mood ?? "idle"];
+    const scene = this.scene();
     const [min, max] = scene.dwell;
     const wait = delay ?? min + Math.random() * (max - min);
     this.sceneTimer = setTimeout(() => {
@@ -212,6 +227,12 @@ class Pet {
     }, wait);
   }
 
+  private scene(): Scene {
+    return this.activity === undefined
+      ? MOOD_SCENES[this.mood ?? "idle"]
+      : ACTIVITY_SCENES[this.activity];
+  }
+
   private render(): void {
     const now = Date.now();
     if (this.override && this.override.until <= now) this.override = undefined;
@@ -221,7 +242,7 @@ class Pet {
     this.bubble.textContent = text;
     this.bubble.hidden = text.length === 0;
     this.reportExtent();
-    const scene = SCENES[this.mood ?? "idle"];
+    const scene = this.scene();
     this.sprite.className = `sprite ${active ? "still" : scene.motion}`;
     // One expiry timer, re-armed for whichever override is current, so a burst of renders cannot
     // fan out into a pile of callbacks and none outlives `dispose`.

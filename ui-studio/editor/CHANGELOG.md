@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-cadre.10 (local candidate)
+
+- Keep the optional host activity lease until runtime capture and cancellation cleanup finish.
+
 ## 0.6.0-cadre.8 (local candidate)
 
 - Edit serialized scene text, including Chinese and multiline labels, through the scene inspector.
