@@ -107,3 +107,15 @@ test("Chinese strings follow the host's locale", async (t) => {
   await view.refresh();
   assert.match($(".ue-build")?.textContent ?? "", /还没有运行过构建/);
 });
+
+
+test("an active run shows sleep-prevention failure without changing the build's outcome", async t => {
+  const { view, $, calls } = setup(t, {
+    status: () => ok({projectId:"Game/Game.uproject"}),
+    "run.status": () => ok({...running,errors:0,run:{...running.run,sleepPrevention:{state:"unavailable",warning:"Sleep prevention is unavailable. Work continues; this machine may sleep."}}}),
+  });
+  await view.refresh();
+  assert.match($("[data-sleep-prevention]")?.textContent??"",/machine may sleep/);
+  assert.equal($(".ue-state")?.textContent,"running");
+  assert.equal(calls.some(call=>call.method==="build.start"),false);
+});

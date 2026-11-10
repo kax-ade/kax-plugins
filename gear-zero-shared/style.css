@@ -496,3 +496,5 @@ footer { color: var(--muted-foreground); font-size: 11px; text-align: center; pa
 #publication-options fieldset { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 #publication-options .toolbar label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
 #publication-options input[type="checkbox"] { width: 16px; height: 16px; min-height: 16px; margin: 0; accent-color: var(--primary); }
+
+#merge-versions, #merge-files { overflow-wrap: anywhere; }

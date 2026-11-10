@@ -1,11 +1,12 @@
 {
   "name": "@cadre/gear-zero-sync-plugin",
-  "version": "0.3.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "exports": {
     "./browser": "./browser.ts",
-    "./contract": "./contract.ts"
+    "./contract": "./contract.ts",
+    "./arcade": "./arcade-browser.ts"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*",
@@ -16,6 +17,6 @@
     "jsdom": "^24.0.0"
   },
   "scripts": {
-    "test": "node --import tsx --test view.test.mjs download.test.mjs style.test.mjs"
+    "test": "node --import tsx --test view.test.mjs download.test.mjs style.test.mjs arcade-view.test.mjs"
   }
 }

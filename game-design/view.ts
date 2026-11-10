@@ -1,10 +1,12 @@
+import { RuntimeBoardView } from './runtime-board-view.js';
 import { parseJSON } from './json.mjs';
 import { namesText, parseNames, type Board, type DesignBridge, type Image, type Snapshot } from './model.js';
-type Tab='notes'|'identity'|'values'|'references';
+type Tab='notes'|'identity'|'values'|'references'|'boards';
 type NoteDraft={text:string;expected:string|null;expectedGameId:string;expectedPath:string};
 type MetadataDraft={version:string;title:string;names:string;genre:string;artStyle:string;languages:string;boards:{id:string;names:string;order:Board['order'];aggregation:Board['aggregation'];min:string;max:string}[]};
 export class DesignView {
  private snapshot?:Snapshot;
+ private runtime?:RuntimeBoardView;
  private tab:Tab='notes';
  private chapter='Overview';
  private game='';
@@ -22,20 +24,21 @@ export class DesignView {
  private urls:string[]=[];
  constructor(private root:HTMLElement,private bridge:DesignBridge,private confirm:(text:string)=>Promise<boolean>=async()=>false){}
  async start(){await this.bridge.connect();await this.action(async()=>{await this.reload();});}
- dispose(){this.disposed=true;this.generation++;this.clearImages();this.root.replaceChildren();}
+ dispose(){this.runtime?.dispose();this.disposed=true;this.generation++;this.clearImages();this.root.replaceChildren();}
  private clearImages(){for(const url of this.urls)URL.revokeObjectURL(url);this.urls=[];}
  private async call<T>(method:string,params:Record<string,unknown>={}):Promise<T>{
   const raw=await this.bridge.call(method,{game:this.game,...params}) as {ok?:boolean;value?:T;error?:{message?:string}};
   if(raw?.ok===false)throw new Error(raw.error?.message??'The design action was refused.');return (raw?.ok===true?raw.value:raw) as T;
  }
- private async reload(){const snapshot=await this.call<Snapshot>('design.read');if(!this.disposed)this.snapshot=snapshot;}
+ private async reload(){const snapshot=await this.call<Snapshot>('design.read');if(!this.disposed){this.snapshot=snapshot;if(this.tab==='boards')await this.loadRuntime();}}
+ private async loadRuntime(){this.runtime??=new RuntimeBoardView(this.root.ownerDocument,(method,params)=>this.call(method,params),()=>this.render());await this.runtime.refresh();}
  private async action(operation:()=>Promise<void>){if(this.busy||this.disposed)return;this.busy=true;this.error='';this.notice='';this.render();try{await operation();}catch(error){this.error=error instanceof Error?error.message:'The design action failed.';}finally{this.busy=false;if(!this.disposed)this.render();}}
  private el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string,cls?:string):HTMLElementTagNameMap[K]{const node=this.root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
- private button(label:string,run:()=>Promise<void>|void,disabled=false){const button=this.el('button',label);button.type='button';button.disabled=this.busy||disabled;button.addEventListener('click',()=>{void this.action(async()=>{await run();});});return button;}
+ private button(label:string,run:()=>Promise<void>|void,disabled=false){const button=this.el('button',label);button.type='button';button.disabled=this.busy||!!this.runtime?.pending||disabled;button.addEventListener('click',()=>{void this.action(async()=>{await run();});});return button;}
  private field(label:string,value:string,update:(value:string)=>void,multiline=false,type='text'){
-  const wrapper=this.el('label',label),input=multiline?this.el('textarea'):this.el('input');input.value=value;input.disabled=this.busy;input.setAttribute('aria-label',label);if(input instanceof this.root.ownerDocument.defaultView!.HTMLInputElement)input.type=type;input.addEventListener('input',()=>update(input.value));wrapper.append(input);return wrapper;
+  const wrapper=this.el('label',label),input=multiline?this.el('textarea'):this.el('input');input.value=value;input.disabled=this.busy||!!this.runtime?.pending;input.setAttribute('aria-label',label);if(input instanceof this.root.ownerDocument.defaultView!.HTMLInputElement)input.type=type;input.addEventListener('input',()=>update(input.value));wrapper.append(input);return wrapper;
  }
- private dirty(){return this.noteDrafts.size>0||!!this.metadata||!!this.values||this.captions.size>0||!!this.pendingImage;}
+ private dirty(){return !!this.runtime?.dirty||this.noteDrafts.size>0||!!this.metadata||!!this.values||this.captions.size>0||!!this.pendingImage;}
  private metadataDraft():MetadataDraft{
   const s=this.snapshot!,d=s.manifest.design;
   return {version:s.manifestVersion,title:s.manifest.title,names:namesText(s.manifest.names),genre:d?.genre??'',artStyle:d?.artStyle??'',languages:d?.languages?.join(', ')??'',boards:(d?.leaderboards??[]).map(board=>({...board,names:namesText(board.names),min:String(board.min),max:String(board.max)}))};
@@ -43,14 +46,14 @@ export class DesignView {
  private render(){
   this.clearImages();const generation=++this.generation,main=this.el('main',undefined,'design');main.dataset.testid='game-design';
   const header=this.el('header'),intro=this.el('div');intro.append(this.el('p','A PLACE FOR YOUR NEXT WORLD','eyebrow'),this.el('h1','Game Design'),this.el('p','Shape the idea. Leave a clear trail for the people and agents building it.','muted'));header.append(intro,this.button('Game Assets',async()=>{await this.call('host.catalogue.open',{target:'catalogue'});}),this.button('Refresh files',async()=>{await this.reload();this.notice=this.dirty()?'Latest files loaded. Your drafts are still here.':'Loaded the latest project files.';}));main.append(header);
-  const folder=this.el('section',undefined,'folder');folder.append(this.field('Game subfolder',this.folder,value=>{this.folder=value;}),this.button('Open folder',async()=>{if(this.dirty()&&!await this.confirm('Discard unsaved design drafts and open another game folder?'))return;this.game=this.folder;this.snapshot=undefined;this.noteDrafts.clear();this.metadata=undefined;this.values=undefined;this.captions.clear();this.pendingImage=undefined;await this.reload();}),this.el('small','Leave empty when this workspace is the game. A game needs .cadre-game.json.'));main.append(folder);
+  const folder=this.el('section',undefined,'folder');folder.append(this.field('Game subfolder',this.folder,value=>{this.folder=value;}),this.button('Open folder',async()=>{if(this.dirty()&&!await this.confirm('Discard unsaved design drafts and open another game folder?'))return;this.runtime?.dispose();this.runtime=undefined;this.game=this.folder;this.snapshot=undefined;this.noteDrafts.clear();this.metadata=undefined;this.values=undefined;this.captions.clear();this.pendingImage=undefined;await this.reload();}),this.el('small','Leave empty when this workspace is the game. A game needs .cadre-game.json.'));main.append(folder);
   if(this.error){const alert=this.el('section',undefined,'error');alert.setAttribute('role','alert');alert.append(this.el('strong','Could not save or load'),this.el('p',this.error));if(/lock/i.test(this.error))alert.append(this.button('Recover stopped owner lock',async()=>{await this.call('lock.recover');this.notice='Verified stopped-owner lock recovered. Retry your save.';}));main.append(alert);}
   if(this.notice){const notice=this.el('p',this.notice,'notice');notice.setAttribute('role','status');main.append(notice);}
   const s=this.snapshot;if(!s){main.append(this.el('section','Open a game created or adopted in Game Library to begin.','empty'));this.root.replaceChildren(main);return;}
   const project=this.el('section',undefined,'project');project.append(this.el('span','◈','project-mark'),this.el('div',s.manifest.title,'project-title'),this.el('code',`${this.game?this.game+'/':''}.cadre-game.json`));main.append(project);
-  const nav=this.el('nav');nav.setAttribute('aria-label','Design pages');for(const [tab,title] of [['notes','Notes'],['identity','Name & direction'],['values','Values'],['references','Reference board']] as const){const button=this.button(title,()=>{this.tab=tab;});button.setAttribute('aria-current',String(this.tab===tab));nav.append(button);}main.append(nav);
-  if(this.tab==='notes')main.append(this.renderNotes());if(this.tab==='identity')main.append(this.renderIdentity());if(this.tab==='values')main.append(this.renderValues());if(this.tab==='references')main.append(this.renderReferences(generation));
-  main.append(this.el('footer','Saved edits live in this game’s files. Project instructions stay authoritative. Language and leaderboard settings describe plans; runtime integration and publishing depend on the game.'));this.root.replaceChildren(main);
+  const nav=this.el('nav');nav.setAttribute('aria-label','Design pages');for(const [tab,title] of [['notes','Notes'],['identity','Name & direction'],['values','Values'],['references','Reference board'],['boards','Runtime boards']] as const){const button=this.button(title,async()=>{this.tab=tab;if(tab==='boards'){await this.loadRuntime();}});button.setAttribute('aria-current',String(this.tab===tab));nav.append(button);}main.append(nav);
+  if(this.tab==='notes')main.append(this.renderNotes());if(this.tab==='identity')main.append(this.renderIdentity());if(this.tab==='values')main.append(this.renderValues());if(this.tab==='references')main.append(this.renderReferences(generation));if(this.tab==='boards'&&this.runtime)main.append(this.runtime.element());
+  main.append(this.el('footer','Saved edits live in this game’s files. Project instructions stay authoritative. Name & direction records plans. Runtime boards edit the separate declaration; game code and publishing remain separate.'));this.root.replaceChildren(main);
  }
  private renderNotes(){
   const s=this.snapshot!,layout=this.el('section',undefined,'notes-layout'),sidebar=this.el('aside');sidebar.setAttribute('aria-label','Notes chapters');
@@ -60,7 +63,7 @@ export class DesignView {
   body.append(this.field('Chapter text',draft?.text??section?.text??'',value=>{this.noteDrafts.set(this.chapter,{text:value,expected:draft?draft.expected:section?.text??null,expectedGameId:draft?.expectedGameId??s.manifest.id,expectedPath:draft?.expectedPath??s.notes.path});},true));
   if(section?.duplicate)body.append(this.el('p','Duplicate headings make this chapter ambiguous. Resolve them in your text editor.','error'));
   const actions=this.el('div',undefined,'actions');actions.append(this.button('Save chapter',async()=>{const held=this.noteDrafts.get(this.chapter);if(!held)return;this.snapshot=await this.call('notes.save',{title:this.chapter,...held});this.noteDrafts.delete(this.chapter);this.notice='Chapter saved to project notes.';},!!section?.duplicate),this.button('Discard chapter draft',()=>{this.noteDrafts.delete(this.chapter);}));body.append(actions);
-  if(draft){const latest=this.el('details');latest.append(this.el('summary','Compare latest saved chapter'),this.el('pre',section?.text??'(Chapter not present.)'),this.button('Keep draft with latest baseline',()=>{this.noteDrafts.set(this.chapter,{text:draft.text,expected:section?.text??null,expectedGameId:s.manifest.id,expectedPath:s.notes.path});this.notice='Draft kept. Review it, then save explicitly.';}));body.append(latest);}
+  if(draft){const latest=this.el('details');latest.append(this.el('summary','Compare latest saved chapter'),this.el('pre',section?.text??'(Chapter not present.)'),this.button('Keep draft with latest baseline',()=>{this.noteDrafts.set(this.chapter,{text:this.noteDrafts.get(this.chapter)!.text,expected:section?.text??null,expectedGameId:s.manifest.id,expectedPath:s.notes.path});this.notice='Draft kept. Review it, then save explicitly.';}));body.append(latest);}
   layout.append(body);return layout;
  }
  private renderIdentity(){
@@ -90,7 +93,7 @@ export class DesignView {
   if(this.values){const compare=this.el('details');compare.append(this.el('summary','Compare latest saved values'),this.el('pre',s.values.text||'(No values file.)'),this.button('Keep values draft with latest baseline',()=>{this.values!.version=s.values.version;this.values!.expectedGameId=s.manifest.id;this.notice='Draft kept. Review and save explicitly.';}));panel.append(compare);}return panel;
  }
  private upload(kind:'cover'|'reference'){
-  const wrapper=this.el('label',kind==='cover'?'Choose project cover':'Add reference image','upload'),input=this.el('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.disabled=this.busy;input.setAttribute('aria-label',kind==='cover'?'Project cover image':'Reference image');
+  const wrapper=this.el('label',kind==='cover'?'Choose project cover':'Add reference image','upload'),input=this.el('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.disabled=this.busy||!!this.runtime?.pending;input.setAttribute('aria-label',kind==='cover'?'Project cover image':'Reference image');
   input.addEventListener('change',()=>{const file=input.files?.[0];if(!file)return;void this.action(async()=>{if(file.size>512*1024)throw new Error('Choose an image up to 512 KiB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);this.pendingImage={kind,name:file.name,base64:btoa(binary),version:this.snapshot!.manifestVersion};this.notice='Image selected. Save it explicitly to attach it to the project.';});});wrapper.append(input);return wrapper;
  }
  private preview(image:Image,generation:number){
@@ -106,6 +109,7 @@ export class DesignView {
    const card=this.el('article',undefined,'reference');const draft=this.captions.get(image.id);let caption=draft?.text??image.caption??'';card.append(this.preview(image,generation),this.field('Reference caption',caption,value=>{caption=value;this.captions.set(image.id,{text:value,version:draft?.version??s.manifestVersion});},true),this.el('code',image.path));
    const edit=async(params:Record<string,unknown>)=>{this.snapshot=await this.call('references.edit',{expectedVersion:params.action==='caption'?(this.captions.get(image.id)?.version??s.manifestVersion):s.manifestVersion,id:image.id,...params});};
    card.append(this.button('Save caption',async()=>{await edit({action:'caption',caption});this.captions.delete(image.id);}),this.button('Discard caption draft',()=>{this.captions.delete(image.id);}),this.button('Move earlier',()=>{const ids=s.manifest.references.map(ref=>ref.id);[ids[index-1],ids[index]]=[ids[index]!,ids[index-1]!];return edit({action:'order',ids});},index===0),this.button('Move later',()=>{const ids=s.manifest.references.map(ref=>ref.id);[ids[index+1],ids[index]]=[ids[index]!,ids[index+1]!];return edit({action:'order',ids});},index===s.manifest.references.length-1),this.button('Remove from board',async()=>{if(await this.confirm('Remove this reference from the board? Its image file will stay in the project.'))await edit({action:'remove'});}));grid.append(card);
+   if(draft){const compare=this.el('details');compare.append(this.el('summary','Compare latest saved caption'),this.el('pre',image.caption??''),this.button('Keep caption draft with latest baseline',()=>{const held=this.captions.get(image.id);if(held)this.captions.set(image.id,{text:held.text,version:s.manifestVersion});this.notice='Draft kept. Review and save explicitly.';}));card.append(compare);}
   });if(!s.manifest.references.length)grid.append(this.el('p','A quiet board, ready for your visual direction.','empty'));panel.append(grid);
   for(const [id,draft] of this.captions){if(s.manifest.references.some(image=>image.id===id))continue;const held=this.el('section',undefined,'notice');const field=this.field('Retained caption draft',draft.text,()=>{},true);field.querySelector('textarea')!.readOnly=true;held.append(this.el('p','This reference was removed. Your caption draft is retained here for copying.'),this.el('code',id),field,this.button('Discard removed-reference caption draft',()=>{this.captions.delete(id);}));panel.append(held);}
   if(s.uploadsError)panel.append(this.el('p',`Retained images need attention: ${s.uploadsError} Notes and metadata remain editable.`,'notice'));

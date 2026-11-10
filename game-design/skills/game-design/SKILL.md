@@ -17,3 +17,5 @@ The manifest's title, localized `names`, `cover` and `references` belong to the 
 are targets, not evidence that translations exist. Leaderboards are authoring plans, not a
 published service. Values are project data whose use depends on the game's own code. Do not
 claim a runtime update or publication merely because a design file was saved.
+
+For saved asset work, `cadre_game_design__read_toolbox` reads eight game-scoped request/result records per page; `cadre_game_design__read_toolbox_request` reads a full draft by ID. Drafts and retries are not executed jobs. Revalidate input bytes, game identity, thing fingerprint and Final state before execution; use the explicit Toolbox chat handoff. Reference-only work stays outside shipping assets until a separately confirmed import. Open the owning studio for its live quote, consent and actual job history. Never infer provider availability, generation or runtime integration from a shelf entry.

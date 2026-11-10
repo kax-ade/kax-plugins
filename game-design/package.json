@@ -10,7 +10,7 @@
     "./catalogue-model": "./catalogue-model.ts"
   },
   "scripts": {
-    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs"
+    "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs toolbox.test.mjs toolbox-view.test.mjs toolbox-shelves-view.test.mjs runtime-boards.test.mjs runtime-board-store.test.mjs runtime-board-view.test.mjs"
   },
   "dependencies": {
     "@cadre/plugin-frame-runtime": "workspace:*"
@@ -40,6 +40,17 @@
     "catalogue-model.ts",
     "catalogue.css",
     "model-actions.mjs",
-    "model-glb.mjs"
+    "model-glb.mjs",
+    "toolbox.mjs",
+    "toolbox-browser.ts",
+    "toolbox-view.ts",
+    "toolbox-shelves-view.ts",
+    "toolbox.css",
+    "toolbox-operations.mjs",
+    "toolbox-operations.d.mts",
+    "runtime-boards.mjs",
+    "runtime-boards.d.mts",
+    "runtime-board-store.mjs",
+    "runtime-board-view.ts"
   ]
 }

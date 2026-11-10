@@ -54,6 +54,7 @@ export class ModelActions {
   private editorCards?: HTMLElement;
   private editorRead?: { ticket: number; pending: Promise<void> };
   private blenderResult?: { id: string; size: number; report: unknown; sourcePath: string; sourceVersion: string; gameId: string; sha256?: string };
+  private blenderInspection?: { report: unknown; sourceVersion: string; version: string };
   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
@@ -82,6 +83,7 @@ export class ModelActions {
     this.info = undefined;
     if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; }
     this.notice = "";
+    this.blenderInspection = undefined;
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
     this.blenderBindThing = "";
@@ -221,6 +223,18 @@ export class ModelActions {
     }));
     if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
     this.renderEditors(section,info);
+    section.append(this.button("Inspect model with Blender", async ticket => {
+      if (this.blenderResult || this.blenderImportId) throw new Error("Finish the pending import, or import/discard the previous result before inspecting again.");
+      this.blenderRunning = true; this.busy = true; this.render();
+      try {
+        const result = unwrap<{ report: unknown; sourceVersion: string; version: string }>(await this.bridge.call("blender.inspect", {
+          path: info.path, expectedVersion: info.version, executable: this.blenderExecutable,
+        }));
+        if (this.active(ticket)) { this.blenderInspection = result; this.notice = "Read-only inspection complete; no Blender asset was created."; }
+      } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+    }));
+    const inspection = this.blenderInspection?.sourceVersion === info.version ? this.blenderInspection : undefined;
+    if (inspection) section.append(this.el("pre", JSON.stringify(inspection.report, null, 2)));
     const bindable = info.things.filter(row => row.file === info.path && !row.final);
     if (bindable.length) {
       const label = this.el("label", "Game thing for Blender result");
@@ -398,7 +412,7 @@ export class ModelActions {
       for (const button of section.querySelectorAll("button")) button.disabled = true;
     }
     // Preserve the open review while a job is active and whenever it has a result.
-    section.open = this.busy || !!result || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0 || this.blenderEditors.length > 0 || this.editorStorage.length>0;
+    section.open = this.busy || !!result || !!inspection || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0 || this.blenderEditors.length > 0 || this.editorStorage.length>0;
     this.host.append(section);
   }
   private render() {
