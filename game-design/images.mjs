@@ -36,6 +36,14 @@ export function imageInfo(bytes, limit = MAX_UPLOAD) {
     mime='image/webp';extension='webp';
   }
   if(!width || !height || width>4096 || height>4096 || width*height>16_000_000 || !mime) throw new Error('Use a valid PNG, JPEG or static WebP, at most 4096 pixels per side and 16 million pixels.');
-  if(mime==='image/png' && bytes.includes(Buffer.from('acTL'))) throw new Error('Choose a static image. Animated PNG is not supported.');
+  if(mime==='image/png') {
+    for(let offset=8;offset<bytes.length;) {
+      if(bytes.length-offset<12)throw new Error('Use a complete PNG image.');
+      const length=bytes.readUInt32BE(offset);
+      if(length>bytes.length-offset-12)throw new Error('Use a complete PNG image.');
+      if(bytes.toString('ascii',offset+4,offset+8)==='acTL')throw new Error('Choose a static image. Animated PNG is not supported.');
+      offset+=12+length;
+    }
+  }
   return {width,height,mime,extension};
 }

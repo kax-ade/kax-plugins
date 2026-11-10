@@ -1,6 +1,6 @@
 {
   "name": "@cadre/unreal-insights-plugin",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Unreal Insights traces reduced to frame times, hot functions and regression deltas.",

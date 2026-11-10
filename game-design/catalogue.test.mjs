@@ -94,3 +94,82 @@ test('review: requirement reference freshness applies beyond the reference shelf
 test('review: maximum-size imports keep every accepted chunk and receipt inside their bounds',t=>{const {root,store}=fixture(t),bytes=Buffer.alloc(4*1024*1024,120),u=store.importBegin({expectedGameId:'garden',name:'maximum.bin',size:bytes.length},true);for(let offset=0;offset<bytes.length;offset+=24576)store.importChunk({expectedGameId:'garden',id:u.id,offset,base64:bytes.subarray(offset,offset+24576).toString('base64')},true);const file=store.importFinish({expectedGameId:'garden',id:u.id},true);assert.equal(file.size,bytes.length);assert.deepEqual(readFileSync(join(root,file.path)),bytes);});
 test('public asset URL literals recognize root and dot-relative browser paths',t=>{const {root,store}=fixture(t);mkdirSync(join(root,'public/assets'),{recursive:true});writeFileSync(join(root,'public/assets/world.png'),'world');for(const url of ['assets/world.png','./assets/world.png','/assets/world.png']){writeFileSync(join(root,'game.js'),`load(${JSON.stringify(url)})`);assert.equal(all(store).files.find(file=>file.path==='public/assets/world.png').usage,'used',url);}});
 test('clearing adopted Final or Placeholder declarations never invents a made state',t=>{const {root,store}=fixture(t),path=join(root,'data/things.json');for(const [state,field] of [['final','final'],['placeholder','placeholder']]){writeFileSync(path,JSON.stringify([{id:'absent',state,custom:true}]));edit(store,all(store),{source:'things',id:'absent',patch:{[field]:false}});const saved=JSON.parse(readFileSync(path))[0];assert.equal(saved.state,undefined);assert.equal(saved[field],false);assert.equal(saved.custom,true);assert.equal(all(store).rows[0].state,'missing');}});
+
+test('discard removes an interrupted unrecorded part without poisoning later imports',t=>{
+ const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
+ writeFileSync(join(root,'.cadre/catalogue-imports',u.id,'part-000'),'x');
+ store.importDiscard({expectedGameId:'garden',id:u.id},true);
+ assert.deepEqual(store.snapshot().imports,[]);
+ assert.ok(store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true).id);
+});
+test('discard preserves the receipt and unknown retained files when cleanup is refused',t=>{
+ const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
+ const dir=join(root,'.cadre/catalogue-imports',u.id);writeFileSync(join(dir,'unexpected'),'keep');
+ assert.throws(()=>store.importDiscard({expectedGameId:'garden',id:u.id},true),/unexpected/i);
+ assert.equal(existsSync(join(dir,'receipt.json')),true);assert.equal(readFileSync(join(dir,'unexpected'),'utf8'),'keep');
+});
+test('finish resumes cleanup after exclusive publication without overwriting a collision',t=>{
+ const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
+ store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);
+ const cleanup=store.discardImport.bind(store);let interrupted=true;
+ store.discardImport=(...args)=>{if(interrupted){interrupted=false;throw new Error('cleanup interrupted');}return cleanup(...args);};
+ assert.throws(()=>store.importFinish({expectedGameId:'garden',id:u.id},true),/interrupted/);
+ const published=store.importFinish({expectedGameId:'garden',id:u.id},true);
+ assert.equal(readFileSync(join(root,published.path),'utf8'),'x');assert.deepEqual(store.snapshot().imports,[]);
+});
+test('restore resumes after payload cleanup was interrupted without losing its receipt',t=>{
+ const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
+ store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);
+ const file=store.importFinish({expectedGameId:'garden',id:u.id},true),trash=store.trash({expectedGameId:'garden',path:file.path,expectedVersion:file.version},true);
+ const check=store.check.bind(store);let interrupted=true;
+ store.check=(base,before)=>{if(interrupted&&before.path.endsWith('/receipt.json')&&existsSync(join(root,file.path))){interrupted=false;throw new Error('cleanup interrupted');}return check(base,before);};
+ assert.throws(()=>store.restore({expectedGameId:'garden',id:trash.id},true),/interrupted/);
+ assert.equal(store.restore({expectedGameId:'garden',id:trash.id},true).restored,true);
+ assert.equal(readFileSync(join(root,file.path),'utf8'),'x');assert.deepEqual(store.snapshot().trash,[]);
+});
+test('file requests refuse changed code and baseline evidence from an older snapshot',t=>{
+ const {root,store}=fixture(t);writeFileSync(join(root,'game.js'),'load("assets/hero.png")');let page=store.catalogue({});
+ const request=()=>store.request({expectedGameId:'garden',token:page.token,keys:['file:assets/hero.png'],mode:'quote'});
+ writeFileSync(join(root,'game.js'),'no asset references');assert.throws(request,/evidence changed/i);
+ page=store.catalogue({});store.baseline({expectedGameId:'garden',expectedVersion:page.baselineVersion,expectedFiles:page.fileVersion},true);
+ assert.throws(request,/evidence changed/i);
+});
+test('repeated requirement bindings share a bounded fingerprint read',t=>{
+ const {root,store}=fixture(t);writeFileSync(join(root,'data/things.json'),JSON.stringify(Array.from({length:128},(_,i)=>({id:'r'+i,file:'assets/hero.png'}))));
+ const read=store.file.bind(store);let reads=0;store.file=(base,path,...rest)=>{if(path==='assets/hero.png')reads++;return read(base,path,...rest);};
+ const snapshot=store.snapshot();assert.equal(snapshot.rows.length,128);assert.equal(snapshot.rows.every(row=>row.state==='made'),true);
+ assert.ok(reads<=2,`expected one shared binding read plus the asset scan, got ${reads}`);
+});
+test('requirement fingerprints stop at the shared count budget and report unavailable rows',t=>{
+ const {root,store}=fixture(t);const rows=Array.from({length:129},(_,i)=>({id:'r'+i,file:`assets/r${i}.bin`}));
+ for(const row of rows)writeFileSync(join(root,row.file),'x');
+ writeFileSync(join(root,'data/things.json'),JSON.stringify(rows.slice(0,128)));writeFileSync(join(root,'data/needs.json'),JSON.stringify(rows.slice(128)));
+ const snapshot=store.snapshot(),last=snapshot.rows.find(row=>row.id==='r128');assert.equal(last.state,'missing');assert.match(last.error,/count limit/);
+});
+test('trash refuses understated retained payload sizes before moving another file',t=>{
+ const {root,store}=fixture(t);const publish=name=>{const u=store.importBegin({expectedGameId:'garden',name,size:3},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eHh4'},true);return store.importFinish({expectedGameId:'garden',id:u.id},true);};
+ const a=publish('a.png'),trash=store.trash({expectedGameId:'garden',path:a.path,expectedVersion:a.version},true);
+ const receiptPath=join(root,'.cadre/asset-trash',trash.id,'receipt.json'),receipt=JSON.parse(readFileSync(receiptPath));receipt.size=1;writeFileSync(receiptPath,JSON.stringify(receipt));
+ const b=publish('b.png');assert.throws(()=>store.trash({expectedGameId:'garden',path:b.path,expectedVersion:b.version},true),/payload.*size|size.*payload/i);assert.equal(existsSync(join(root,b.path)),true);
+});
+test('empty receipt directories left after cleanup do not block future imports',t=>{
+ const {root,store}=fixture(t);for(let i=0;i<65;i++)mkdirSync(join(root,'.cadre/catalogue-imports',`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`),{recursive:true});
+ assert.ok(store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true).id);
+});
+test('a pending trash receipt with an unmoved original can be recovered through Restore',t=>{
+ const {root,store}=fixture(t),path='assets/imported/pending.png';mkdirSync(join(root,'assets/imported'));writeFileSync(join(root,path),'x');
+ const file=store.file(root,path),id='11111111-1111-1111-1111-111111111111',dir=join(root,'.cadre/asset-trash',id);mkdirSync(dir,{recursive:true});
+ writeFileSync(join(dir,'receipt.json'),JSON.stringify({version:1,id,gameId:'garden',path,size:1,fingerprint:file.version,pending:true}));
+ assert.equal(store.snapshot().trash.length,1);assert.equal(store.restore({expectedGameId:'garden',id},true).restored,true);
+ assert.equal(readFileSync(join(root,path),'utf8'),'x');assert.deepEqual(store.snapshot().trash,[]);
+});
+test('empty imported files are refused before creating a trash receipt',t=>{
+ const {root,store}=fixture(t),path='assets/imported/empty.png';mkdirSync(join(root,'assets/imported'));writeFileSync(join(root,path),'');
+ assert.throws(()=>store.trash({expectedGameId:'garden',path,expectedVersion:store.file(root,path).version},true),/empty/i);
+ assert.equal(existsSync(join(root,'.cadre/asset-trash')),false);
+});
+test('source scanning stops file reads at its aggregate text budget',t=>{
+ const {root,store}=fixture(t);mkdirSync(join(root,'src'));for(let i=0;i<40;i++)writeFileSync(join(root,'src',String(i).padStart(2,'0')+'.js'),'x'.repeat(128*1024));
+ const read=store.utf8.bind(store);let sourceReads=0;store.utf8=(base,path,...rest)=>{if(path.startsWith('src/'))sourceReads++;return read(base,path,...rest);};
+ const result=store.scan(root);assert.equal(result.sourceComplete,false);assert.ok(sourceReads<=32,`read ${sourceReads} source files`);
+});

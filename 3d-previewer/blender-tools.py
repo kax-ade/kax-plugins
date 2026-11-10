@@ -75,6 +75,14 @@ def main():
             obj.data = obj.data.copy()
     before = measure(objects)
     operation = request['operation']
+    if operation == 'inspect':
+        # Report-only inspection mirrors Gear Zero's Blender report mode: no output is
+        # exported or retained, and the source scene remains untouched.
+        with open('report.json', 'w', encoding='utf8') as file:
+            json.dump({'before': before, 'after': before, 'clipsBefore': [], 'clipsAfter': [],
+                       'warning': 'Read-only inspection; no Blender result was exported.'}, file,
+                      allow_nan=False)
+        return
     if operation == 'simplify':
         ratio = min(1.0, request['triangles'] / max(1, before['triangles']))
         if ratio >= 1.0:

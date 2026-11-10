@@ -1,5 +1,6 @@
+import { CatalogueStore } from '../game-design/catalogue.mjs';
 import { inspectImage, decodeDocument, previewImage, encodeDocument } from './images.mjs';
-import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource } from './workspace.mjs';
+import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource, readStaged } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over the
  * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
@@ -17,7 +18,7 @@ import {
   validateAnimationSpec, validateCreateSpec, validateEditSpec,
 } from "dsh-game-asset-studio/core";
 import { STORAGE_DIR, migrateLegacyStore } from "./storage.mjs";
-import { serve } from "./cadre-ipc.mjs";
+import { serve, serviceActivity } from "./cadre-ipc.mjs";
 
 // Three helpers the upstream `core` entry point uses but does not export, transcribed from it.
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -355,10 +356,13 @@ function drain() {
 }
 
 async function beginJob(repo, projectId, operation) {
+  // Admission precedes recording a queued operation, so the activity cap cannot strand it.
+  const finish = serviceActivity.begin();
   const controller = new AbortController();
+  controller.finishActivity = finish;
   controllers.set(operation.id, controller);
   try { await repo.mutate(projectId, (project) => { project.operations.unshift(structuredClone(operation)); }); }
-  catch (error) { controllers.delete(operation.id); throw error; }
+  catch (error) { controllers.delete(operation.id); finish(); throw error; }
   return controller;
 }
 
@@ -384,7 +388,7 @@ async function runJob(repo, projectId, id, controller, work) {
         operation.finishedAt = now();
       });
     } catch { /* the original failure is already the useful one */ }
-  } finally { controllers.delete(id); }
+  } finally { controllers.delete(id); controller.finishActivity(); }
 }
 
 async function createAsset(repo, request, config, secret) {
@@ -536,6 +540,18 @@ async function dispatch(request, blob) {
   const body = request.body ?? {}; const config = { maxBytes: 20 * 1024 * 1024, maxConcurrent: 2, ...body.config };
   const params = body.params ?? {};
   if (["resource.save", "document.save", "transfer.assemble"].includes(op)) requireWrite(request);
+  if (op === 'sprite.targets') return [new CatalogueStore(workspace).spriteTargets(params)];
+  if (op === 'sprite.import') {
+    requireWrite(request); const staged = await readStaged(workspace, params.stagedPath);
+    try {
+      if (staged.bytes.length > 4 * 1024 * 1024) throw new Error('The sprite PNG exceeds 4 MiB.');
+      const sharp = (await import('sharp')).default;
+      const image = sharp(staged.bytes, { limitInputPixels: 4 * 1024 * 1024 });
+      const info = await image.metadata(); if (info.format !== 'png' || (info.pages ?? 1) !== 1) throw new Error('Import one static PNG sprite sheet.');
+      await image.raw().toBuffer();
+      return [new CatalogueStore(workspace).spriteImport(params, staged.bytes, request.can_write)];
+    } finally { await unlink(staged.path).catch(() => {}); }
+  }
   if (op === "transfer.assemble") return [await assembleStaged(workspace, params.parts)];
   if (op === "resource.list") { if (request.can_write) await cleanupStaged(workspace); return [{ ...await listResources(workspace, params), canWrite: Boolean(request.can_write) }]; }
   if (op === 'resource.inspect') {
@@ -592,7 +608,7 @@ async function dispatch(request, blob) {
     : { ready: Boolean(config.credentialPresent), provider: "openai-compatible", model: configuredModel(config),
       baseUrl: shownUrl(baseUrlOf(config)), confirmAboveUsd: confirmAbove(config),
       ...(!config.credentialPresent ? { reason: "missing-credential", message: "No API key is set for the image provider.", guidance: GUIDANCE.setup } : {}) }),
-    providers: providerList(config) }];
+    providerRevision: config.providerRevision, providers: providerList(config) }];
   if (op === "providerModels") return [await providerModels(config, request.secret)];
   if (op === "estimate") return [estimate(config, params)];
   if (op === "listProjects") return [await repo.list(params.includeArchived ?? false)];
@@ -605,6 +621,7 @@ async function dispatch(request, blob) {
   if (op === "importPath") {
     const path = await fencedWorkspacePath(workspace, params.path); const bytes = await readFile(path);
     if (bytes.length > config.maxBytes) throw new AssetStudioError("IMAGE_TOO_LARGE", "Import exceeds the configured image limit.");
+    if(params.expectedFileSha256 && sha256(bytes)!==params.expectedFileSha256)throw new AssetStudioError("CONFLICT","The reviewed input changed before import.");
     const staged = relative(resolve(workspace, ".cadre", "asset-studio", ".import-tmp"), path);
     const disposable = staged !== "" && staged !== ".." && !staged.startsWith(`..${sep}`) && !isAbsolute(staged);
     try { return [await importBuffer(repo, params.projectId, bytes, params.label ?? path.split(/[\\/]/).pop(), config.maxBytes)]; }

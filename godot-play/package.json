@@ -1,6 +1,6 @@
 {
   "name": "@cadre/godot-play-plugin",
-  "version": "0.1.0",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Play local Godot games in Cadre's native desktop workbench.",

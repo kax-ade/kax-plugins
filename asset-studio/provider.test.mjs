@@ -14,7 +14,7 @@ const LISTS = {
   'sk-text': ['gpt-4o', 'whisper-1'],
 };
 
-async function provider(t) {
+async function provider(t, { delayMs = 0, status = 200 } = {}) {
   const seen = [];
   const server = createServer((req, res) => {
     const key = (req.headers.authorization ?? '').replace(/^Bearer /, '');
@@ -22,6 +22,8 @@ async function provider(t) {
       let raw = ''; req.on('data', (chunk) => { raw += chunk; });
       req.on('end', async () => {
         seen.push({ url: req.url, key, model: JSON.parse(raw).model });
+        if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (status !== 200) { res.writeHead(status).end(JSON.stringify({error:{message:'fake provider failure'}})); return; }
         const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: '#336699' } }).png().toBuffer();
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] }));
       });
@@ -42,7 +44,7 @@ async function provider(t) {
 // prove no request (and so no key) left the process.
 const NO_NETWORK = `data:text/javascript,globalThis.fetch=async(url)=>{process.stderr.write("FETCH "+url+"\\n");throw new TypeError("network disabled in this test");};`;
 
-async function service(t, { offline = false, stderr = [] } = {}) {
+async function service(t, { offline = false, stderr = [], activity } = {}) {
   const workspace = await mkdtemp(join(tmpdir(), 'cadre-2d-provider-'));
   const child = spawn(process.execPath, [...(offline ? ['--import', NO_NETWORK] : []), 'service.mjs'], { cwd: import.meta.dirname, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stderr.on('data', (chunk) => stderr.push(String(chunk)));
@@ -53,6 +55,7 @@ async function service(t, { offline = false, stderr = [] } = {}) {
       const json = incoming.readUInt32BE(0), blob = incoming.readUInt32BE(4), total = 8 + json + blob;
       if (incoming.length < total) return;
       const head = JSON.parse(incoming.subarray(8, 8 + json)); incoming = incoming.subarray(total);
+      if (head.activity && activity) activity.push(head.activity);
       pending.get(head.id)?.(head); pending.delete(head.id);
     }
   });
@@ -60,7 +63,7 @@ async function service(t, { offline = false, stderr = [] } = {}) {
   return (op, { params = {}, config = {}, secret = null, can_write = true } = {}) => new Promise((resolve, reject) => {
     const n = ++id, timer = setTimeout(() => reject(new Error('service timed out')), 10000);
     pending.set(n, (head) => { clearTimeout(timer); resolve(head); });
-    const body = Buffer.from(JSON.stringify({ id: n, op, workspace, can_write, secret, body: { params, config } }));
+    const body = Buffer.from(JSON.stringify({ id: n, op, workspace, can_write, secret, ...(activity ? {activityProtocol:1} : {}), body: { params, config } }));
     const header = Buffer.alloc(8); header.writeUInt32BE(body.length); child.stdin.write(Buffer.concat([header, body]));
   });
 }
@@ -189,4 +192,23 @@ test('a generation runs on the model the person picked, and the operation record
   assert.equal(status, 'completed');
   assert.deepEqual(seen.filter((hit) => hit.url === '/v1/images/generations'), [{ url: '/v1/images/generations', key: 'sk-good', model: 'gpt-image-2.5-flare' }]);
   assert.equal((await call('createAsset', { params: { ...params, model: '../../etc' }, config, secret: 'sk-good' })).err.code, 'INVALID_MODEL');
+});
+
+
+test('actual queued image work reports activity through success, provider failure and cancellation without status polling', async t => {
+  for (const mode of ['success','failure','cancel']) {
+    const {baseUrl,seen} = await provider(t,{delayMs:200,status:mode==='failure'?500:200});
+    const activity=[]; const call=await service(t,{activity}); const config={baseUrl,model:'gpt-image-2'};
+    const project=(await call('createProject',{params:{name:mode},config})).ok.value;
+    const result=await call('createAsset',{config,secret:'sk-good',params:{projectId:project.id,prompt:'fake knight',spec:{style:'hd',assetType:'character',transparent:false}}});
+    assert.ok(result.ok,result.err?.message);
+    assert.equal(activity.at(-1).busy,true,'the host request returned while image work remains live');
+    if(mode==='cancel') await call('cancelOperation',{config,params:{projectId:project.id,operationId:result.ok.value.id}});
+    const until=Date.now()+5000;
+    while(activity.at(-1)?.busy && Date.now()<until) await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(activity.at(-1).busy,false,mode+' settles its scope without a caller polling');
+    assert.deepEqual(activity.map(item=>item.busy),[false,true,false]);
+    assert.ok(seen.every(hit=>hit.url==='/v1/images/generations'),'no status polling or extra paid submission');
+    assert.ok(seen.length<=1,'only the explicit fake purchase-generation request is sent');
+  }
 });

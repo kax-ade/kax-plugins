@@ -21,3 +21,26 @@ test('draft rebase refuses a replacement game identity',async t=>{const f=fixtur
 function previewResponse(params,overrides={}){return {ok:true,value:{version:'hash',mime:'image/png',offset:params.offset,total:2,base64:btoa('a'),...overrides}};}
 test('refresh and successful folder switch invalidate preview URLs',async t=>{const f=fixture(t);f.handler=(method,params)=>method==='catalogue.preview'?previewResponse(params):undefined;await f.view.start();await click(f,'Files');await click(f,'Details assets/hero.png');await click(f,'Preview image');assert.ok(f.dom.window.document.querySelector('.gc-preview'));await click(f,'Refresh files');assert.equal(f.dom.window.document.querySelector('.gc-preview'),null);await click(f,'Preview image');assert.ok(f.dom.window.document.querySelector('.gc-preview'));field(f,'Game subfolder','other');await click(f,'Open folder');await click(f,'Details assets/hero.png');assert.equal(f.dom.window.document.querySelector('.gc-preview'),null);});
 for(const [label,first,second] of [['requested version',{version:'other'},{}],['changed version',{}, {version:'other'}],['changed total',{}, {total:1}],['changed mime',{}, {mime:'image/jpeg'}],['nonfinite total',{total:NaN},{}],['fractional total',{total:1.5},{}]])test(`preview rejects ${label}`,async t=>{const f=fixture(t);f.handler=(method,params)=>method==='catalogue.preview'?previewResponse(params,params.offset===0?first:second):undefined;await f.view.start();await click(f,'Files');await click(f,'Details assets/hero.png');await click(f,'Preview image');assert.match(f.dom.window.document.body.textContent,/inconsistent asset preview/);assert.equal(f.dom.window.document.querySelector('.gc-preview'),null);});
+
+test('closing during import admission prevents subsequent chunk and finish calls',async t=>{
+ const f=fixture(t);await f.view.start();await click(f,'Files');let finishAdmission;
+ f.handler=method=>method==='catalogue.import.begin'?new Promise(resolve=>{finishAdmission=resolve;}):undefined;
+ f.view.importFile={name:'asset.png',size:1,arrayBuffer:async()=>new Uint8Array([120]).buffer};
+ f.view.render();button(f,'Import selected file').click();await settle();f.view.dispose();
+ finishAdmission({ok:true,value:{id:'upload'}});await settle();await settle();
+ assert.equal(f.calls.some(call=>call.method==='catalogue.import.chunk'||call.method==='catalogue.import.finish'),false);
+});
+test('closing during a trash confirmation prevents the mutation',async t=>{
+ const f=fixture(t);f.snapshot.files[0].path='assets/imported/a.png';await f.view.start();await click(f,'Files');await click(f,'Details assets/imported/a.png');
+ let confirm;f.view.confirm=()=>new Promise(resolve=>{confirm=resolve;});button(f,'Move imported file to trash').click();await settle();f.view.dispose();confirm(true);await settle();
+ assert.equal(f.calls.some(call=>call.method==='catalogue.trash'),false);
+});
+test('tool navigation carries the selected game and its expected identity',async t=>{
+ const f=fixture(t);await f.view.start();field(f,'Game subfolder','games/other');await click(f,'Open folder');await click(f,'Open Game Design');
+ assert.deepEqual(f.calls.find(call=>call.method==='host.catalogue.open').params,{game:'games/other',expectedGameId:'garden',target:'design'});
+});
+test('a completed retained import exposes Finish for retrying publication cleanup',async t=>{
+ const f=fixture(t);f.snapshot.imports=[{id:'retained',name:'a.png',size:1,received:1}];f.handler=method=>method==='catalogue.import.finish'?{ok:true,value:{path:'assets/imported/a.png'}}:undefined;
+ await f.view.start();await click(f,'Files');await click(f,'Finish import a.png');
+ assert.deepEqual(f.calls.find(call=>call.method==='catalogue.import.finish').params,{game:'',expectedGameId:'garden',id:'retained'});
+});
