@@ -18,8 +18,9 @@ export type Message = { id: string; role: "user" | "assistant"; text: string; su
 export type Idea = {
   id: string; revision: number; title: string; engine: "godot" | "web"; brief: Brief;
   messages: Message[]; references: Reference[]; check?: DesignCheck;
-  pending?: string; pendingUntil?: number; error?: string;
+  pending?: string; pendingUntil?: number; error?: string; retryMessageId?: string; replyReserveBytes?: number;
   handover?: { status: "writing" | "ready" | "failed"; path: string; expiresAt?: number };
+  handoverHistory?: { status: "failed"; path: string }[];
 };
 export const MAX_REFERENCES = 4;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -30,6 +31,8 @@ export const MAX_CHECK_BYTES = 128 * 1024;
 export const MAX_OPERATION_BYTES = 64 * 1024;
 export const MAX_DOCUMENT_BYTES = MAX_CONVERSATION_BYTES + MAX_CHECK_BYTES + MAX_OPERATION_BYTES;
 export const MAX_MESSAGES = 40;
+const MAX_REPLY_CHARS = 6000;
+const MAX_BRIEF_CHARS = 1200;
 
 export function record(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object.");
@@ -45,7 +48,7 @@ export function identifier(raw: unknown): string {
 }
 export function brief(raw: unknown): Brief {
   const input = record(raw), output = {} as Brief;
-  for (const key of Object.keys(FIELD_LABELS) as (keyof Brief)[]) output[key] = text(input[key], 1200);
+  for (const key of Object.keys(FIELD_LABELS) as (keyof Brief)[]) output[key] = text(input[key], MAX_BRIEF_CHARS);
   return output;
 }
 export function emptyIdea(id: string): Idea {
@@ -55,6 +58,13 @@ export function emptyIdea(id: string): Idea {
 /** The full canonical input avoids treating a hash collision as a current design review. */
 export function designSource(idea: Idea): string {
   return JSON.stringify([idea.engine, idea.brief, idea.references.filter(ref => ref.inUse).map(ref => [ref.id, ref.caption])]);
+}
+/** JSON escaping can take six bytes per UTF-16 code unit; source is frozen before inference. */
+export function assistantReplyReserve(idea: Idea): number {
+  const largest: Message = { id: "x".repeat(64), role: "assistant", text: "\u0001".repeat(MAX_REPLY_CHARS),
+    suggestion: Object.fromEntries(Object.keys(FIELD_LABELS).map(key => [key, "\u0001".repeat(MAX_BRIEF_CHARS)])) as Brief,
+    source: designSource(idea) };
+  return new TextEncoder().encode(JSON.stringify(largest)).length + 1;
 }
 export function complete(idea: Idea): boolean { return Object.values(idea.brief).every(value => value.trim().length > 0); }
 export function checkCurrent(idea: Idea): boolean { return idea.check?.source === designSource(idea); }
@@ -97,7 +107,7 @@ export function assistantRequest(idea: Idea, mode: "chat" | "check"): string {
 
 export function assistantReply(raw: string, idea: Idea, mode: "chat" | "check", vendor: string, model?: string): { message: Message; check?: DesignCheck } {
   const response = record(JSON.parse(raw));
-  const message: Message = { id: "pending", role: "assistant", text: text(response.reply, 6000, false), source: designSource(idea) };
+  const message: Message = { id: "pending", role: "assistant", text: text(response.reply, MAX_REPLY_CHARS, false), source: designSource(idea) };
   if (response.proposedBrief !== undefined) message.suggestion = brief(response.proposedBrief);
   let check: DesignCheck | undefined;
   if (mode === "check") {

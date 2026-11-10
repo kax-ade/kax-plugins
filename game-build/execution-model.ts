@@ -3,6 +3,7 @@ export interface Check { id: string; title: string; program: string; args: strin
 export interface Part { id: string; title: string; prompt: string; owns: string[]; outcomes: string[] }
 export interface RunSummary { id: string; title: string; revision: number; phase: string; message: string; workedMs: number; totalMs: number }
 export interface Run extends Omit<RunSummary, "title" | "totalMs"> {
+  judgments?: import("./proof-model.js").Judgment[];
   request: { title: string; prompt: string; vendor: string; model?: string; totalMs: number; wrapMs: number; parallelWorkers: number; mode: string; automaticLanding: boolean; checks: Check[] };
   root: { canonical: string }; originHead: string; originBranch: string;
   plan?: { summary: string; outcomes: string[]; parts: Part[] };

@@ -1,0 +1,301 @@
+{
+  "id": "cadre.game-design",
+  "name": "Game Design",
+  "version": "0.5.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Shape a game's project notes, design and reference images, plus asset requirements, descriptions and static usage evidence.",
+  "permissions": [],
+  "icon": {
+    "glyph": "canvas",
+    "tone": "emerald"
+  },
+  "skills": [
+    {
+      "name": "game-design"
+    }
+  ],
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.game-design.editor",
+      "title": "Game Design",
+      "entry": "frame/game-design.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "editor",
+      "id": "cadre.game-design.assets",
+      "title": "Game Assets",
+      "entry": "frame/game-assets.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "editor",
+      "id": "cadre.game-design.toolbox",
+      "title": "Toolbox",
+      "entry": "frame/toolbox.editor.html",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.game-design.service",
+      "name": "Game Design files",
+      "scope": {
+        "min": "project",
+        "max": "session"
+      },
+      "runtime": "node",
+      "entry": "service/service.mjs",
+      "methods": [
+        {
+          "name": "design.read",
+          "access": "read"
+        },
+        {
+          "name": "image.read",
+          "access": "read"
+        },
+        {
+          "name": "notes.save",
+          "access": "write"
+        },
+        {
+          "name": "metadata.save",
+          "access": "write"
+        },
+        {
+          "name": "values.save",
+          "access": "write"
+        },
+        {
+          "name": "image.attach",
+          "access": "write"
+        },
+        {
+          "name": "references.edit",
+          "access": "write"
+        },
+        {
+          "name": "lock.recover",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.read",
+          "access": "read"
+        },
+        {
+          "name": "catalogue.page",
+          "access": "read"
+        },
+        {
+          "name": "catalogue.edit",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.baseline",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.request",
+          "access": "read"
+        },
+        {
+          "name": "catalogue.preview",
+          "access": "read"
+        },
+        {
+          "name": "catalogue.import.begin",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.import.chunk",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.import.finish",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.import.discard",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.trash",
+          "access": "write"
+        },
+        {
+          "name": "catalogue.restore",
+          "access": "write"
+        },
+        {
+          "name": "model.read",
+          "access": "read"
+        },
+        {
+          "name": "model.apply",
+          "access": "write"
+        },
+        {
+          "name": "model.rollback",
+          "access": "write"
+        },
+        {
+          "name": "toolbox.shelf",
+          "access": "read"
+        },
+        {
+          "name": "toolbox.read",
+          "access": "read"
+        },
+        {
+          "name": "toolbox.inspect",
+          "access": "read"
+        },
+        {
+          "name": "toolbox.draft",
+          "access": "read"
+        },
+        {
+          "name": "toolbox.saveRequest",
+          "access": "write"
+        },
+        {
+          "name": "toolbox.request",
+          "access": "read"
+        },
+        {
+          "name": "toolbox.record",
+          "access": "write"
+        },
+        {
+          "name": "toolbox.import",
+          "access": "write"
+        },
+        {
+          "name": "toolbox.choices",
+          "access": "read"
+        }
+      ],
+      "tools": [
+        {
+          "name": "read_design",
+          "method": "design.read",
+          "access": "read",
+          "title": "Read game design",
+          "description": "Read actual game notes, file-backed names, genre, art direction, target languages, leaderboard plans, values and reference paths. The project must have .cadre-game.json. Each file is read separately, not as a multi-file transaction. Read project-owned instructions before changing code; design data does not replace them. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "game": {
+                "type": "string",
+                "description": "Optional safe relative game subfolder of this session or project workspace. Omit when the workspace is the game."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_asset_catalogue",
+          "method": "catalogue.read",
+          "access": "read",
+          "title": "Read game asset requirements",
+          "description": "Read actual things/needs and asset files with explicit Final declarations, availability, source fingerprints, static code-reference evidence and baseline comparison. These are declarations, not integration proof. Results are paginated; use read_asset_catalogue_page with the token and next offset. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "game": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_asset_catalogue_page",
+          "method": "catalogue.page",
+          "access": "read",
+          "title": "Read an asset catalogue page",
+          "description": "Read the next immutable page using the preceding catalogue response token and next offset. The token expires after two minutes and is bound to the authorized workspace and game identity. Read only.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "game": {
+                "type": "string"
+              },
+              "token": {
+                "type": "string"
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "token",
+              "offset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_toolbox",
+          "method": "toolbox.read",
+          "access": "read",
+          "title": "Read Toolbox drafts and result versions",
+          "description": "Read game-scoped saved request drafts and immutable local result metadata. Drafts are not jobs; shelf records do not prove runtime integration. Read only, eight requests/results per page.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "game": {
+                "type": "string"
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 64
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_toolbox_request",
+          "method": "toolbox.draft",
+          "access": "read",
+          "title": "Read a saved Toolbox request",
+          "description": "Read the full saved draft by ID. This does not execute it or revalidate live source bytes; use the Toolbox explicit chat handoff for validation before execution. Read project-owned instructions and obtain live studio quote/consent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "game": {
+                "type": "string"
+              },
+              "expectedGameId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "expectedGameId",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

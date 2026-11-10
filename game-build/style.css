@@ -20,3 +20,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--muted, #
 .evidence-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } figure { margin: 12px 0; } figure img, figure video { display: block; width: 100%; max-height: 360px; object-fit: contain; background: var(--muted, #202329); border-radius: 6px; } figcaption { margin-top: 6px; overflow-wrap: anywhere; }
 .build-graph { list-style: none; padding: 0 0 0 24px; border-left: 2px solid var(--border, #373b42); } .build-graph > li { position: relative; padding: 16px; margin: 16px 0; border: 1px solid var(--border, #373b42); border-radius: 10px; } .build-graph > li::before { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--primary, #edc37b); left: -31px; top: 20px; }
 @media (max-width: 1050px) { .score-groups { grid-template-columns: 1fr; } } @media (max-width: 650px) { .evidence-compare { grid-template-columns: 1fr; } .build-board-main { padding: 20px 16px; } .build-board-main dl { grid-template-columns: minmax(0, 1fr); } }
+
+/* Long native hashes, checkout paths and image choices stay inside narrow execution panes. */
+.native-proof { min-width: 0; overflow-wrap: anywhere; }
+.native-proof article, .native-proof details { min-width: 0; padding: 14px; margin: 12px 0; border: 1px solid var(--border, #373b42); border-radius: 8px; }
+.native-proof input, .native-proof textarea, .native-proof select { max-width: 100%; box-sizing: border-box; }
+.native-proof select { width: 100%; }
+.build-layout > main { min-width: 0; overflow-wrap: anywhere; }
