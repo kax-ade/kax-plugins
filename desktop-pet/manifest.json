@@ -1,11 +1,11 @@
 {
   "id": "cadre.desktop-pet",
   "name": "Desktop Pet",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "A small companion that floats over the workbench and mirrors what the active session's agent is doing.",
+  "description": "A small companion that floats over the workbench and mirrors the user's current activity.",
   "permissions": [],
   "icon": {
     "glyph": "companion",
