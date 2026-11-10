@@ -1,9 +1,10 @@
 import type { Capture, Envelope, Run } from "./contract.js";
 import {BuildPreviewPanel} from "./build.js";
 import { SpotEvidenceView } from "./evidence.js";
+import { PhonePlaytest } from "./phone.js";
 
 type Bridge = { connect(): Promise<unknown>; call(method: string, params: unknown, options?: {timeoutMs?: number}): Promise<unknown>; dispose(): void };
-type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; evidence?: boolean; evidenceReason?: string; reason?: string };
+type Capabilities = { receiptHandoff?: boolean; native: boolean; canWrite: boolean; evidence?: boolean; evidenceReason?: string; phone?: boolean; reason?: string };
 type Status = { run: Run; native?: string; nativeError?: string };
 const invalidResponse = (): never => { throw new Error("Game Preview returned an invalid response"); };
 const text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
@@ -29,6 +30,7 @@ function readCapabilities(value: unknown): Capabilities {
   if (typeof capabilities.native !== "boolean" || typeof capabilities.canWrite !== "boolean"
     || (capabilities.receiptHandoff !== undefined && typeof capabilities.receiptHandoff !== "boolean")
     || (capabilities.evidence !== undefined && typeof capabilities.evidence !== "boolean")
+    || (capabilities.phone !== undefined && typeof capabilities.phone !== "boolean")
     || (capabilities.reason !== undefined && (!text(capabilities.reason) || capabilities.reason.length > 2000))
     || (capabilities.evidenceReason !== undefined && (!text(capabilities.evidenceReason) || capabilities.evidenceReason.length > 2000))) return invalidResponse();
   return capabilities;
@@ -50,6 +52,7 @@ export class GamePreviewView {
   private readonly live: LiveControlsPanel;
   private readonly build: BuildPreviewPanel;
   private readonly evidence: SpotEvidenceView;
+  private readonly phone: PhonePlaytest;
   private readonly pacing: PacingPanel;
   private disposed = false;
   private busy = false;
@@ -79,6 +82,7 @@ export class GamePreviewView {
       <footer><span class="preview-revision">No captured revision</span><span>Build scripts require approval each time.</span></footer>
       <details class="preview-observation"><summary>Game observations <span>untrusted game output</span></summary><pre aria-label="Game state">No game observation yet.</pre><img class="preview-snapshot" alt="Captured game surface" hidden></details>`;
     host.append(this.root);
+    this.phone = new PhonePlaytest(this.root, bridge);
     this.stage = this.get(".preview-stage");
     this.build = new BuildPreviewPanel(this.root, {
       call: (method, params) => this.call(method, params), source: () => this.source(),
@@ -259,6 +263,7 @@ export class GamePreviewView {
   };
   private render(): void {
     const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running";
+    this.phone.update(allowed && this.capabilities?.phone === true && running && this.nativeState === "attached" ? this.run!.id : undefined);
     this.evidence.setAvailable(this.capabilities?.evidence === true,
       running && this.nativeState === "attached" && this.root.ownerDocument.visibilityState !== "hidden",
       this.capabilities?.evidenceReason);
@@ -297,6 +302,7 @@ export class GamePreviewView {
     this.win.removeEventListener("scroll", this.viewport, true);
     this.root.ownerDocument.removeEventListener("visibilitychange", this.visibility);
     this.evidence.dispose();
+    this.phone.dispose();
     this.bridge.dispose();
   }
 }
