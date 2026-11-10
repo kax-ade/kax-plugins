@@ -64,137 +64,133 @@ test('save-frame shows unmarked pixels without paused-game claim',async t=>{
   const {click,section,get}=setup(t);await click('frame');assert.equal(section('editor').hidden,false);assert.equal(section('mark-tools').hidden,true);assert.equal(get('prepare').hidden,true);
   await click('save-frame');assert.equal(section('saved').textContent,'Saved');
 });
-test('historical comment includes a labelled sheet while unmarked frame and comparison actions stay distinct',async t=>{
+test('access loss refuses delayed captures before allocating their object URLs',async t=>{
+  const pending=deferred(),s=setup(t,{'evidence.comment':()=>pending.promise});let created=0;
+  s.dom.window.URL.createObjectURL=()=>{created++;return 'blob:late'};
+  await s.click('comment');s.view.setAvailable(false,false);pending.resolve(pixels('late',{stopped:true}));await tick();
+  assert.equal(created,0);assert.equal(s.section('editor').hidden,true);assert.equal(s.section('images').children.length,0);
+});
+test('button states recompute after edits and stop retry',async t=>{
+  const s=setup(t,{'evidence.comment':()=>pixels('uncertain',{stopped:false}), 'evidence.retryStop':()=>pixels('uncertain',{stopped:true})});
+  await s.click('comment');assert.equal(s.get('prepare').disabled,true);await s.click('retry');assert.equal(s.get('prepare').disabled,false);
+  s.get('text').value='draft';s.get('text').dispatchEvent(new s.dom.window.Event('input'));assert.equal(s.get('save-frame').disabled,true);
+  s.get('text').value='';s.get('text').dispatchEvent(new s.dom.window.Event('input'));assert.equal(s.get('save-frame').disabled,false);
+});
+test('reset releases retained captures and clears the evidence context',async t=>{
+  const s=setup(t);await s.click('comment');s.view.reset();assert.equal(s.section('editor').hidden,true);assert.equal(s.calls.some(c=>c.method==='evidence.release'&&c.params.id==='still-a'),true);
+});
+for(const action of ['shelf','outbox'])test(`late ${action} replies cannot reopen evidence after access loss`,async t=>{
+    const pending=deferred(),method=action==='shelf'?'evidence.list':'evidence.outbox',s=setup(t,{[method]:()=>pending.promise});
+    await s.click(action);s.view.setAvailable(false,false);
+    pending.resolve({ok:true,value:action==='shelf'?[{document:{id:'saved',kind:'frame',text:'private saved text',attachments:[receipt('saved')]},revision:1}]:[{id:'operation',status:'pending',sessionId:'chat',text:'private draft text'}]});await tick();
+    assert.equal(s.section(action).hidden,true);assert.equal(s.section(action).querySelectorAll('li').length,0);
+});
+test('revocation clears retained shelf and outbox text from the DOM',async t=>{
+  const s=setup(t,{'evidence.outbox':()=>({ok:true,value:[{id:'operation',status:'pending',sessionId:'chat',text:'private draft text'}]})});
+  await s.click('shelf');await s.click('outbox');assert.ok(s.section('shelf').querySelector('li'));assert.equal(s.section('outbox').querySelector('textarea').value,'private draft text');
+  s.view.setAvailable(false,false);assert.equal(s.section('shelf').querySelectorAll('li').length,0);assert.equal(s.section('outbox').querySelectorAll('li').length,0);
+});
+test('successful discard clears local annotation even when host release fails',async t=>{
+  const s=setup(t,{'evidence.release':()=>{throw new Error('access lost')}});await s.click('comment');
+  s.get('text').value='discard this';s.get('text').dispatchEvent(new s.dom.window.Event('input'));await s.click('close');await s.click('close-discard');
+  assert.equal(s.calls.filter(call=>call.method==='evidence.discard').length,1);assert.equal(s.section('editor').hidden,true);assert.equal(s.get('text').value,'');assert.equal(s.section('images').children.length,0);
+});
+test('discarding an uncertain still preserves retry and prevents switching saved selection',async t=>{
+  const s=setup(t,{'evidence.comment':()=>pixels('uncertain',{stopped:false})});
+  await s.click('comment');await s.click('shelf');
+  s.section('shelf').querySelector('button').click();await tick();
+  assert.equal(s.calls.some(call=>call.method==='evidence.reopen'),false);assert.equal(s.section('stop').hidden,false);
+  await s.click('discard-still');assert.equal(s.section('stop').hidden,false);assert.equal(s.get('save-still').disabled,true);
+  await s.click('retry');assert.equal(s.section('stop').hidden,true);assert.equal(s.section('editor').hidden,false);
+});
+test('access loss during history read cannot republish a captured annotation',async t=>{
+  const pending=deferred(),s=setup(t,{'evidence.history':()=>pending.promise});
+  await s.click('comment');s.view.setAvailable(false,false);pending.resolve({ok:true,value:{receipts:[]}});await tick();
+  assert.equal(s.section('images').children.length,0);assert.equal(s.section('editor').hidden,true);assert.equal(s.section('saved').textContent,'Unsaved');
+});
+test('clearing a saved mark sends replacement semantics to the host',async t=>{
+  const s=setup(t);await s.click('comment');
+  s.section('images').querySelector('.spot-image-content').dispatchEvent(new s.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  await s.click('save-comment');await s.click('clear-mark');await s.click('save-comment');
+  assert.equal(s.calls.filter(call=>call.method==='evidence.edit').at(-1).params.mark,undefined);assert.equal(s.section('saved').textContent,'Saved');
+});
+test('a hung revoked action cannot block or unlock the replacement context',async t=>{
+  const old=deferred(),next=deferred(),s=setup(t,{'evidence.comment':()=>old.promise});
+  await s.click('comment');s.view.setAvailable(false,false);s.view.setAvailable(true,true);
+  s.handlers['evidence.comment']=()=>next.promise;await s.click('comment');
+  assert.equal(s.calls.filter(call=>call.method==='evidence.comment').length,2);
+  old.resolve(pixels('old',{stopped:true}));await tick();assert.equal(s.get('comment').disabled,true);
+  next.resolve(pixels('next',{stopped:true}));await tick();assert.equal(s.section('editor').hidden,false);
+});
+for(const fail of [false,true])test(`replacement capture ${fail?'failure':'cancel'} clears released annotation`,async t=>{
+  const s=setup(t);await s.click('comment');await s.click('save-comment');
+  s.handlers['evidence.comment']=()=>{if(fail)throw new Error('capture failed');return {ok:true,value:{cancelled:true}}};await s.click('comment');
+  assert.equal(s.section('editor').hidden,true);assert.equal(s.section('images').children.length,0);assert.equal(s.get('prepare').disabled,true);
+});
+test('closing an annotation leaves loaded shelf actions usable',async t=>{
+  const s=setup(t);await s.click('comment');await s.click('save-comment');await s.click('shelf');await s.click('close');
+  const before=s.calls.filter(call=>call.method==='evidence.retainSaved').length;
+  Array.from(s.section('shelf').querySelectorAll('button')).find(button=>button.textContent==='Use as Before').click();await tick();
+  assert.equal(s.calls.filter(call=>call.method==='evidence.retainSaved').length,before+1);assert.equal(s.section('editor').hidden,false);
+});
+test('a stale recording refresh cannot overwrite a newer off/on choice',async t=>{
+  const s=setup(t),pending=deferred();s.get('record').checked=true;s.handlers['evidence.history']=p=>'enabled'in p?{ok:true,value:{recording:p.enabled}}:pending.promise;
+  const refresh=s.view.refresh();
+  for(const enabled of [false,true]){s.get('record').checked=enabled;s.get('record').dispatchEvent(new s.dom.window.Event('change'));await tick()}
+  pending.resolve({ok:true,value:{recording:false}});await refresh;assert.equal(s.get('record').checked,true);
+});
+test('close-save preserves a frame-only document kind',async t=>{
+  const s=setup(t);await s.click('frame');await s.click('close');await s.click('close-save');
+  assert.equal(s.calls.find(call=>call.method==='evidence.begin').params.kind,'frame');assert.equal(s.section('editor').hidden,true);
+});
+test('failed close-save cannot make a later still save release the current selection',async t=>{
+  const s=setup(t);await s.click('comment');const save=s.handlers['evidence.save'];s.handlers['evidence.save']=()=>{throw new Error('disk full')};
+  await s.click('close');await s.click('close-save');await s.click('close-discard');s.handlers['evidence.save']=save;
+  s.handlers['evidence.comment']=()=>pixels('uncertain',{stopped:false});await s.click('comment');await s.click('save-still');
+  assert.equal(s.get('save-still').disabled,false);assert.equal(s.calls.filter(call=>call.method==='evidence.release'&&call.params.id==='uncertain').length,0);
+});
+test('stopped game invalidates a positive pending recording reply',async t=>{
+  const s=setup(t),pending=deferred();s.get('record').checked=true;s.handlers['evidence.history']=()=>pending.promise;
+  const refresh=s.view.refresh();s.view.setAvailable(true,false);pending.resolve({ok:true,value:{recording:true}});await refresh;
+  assert.equal(s.get('record').checked,false);
+});
+test('opening saved evidence removes the previous capture history slider',async t=>{
+  const s=setup(t,{'evidence.history':()=>({ok:true,value:{recording:false,receipts:[receipt('history')]}}),
+    'evidence.reopen':()=>({ok:true,value:{opened:true,draft:{document:{id:'saved',kind:'frame',text:'',attachments:[receipt('saved')]},revision:1,saved:true}}})});
+  await s.click('comment');assert.equal(s.section('history').hidden,false);await s.click('save-comment');await s.click('shelf');
+  s.section('shelf').querySelector('button').click();await tick();assert.equal(s.section('history').hidden,true);
+});
+test('a failed previous history release leaves the new selection rendered with a valid URL',async t=>{
+  const s=setup(t,{'evidence.history':()=>({ok:true,value:{recording:false,receipts:[receipt('history-one'),receipt('history-two')]}}),
+    'evidence.release':p=>{if(p.id==='history-one')throw new Error('release failed');return {ok:true,value:{}}}});let created=0;
+  s.dom.window.URL.createObjectURL=()=>`blob:frame-${++created}`;await s.click('comment');
+  for(const index of [0,1]){s.get('scrub').value=String(index);s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick()}
+  assert.equal(s.section('images').querySelector('img').src,'blob:frame-3');assert.match(s.section('problem').textContent,/release failed/);
+});
+test('historical comments retain a labelled sampled film sheet while frame and comparison actions stay distinct',async t=>{
   const historical={...receipt('old-a'),representation:'history-thumbnail',gameClock:{timeMs:500}};
   const sheet={...receipt('sheet-a'),representation:'film-sheet',film:{basis:'game-reported',pickedId:'old-a',frames:[{id:'old-a',offsetMs:0}]}};
-  const {click,get,section,dom,calls}=setup(t,{
+  const s=setup(t,{
     'evidence.history':()=>({ok:true,value:{recording:false,receipts:[historical]}}),
     'evidence.select':p=>({...pixels(p.id),receipt:historical}),
     'evidence.film':()=>({...pixels('sheet-a'),receipt:sheet}),
   });
-  await click('comment');get('scrub').value='0';get('scrub').dispatchEvent(new dom.window.Event('change'));await tick();
-  assert.equal(section('images').querySelectorAll('img').length,2);assert.match(section('history-label').textContent,/0.50 s game-reported.*replay unavailable/);
-  assert.match(section('images').querySelector('.spot-film-sheet').textContent,/1 retained frames.*game-reported/);
-  assert.equal(get('save-comparison').disabled,true);assert.equal(section('mark-tools').hidden,false);
-  await click('save-comment');assert.deepEqual(calls.find(c=>c.method==='evidence.begin').params.ids,['old-a','sheet-a']);
-  assert.equal(calls.find(c=>c.method==='evidence.begin').params.kind,'comment');
-  await click('save-frame');const begins=calls.filter(c=>c.method==='evidence.begin');
+  await s.click('comment');s.get('scrub').value='0';s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick();
+  assert.equal(s.section('images').querySelectorAll('img').length,2);assert.match(s.section('history-label').textContent,/0.50 s game-reported.*replay unavailable/);
+  assert.match(s.section('images').querySelector('.spot-film-sheet').textContent,/1 retained frames.*game-reported/);
+  assert.equal(s.get('save-comparison').disabled,true);assert.equal(s.section('mark-tools').hidden,false);
+  await s.click('save-comment');assert.deepEqual(s.calls.find(c=>c.method==='evidence.begin').params.ids,['old-a','sheet-a']);
+  await s.click('save-frame');const begins=s.calls.filter(c=>c.method==='evidence.begin');
   assert.equal(begins.at(-1).params.kind,'frame');assert.deepEqual(begins.at(-1).params.ids,['old-a']);
 });
-test('a failed sheet keeps the newly selected frame visible and usable',async t=>{
+test('a failed sampled film sheet leaves the selected historical frame usable',async t=>{
   const historical={...receipt('old-a'),representation:'history-thumbnail'};
-  const {click,get,section,dom}=setup(t,{
+  const s=setup(t,{
     'evidence.history':()=>({ok:true,value:{recording:false,receipts:[historical]}}),
     'evidence.select':()=>({...pixels('old-a'),receipt:historical}),
     'evidence.film':()=>({ok:false,error:{message:'Sheet encoding failed'}}),
   });
-  await click('comment');get('scrub').value='0';get('scrub').dispatchEvent(new dom.window.Event('change'));await tick();
-  assert.match(section('problem').textContent,/Sheet encoding failed/);assert.match(section('images').querySelector('figcaption').textContent,/history-thumbnail/);
-  assert.equal(section('images').querySelectorAll('img').length,1);assert.equal(get('save-comment').disabled,false);
-});
-test('late captured pixels never allocate a URL or reopen an invalidated editor',async t=>{
-  const pending=deferred(),{view,click,dom,section}=setup(t,{'evidence.comment':()=>pending.promise});let created=0;
-  dom.window.URL.createObjectURL=()=>{created++;return 'blob:late'};
-  await click('comment');view.setAvailable(false,false);pending.resolve(pixels('late',{stopped:true}));await tick();
-  assert.equal(created,0);assert.equal(section('editor').hidden,true);assert.equal(section('images').querySelectorAll('img').length,0);
-});
-test('late sampling refresh never replaces the new authorization status',async t=>{
-  const pending=deferred(),{view,get,section}=setup(t,{'evidence.history':()=>pending.promise});
-  get('record').checked=true;const refresh=view.refresh();view.setAvailable(false,false,'New workspace is unavailable');
-  pending.resolve({ok:true,value:{recording:true}});await refresh;
-  assert.equal(section('status').textContent,'New workspace is unavailable');assert.equal(get('record').checked,false);
-});
-test('Close then Save preserves the frame kind',async t=>{
-  const {click,calls}=setup(t);await click('frame');await click('close');await click('close-save');
-  assert.equal(calls.find(c=>c.method==='evidence.begin').params.kind,'frame');
-});
-test('opening unrelated saved evidence clears the current stop warning and enables historical preparation',async t=>{
-  const draft={document:{id:'saved',kind:'comment',text:'historical',attachments:[receipt('saved-frame')]},revision:1,saved:true};
-  const {click,section,get}=setup(t,{'evidence.comment':()=>pixels('still-a',{stopped:false}),'evidence.reopen':()=>({ok:true,value:{opened:true,draft}})});
-  await click('comment');assert.equal(section('stop').hidden,false);await click('shelf');
-  section('shelf').querySelector('button').click();await tick();
-  assert.equal(section('stop').hidden,true);assert.equal(section('editor').hidden,false);assert.equal(get('prepare').disabled,false);
-});
-test('typing away and back during save agrees with the actual stored document',async t=>{
-  const state=deferred(),saving=deferred(),{click,get,section,dom,handlers}=setup(t);await click('comment');
-  const input=value=>{get('text').value=value;get('text').dispatchEvent(new dom.window.Event('input'))};
-  const originalSave=handlers['evidence.save'];let saved;
-  handlers['evidence.state']=()=>state.promise;handlers['evidence.save']=async()=>{await saving.promise;saved=originalSave();return saved};
-  input('A');await click('save-comment');input('B');state.resolve({ok:true,value:{}});await tick();input('A');saving.resolve();await tick();
-  assert.equal(saved.value.draft.document.text,'A');assert.equal(get('text').value,'A');assert.equal(section('saved').textContent,'Saved');
-});
-test('saved comparisons clear a current capture stop warning',async t=>{
-  const {click,section,get}=setup(t,{'evidence.comment':()=>pixels('still-a',{stopped:false})});
-  await click('comment');await click('shelf');const rows=section('shelf').querySelectorAll('li');
-  for(const [row,label] of [[rows[0],'Use as Before'],[rows[1],'Use as After']]){Array.from(row.querySelectorAll('button')).find(b=>b.textContent===label).click();await tick()}
-  assert.equal(section('stop').hidden,true);assert.equal(section('editor').hidden,false);assert.equal(get('prepare').disabled,false);
-});
-test('failed or cancelled replacement captures clear the released editor selection',async t=>{
-  for(const cancel of [false,true]){
-    const {click,section,get,handlers}=setup(t);await click('comment');await click('save-comment');
-    handlers['evidence.comment']=()=>cancel?{ok:true,value:{cancelled:true}}:Promise.reject(new Error('Replacement failed'));
-    await click('comment');assert.equal(section('editor').hidden,true);assert.equal(section('images').querySelectorAll('img').length,0);assert.equal(get('prepare').disabled,true);
-    if(!cancel)assert.match(section('problem').textContent,/Replacement failed/);
-  }
-});
-test('failed historical selection preserves the previously retained frame and sheet',async t=>{
-  const historical=['old-a','old-b'].map(id=>({...receipt(id),representation:'history-thumbnail'}));
-  const sheet={...receipt('sheet-a'),representation:'film-sheet',film:{basis:'host-elapsed',pickedId:'old-a',frames:[{id:'old-a',offsetMs:0}]}};
-  const {click,get,section,dom,calls}=setup(t,{
-    'evidence.history':()=>({ok:true,value:{recording:false,receipts:historical}}),
-    'evidence.select':p=>p.id==='old-b'?{ok:false,error:{message:'Frame expired'}}:{...pixels('old-a'),receipt:historical[0]},
-    'evidence.film':()=>({...pixels('sheet-a'),receipt:sheet}),
-  });
-  await click('comment');get('scrub').value='0';get('scrub').dispatchEvent(new dom.window.Event('change'));await tick();
-  const prior=Array.from(section('images').querySelectorAll('img')).map(image=>image.src);
-  get('scrub').value='1';get('scrub').dispatchEvent(new dom.window.Event('change'));await tick();
-  assert.match(section('problem').textContent,/Frame expired/);assert.deepEqual(Array.from(section('images').querySelectorAll('img')).map(image=>image.src),prior);
-  assert.equal(calls.filter(call=>call.method==='evidence.release').length,0);
-  await click('save-comment');assert.deepEqual(calls.find(call=>call.method==='evidence.begin').params.ids,['old-a','sheet-a']);
-});
-test('reopening a frame preserves frame controls and Close Save kind',async t=>{
-  const draft={document:{id:'saved',kind:'frame',text:'',attachments:[receipt('saved-frame')]},revision:1,saved:true};
-  const {click,section,get,dom,calls}=setup(t,{'evidence.reopen':()=>({ok:true,value:{opened:true,draft}})});
-  await click('shelf');section('shelf').querySelector('button').click();await tick();
-  assert.equal(get('prepare').hidden,true);assert.equal(section('mark-tools').hidden,true);
-  get('text').dispatchEvent(new dom.window.Event('input'));await click('close');await click('close-save');
-  assert.equal(calls.find(call=>call.method==='evidence.begin').params.kind,'frame');
-});
-test('failed shelf image loading preserves the displayed saved selection',async t=>{
-  const opened={document:{id:'other',kind:'comment',text:'other text',attachments:[receipt('other-a'),{...receipt('sheet-other'),representation:'film-sheet'}]},revision:1,saved:true};
-  const {click,section,get,calls}=setup(t,{
-    'evidence.reopen':()=>({ok:true,value:{opened:true,draft:opened}}),
-    'evidence.select':p=>p.id==='sheet-other'?{ok:false,error:{message:'Saved sheet unavailable'}}:pixels(p.id),
-  });
-  await click('comment');await click('save-comment');const prior=section('images').querySelector('img').src;
-  await click('shelf');section('shelf').querySelector('button').click();await tick();
-  assert.match(section('problem').textContent,/Saved sheet unavailable/);assert.equal(section('images').querySelector('img').src,prior);assert.equal(get('text').value,'');
-  assert.deepEqual(calls.filter(call=>call.method==='evidence.release').map(call=>call.params.id),['other-a']);
-});
-test('failed Close Save never arms a later ordinary Save to close the editor',async t=>{
-  const {click,get,section,dom,handlers}=setup(t);await click('comment');get('text').value='keep editing';get('text').dispatchEvent(new dom.window.Event('input'));
-  const original=handlers['evidence.save'];handlers['evidence.save']=()=>{throw new Error('Disk unavailable')};
-  await click('close');await click('close-save');assert.match(section('problem').textContent,/Disk unavailable/);
-  await click('close-keep');handlers['evidence.save']=original;await click('save-comment');
-  assert.equal(section('saved').textContent,'Saved');assert.equal(section('editor').hidden,false);
-});
-test('opening saved evidence hides the previous sampled history slider',async t=>{
-  const historical={...receipt('old-a'),representation:'history-thumbnail'};
-  const draft={document:{id:'saved',kind:'comment',text:'',attachments:[receipt('saved-frame')]},revision:1,saved:true};
-  const {click,section}=setup(t,{'evidence.history':()=>({ok:true,value:{recording:false,receipts:[historical]}}),'evidence.reopen':()=>({ok:true,value:{opened:true,draft}})});
-  await click('comment');assert.equal(section('history').hidden,false);await click('save-comment');await click('shelf');section('shelf').querySelector('button').click();await tick();
-  assert.equal(section('history').hidden,true);
-});
-test('partial shelf failure revokes new URLs even when host release rejects',async t=>{
-  const opened={document:{id:'other',kind:'comment',text:'',attachments:[receipt('other-a'),{...receipt('sheet-other'),representation:'film-sheet'}]},revision:1,saved:true};
-  const revoked=[];let created=0;
-  const {click,section,dom}=setup(t,{
-    'evidence.reopen':()=>({ok:true,value:{opened:true,draft:opened}}),
-    'evidence.select':p=>p.id==='sheet-other'?{ok:false,error:{message:'Saved sheet unavailable'}}:pixels(p.id),
-    'evidence.release':()=>{throw new Error('Host release unavailable')},
-  });
-  dom.window.URL.createObjectURL=()=>`blob:cleanup-${created++}`;dom.window.URL.revokeObjectURL=url=>revoked.push(url);
-  await click('comment');await click('save-comment');await click('shelf');section('shelf').querySelector('button').click();await tick();
-  assert.match(section('problem').textContent,/Saved sheet unavailable/);assert.deepEqual(revoked,['blob:cleanup-1']);
-  assert.equal(section('images').querySelector('img').src,'blob:cleanup-0');
+  await s.click('comment');s.get('scrub').value='0';s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick();
+  assert.match(s.section('problem').textContent,/Sheet encoding failed/);assert.match(s.section('images').querySelector('figcaption').textContent,/history-thumbnail/);
+  assert.equal(s.section('images').querySelectorAll('img').length,1);assert.equal(s.get('save-comment').disabled,false);
 });

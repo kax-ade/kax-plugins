@@ -1,14 +1,15 @@
 import { translator, viewLocale, type Translate } from "./i18n.js";
-import type { CloudGame, Publication, Reply, State } from "./types.js";
+import type { CloudGame, Publication, Reply, SourcePlan, State } from "./types.js";
 
 type Bridge = { callBinary?(method: string, bytes: Uint8Array, params?: unknown): Promise<unknown>; readonly locale?: string; connect(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown>; dispose(): void };
 const phases: Record<string, string> = { idle: "准备同步", snapshot: "准备源码", downloading: "下载云端修改", merging: "合并源码", conflicts: "等待解决冲突", building: "构建试玩", capturing: "截取实机画面", binding: "创建私有游戏", uploading: "上传文件", finalizing: "登记版本", applying: "写回本地", ready: "同步完成", interrupted: "需要处理", cancelled: "已取消" };
 const languages = [["zh", "简体中文"], ["en", "English"], ["zh-Hant", "繁體中文"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"]];
 const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
 const buildNames = { godot: "Godot Web", npm: "npm / Vite", pnpm: "pnpm / Vite", static: "静态 HTML" };
+phases["source-plan"] = "检查源码上传计划";
 phases["screenshot-ready"] = "截图就绪 · 等待上传";
 phases["language-check"] = "检查 lang 参数";
-const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://zero.alayalab.ai", "Prod"], ["http://127.0.0.1:8082", "本地测试"]];
+const environments = [["https://zero-staging.alayalab.ai", "Staging"], ["https://gearzero.ai", "Prod"], ["https://zero.alayalab.ai", "Legacy production"], ["http://127.0.0.1:8082", "本地测试"]];
 export class SyncView {
   private locale: "en" | "zh-CN" = "en";
   private t: Translate = translator("en");
@@ -25,6 +26,8 @@ export class SyncView {
   private active = false;
   private connected = false;
   private playableUpload = false;
+  private sourceMerge = false;
+  private sourcePlan?: SourcePlan;
   private publicationChoices = false;
   private customCoverUpload = false;
   private coverDraft?: { file: File; dataUrl: string; name: string; expectedCoverId: string | null };
@@ -87,30 +90,47 @@ export class SyncView {
     if (this.state) this.render(this.state, this.active);
     resolve?.(accepted);
   }
-  private async confirmOverwrite(direction: "upload" | "pull") {
+  private async confirmOverwrite(direction: "upload" | "pull" | "merge" | "undo") {
     this.el("overwrite-title").textContent = direction === "upload" ? this.t("确认本地 → 云端") : this.t("确认云端 → 本地");
     this.el("overwrite-target").textContent = `${this.t("{0}（{1}）", this.folderName(), this.project)} ↔ ${this.destination()}`;
     this.el("overwrite-scope").textContent = direction === "upload"
       ? `${this.el("preview-files").textContent}${this.locale === "zh-CN" ? "。" : ". "}${this.mode() === "existing" ? this.t("Web 构建通过后，云端受管理源码将被完整替换，云端独有的受管理文件会被删除，并新增私有试玩版本。") : this.t("Web 构建通过后创建私有项目，上传源码与试玩。")}`
       : this.t("云端受管理源码将完整写入 {0}；本地新增或修改的受管理文件会被覆盖或删除。", this.localPath || this.folderName());
     this.el("overwrite-exclusions").textContent = this.t("{0} Git 历史、依赖缓存、凭据和恢复目录保留在本地。云端历史版本保留。", this.el("excluded").textContent);
+    if (direction === "merge" || direction === "undo") {
+      const review = this.state?.cloudMerge;
+      this.el("overwrite-title").textContent = this.t(direction === "merge" ? "确认应用合并" : "确认撤销合并");
+      this.el("overwrite-scope").textContent = this.t(direction === "merge"
+        ? "将已检查的合并结果写入本地目录 {0}。云端不会变化。"
+        : "将本地目录 {0} 恢复到合并前；后续修改会阻止撤销。", this.localPath || this.folderName());
+      const counts = review?.changes;
+      const changes = counts ? this.t("新增 {0} · 修改 {1} · 删除 {2}", direction === "undo" ? counts.deleted.length : counts.added.length, counts.modified.length, direction === "undo" ? counts.added.length : counts.deleted.length) : "";
+      this.el("overwrite-exclusions").textContent = this.t("账号：{0} · 基础版本：{1} · 云端版本：{2} · {3}", this.state?.accountId || this.accountKey || "", review?.base || "", review?.head || "", changes);
+    }
     this.el("overwrite-review").hidden = false;
-    this.overwriteIdentity = JSON.stringify([this.project, this.environment, this.state?.binding, this.state?.head]);
+    this.overwriteIdentity = this.consentIdentity(this.state);
     return new Promise<boolean>(resolve => {
       this.overwriteResolve = resolve;
       if (this.state) this.render(this.state, this.active);
       this.el("overwrite-cancel").focus();
     });
   }
+  private consentIdentity(state?: State) {
+    return JSON.stringify([this.project, this.environment, this.accountKey, state?.accountId, state?.binding, state?.head,
+      state?.cloudMerge?.operationId, state?.cloudMerge?.revision, state?.cloudMerge?.phase]);
+  }
   private async call(method: string, params: Record<string, unknown> = {}, bytes?: Uint8Array): Promise<Reply> {
     if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help", "workspace.choose", "flow.ack"].includes(method)) throw new Error(this.t("请先切回可用环境，或更新 Gear Cadre 后重试。"));
     const project = params.project ?? this.project;
+    const sourceReview = method === "scope.confirm" && typeof params.sourcePlanRevision === "string"
+      ? JSON.stringify([this.project, this.state?.operation, this.state?.sourcePlan?.revision]) : undefined;
     const environmentRequest = this.environmentRequest;
     const statusRequest = method === "status" ? ++this.statusRequest : 0;
     const scoped = { project, ...params, ...(this.environment ? { environment: this.environment } : {}) };
     if (bytes && !this.bridge.callBinary) throw new Error(this.t("请更新 Gear Cadre 后重试上传封面。"));
     const response = bytes ? await this.bridge.callBinary!(method, bytes, scoped)
       : await this.bridge.call(method, scoped, method === "workspace.choose" ? { timeoutMs: 610_000 } : undefined);
+    if (sourceReview && sourceReview !== JSON.stringify([this.project, this.state?.operation, this.state?.sourcePlan?.revision])) throw new Error(this.t("源码上传计划已变化，请重新检查。"));
     if (this.disposed || environmentRequest !== this.environmentRequest) throw new Error(this.t("环境已切换，已忽略旧响应。"));
     const binary = response as { encoding?: string; bytes?: ArrayBuffer };
     const envelope = (binary?.encoding === "json" && binary.bytes instanceof ArrayBuffer
@@ -137,6 +157,7 @@ export class SyncView {
     if (statusRequest > this.appliedStatusRequest && !this.disposed) {
       this.appliedStatusRequest = statusRequest;
       const accountKey = JSON.stringify([result.server, result.connected ? result.accountId : null]);
+      this.sourceMerge = result.sourceMerge === true;
       this.connected = result.connected === true; this.playableUpload = result.playableUpload === true; this.emptyDirectoryDownload = result.emptyDirectoryDownload === true; this.account(result);
       this.publicationChoices = (result.capabilities as { publicationChoices?: number })?.publicationChoices === 1;
       this.customCoverUpload = (result.capabilities as { customCoverUpload?: number })?.customCoverUpload === 1;
@@ -235,15 +256,17 @@ export class SyncView {
       </section>
       <section id="sync-operations"><div class="section-heading"><span class="section-icon">↔</span><div><h2>${this.delivery ? this.t("交付进度") : this.t("源码同步")}</h2><p>${this.delivery ? this.t("回传成功后，回到大厅填写说明并归还。") : this.t("上传完整源码覆盖云端，或用云端版本覆盖本地。")}</p></div></div>
       <div id="upload-preview" class="upload-preview" role="region" aria-label="${this.t("上传前预览")}"><h3>${this.t("上传前预览")}</h3><dl><dt>${this.t("本地项目")}</dt><dd id="preview-name"></dd><dt>${this.t("目标")}</dt><dd id="preview-target"></dd><dt>${this.t("方向")}</dt><dd>${this.t("本地 → 云端")}</dd><dt>${this.t("源码范围")}</dt><dd id="preview-files">${this.t("等待检查项目")}</dd><dt>${this.t("排除文件")}</dt><dd id="preview-excluded">${this.t("等待统计")}</dd><dt>${this.t("构建类型")}</dt><dd id="preview-kind"></dd></dl><p class="source-only">${this.delivery ? this.t("回传源码与私有试玩，不发布公开游戏。") : this.t("先构建 Web，再上传源码与私有试玩；构建失败不会上传，不发布公开游戏。")}</p></div>
-      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? this.t("回传源码与试玩") : this.t("构建并上传（本地覆盖云端）")}</button><button id="pull" aria-describedby="pull-hint">${this.t("拉取云端源码（覆盖本地）")}</button><button id="recapture" hidden>${this.t("重新截图")}</button><button id="resume">${this.t("继续 / 重试")}</button><button id="cancel" class="quiet">${this.t("取消任务")}</button></div>
+      <p id="upload-hint" class="muted" role="status"></p><div class="toolbar"><button id="upload" class="primary" aria-describedby="upload-hint">${this.delivery ? this.t("回传源码与试玩") : this.t("构建并上传（本地覆盖云端）")}</button><button id="merge" hidden>${this.t("合并云端修改（先检查）")}</button><button id="pull" aria-describedby="pull-hint">${this.t("拉取云端源码（覆盖本地）")}</button><button id="recapture" hidden>${this.t("重新截图")}</button><button id="resume">${this.t("继续 / 重试")}</button><button id="cancel" class="quiet">${this.t("取消任务")}</button></div>
       <p id="pull-hint" class="muted" role="status"></p>
       <div id="overwrite-review" class="directory-picker" hidden role="region" aria-label="${this.t("覆盖范围确认")}"><h3 id="overwrite-title"></h3><p id="overwrite-target"></p><p id="overwrite-scope"></p><p id="overwrite-exclusions" class="muted"></p><div class="toolbar"><button id="overwrite-confirm" class="primary">${this.t("确认范围并执行")}</button><button id="overwrite-cancel">${this.t("返回检查")}</button></div></div>
       <div class="status"><span id="phase" role="status">${this.t("准备同步")}</span><span id="version" class="muted"></span></div><div id="progress-card" hidden><ol class="sync-steps" aria-label="${this.t("同步阶段")}">${[this.t("上传文件"),this.t("云端校验"),this.t("保存源码"),this.t("登记结果"),this.t("完成同步")].map(label => `<li>${label}</li>`).join("")}</ol><p id="upload-summary"></p><p id="progress-detail"></p><progress id="sync-progress" aria-label="${this.t("当前阶段进度")}"></progress><p id="progress-timing" class="muted"></p><p id="progress-hint" class="muted"></p></div>
       <button id="open-result" hidden>${this.t("打开云端游戏")}</button>
+      <section id="source-plan-review" class="upload-preview" aria-label="${this.t("源码上传计划")}" hidden><h3>${this.t("源码上传计划")}</h3><p id="source-plan-summary"></p><p>${this.t("仅可舍弃的参考资料会为满足上传限制而留在本机。必要源码、笔记、关键帧、截图和云端已有路径始终保留在清单中。本地文件不会删除。")}</p><details><summary>${this.t("包含的源码")}</summary><pre id="source-plan-taken"></pre></details><details id="source-plan-held-details"><summary>${this.t("留在本机")}</summary><pre id="source-plan-held"></pre></details><p id="source-plan-reserved"></p><p id="source-plan-blocker" role="alert"></p><button id="source-plan-confirm" hidden>${this.t("确认包含与留在本机的文件后继续")}</button></section>
       <div id="local-sync-result" class="upload-preview" role="region" aria-label="${this.t("本次拉取结果")}" hidden><h3 id="local-result-title"></h3><p id="local-result-summary" role="status"></p><p id="local-result-target"></p><p id="local-result-version" class="muted"></p><details id="local-result-details"><summary>${this.t("查看变更文件")}</summary><div id="local-result-files"></div></details></div>
       <p id="lang-check" class="muted" role="status" hidden></p>
       <div id="publication-result" class="upload-preview" hidden><h3>${this.t("上传与发布结果")}</h3><p id="publication-versions" role="status"></p><p id="publication-language"></p><p id="publication-cover-status" class="muted"></p><img id="result-cover" class="cover-preview" alt="${this.t("已上传版本的实际封面")}" hidden /><div class="toolbar"><button id="private-play">${this.t("试玩已上传版本")}</button><button id="public-play">${this.t("打开公开版本")}</button><button id="refresh-publication" class="quiet">${this.t("刷新结果")}</button></div></div>
       <div id="custom-cover" class="upload-preview" hidden><h3>${this.t("上传自己的封面")}</h3><p id="custom-cover-hint" class="muted"></p><label>${this.t("选择图片")}<input id="custom-cover-file" type="file" accept="image/png,image/jpeg,image/webp" /></label><p id="custom-cover-name"></p><img id="custom-cover-preview" class="cover-preview" alt="${this.t("待保存的封面预览")}" hidden /><div class="toolbar"><button id="custom-cover-save">${this.t("保存封面")}</button><button id="custom-cover-cancel" class="quiet">${this.t("取消选择")}</button></div></div>
+      <section id="merge-review" class="upload-preview" hidden aria-label="${this.t("检查云端合并")}"><h3>${this.t("检查云端合并")}</h3><p id="merge-state" role="status"></p><p id="merge-summary"></p><p id="merge-versions" class="muted"></p><details><summary>${this.t("查看合并文件")}</summary><ul id="merge-files"></ul></details><div class="toolbar"><button id="merge-apply">${this.t("应用已检查的合并")}</button><button id="merge-undo">${this.t("撤销本次合并")}</button></div></section>
       <p id="changes" class="muted"></p><p id="connection-error" role="status"></p><p id="task-error" role="alert"></p><div id="conflicts"></div>
       <div id="scope-review" class="directory-picker" hidden role="region" aria-label="${this.t("确认源码同步范围")}">
         <h3>${this.t("确认源码同步范围")}</h3><p>${this.t("排除文件保留在本地，不参与上传、拉取和冲突检测。云端历史版本保留。")}</p>
@@ -325,8 +348,20 @@ export class SyncView {
     on("directory-select", () => this.inspect(this.directory));
     on("directory-cancel", async () => this.closeBrowser());
     on("configure", async () => { await this.configure(); this.notice(this.t("清单已确认，可以开始同步。")); });
+    on("merge", async () => {
+      if (!this.sourceMerge || this.delivery || !this.state?.head) return;
+      await this.call("task.start", { action: "merge", expectedHead: this.state.head }); this.poll();
+    });
+    for (const direction of ["merge", "undo"] as const) on(direction === "merge" ? "merge-apply" : "merge-undo", async () => {
+      const review = this.state?.cloudMerge;
+      if (!this.sourceMerge || this.delivery || !review || !await this.confirmOverwrite(direction)) return;
+      await this.call(direction === "merge" ? "merge.apply" : "merge.undo", { operationId: review.operationId, revision: review.revision });
+    });
     for (const [id, action] of [["upload", "upload"], ["pull", "pull"], ["resume", "resume"], ["recapture", "recapture"]]) on(id, async () => {
       this.showPage("sync");
+      if (action === "resume" && (this.state?.action === "merge" || this.state?.phase === "source-plan" && this.state.sourcePlan?.confirmed)) {
+        await this.call("task.start", { action: "resume" }); this.poll(); return;
+      }
       const direction = action === "pull" || action === "resume" && ["pull", "download"].includes(this.state?.action || "") ? "pull" : "upload";
       const retryFrozenScreenshot = action === "resume" && this.state?.operation && (this.state?.frozenUpload || this.state?.screenshot) && !["idle", "ready", "cancelled", "conflicts"].includes(this.state.phase);
       if (action !== "recapture" && !retryFrozenScreenshot && !await this.confirmOverwrite(direction)) return;
@@ -341,6 +376,12 @@ export class SyncView {
     on("excluded-stats", () => this.loadExcludedStats());
     for (const choice of ["local", "cloud", "manual"]) on(`scope-${choice}`, () => this.call("scope.confirm", { revision: this.state?.scope?.revision, path: this.el<HTMLSelectElement>("scope-file").value, choice, ...(choice === "manual" ? { content: this.el<HTMLTextAreaElement>("scope-editor").value } : {}) }));
     this.el<HTMLSelectElement>("scope-file").onchange = () => this.renderRuleConflict();
+    on("source-plan-confirm", async () => {
+      const project = this.project, environment = this.environmentRequest, operation = this.state?.operation, revision = this.state?.sourcePlan?.revision;
+      const result = await this.call("scope.confirm", { sourcePlanRevision: revision });
+      if (!result.confirmed || project !== this.project || environment !== this.environmentRequest || operation !== this.state?.operation || revision !== this.state?.sourcePlan?.revision) return;
+      await this.call("task.start", { action: "resume", project }); this.poll();
+    });
     on("scope-confirm", async () => {
       await this.call("scope.confirm", { revision: this.state?.scope?.revision });
       await this.call("task.start", { action: "resume" }); this.poll();
@@ -841,6 +882,7 @@ export class SyncView {
     }
   }
   private files(result: Reply) {
+    if ("sourcePlan" in result) this.sourcePlan = result.sourcePlan;
     if (result.files) this.projectError = "";
     if (result.files) this.manifest = result;
     if ("uploadBlocker" in result || result.files) {
@@ -857,7 +899,8 @@ export class SyncView {
       return;
     }
     if (!result.files) return;
-    if (typeof result.localChanges === "number") this.el("changes").textContent = this.t("当前未同步改动：本地 {0} 个文件 · {1}", result.localChanges, result.cloudChanged ? this.t("云端也有变化，上传或拉取时将按所选方向完整覆盖") : this.t("云端自上次同步后无新版本"));
+    if (result.localChanges === null) this.el("changes").textContent = this.t("当前仅检查路径与大小；确认上传计划前不计算内容改动。");
+    else if (typeof result.localChanges === "number") this.el("changes").textContent = this.t("当前未同步改动：本地 {0} 个文件 · {1}", result.localChanges, result.cloudChanged ? this.t("云端也有变化，上传或拉取时将按所选方向完整覆盖") : this.t("云端自上次同步后无新版本"));
     this.el("file-summary").textContent = this.t("{0} 个源码文件 · {1}", result.files.length, fileSize(result.files.reduce((n, f) => n + f.size, 0)));
     const files = result.gitignores && typeof result.gitignores === "object" ? Object.keys(result.gitignores) : [];
     this.el("ignore-rules").textContent = files.length ? Object.entries(result.gitignores as Record<string, string>).map(([path, rules]) => `${path}
@@ -884,6 +927,25 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     }
     this.el("excluded-stats").hidden = !!this.excludedStats;
     if (this.state) this.render(this.state, this.active);
+  }
+  private renderSourcePlan(state: State, active: boolean) {
+    const reviewing = state.phase === "source-plan" && !!state.sourcePlan;
+    const plan = reviewing ? state.sourcePlan?.plan : this.sourcePlan;
+    this.el("source-plan-review").hidden = !plan;
+    if (!plan) return;
+    this.el("source-plan-summary").textContent = this.t("包含 {0} 个文件 · {1}；留在本机 {2} 个文件 · {3}。", plan.taken.length, fileSize(plan.bytes), plan.heldBack.length, fileSize(plan.heldBack.reduce((n, f) => n + f.bytes, 0)));
+    const entries = (files: { path: string; bytes: number }[]) => files.map(f => `${f.path} · ${fileSize(f.bytes)}`).join("\n") || this.t("无");
+    this.el("source-plan-taken").textContent = entries(plan.taken);
+    this.el("source-plan-held").textContent = entries(plan.heldBack);
+    this.el<HTMLDetailsElement>("source-plan-held-details").open = reviewing && plan.heldBack.length > 0;
+    this.el("source-plan-reserved").textContent = this.t("保留的云端源码：{0} 个文件 · {1}。新增构建配置文件：{2}。上传会替换云端源码；构建设置不新增源码文件。", plan.carried.length, fileSize(plan.carried.reduce((n, f) => n + f.bytes, 0)), plan.recipeBytes == null ? this.t("无") : fileSize(plan.recipeBytes));
+    this.el("source-plan-blocker").textContent = plan.over ? this.t("上传受阻：必要源码超过{0}限制（上限 {1}）。{2} 个文件 · {3}。最大的文件：{4}。请调整项目或明确排除规则，取消后重新检查。", this.t(plan.over.limit === "file" ? "单文件大小" : plan.over.limit === "bytes" ? "总大小" : "文件数"), plan.over.allowed, plan.over.files, fileSize(plan.over.bytes), entries(plan.over.largest)) : "";
+    this.el("source-plan-confirm").hidden = !reviewing || !!state.sourcePlan?.confirmed;
+    this.el<HTMLButtonElement>("source-plan-confirm").disabled = active || !!plan.over || this.selecting || this.pendingActions > 0 || !this.connected;
+    this.el<HTMLButtonElement>("resume").disabled ||= reviewing && (!state.sourcePlan?.confirmed || !!plan.over);
+    if (reviewing) for (const id of ["upload", "pull", "configure", "unbind", "merge"]) {
+      const button = this.root.querySelector<HTMLButtonElement>(`#${id}`); if (button) button.disabled = true;
+    }
   }
   private renderRuleConflict() {
     const scope = this.state?.scope;
@@ -932,9 +994,28 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     const uploadCompleted = ["push", "upload"].includes(state.action || "") && state.phase === "ready" && (this.state?.phase !== "ready" || this.state?.operation !== state.operation);
     const changed = refreshConfig || (!this.delivery && !!this.state?.binding !== !!state.binding) || (!this.dirty && !this.state?.presentation && !!state.presentation) || this.state?.server !== state.server || this.state?.projectId !== state.projectId || (state.action === "download" && state.phase === "ready" && this.state?.phase !== "ready");
     const attentionChanged = state.phase !== this.state?.phase || state.operation !== this.state?.operation || state.recoveryRequired !== this.state?.recoveryRequired;
-    if (this.overwriteResolve && this.overwriteIdentity !== JSON.stringify([this.project, this.environment, state.binding, state.head])) this.finishOverwrite(false);
+    if (this.overwriteResolve && this.overwriteIdentity !== this.consentIdentity(state)) this.finishOverwrite(false);
     this.state = state; this.active = active;
     this.renderLocalResult();
+    const merge = state.cloudMerge;
+    const mergeBusy = active || this.selecting || this.pendingActions > 0 || !!this.overwriteResolve || !this.environmentReady || !this.connected;
+    this.el("merge").hidden = this.delivery || !this.sourceMerge || !!state.binding?.helpRequestId;
+    this.el<HTMLButtonElement>("merge").disabled = mergeBusy || !state.binding || !state.head || !!state.recoveryRequired || !!state.serverJob || state.phase === "scope";
+    this.el("merge-review").hidden = this.delivery || !this.sourceMerge || !merge;
+    this.el("merge-state").textContent = merge ? this.t(merge.phase === "applied" ? "合并已应用；云端未变化。" : merge.phase === "undone" ? "合并已撤销；已恢复合并前的本地源码与基础版本。" : "本地源码未变化。请先解决冲突并检查文件列表。") : "";
+    this.el("merge-summary").textContent = merge ? this.t("新增 {0} · 修改 {1} · 删除 {2}", merge.changes.added.length, merge.changes.modified.length, merge.changes.deleted.length) : "";
+    this.el("merge-versions").textContent = merge ? `${merge.base} → ${merge.head}` : "";
+    this.el("merge-apply").hidden = merge?.phase !== "review";
+    this.el<HTMLButtonElement>("merge-apply").disabled = mergeBusy || state.conflicts.length > 0 || state.phase !== "merge-review";
+    this.el("merge-undo").hidden = merge?.phase !== "applied";
+    this.el<HTMLButtonElement>("merge-undo").disabled = mergeBusy || !!state.recoveryRequired;
+    const mergeFiles = this.el("merge-files");
+    if (mergeFiles.dataset.revision !== merge?.revision) {
+      mergeFiles.replaceChildren(); mergeFiles.dataset.revision = merge?.revision;
+      for (const kind of ["added", "modified", "deleted"] as const) for (const path of merge?.changes[kind] || []) {
+        const li = this.root.ownerDocument.createElement("li"); li.textContent = `${this.t({added:"新增",modified:"修改",deleted:"删除"}[kind])}: ${path}`; mergeFiles.append(li);
+      }
+    }
     if (changed) this.dirty = false;
     const migrated = !this.delivery && !!state.binding?.helpRequestId;
     this.el("help-migration").hidden = !migrated;
@@ -1014,18 +1095,18 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     this.renderDownloadLocation();
     for (const id of ["configure", "unbind"]) this.el<HTMLButtonElement>(id).disabled ||= frozenUpload;
     this.el<HTMLButtonElement>("configure").disabled ||= state.action === "download" && !state.head;
-    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && !(["interrupted", "screenshot-ready"].includes(state.phase) && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
+    this.el<HTMLButtonElement>("cancel").disabled = (!active && state.phase !== "scope" && state.phase !== "source-plan" && !(["interrupted", "screenshot-ready"].includes(state.phase) && state.operation) && !(state.serverJob && state.serverStatus === "uploading")) || this.selecting;
     this.el("upload-blocker").textContent = this.t(this.uploadBlocker?.message ?? "");
     this.el("upload-blocker").hidden = !this.uploadBlocker;
     const checking = !this.manifest?.files;
     const missingTarget = this.mode() === "existing" && !binding;
     const reason = !this.environmentReady ? this.t("当前环境不可用，请重试连接。") : active ? this.t("任务进行中，完成后可再次同步。") : this.selecting ? this.t("正在检查项目，请稍候…") : this.t(this.uploadBlocker?.message ?? "")
-      || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title && (this.delivery || this.mode() === "create") ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.delivery && (this.dirty || !state.configured || missingTarget) ? this.t("请确认清单并保存目标与项目信息。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
+      || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title && (this.delivery || this.mode() === "create") ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.delivery && (this.dirty || !state.configured || missingTarget) ? this.t("请确认清单并保存目标与项目信息。") : ["scope", "source-plan"].includes(state.phase) ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!reason;
     this.el("upload-hint").textContent = state.uploadConflict ? this.t("云端有新修改。请先取消本轮任务，再拉取更新并重新上传。") : frozenUpload ? this.t("本轮源码与配置已固定。重试继续当前版本；上传新修改请先取消本轮任务。") : reason || (state.conflicts.length ? this.t("这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。") : (this.delivery ? this.t("清单已确认。先构建 Web 并截取实机画面，全部通过后才会上传源码与私有试玩。") : this.t("确认目标和文件范围后，自动构建、截取实机画面并上传。")));
     this.el<HTMLButtonElement>("configure").disabled ||= checking || !title || !!this.uploadBlocker || missingTarget && (!this.connected || !this.cloudIdentity || !this.el<HTMLSelectElement>("existing-game").value);
     this.el("configure-hint").textContent = checking ? this.t("请先检查项目。") : !title ? this.t("请填写项目名称。") : missingTarget ? this.t("选择云端目标后确认清单。") : this.dirty || !state.configured ? this.t("检查范围与名称后确认清单。") : this.t("清单已确认。修改后请重新确认。");
-    const pullReason = !this.connected ? this.t("拉取前请连接 Gear Zero 账号。") : !state.binding ? this.t("拉取前请先关联已有云端项目。") : state.action === "download" && !state.head ? this.t("请先完成当前下载。") : state.phase === "scope" ? this.t("请先确认本轮源码同步范围。") : "";
+    const pullReason = !this.connected ? this.t("拉取前请连接 Gear Zero 账号。") : !state.binding ? this.t("拉取前请先关联已有云端项目。") : state.action === "download" && !state.head ? this.t("请先完成当前下载。") : ["scope", "source-plan"].includes(state.phase) ? this.t("请先确认本轮源码同步范围。") : "";
     this.el<HTMLButtonElement>("pull").disabled ||= !!pullReason;
     this.el("pull-hint").textContent = pullReason;
     this.el<HTMLButtonElement>("resume").disabled ||= ["ready", "idle"].includes(state.phase) || (state.phase === "cancelled" && state.action !== "download") || state.conflicts.length > 0;
@@ -1064,12 +1145,13 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
     this.el("resume").textContent = state.localApplyStatus === "pending" ? this.t("完成本地同步") : ["upload", "push"].includes(state.action || "") ? this.t("重试上传") : this.t("继续 / 重试");
     this.el("recover").hidden = !state.recoveryRequired;
     this.el<HTMLButtonElement>("recover").disabled = active || this.selecting;
+    this.renderSourcePlan(state, active);
     this.renderProgress();
     this.renderPublication();
     this.el<HTMLSelectElement>("cover-mode").disabled ||= !this.publicationChoices;
-    if (!this.environmentReady) for (const id of ["connect", "logout", "configure", "upload", "pull", "recapture", "resume", "cancel", "recover", "unbind", "room", "open-result", "cloud-open", "cloud-refresh", "cloud-download", "inspect", "browse"]) this.el<HTMLButtonElement>(id).disabled = true;
-    if (!this.delivery && state.binding?.helpRequestId) { for (const id of ["upload","pull","recapture","resume","cancel","configure","unbind","inspect","browse","room","open-result"]) this.el<HTMLButtonElement>(id).disabled = true; }
-    if (!migrated && attentionChanged && (state.phase === "scope" || state.phase === "conflicts" || state.recoveryRequired)) this.showPage("sync");
+    if (!this.environmentReady) for (const id of ["source-plan-confirm", "connect", "logout", "configure", "upload", "pull", "recapture", "resume", "cancel", "recover", "unbind", "room", "open-result", "cloud-open", "cloud-refresh", "cloud-download", "inspect", "browse"]) this.el<HTMLButtonElement>(id).disabled = true;
+    if (!this.delivery && state.binding?.helpRequestId) { for (const id of ["source-plan-confirm","upload","pull","recapture","resume","cancel","configure","unbind","inspect","browse","room","open-result"]) this.el<HTMLButtonElement>(id).disabled = true; }
+    if (!migrated && attentionChanged && (state.phase === "scope" || state.phase === "source-plan" || state.phase === "conflicts" || state.recoveryRequired)) this.showPage("sync");
     this.renderFlow();
     const container = this.el("conflicts");
     if (container.dataset.paths === JSON.stringify(state.conflicts)) return;

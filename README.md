@@ -70,3 +70,13 @@ pnpm --filter "./plugins/**" run --if-present test
 node packages/client/scripts/build-plugin-packages.mjs          # plugins/*/dist for this machine
 CADRE_BIN=crates/target/debug/cadre node plugins/scripts/release.mjs pack   # every target, into out/
 ```
+
+### Fixed local Blender mesh tools
+
+3D Asset Studio adds read-only inspect plus simplify, repair and fit controls for static self-contained GLBs. The daemon
+embeds the original `3d-previewer/blender-tools.py` helper at build time and runs user-installed
+Blender 4.2–5.x, local-owner macOS only. Updated plugin and daemon are both required. Separate
+host confirmations cover version probing, fixed execution and import. Results stay private until
+Game Design imports the verified bytes as a new asset; sources and thing bindings are preserved.
+Inspection returns bounded geometry measurements without retaining or importing a result. No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
+version swap is included. This is partial G27 in the Gear Zero parity tracker.
