@@ -1,0 +1,6 @@
+export type CatalogueSource='things'|'needs'|'assets';
+export type CatalogueRow={key:string;source:'things'|'needs';id:string;name:string;group:string;kind:string;description:string;file:string|null;fileVersion?:string|null;make:string;references:string[];final:boolean;placeholder:boolean;state:'missing'|'placeholder'|'made';error?:string|null};
+export type CatalogueFile={path:string;kind:string;description:string;assetDescriptionPresent:boolean;assetDescription:string;size:number|null;mtime:number|null;version:string|null;code:string[];bindings:string[];usage:'used'|'unused'|'unknown';provenance:'new'|'changed'|'unchanged'|'untracked'|'unknown'};
+export type CataloguePage={game:string;gameId:string;title:string;token:string;offset:number;next:number|null;rowCount:number;fileCount:number;rows:CatalogueRow[];files:CatalogueFile[];sources:Record<CatalogueSource,{path:string;version:string|null;error:string|null}>;warnings:string[];baselineVersion:string|null;fileVersion:string;references:{path:string;caption:string;version?:string|null;error?:string}[];imports:{id:string;name:string;size:number;received:number}[];trash:{id:string;path:string;size:number}[]};
+export type CatalogueBridge={connect():Promise<void>;call(method:string,params?:unknown):Promise<unknown>};
+export type CatalogueRequest={text:string;excludedFinal:string[];gameId:string};

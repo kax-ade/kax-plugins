@@ -17,7 +17,11 @@ const MIME = {
   ".mp3": "audio/mpeg",
   ".ogg": "audio/ogg",
   ".mp4": "video/mp4",
+  ".webm": "video/webm",
 };
+export function mimeType(path) {
+  return MIME[extname(path)] ?? "application/octet-stream";
+}
 export function installProbe() {
   const original = window.requestAnimationFrame.bind(window);
   let frames = 0,
@@ -146,7 +150,7 @@ export async function measure(chromium, frozen, options, signal) {
       return route.fulfill({
         status: 200,
         body: bytes,
-        contentType: MIME[extname(path)] ?? "application/octet-stream",
+        contentType: mimeType(path),
         headers: {
           "Content-Security-Policy":
             "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'",

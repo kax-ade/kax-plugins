@@ -1,0 +1,12 @@
+.arcade { max-width: 880px; padding: 32px; margin: 0 auto; line-height: 1.65; font-family: system-ui, sans-serif; }
+.arcade h1 { margin: 0; font-size: 26px; }
+.arcade header { margin-bottom: 24px; }
+.arcade header p { color: var(--muted-foreground); }
+.arcade label { display: grid; gap: 8px; margin-bottom: 12px; }
+.arcade input { box-sizing: border-box; width: 100%; }
+.arcade .toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.arcade dl { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 3fr); gap: 12px 20px; margin-block: 24px; }
+.arcade dt { color: var(--muted-foreground); }
+.arcade dd { margin: 0; overflow-wrap: anywhere; }
+.arcade [role=status] { color: var(--primary); overflow-wrap: anywhere; }
+@media (max-width: 560px) { .arcade { padding: 20px 14px; } .arcade dl { grid-template-columns: minmax(0, 1fr); gap: 4px; } .arcade dd { margin-bottom: 12px; } .arcade .toolbar button { width: 100%; } }

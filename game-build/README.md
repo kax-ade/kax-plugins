@@ -8,6 +8,8 @@ Two original starter recipes cover input feedback and camera readability. A fail
 
 The host origin saves the library in IndexedDB, scoped to connection, machine and signed-in viewer. It is not synced to another browser/computer. Bounds: 100 authored items, 24 snapshots and 4 MiB of total library data; each prepared prompt is at most 256 KiB. Export backups include frozen snapshot prompts; imports append with new record ids. Save before closing. Concurrent stale revisions are refused rather than overwriting another tab. Reload retains this tab's prior editor content for explicit restoration/review. Clearing site data removes unexported libraries. Existing unsent chats and prepared snapshots survive failed handoffs.
 
+Switching editors retains unsaved work for explicit restoration or discard. Resolve the retained draft before replacing another dirty editor. Recovery of an item removed in another tab becomes a new item when saved. Genre focus names and instructions use separate fields, preserving multiline instructions; duplicate names after trimming are refused. Item and snapshot deletion require confirmation inside the plugin frame. Export covers the saved library; save current and recovered edits before exporting or closing.
+
 The implementation is independent of Gear Zero's proprietary source and seed payloads. Its starter instructions and recipes were written for Cadre.
 
 ## Run Game Build

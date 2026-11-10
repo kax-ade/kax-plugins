@@ -1,0 +1,7 @@
+{
+  "name":"@cadre/tripo-plugin","version":"0.1.1","private":true,"type":"module",
+  "exports":{"./browser":"./browser.ts","./view":"./view.ts"},
+  "scripts":{"test":"node --import tsx --test view.test.ts"},
+  "dependencies":{"@cadre/plugin-frame-runtime":"workspace:*"},"devDependencies":{"jsdom":"^24.0.0"},
+  "files":["manifest.json","browser.ts","view.ts","style.css","README.md"]
+}

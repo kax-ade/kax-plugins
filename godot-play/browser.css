@@ -33,6 +33,15 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .play-placeholder-symbol { display: grid; place-items: center; width: 66px; height: 66px; border: 1px solid #2d3c4c; border-radius: 18px; background: #172331; color: #678eb5; font-size: 27px; }
 .play-placeholder strong { color: #b9cadb; font-size: 15px; font-weight: 500; }
 .play-placeholder p { max-width: 340px; margin: 0; font-size: 12px; line-height: 1.7; }
+.play-values { flex: none; max-height: 220px; overflow: auto; border-top: 1px solid #29333f; background: #121923; }
+.play-values summary { padding: 9px 18px; cursor: pointer; color: #9cacc0; font-size: 11px; user-select: none; }
+.play-values-body { padding: 0 18px 12px; color: #91a0b2; font-size: 11px; line-height: 1.5; }
+.play-values-body section { margin-top: 8px; }
+.play-values-body h3 { margin: 0 0 3px; color: #c9d8e8; font-size: 11px; font-weight: 600; }
+.play-value-row { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.play-value-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.play-value-row code { margin-left: auto; color: #c8e6cc; font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.play-value-row small { color: #71849a; }
 .play-footer { display: flex; align-items: center; gap: 8px; flex: none; min-height: 33px; padding: 8px 18px; background: #171d26; border-top: 1px solid #29333f; color: #91a0b2; font-size: 10px; }
 .play-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #657284; flex: none; }
 .godot-play[data-state="running"] .play-status-dot { background: #83dca6; box-shadow: 0 0 7px #83dca633; }
