@@ -136,7 +136,7 @@ test("draws the branch, ahead/behind and the change count", async () => {
   const { view, root } = mount(bridge);
   await view.refresh();
   assert.match(root.querySelector(".git-panel-ref")!.textContent!, /feat\/git.*2 ahead, 1 behind/);
-  assert.equal(root.querySelector(".git-panel-changes")!.textContent, "1 changed");
+  assert.equal(root.querySelector(".git-panel-changes")!.textContent, "a.ts");
 });
 
 test("one PR from both sources is one row, marked with both", async () => {
@@ -319,7 +319,7 @@ test("the repository is read out of the answer's `repo`, where the daemon puts i
   const { view, root } = mount(bridge);
   await view.refresh();
   assert.match(root.querySelector(".git-panel-ref")!.textContent!, /feat\/git/, "the branch is the nested one");
-  assert.equal(root.querySelector(".git-panel-changes")!.textContent, "1 changed", "and so is the change count");
+  assert.equal(root.querySelector(".git-panel-changes")!.textContent, "a.ts", "and so is the changed file");
   assert.doesNotMatch(root.textContent!, /not in a git repository/, "an answer with a `repo` is not `notRepo`");
 });
 
@@ -378,11 +378,8 @@ test("draws this chat's commits under their own heading, and the branch's behind
   assert.equal(mine[0].querySelector(".git-panel-commit-subject")!.textContent, "the chat's own commit");
   assert.equal(mine[0].querySelector(".git-panel-commit-sha")!.textContent, "3333333");
 
-  // The branch's history is present but folded: inside a `<details>`, which is closed until asked.
-  const details = root.querySelector(".git-panel-branch-history")!;
-  assert.equal(details.hasAttribute("open"), false, "the branch's history starts folded");
-  assert.equal(details.querySelector("summary")!.textContent, "Branch history (2 commits)");
-  assert.equal(details.querySelectorAll(".git-panel-commit").length, 2);
+  assert.equal(root.querySelector(".git-panel-branch-history"), null);
+  assert.equal(root.querySelectorAll(".git-panel-commit").length, 0);
 });
 
 test("an empty session-commit list claims nothing the search did not earn", async () => {
@@ -406,7 +403,7 @@ test("an empty session-commit list claims nothing the search did not earn", asyn
   };
 
   const earned = await draw([], true);
-  assert.match(earned.textContent!, /This chat has not committed on this branch/);
+  assert.match(earned.textContent!, /This chat has not made any commits in this repository/);
   assert.equal(earned.querySelector(".git-panel-note"), null, "an exhaustive search needs no hedge");
 
   const bounded = await draw([], false);
@@ -441,9 +438,7 @@ test("a partial search says so even when it did find commits, and never claims w
   }
 });
 
-test("a daemon that cannot say which commits are the chat's titles the section for what it shows", async () => {
-  // `sessionCommits` absent: an older daemon, or a vendor with no transcript. The heading then names
-  // whose the commits are — the branch's — so nothing on screen claims them for this chat.
+test("a daemon with no session evidence does not substitute branch commits", async () => {
   const bridge = fakeBridge({
     [READ_METHODS[0]]: { ...summary, repo: { ...summary.repo, commits: [commit(5, "someone else's")] } },
     [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]),
@@ -451,10 +446,10 @@ test("a daemon that cannot say which commits are the chat's titles the section f
   const { view, root } = mount(bridge);
   await view.refresh();
   const headings = [...root.querySelectorAll(".git-panel-heading")].map((h) => h.textContent);
-  assert.ok(headings.includes("Commits"), `expected the fallback heading, got ${JSON.stringify(headings)}`);
-  assert.ok(!headings.includes("Commits by this chat"), "nothing may claim these are the chat's");
-  assert.equal(root.querySelector(".git-panel-branch-history"), null, "there is no branch history to fold when it is the list");
-  assert.equal(root.querySelectorAll(".git-panel-commit").length, 1);
+  assert.ok(headings.includes("Commits by this chat"));
+  assert.match(root.textContent!, /No commits by this chat were found/);
+  assert.doesNotMatch(root.textContent!, /someone else's/);
+  assert.equal(root.querySelectorAll(".git-panel-commit").length, 0);
 });
 
 test("a forge that did not answer is never drawn as a confirmed absence", async () => {
@@ -507,7 +502,7 @@ test("a history page that errored or was clamped is not read as the end of the h
   // `gh` did answer here, so the rows are real and drawn — and the history that could not be read is
   // said in its own sentence rather than passed off as a session with no pull requests of its own.
   assert.doesNotMatch(errored.textContent!, /No pull requests\./, "a failed history is not an absence of pull requests");
-  assert.match(errored.querySelector(".git-panel-note")!.textContent!, /could not be read/);
+  assert.match(errored.textContent!, /could not be read/);
   assert.match(errored.textContent!, /o\/r#7/, "the rows gh did give are still drawn");
 
   const clamped = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, skipped: 3 });

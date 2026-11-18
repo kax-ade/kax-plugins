@@ -74,16 +74,13 @@ function createdPrs(command: string, output: unknown): SessionPrEvent[] {
   // A PR mentioned by the agent, `gh pr view`, or another program's output is not creation evidence.
   // A fallback such as `create || view` can succeed without creating anything. Its combined
   // output does not identify which branch ran, so keep its provenance unknown.
-  const segments = shellSegments(command);
+  const segments = shellSegments(skipPowerShellBodyFile(command));
   if (segments === undefined || typeof output !== "string") return [];
-  const words = segments.pop();
-  if (words === undefined) return [];
-  // Only quiet setup commands may precede creation; no later command may print another PR URL.
-  if (segments.some((part) => part[0] !== "cd" && !(part[0] === "git" && ["push", "add"].includes(part[1])))) return [];
-  while (words.length > 0 && /^[A-Za-z_]\w*=/u.test(words[0])) words.shift();
-  if (!/(?:^|[/\\])gh$/u.test(words.shift() ?? "")) return [];
-  while (["-R", "--repo", "--hostname"].includes(words[0])) words.splice(0, 2);
-  if (words[0] !== "pr" || words[1] !== "create") return [];
+  const index = segments.findIndex(isCreation);
+  if (index < 0) return [];
+  // Subsequent commands must be unable to print a bare PR URL, even if creation failed.
+  if (segments.slice(index + 1).some((part) => !isQuietFollowup(part))) return [];
+  if (segments.slice(0, index).some((part) => part[0] !== "cd" && !(part[0] === "git" && ["push", "add"].includes(part[1])))) return [];
   const prs: SessionPrEvent[] = [];
   for (const line of output.split(/\r?\n/u).slice(0, 500)) {
     try {
@@ -95,6 +92,39 @@ function createdPrs(command: string, output: unknown): SessionPrEvent[] {
     } catch { /* Only a bare URL printed by a successful creation command is evidence. */ }
   }
   return prs.length === 1 ? prs : [];
+}
+
+function ghArgs(segment: readonly string[]): string[] {
+  const words = [...segment];
+  while (words.length > 0 && /^[A-Za-z_]\w*=/u.test(words[0])) words.shift();
+  if (!/(?:^|[/\\])gh(?:\.exe)?$/iu.test(words.shift() ?? "")) return [];
+  while (["-R", "--repo", "--hostname"].includes(words[0])) words.splice(0, 2);
+  return words;
+}
+
+function isCreation(words: readonly string[]): boolean {
+  const args = ghArgs(words);
+  return args[0] === "pr" && args[1] === "create" && !args.includes("--dry-run");
+}
+
+function isQuietFollowup(words: readonly string[]): boolean {
+  if (words.length === 3 && words[0] === "git" && words[1] === "status" && words[2] === "--short") return true;
+  const args = ghArgs(words);
+  if (args[0] !== "pr" || args[1] !== "view") return false;
+  if (["-R", "--repo"].includes(args[2]) && args[3] && !args[3].startsWith("-")) args.splice(2, 2);
+  const flags = args.length === 5 && !args[2].startsWith("-") ? args.slice(3) : args.slice(2);
+  return flags.length === 2 && flags[0] === "--json" && /^[A-Za-z,]+$/u.test(flags[1]);
+}
+
+/** A literal here-string streamed into a body file cannot emit a PR URL. */
+function skipPowerShellBodyFile(command: string): string {
+  const opening = /^\s*(\$\w+)\s*=\s*Join-Path\s+\$env:TEMP\s+'[^'\r\n]+'\s*;\s*@'\r?\n/iu.exec(command);
+  if (opening === null) return command;
+  const rest = command.slice(opening[0].length);
+  const closing = /^'@[^\r\n]*/mu.exec(rest);
+  const write = closing && /^'@\s*\|\s*Set-Content\s+-LiteralPath\s+(\$\w+)\s+-Encoding\s+utf8\s*;/iu.exec(closing[0]);
+  return closing && write && write[1].toLowerCase() === opening[1].toLowerCase()
+    ? rest.slice(closing.index + write[0].length) : command;
 }
 
 /** Enough shell syntax to distinguish arguments from command separators; uncertain syntax is skipped. */
@@ -115,7 +145,12 @@ function shellSegments(command: string): string[][] | undefined {
     if (c === "'" || c === '"') { quote = c; continue; }
     if (c === "&" && command[i + 1] === "&") { flushSegment(); i++; continue; }
     if (c === ";" || c === "\n") { flushSegment(); continue; }
-    if ("|&()<>`$".includes(c)) return undefined;
+    if (c === "$") {
+      const variable = /^\$(?:env:)?[A-Za-z_]\w*/iu.exec(command.slice(i));
+      if (variable === null || word === "" && words.length === 0) return undefined;
+      word += variable[0]; i += variable[0].length - 1; continue;
+    }
+    if ("|&()<>`{}".includes(c)) return undefined;
     if (/\s/u.test(c)) flushWord(); else word += c;
   }
   if (quote !== "") return undefined;

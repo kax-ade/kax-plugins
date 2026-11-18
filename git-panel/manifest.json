@@ -1,11 +1,11 @@
 {
   "id": "cadre.git-panel",
   "name": "Git",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "A session's git context: the branch it is on, what is uncommitted, the last commits, and the pull requests it opened.",
+  "description": "A session's Git context: its branch, uncommitted files, and the commits and pull requests it made.",
   "permissions": [
     "panel",
     "data:sessions",

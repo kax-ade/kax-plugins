@@ -46,6 +46,8 @@ body {
   color: var(--git-panel-muted);
 }
 
+.git-panel-changes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .git-panel-pr {
   display: flex;
   flex-direction: column;
