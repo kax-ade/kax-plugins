@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.8.1",
+  "version": "0.5.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -91,14 +91,6 @@
           "access": "write"
         },
         {
-          "name": "boards.read",
-          "access": "read"
-        },
-        {
-          "name": "boards.save",
-          "access": "write"
-        },
-        {
           "name": "catalogue.read",
           "access": "read"
         },
@@ -155,10 +147,6 @@
           "access": "write"
         },
         {
-          "name": "model.replace",
-          "access": "write"
-        },
-        {
           "name": "model.rollback",
           "access": "write"
         },
@@ -197,6 +185,14 @@
         {
           "name": "toolbox.choices",
           "access": "read"
+        },
+        {
+          "name": "boards.read",
+          "access": "read"
+        },
+        {
+          "name": "boards.save",
+          "access": "write"
         }
       ],
       "tools": [

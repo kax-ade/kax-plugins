@@ -73,18 +73,10 @@ CADRE_BIN=crates/target/debug/cadre node plugins/scripts/release.mjs pack   # ev
 
 ### Fixed local Blender mesh tools
 
-3D Asset Studio adds simplify, repair and fit controls for static self-contained GLBs. The daemon
+3D Asset Studio adds read-only inspect plus simplify, repair and fit controls for static self-contained GLBs. The daemon
 embeds the original `3d-previewer/blender-tools.py` helper at build time and runs user-installed
 Blender 4.2–5.x, local-owner macOS only. Updated plugin and daemon are both required. Separate
 host confirmations cover version probing, fixed execution and import. Results stay private until
 Game Design imports the verified bytes as a new asset; sources and thing bindings are preserved.
-Inspection returns bounded geometry measurements without retaining or importing a result.
-Private results survive restart for seven days, local receipts for thirty days, with eight outputs
-and 64 receipts maximum. History grants no access: a separate confirmed restore checks the current
-workspace, game, unchanged source and actual output hash before review and a separate import.
-Interrupted jobs never replay; uncertain imports need explicit reconciliation with a duplicate warning.
-Confirmed cleanup removes only private custody, including minimal recovery for other workspaces.
-No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
+Inspection returns bounded geometry measurements without retaining or importing a result. No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
 version swap is included. This is partial G27 in the Gear Zero parity tracker.
-
-Retained Blender editing in 3D Asset Studio0.5.1 requires its paired Cadre daemon/client and Game Design0.8.1. Documents remain in owner-private daemon state; saves offer review, and a separately confirmed put-back retains immutable checked model versions. Local-owner macOS/static GLBs only; arbitrary scripts, installer and rigged editing are separate.

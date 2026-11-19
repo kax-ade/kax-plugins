@@ -167,3 +167,30 @@ test('a failed previous history release leaves the new selection rendered with a
   for(const index of [0,1]){s.get('scrub').value=String(index);s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick()}
   assert.equal(s.section('images').querySelector('img').src,'blob:frame-3');assert.match(s.section('problem').textContent,/release failed/);
 });
+test('historical comments retain a labelled sampled film sheet while frame and comparison actions stay distinct',async t=>{
+  const historical={...receipt('old-a'),representation:'history-thumbnail',gameClock:{timeMs:500}};
+  const sheet={...receipt('sheet-a'),representation:'film-sheet',film:{basis:'game-reported',pickedId:'old-a',frames:[{id:'old-a',offsetMs:0}]}};
+  const s=setup(t,{
+    'evidence.history':()=>({ok:true,value:{recording:false,receipts:[historical]}}),
+    'evidence.select':p=>({...pixels(p.id),receipt:historical}),
+    'evidence.film':()=>({...pixels('sheet-a'),receipt:sheet}),
+  });
+  await s.click('comment');s.get('scrub').value='0';s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick();
+  assert.equal(s.section('images').querySelectorAll('img').length,2);assert.match(s.section('history-label').textContent,/0.50 s game-reported.*replay unavailable/);
+  assert.match(s.section('images').querySelector('.spot-film-sheet').textContent,/1 retained frames.*game-reported/);
+  assert.equal(s.get('save-comparison').disabled,true);assert.equal(s.section('mark-tools').hidden,false);
+  await s.click('save-comment');assert.deepEqual(s.calls.find(c=>c.method==='evidence.begin').params.ids,['old-a','sheet-a']);
+  await s.click('save-frame');const begins=s.calls.filter(c=>c.method==='evidence.begin');
+  assert.equal(begins.at(-1).params.kind,'frame');assert.deepEqual(begins.at(-1).params.ids,['old-a']);
+});
+test('a failed sampled film sheet leaves the selected historical frame usable',async t=>{
+  const historical={...receipt('old-a'),representation:'history-thumbnail'};
+  const s=setup(t,{
+    'evidence.history':()=>({ok:true,value:{recording:false,receipts:[historical]}}),
+    'evidence.select':()=>({...pixels('old-a'),receipt:historical}),
+    'evidence.film':()=>({ok:false,error:{message:'Sheet encoding failed'}}),
+  });
+  await s.click('comment');s.get('scrub').value='0';s.get('scrub').dispatchEvent(new s.dom.window.Event('change'));await tick();
+  assert.match(s.section('problem').textContent,/Sheet encoding failed/);assert.match(s.section('images').querySelector('figcaption').textContent,/history-thumbnail/);
+  assert.equal(s.section('images').querySelectorAll('img').length,1);assert.equal(s.get('save-comment').disabled,false);
+});

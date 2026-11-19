@@ -59,8 +59,6 @@ const STYLE = `
 .model-actions button { display:block; margin:6px 0; padding:6px 8px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; cursor:pointer; font:inherit; }
 .model-actions button:disabled { opacity:.45; cursor:default; }
 .model-actions textarea { min-height:80px; font-family:monospace; }
-.model-actions .blender-editor-card { overflow-wrap:anywhere; }
-.model-actions .blender-editor-card > code, .model-actions .blender-editor-card > small { display:block; }
 .model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
 .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
 .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
@@ -219,7 +217,7 @@ export class Viewer {
     this.note.className = "pbr-note";
     this.note.hidden = true;
     this.modelActions = new ModelActions(this.bridge, (path, current) => this.reload(path, current));
-    side.append(head, this.list, this.note, this.modelActions.recoveryHost, this.modelActions.host);
+    side.append(head, this.list, this.note, this.modelActions.host);
 
     this.stage = document.createElement("main");
     this.stage.className = "pbr-stage";
