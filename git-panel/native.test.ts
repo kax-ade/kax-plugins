@@ -26,17 +26,19 @@ test("a rejected native update restores the visible legacy frame", async () => {
   dom.window.close();
 });
 
-test("native Git restores grouped branch, session commits, changes, and folded branch history", () => {
+test("native Git groups the branch, chat commits, and single-line changes", () => {
   const document = gitPanelDocument({ repo: { branch: "main", upstream: "origin/main", ahead: 1, behind: 2, commits: [commit("aaaaaaa"), commit("bbbbbbb")], sessionCommits: [commit("bbbbbbb")], sessionCommitsComplete: true, changes: [{ path: "src/app.ts", status: "modified", added: 2, removed: 1 }] }, prs: [], ghSilent: false });
   const git = document.blocks[0];
   assert.equal(git.kind, "group");
   if (git.kind !== "group") return;
   assert.deepEqual(git.sections.map((section) => section.id), ["branch", "commits", "changes"]);
   assert.equal(git.sections[1].rows![0].id, "session:bbbbbbb");
-  assert.equal(git.sections[1].disclosure!.rows.length, 2);
+  assert.equal(git.sections[1].disclosure, undefined);
+  assert.equal(git.sections[1].rows!.length, 1);
   assert.deepEqual(git.sections[2].rows![0].action, { id: "change:0" });
   assert.deepEqual(git.sections[2].rows![0].tooltip, { message: "summary.git.openChange", values: { name: "src/app.ts" } });
-  assert.equal(git.sections[2].rows![0].detail, "src");
+  assert.equal(git.sections[2].rows![0].detail, undefined);
+  assert.equal(git.sections[2].rows![0].text, "app.ts");
 });
 
 test("large change lists and long paths stay within schema and envelope bounds", () => {

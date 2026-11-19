@@ -45,10 +45,21 @@ test("mixed output, argv arguments and credentials cannot claim creation provena
 });
 
 test("a creation that cannot be attributed, or has no stated verdict, leaves the search incomplete", () => {
-  const native = (detail: Record<string, unknown>) => event("status", { phase: "codex_command_completed", detail: { command: "gh pr create --fill && git status --short", output: url, ...detail } });
+  const native = (detail: Record<string, unknown>) => event("status", { phase: "codex_command_completed", detail: { command: "gh pr create --fill && git status", output: url, ...detail } });
   assert.deepEqual(sessionPrEvidence([native({ exitCode: 0 })]), { prs: [], complete: false });
   assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "gh pr create", output: url } })]), { prs: [], complete: false });
   assert.deepEqual(sessionPrEvidence([event("status", { phase: "codex_command_completed", detail: { command: "git status", output: "", exitCode: 0 } })]), { prs: [], complete: true });
+});
+
+test("attributes PowerShell creation with a literal body file and a JSON-only followup", () => {
+  const commands = [
+    "gh pr create -R o/r --body-file $env:TEMP/review.md; gh pr view -R o/r fix/review --json number,url,mergeable; git status --short",
+    "$bodyPath = Join-Path $env:TEMP 'review.md'; @'\r\nA PR body\r\n'@ | Set-Content -LiteralPath $bodyPath -Encoding utf8; gh pr create -R o/r --body-file $bodyPath",
+  ];
+  for (const command of commands) {
+    assert.equal(sessionPullRequests([event("status", { phase: "codex_command_completed", detail: { command, output: `${url}\n{"url":"${url}"}`, exitCode: 0 } })])[0]?.url, url);
+  }
+  assert.deepEqual(sessionPullRequests([event("status", { phase: "codex_command_completed", detail: { command: `${commands[0]}; gh pr view --json url --jq .url`, output: url, exitCode: 0 } })]), []);
 });
 
 test("a substitution inside double quotes is not creation evidence", () => {

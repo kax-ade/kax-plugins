@@ -37,19 +37,15 @@ export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: s
     if (repo.upstream !== undefined) branchMeta.push(label("aheadBehindAgainst", { ahead: repo.ahead ?? 0, behind: repo.behind ?? 0, upstream: repo.upstream }));
     else branchMeta.push(label("noUpstream"));
     const mine = repo.sessionCommits;
-    const branchCommits = repo.commits ?? [];
-    const commits: PluginPanelSection = { kind: "section", id: "commits", title: label(mine === undefined ? "commitsTitle" : "sessionCommitsTitle"), rows: commitRows(mine ?? branchCommits, mine === undefined ? "branch" : "session") };
-    if ((mine ?? branchCommits).length === 0) commits.empty = label(mine === undefined ? "noCommits" : searchWasExhaustive(repo) ? "noSessionCommits" : "noSessionCommitsFound");
-    if (mine !== undefined) {
-      if (!searchWasExhaustive(repo)) commits.notes = [label("sessionCommitsPartial")];
-      if (branchCommits.length > 0) commits.disclosure = { id: "history", title: label(repo.commitsTruncated ? "branchHistoryTruncated" : "branchHistory", { count: branchCommits.length }), rows: commitRows(branchCommits, "branch") };
-    }
+    const commits: PluginPanelSection = { kind: "section", id: "commits", title: label("sessionCommitsTitle"), rows: commitRows(mine ?? [], "session") };
+    if (!mine?.length) commits.empty = label(searchWasExhaustive(repo) ? "noSessionCommits" : "noSessionCommitsFound");
+    if (!searchWasExhaustive(repo)) commits.notes = [label("sessionCommitsPartial")];
     const changes = repo.changes ?? [];
     blocks.push({ kind: "group", id: "git", title: label("groupTitle"), layout: "flat", refresh, sections: [
       { kind: "section", id: "branch", title: label("branchTitle"), heading: "hidden", lines: [{ text: branch, icon: "git-branch", mono: true, meta: branchMeta }], ...(state.actionError === undefined ? {} : { notes: [label("failed", { reason: state.actionError })] }) },
       commits,
       { kind: "section", id: "changes", title: label("changesTitle"), ...(changes.length === 0 ? { empty: label("clean") } : {}), rows: changes.map((change, index) => ({
-        id: `change:${index}`, text: baseName(change.path), detail: change.path.includes("/") ? change.path.slice(0, change.path.lastIndexOf("/")) : undefined,
+        id: `change:${index}`, text: baseName(change.path),
         icon: "file-diff", tooltip: label("openChange", { name: change.path }), action: { id: actionForPath?.(change.path) ?? `change:${index}` },
         suffix: change.binary ? [{ text: label("binary") }] : change.added === undefined && change.removed === undefined ? [] : [{ text: `+${change.added ?? 0}`, tone: "positive", mono: true }, { text: `\u2212${change.removed ?? 0}`, tone: "negative", mono: true }],
       })) },

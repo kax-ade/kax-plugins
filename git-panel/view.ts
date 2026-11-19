@@ -310,17 +310,18 @@ export class GitPanelView {
 
       const changes = summary.changes ?? [];
       if (changes.length > 0) {
-        this.root.append(this.line(
-          document,
-          "git-panel-changes",
-          `${changes.length} changed${summary.changesTruncated === true ? "+" : ""}`,
-        ));
+        this.root.append(this.heading(document, "Uncommitted changes"));
+        for (const change of changes) {
+          const name = change.path.split(/[\\/]/u).at(-1) ?? change.path;
+          const counts = change.binary ? "binary" : change.added === undefined && change.removed === undefined
+            ? "" : `+${change.added ?? 0} −${change.removed ?? 0}`;
+          const row = this.line(document, "git-panel-changes", counts ? `${name}  ${counts}` : name);
+          row.title = change.path;
+          this.root.append(row);
+        }
       }
     }
 
-    // The commits this chat made, and the branch's history behind it (#1157 bug 2). Drawn whenever
-    // the daemon could say which are the chat's, which is a question about the transcript rather
-    // than about `gh`.
     this.commits(document, summary);
 
     // The pull requests, each row marked with the source that asserted it.
@@ -411,88 +412,20 @@ export class GitPanelView {
     void this.publish(this.nativeDocument(this.nativeState)).catch(() => undefined);
   }
 
-  /**
-   * The commits this chat made, and the branch's history behind it — the built-in's section, in the
-   * frame's own DOM (#1157 bug 2).
-   *
-   * # Three states, and each says what it is
-   *
-   * - **The daemon read the transcript** (`sessionCommits` present): the heading is "Commits by this
-   *   chat" and the rows are exactly those — possibly none, which is said **in words** rather than
-   *   by quietly showing the branch instead.
-   * - **It could not** (an older daemon, a vendor without a transcript): the heading is titled for
-   *   what it then shows — the branch's history — so nothing on screen claims those are this chat's.
-   * - Either way the branch's own history follows, behind a `<details>` disclosure.
-   *
-   * # "Has not committed" is a claim the search has to have earned
-   *
-   * An empty list means "the chat made no commit here" **only** when `sessionCommitsComplete` says
-   * the search was exhaustive — the transcript read to its start *and* the branch walked to its end.
-   * With the flag false an empty list means only that nothing was *found*, and saying otherwise is
-   * the confident wrong answer this section exists to avoid. The two sentences are different on
-   * screen (`noSessionCommitsFound` vs `noSessionCommits`), and a partial search says so even when
-   * it did find commits — the list may be short, not just absent.
-   *
-   * # A `<details>` rather than the host's disclosure button
-   *
-   * The built-in folds the branch history with a React-controlled button; a frame is a plain
-   * document with no component tree, and `<details>` is the element the platform already gives for
-   * this. It is keyboard-operable and accessible with no script, which is what a sandboxed frame
-   * wants.
-   */
+  /** Only commits attributed by the daemon, even when older daemons supply branch history. */
   private commits(document: Document, summary: RepoSummary | undefined): void {
     if (summary === undefined) return;
-    const mine = summary.sessionCommits;
-    if (mine === undefined) {
-      // The daemon could not say which are this chat's, so the heading names whose they are.
-      const branch = summary.commits ?? [];
-      this.root.append(this.heading(document, "Commits"));
-      if (branch.length === 0) {
-        this.root.append(this.line(document, "git-panel-muted", "No commits yet."));
-        return;
-      }
-      this.root.append(this.commitList(document, branch, "git-panel-commit"));
-      return;
-    }
-
+    const mine = summary.sessionCommits ?? [];
     this.root.append(this.heading(document, "Commits by this chat"));
     if (mine.length === 0) {
-      // The two sentences, and the flag that picks between them. See this method's doc comment.
-      this.root.append(this.line(
-        document,
-        "git-panel-muted",
-        searchWasExhaustive(summary)
-          ? "This chat has not committed on this branch."
-          : "No commits by this chat were found.",
-      ));
+      this.root.append(this.line(document, "git-panel-muted", searchWasExhaustive(summary)
+        ? "This chat has not made any commits in this repository."
+        : "No commits by this chat were found."));
     } else {
       this.root.append(this.commitList(document, mine, "git-panel-session-commit"));
     }
-    // **Drawn for a short list as well as an empty one**, and worded to claim no cause: the search
-    // may have missed a commit because the transcript was not read to its start, because a sha fell
-    // outside the daemon's branch window, or because the list hit its cap. The panel cannot tell
-    // which, and the sentence says none of them.
-    if (!searchWasExhaustive(summary)) {
-      this.root.append(this.line(
-        document,
-        "git-panel-note",
-        "The search was not exhaustive, so a commit by this chat may be missing. A merge it ran is not counted either.",
-      ));
-    }
-
-    const branch = summary.commits ?? [];
-    if (branch.length === 0) return;
-    // A count in the summary, and the rows themselves behind it — the built-in's "Branch history
-    // (N commits)", whose truncation has its own wording so the two caps are never conflated.
-    const details = document.createElement("details");
-    details.className = "git-panel-branch-history";
-    const summaryEl = document.createElement("summary");
-    summaryEl.className = "git-panel-branch-history-toggle";
-    summaryEl.textContent = summary.commitsTruncated === true
-      ? `Branch history (latest ${branch.length})`
-      : `Branch history (${branch.length} commit${branch.length === 1 ? "" : "s"})`;
-    details.append(summaryEl, this.commitList(document, branch, "git-panel-commit"));
-    this.root.append(details);
+    if (!searchWasExhaustive(summary)) this.root.append(this.line(document, "git-panel-note",
+      "The search was not exhaustive, so a commit by this chat may be missing. A merge it ran is not counted either."));
   }
 
   /** One row per commit: its subject, and its abbreviated sha. */
