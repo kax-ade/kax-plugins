@@ -39,7 +39,7 @@ export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: s
     const mine = repo.sessionCommits;
     const commits: PluginPanelSection = { kind: "section", id: "commits", title: label("sessionCommitsTitle"), rows: commitRows(mine ?? [], "session") };
     if (!mine?.length) commits.empty = label(searchWasExhaustive(repo) ? "noSessionCommits" : "noSessionCommitsFound");
-    if (!searchWasExhaustive(repo)) commits.notes = [label("sessionCommitsPartial")];
+    if (!searchWasExhaustive(repo)) commits.help = label("sessionCommitsPartial");
     const changes = repo.changes ?? [];
     blocks.push({ kind: "group", id: "git", title: label("groupTitle"), layout: "flat", refresh, sections: [
       { kind: "section", id: "branch", title: label("branchTitle"), heading: "hidden", lines: [{ text: branch, icon: "git-branch", mono: true, meta: branchMeta }], ...(state.actionError === undefined ? {} : { notes: [label("failed", { reason: state.actionError })] }) },
@@ -52,18 +52,19 @@ export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: s
     ] });
   }
   const notes = [];
-  if (state.history !== undefined && !(state.history.ok && state.history.complete)) notes.push(label(state.history.ok ? "prsPartial" : "prsFailed"));
+  const partial = state.history?.ok === true && !state.history.complete;
+  if (state.history?.ok === false) notes.push(label("prsFailed"));
   if (state.ghSilent) notes.push(label("forgeUnavailable"));
   // A contributor that answered `unavailable` is a forge that could not be asked; a session-only
   // row's state is then unknown rather than closed, which is what the hedge says.
   if (state.forgeUnavailable === true && !state.ghSilent) notes.push(label("forgeUnavailable"));
   if (state.remoteOk === false && state.history !== undefined && !state.ghSilent) notes.push(label("remoteFailed"));
-  if (state.prs.length > 0 || notes.length > 0) {
+  if (state.prs.length > 0 || notes.length > 0 || partial) {
     // GitHub-only results are pull requests, GitLab-only ones merge requests, and a checkout whose
     // remotes span both says so. Rows are the same native rows either way.
     const forges = new Set((state.contributions ?? []).map((contribution) => contribution.forge));
     const title = forges.has("gitlab") ? forges.has("github") ? "reviewsTitle" : "mrsTitle" : "prsTitle";
-    const prs: PluginPanelSection = { kind: "section", id: "prs", title: label(title), notes,
+    const prs: PluginPanelSection = { kind: "section", id: "prs", title: label(title), notes, ...(partial ? { help: label("prsPartial") } : {}),
     rows: state.prs.map((pr, index) => ({ id: `pr:${index}`, text: pr.title ?? pr.label, icon: "external-link", tooltip: label("openLink", { title: pr.title ?? pr.label }),
       suffix: [{ text: pr.number === undefined ? pr.label : `#${pr.number}`, mono: true }], detail: label(pr.sources.has("session") ? pr.sources.has("gh") ? "prSourceBoth" : "prSourceSession" : "prSourceGh"),
       ...(httpUrl(pr.url) === undefined ? {} : { action: { url: httpUrl(pr.url)! } }),
@@ -86,7 +87,7 @@ export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: s
     });
     if (rows.length > 0) blocks.push({ kind: "section", id: "issues", title: label(issues === undefined ? "referencesTitle" : "issuesTitle"), rows, ...(issues === undefined ? { notes: [label("referencesUnchecked")] } : {}) });
   }
-  return boundDocument({ version: 1, blocks });
+  return boundDocument({ version: blocks.some((block) => block.kind === "group" && block.sections.some((section) => section.help !== undefined)) ? 3 : 1, blocks });
 }
 
 /** Keep large repositories within both schema and transport limits, with honest omission notes. */

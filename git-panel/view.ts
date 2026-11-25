@@ -325,7 +325,8 @@ export class GitPanelView {
     this.commits(document, summary);
 
     // The pull requests, each row marked with the source that asserted it.
-    this.root.append(this.heading(document, "Pull requests"));
+    this.root.append(this.heading(document, "Pull requests", history?.ok && !history.complete
+      ? "Only this session's recent history was read for pull requests." : undefined));
     if (prs.length === 0) {
       const certain = remoteOk && history?.ok === true && history.complete;
       this.root.append(this.line(
@@ -368,13 +369,11 @@ export class GitPanelView {
       still shows `gh`'s open pull requests, and without this it would say nothing about the ones it
       could not reach — so a merged PR this session opened would simply be missing, silently.
     */
-    if (history !== undefined && !(history.ok && history.complete)) {
+    if (history?.ok === false) {
       this.root.append(this.line(
         document,
         "git-panel-note",
-        history.ok
-          ? "Only this session's recent history was read for pull requests."
-          : "This session's own pull requests could not be read, so some may be missing.",
+        "This session's own pull requests could not be read, so some may be missing.",
       ));
     }
     if (ghSilent) {
@@ -416,7 +415,8 @@ export class GitPanelView {
   private commits(document: Document, summary: RepoSummary | undefined): void {
     if (summary === undefined) return;
     const mine = summary.sessionCommits ?? [];
-    this.root.append(this.heading(document, "Commits by this chat"));
+    this.root.append(this.heading(document, "Commits by this chat", searchWasExhaustive(summary) ? undefined :
+      "The search was not exhaustive, so a commit by this chat may be missing. A merge it ran is not counted either."));
     if (mine.length === 0) {
       this.root.append(this.line(document, "git-panel-muted", searchWasExhaustive(summary)
         ? "This chat has not made any commits in this repository."
@@ -424,8 +424,6 @@ export class GitPanelView {
     } else {
       this.root.append(this.commitList(document, mine, "git-panel-session-commit"));
     }
-    if (!searchWasExhaustive(summary)) this.root.append(this.line(document, "git-panel-note",
-      "The search was not exhaustive, so a commit by this chat may be missing. A merge it ran is not counted either."));
   }
 
   /** One row per commit: its subject, and its abbreviated sha. */
@@ -450,10 +448,19 @@ export class GitPanelView {
     return list;
   }
 
-  private heading(document: Document, text: string): HTMLElement {
+  private heading(document: Document, text: string, help?: string): HTMLElement {
     const el = document.createElement("h4");
     el.className = "git-panel-heading";
     el.textContent = text;
+    if (help !== undefined) {
+      const icon = document.createElement("span");
+      icon.className = "git-panel-help";
+      icon.title = help;
+      icon.tabIndex = 0;
+      icon.setAttribute("aria-label", help);
+      icon.textContent = "?";
+      el.append(icon);
+    }
     return el;
   }
 
