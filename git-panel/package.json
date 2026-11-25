@@ -16,6 +16,7 @@
     "manifest.json",
     "icon.svg",
     "contract.ts",
+    "checkoutBadge.ts",
     "model.ts",
     "history.ts",
     "view.ts",

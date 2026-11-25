@@ -1,11 +1,11 @@
 {
   "id": "cadre.github",
   "name": "GitHub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": {
     "cadre": ">=0.2.19"
   },
-  "description": "GitHub pull requests, checks and issue references for a session's branch, added to the Git panel.",
+  "description": "GitHub pull requests and issue references in the Git panel, plus issue, pull request and commit previews in chat.",
   "permissions": [
     "panel",
     "network"
@@ -53,6 +53,10 @@
       "methods": [
         {
           "name": "reviewRequests",
+          "access": "read"
+        },
+        {
+          "name": "linkPreview",
           "access": "read"
         }
       ],
