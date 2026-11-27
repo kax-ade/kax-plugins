@@ -46,6 +46,21 @@ body {
   color: var(--git-panel-muted);
 }
 
+.git-panel-help {
+  float: right;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  cursor: help;
+  opacity: 0;
+}
+
+.git-panel-heading:hover .git-panel-help,
+.git-panel-help:focus-visible { opacity: 1; }
+
 .git-panel-changes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .git-panel-pr {

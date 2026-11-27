@@ -91,7 +91,21 @@ test("empty session commits preserve uncertainty and missing repos stay absent",
   const git = document.blocks[0];
   if (git.kind !== "group") assert.fail("missing group");
   assert.deepEqual(git.sections[1].empty, { message: "summary.git.noSessionCommitsFound" });
-  assert.equal(git.sections[1].notes!.length, 1);
+  assert.equal(document.version, 3);
+  assert.deepEqual(git.sections[1].help, { message: "summary.git.sessionCommitsPartial" });
+  assert.equal(git.sections[1].notes, undefined);
+});
+
+test("partial PR history is heading help, while read failures remain notes", () => {
+  for (const ok of [true, false]) {
+    const document = gitPanelDocument({ prs: [], ghSilent: false, history: { ok, complete: false } });
+    const git = document.blocks[0];
+    if (git.kind !== "group") assert.fail("missing Git group");
+    const prs = git.sections[0];
+    assert.deepEqual(prs.help, ok ? { message: "summary.git.prsPartial" } : undefined);
+    assert.deepEqual(prs.notes, ok ? [] : [{ message: "summary.git.prsFailed" }]);
+    assert.equal(PluginPanelDocument.safeParse(document).success, true);
+  }
 });
 
 test("native links reject unsafe URLs while keeping session PR provenance", () => {

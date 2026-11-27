@@ -120,13 +120,13 @@ test("native PR evidence pairs across pages, keeps reading clamped pages, and de
     await view.refresh();
     assert.equal(reads, 2);
     assert.equal(root.querySelector(".git-panel-pr")?.getAttribute("data-sources"), "session");
-    assert.equal(root.textContent!.includes("Only this session's recent history"), skipped > 0);
+    assert.equal(root.querySelector('[title*="Only this session\'s recent history"]') !== null, skipped > 0);
   }
   for (const cursor of [undefined, "stuck"]) {
     const bridge = fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([], { hasMore: true, cursor }) });
     const { view, root } = mount(bridge);
     await view.refresh();
-    assert.match(root.textContent!, /Only this session's recent history/);
+    assert.ok(root.querySelector('[title*="Only this session\'s recent history"]'));
     assert.ok(bridge.calls.filter((call) => call.method === READ_METHODS[2]).length <= 2);
   }
 });
@@ -269,7 +269,7 @@ test("walks the session's history by cursor, so an older PR is not lost", async 
   await view.refresh();
   assert.deepEqual(seen, [{ sessionId: "s-1" }, { sessionId: "s-1", cursor: "c1" }]);
   assert.equal(root.querySelector(".git-panel-pr-label")!.textContent, "o/r#900");
-  assert.match(root.textContent!, /^(?!.*recent history)/s, "a history read to the start is not called partial");
+  assert.equal(root.querySelector('[title*="recent history"]'), null, "a history read to the start is not called partial");
 });
 
 test("says so when the history was not read to the start, instead of claiming no PRs", async () => {
@@ -281,7 +281,7 @@ test("says so when the history was not read to the start, instead of claiming no
   const { view, root } = mount(bridge as never);
   await view.refresh();
   assert.match(root.textContent!, /not every source could be read/);
-  assert.match(root.textContent!, /recent history/);
+  assert.ok(root.querySelector('[title*="recent history"]'));
 });
 
 /*
@@ -370,7 +370,7 @@ test("draws this chat's commits under their own heading, and the branch's behind
   const { view, root } = mount(bridge);
   await view.refresh();
 
-  const headings = [...root.querySelectorAll(".git-panel-heading")].map((h) => h.textContent);
+  const headings = [...root.querySelectorAll(".git-panel-heading")].map((h) => h.firstChild?.textContent);
   assert.ok(headings.includes("Commits by this chat"), `expected the session heading, got ${JSON.stringify(headings)}`);
 
   const mine = [...root.querySelectorAll(".git-panel-session-commit")];
@@ -409,7 +409,7 @@ test("an empty session-commit list claims nothing the search did not earn", asyn
   const bounded = await draw([], false);
   assert.match(bounded.textContent!, /No commits by this chat were found/);
   assert.doesNotMatch(bounded.textContent!, /has not committed/, "a partial search may not claim the chat made none");
-  assert.match(bounded.querySelector(".git-panel-note")!.textContent!, /not exhaustive/);
+  assert.ok(bounded.querySelector('[title*="not exhaustive"]'));
 
   // **Absent is not exhaustive.** An older daemon that sends the list without the flag.
   const silent = await draw([]);
@@ -431,7 +431,7 @@ test("a partial search says so even when it did find commits, and never claims w
   const { view, root } = mount(bridge);
   await view.refresh();
   assert.equal(root.querySelectorAll(".git-panel-session-commit").length, 1, "the rows it did find are still drawn");
-  const note = root.querySelector(".git-panel-note")!.textContent!;
+  const note = root.querySelector('[title*="not exhaustive"]')!.getAttribute("title")!;
   assert.match(note, /not exhaustive/);
   for (const cause of ["transcript", "window", "cap", "1000", "branch walk"]) {
     assert.doesNotMatch(note, new RegExp(cause, "i"), `the hedge must not name a cause ("${cause}")`);
@@ -445,7 +445,7 @@ test("a daemon with no session evidence does not substitute branch commits", asy
   });
   const { view, root } = mount(bridge);
   await view.refresh();
-  const headings = [...root.querySelectorAll(".git-panel-heading")].map((h) => h.textContent);
+  const headings = [...root.querySelectorAll(".git-panel-heading")].map((h) => h.firstChild?.textContent);
   assert.ok(headings.includes("Commits by this chat"));
   assert.match(root.textContent!, /No commits by this chat were found/);
   assert.doesNotMatch(root.textContent!, /someone else's/);
@@ -506,7 +506,7 @@ test("a history page that errored or was clamped is not read as the end of the h
   assert.match(errored.textContent!, /o\/r#7/, "the rows gh did give are still drawn");
 
   const clamped = await draw({ type: "session.history.result", sessionId: "s-1", events: [], hasMore: false, skipped: 3 });
-  assert.match(clamped.textContent!, /recent history/, "a clamped page is not a history read to the start");
+  assert.ok(clamped.querySelector('[title*="recent history"]'), "a clamped page is not a history read to the start");
 });
 
 test("a host that brokers the review point is asked instead of vcs.remote, and a disabled forge contributes nothing", async () => {
