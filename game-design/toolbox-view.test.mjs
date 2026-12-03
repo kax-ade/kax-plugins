@@ -5,6 +5,21 @@ import {ToolboxView} from './toolbox-view.ts';
 const ID='11111111-1111-4111-8111-111111111111',ID2='22222222-2222-4222-8222-222222222222',HASH='a'.repeat(64);
 function fixture(t){const dom=new JSDOM('<body/>'),original=globalThis.document;globalThis.document=dom.window.document;t.after(()=>{globalThis.document=original;});const calls=[],confirmations=[];let allow=false;const page={canWrite:true,game:'',gameId:'garden',title:'Garden',version:null,offset:0,next:null,requestCount:0,resultCount:0,requests:[],results:[],thingsVersion:HASH,things:[{id:'hero',name:'Hero',kind:'image',final:false},{id:'final',name:'Final portrait',kind:'image',final:true}]};const full={id:ID,operation:'image-generate',prompt:'A gardener',input:'',inputVersion:null,placement:'reference',thingId:'',thingsVersion:null,retryOf:null};const bridge={call:async(method,p={})=>{calls.push({method,p});if(method==='host.toolbox.execution.list')return {executions:page.executions??[],next:null,total:page.executions?.length??0};if(method==='host.toolbox.services')return [{id:'image',title:'2D Asset Studio',description:'Current ChatGPT provider in studio',target:'image',status:'available',message:'Live roster surface'},{id:'model',title:'3D Asset Studio',description:'Inspect only',target:'model',status:'disabled',message:'Enable this tool'}];if(method==='host.toolbox.execution.freeFirst')return p.candidates.some(candidate=>candidate.provider==='chatgpt'&&candidate.available)?{provider:'chatgpt',free:true}:{cancelled:true};if(method==='toolbox.read')return {ok:true,value:structuredClone(page)};if(method==='toolbox.choices')return {ok:true,value:page.choices??{requests:page.requests,results:page.results}};if(method==='toolbox.inspect')return {ok:true,value:{path:p.path,version:HASH,size:100,kind:'image'}};if(method==='toolbox.saveRequest'){page.requests.push({...p,id:ID});page.requestCount++;page.version=HASH;return {ok:true,value:{saved:true}};}if(method==='toolbox.draft')return {ok:true,value:full};if(method==='host.toolbox.prepare')return {prepared:true};if(method==='toolbox.record')return {ok:true,value:{recorded:true}};if(method==='toolbox.import')return {ok:true,value:{path:'assets/imported/saved.png',attached:Boolean(p.thingId)}};return {opened:true};}};const view=new ToolboxView(dom.window.document.body,bridge,async message=>{confirmations.push(message);return allow;});t.after(()=>view.dispose());return {dom,view,bridge,calls,page,full,confirmations,set allow(value){allow=value;}};}
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+test('saved text models default to automatic Tripo selection and keep explicit Gear Zero',async t=>{
+ const f=fixture(t);
+ f.page.requests=[{...f.full,operation:'tripo.text'}];f.page.requestCount=1;
+ await f.view.start();
+ field(f,'Operation','tripo.text');
+ const select=label=>f.dom.window.document.querySelector(`[aria-label="${label}"]`);
+ assert.equal(select('Execution provider').value,'auto');
+ assert.equal(select('Saved request provider').value,'auto');
+ await click(f,'Start saved request');
+ assert.equal(f.calls.findLast(call=>call.method==='host.toolbox.execution.start').p.route,'auto');
+ field(f,'Saved request provider','gear-zero');
+ field(f,'Execution provider','tripo');
+ await click(f,'Start saved request');
+ assert.equal(f.calls.findLast(call=>call.method==='host.toolbox.execution.start').p.route,'gear-zero');
+});
 function button(f,name){const node=[...f.dom.window.document.querySelectorAll('button')].find(node=>node.textContent===name);assert.ok(node,name);return node;}
 async function click(f,name){button(f,name).click();await settle();}
 function field(f,label,value){const node=f.dom.window.document.querySelector(`[aria-label="${label}"]`);assert.ok(node,label);node.value=value;node.dispatchEvent(new f.dom.window.Event(node.tagName==='SELECT'?'change':'input'));}
