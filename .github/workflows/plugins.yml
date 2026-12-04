@@ -147,21 +147,12 @@ jobs:
         run: pnpm --filter @cadre/phone-check-plugin test:chrome
 
       - name: Build and pack every target
+        id: pack
         working-directory: gear-cadre
         env:
           CADRE_BIN: ${{ github.workspace }}/gear-cadre/crates/target/debug/cadre
           OUT_DIR: ${{ github.workspace }}/out
         run: node plugins/scripts/release.mjs pack
-
-      # For inspection only, and allowed to fail: the org's artifact storage quota can be full, and
-      # publishing below reads the archives from disk rather than from an artifact.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        continue-on-error: true
-        with:
-          name: plugin-packages
-          path: out/
-          if-no-files-found: error
-          retention-days: 7
 
       # In this job rather than a second one, so nothing has to cross an artifact: on `main` only,
       # and only once a registry exists (the repository variable CADRE_REGISTRY_URL).
@@ -173,3 +164,13 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/out
           CADRE_REGISTRY_URL: ${{ vars.CADRE_REGISTRY_URL }}
         run: node plugins/scripts/release.mjs publish
+
+      # These archives are for inspection, including after a publishing failure.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: plugin-packages
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
