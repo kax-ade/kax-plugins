@@ -1,6 +1,6 @@
 // Build, pack and (optionally) publish every official plugin.
 //
-// This repository is `plugins/` of AlayaGear/gear-cadre, which owns the package format and its
+// This repository is `plugins/` of DASHUIBOJI/gear-cadre, which owns the package format and its
 // tooling: `packages/client/scripts/build-plugin-packages.mjs` builds `plugins/<dir>/dist/`, and
 // `cadre plugin pack` / `cadre plugin publish` archive and upload one. So this script runs from a
 // gear-cadre checkout with this repository checked out as its `plugins/` (see

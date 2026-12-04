@@ -57,7 +57,7 @@ Until then CI still builds, tests and packs everything, and uploads the archives
 
 gear-cadre is private and the organization has deploy keys disabled, so the `build` job reads it
 with the secret `GEAR_CADRE_READ_TOKEN`: a fine-grained token (or a GitHub App installation token)
-with **Contents: read** on `AlayaGear/gear-cadre` and nothing else. The job's first step fails
+with **Contents: read** on `DASHUIBOJI/gear-cadre` and nothing else. The job's token check fails
 with that instruction when the secret is missing.
 
 ## Working locally
