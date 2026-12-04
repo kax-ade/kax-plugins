@@ -117,6 +117,28 @@ test('finish resumes cleanup after exclusive publication without overwriting a c
  const published=store.importFinish({expectedGameId:'garden',id:u.id},true);
  assert.equal(readFileSync(join(root,published.path),'utf8'),'x');assert.deepEqual(store.snapshot().imports,[]);
 });
+test('reference import retries recover the retained destination through publication and cleanup',t=>{
+ const {root,store}=fixture(t);
+ const {id}=store.importBegin({expectedGameId:'garden',name:'reference.png',size:1},true);
+ const input={expectedGameId:'garden',id};
+ store.importChunk({...input,offset:0,base64:'eA=='},true);
+ const replace=store.replace.bind(store);
+ store.replace=(base,file,bytes)=>{
+  if(file.path.startsWith('references/imported/'))throw new Error('publication interrupted');
+  return replace(base,file,bytes);
+ };
+ assert.throws(()=>store.importFinish({...input,reference:true},true),/publication interrupted/);
+ store.replace=replace;
+ const cleanup=store.discardImport.bind(store);
+ store.discardImport=()=>{throw new Error('cleanup interrupted');};
+ assert.throws(()=>store.importFinish(input,true),/cleanup interrupted/);
+ store.discardImport=cleanup;
+ const published=store.importFinish(input,true);
+ assert.match(published.path,/^references\/imported\//);
+ assert.equal(readFileSync(join(root,published.path),'utf8'),'x');
+ assert.equal(existsSync(join(root,'assets/imported')),false);
+ assert.deepEqual(store.snapshot().imports,[]);
+});
 test('restore resumes after payload cleanup was interrupted without losing its receipt',t=>{
  const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
  store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);
@@ -153,8 +175,12 @@ test('trash refuses understated retained payload sizes before moving another fil
  const b=publish('b.png');assert.throws(()=>store.trash({expectedGameId:'garden',path:b.path,expectedVersion:b.version},true),/payload.*size|size.*payload/i);assert.equal(existsSync(join(root,b.path)),true);
 });
 test('empty receipt directories left after cleanup do not block future imports',t=>{
- const {root,store}=fixture(t);for(let i=0;i<65;i++)mkdirSync(join(root,'.cadre/catalogue-imports',`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`),{recursive:true});
+ const {root,store}=fixture(t);
+ const createEmpty=i=>mkdirSync(join(root,'.cadre/catalogue-imports',`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`),{recursive:true});
+ for(let i=0;i<65;i++)createEmpty(i);
  assert.ok(store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true).id);
+ for(let i=65;i<128;i++)createEmpty(i);
+ assert.throws(()=>store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true),/directory limit/i);
 });
 test('a pending trash receipt with an unmoved original can be recovered through Restore',t=>{
  const {root,store}=fixture(t),path='assets/imported/pending.png';mkdirSync(join(root,'assets/imported'));writeFileSync(join(root,path),'x');
