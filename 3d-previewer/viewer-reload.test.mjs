@@ -1,9 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 const dom=new JSDOM('<body></body>');
 globalThis.window=dom.window;
-const { Viewer }=await import('./browser.ts');
+// Vite loads this stylesheet for the browser. The reload test only needs the viewer logic.
+const evidenceStyles = new URL('../game-preview/evidence.css', import.meta.url).href;
+const cssHook = registerHooks({
+  load(url, context, nextLoad) {
+    if (url === evidenceStyles) {
+      return { format: 'module', source: '', shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  },
+});
+const { Viewer } = await import('./browser.ts').finally(() => cssHook.deregister());
 // Exercise the actual list-refresh method with controlled transport/render boundaries.
 function viewer(){const pending=[],selected=[],errors=[];const value=Object.assign(Object.create(Viewer.prototype),{reloadCounter:0,disposed:false,sceneBrowser:{host:{hidden:true}},refresh:{disabled:false},bridge:{call(){return new Promise((resolve,reject)=>pending.push({resolve,reject}));}},root:{classList:{toggle(){}},dataset:{}},note:{},strings:{},files:[],applyStrings(){},renderList(){},async select(file){selected.push(file.relative);},clearStage(){},fail(error){errors.push(error.message);}});return {value,pending,selected,errors};}
 const list=path=>({files:[{relative:path}],strings:{}});
