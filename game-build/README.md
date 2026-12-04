@@ -32,10 +32,22 @@ can be adopted after explicit owner cleanup assertion.
 
 Every frozen check runs in its own fresh exact-commit worktree with bounded output/time and an
 observed owned process group. First/latest passing commits are retained. Guarded landing requires
-a complete same-commit command bundle, settled writers and the unchanged original branch/head.
+a complete same-commit command bundle, settled writers and the exact accepted destination branch/head.
 These are command results, not gameplay, visual-quality or judge scores. Worktree ownership is an
 integration rule, not an OS sandbox. Unknown provider reset facts require reconciliation. External
 tools/environment remain mutable, and deliberately escaped descendants are outside managed native
 and process-group receipts. Retained evidence/worktrees are never silently removed.
+
+When the project advances, **Prepare merge with newer project changes** creates a
+separate retained two-parent merge of the exact checked integration and the newer
+clean project branch. Inspect, resolve and commit it manually, then **Accept exact
+committed landing repair**. Resume runs a fresh lead and all checks within the
+original remaining ceiling. Earlier check receipts remain on their old commits;
+repaired landing always needs a separate owner decision. Up to eight handoffs
+are retained and interrupted preparation is never replayed. External Git filters
+or merge drivers and replacement/grafted/shallow histories are refused. **Verify
+build already delivered** can record the checked integration's ancestry in the
+current project without performing a Git mutation; it never grants check status
+to that containing project commit.
 
 Builds shows the saved project's actual chats, selected-chat children, held turns and repository commits. It does not label these as coordinated build workers, delivered games or live playable versions. Explicitly select a native run in a registered local-owner project to read joined execution/custody facts, per-task states, frozen-command evidence, retained passing versions and any guarded landing receipt. Morning exports an observed text report with the original remaining spending sample and uncertainty; it grants no execution authority. Refresh explicitly. On macOS, native capture receipts show exact source provenance, matched running worker images and retained playable handoff. Run Game Build can quote and explicitly approve one tool-free Claude vision appraisal of exact target/build PNGs. Each paid turn requires fresh host confirmation showing both images and the full prompt; requested/actual-model provenance, raw reply and unknown scores remain visible. Codex image judging is unsupported. Appraisals do not certify gameplay, frame pacing or physical phones. Current-player identity requires the exact attached Game Preview player; receipt metadata alone is insufficient. Import a supplemental version-1 report to keep externally supplied score/result/step/media/optimization records, all visibly unverified. [Report format](./report-format.md) describes bounds and provenance. A weakest-first follow-up opens a confirmed unsent draft for the exact current report; it never sends or starts work. Backups include reports/media and remap their snapshot links atomically.
