@@ -67,6 +67,35 @@ test("New build requires fresh acceptance and a new operation identity for uncha
   assert.equal(starts.length, 2); assert.notEqual(starts[0].operationId, starts[1].operationId);
 });
 
+test("landing handoff renders exact parents, blocks Resume until acceptance, and never relabels old checks", async t => {
+  const dom = new JSDOM("<!doctype html><body></body>"); Object.assign(globalThis, { document: dom.window.document });
+  const calls: string[] = [], source = "b".repeat(40), destination = "c".repeat(40);
+  const run: Run = { id: "run", revision: 3, phase: "paused", message: "Retained landing repair", workedMs: 2500,
+    request: { title: "Movement", prompt: "Required movement", vendor: "codex", totalMs: 60000, wrapMs: 10000, parallelWorkers: 2, mode: "goal", automaticLanding: true, checks: [] },
+    root: { canonical: "/game" }, originHead: "a".repeat(40), originBranch: "refs/heads/main", tasks: [], evidence: [], events: [], omittedEvents: 0,
+    landingRepairs: [{ operationId: "repair-operation", source, destination, destinationBranch: "refs/heads/main", stage: "prepared", thread: { worktree: "/retained/landing-repair", phase: "ready" } }] };
+  const view = new ExecutionView(dom.window.document.body, { connect: async () => {}, call: async method => {
+    calls.push(method);
+    if (method === "run.acceptRepair") { run.revision++; run.landingRepairs![0].stage = "accepted"; run.landingRepairs![0].result = "d".repeat(40); }
+    return { ok: true, value: method === "run.list" ? [{ id: "run", title: "Movement", phase: run.phase }] : structuredClone(run) };
+  } });
+  t.after(() => { view.dispose(); dom.window.close(); }); await view.start();
+  const button = (name: string) => [...dom.window.document.querySelectorAll("button")].find(node => node.textContent === name);
+  button("Movement · paused")!.click(); await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match(dom.window.document.body.textContent!, new RegExp(`Checked build: ${source}`));
+  assert.match(dom.window.document.body.textContent!, new RegExp(`Newer project: ${destination}`));
+  assert.match(dom.window.document.body.textContent!, /\/retained\/landing-repair/);
+  assert.match(dom.window.document.body.textContent!, /merged revision is unchecked/);
+  assert.equal(button("Resume with a fresh lead"), undefined);
+  assert.ok(button("Recover clean pause from old runtime"), "pending repair must still permit explicit old-runtime custody reconciliation");
+  assert.equal(button("Land exact checked integration"), undefined);
+  button("Accept exact committed landing repair")!.click(); await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(calls.filter(method => method === "run.acceptRepair").length, 1);
+  assert.ok(button("Resume with a fresh lead"));
+  assert.equal(button("Land exact checked integration"), undefined);
+  assert.match(dom.window.document.body.textContent!, /Earlier checks apply to their recorded commits only/);
+});
+
 test("polling preserves the proof form caret and cannot roll back a completed refresh",async t=>{
  const {report}=await import("./proof-fixture.js");const proof=report();
  const dom=new JSDOM("<!doctype html><body></body>");Object.assign(globalThis,{document:dom.window.document,Option:dom.window.Option});

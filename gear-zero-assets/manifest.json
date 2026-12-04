@@ -5,7 +5,7 @@
   "engines": {
     "cadre": ">=0.2.0"
   },
-  "description": "Browse generated assets, preview models, and import files into local projects. For site administrators.",
+  "description": "Browse permitted Gear Zero assets, inspect your coin wallet, explicitly buy assets at a reviewed price, and import originals.",
   "permissions": [
     "storage"
   ],
@@ -17,7 +17,7 @@
       "entry": "frame/gear-zero-assets.editor.html",
       "scope": {
         "min": "machine",
-        "max": "project"
+        "max": "session"
       }
     },
     {
@@ -27,8 +27,121 @@
       "runtime": "daemon",
       "scope": {
         "min": "machine",
-        "max": "project"
-      }
+        "max": "session"
+      },
+      "tools": [
+        {
+          "name": "generation_quote",
+          "method": "generation.capabilities",
+          "description": "Read this chat/account image-generation price and server capabilities.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generation_allowance",
+          "method": "generation.allowance",
+          "description": "Read current native funding and eight retained request receipts for this chat or its native build. Use historyNext as historyOffset for older pages. The daemon selects native build membership; only owner Settings can enable automatic spending.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "historyOffset": { "type": "integer", "minimum": 0, "maximum": 512, "multipleOf": 8 }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generate_image",
+          "method": "generation.submit",
+          "description": "Generate one text-only image using this chat or native build current funding: a finite allowance or an existing owner Settings automatic-spending decision. Read generation_quote first. Never retry an uncertain request with a new ID. This tool cannot grant funds or enable automatic spending.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{16,80}$"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "expectedCoinCost": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "requestId",
+              "prompt",
+              "expectedCoinCost"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "generation_job",
+          "method": "generation.job",
+          "description": "Read a known retained generation job and reconcile a matching server-confirmed refund. Does not submit again. For a message-funded job, preserve the original messageId from its submission state, even after a newer input. For automatic spending, preserve the original automaticId even after Settings is disabled.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "automaticId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "originalFinite": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "requestId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "propose_message_coins",
+          "method": "generation.propose",
+          "description": "Propose a finite allowance by quoting an exact substring of the accepted native human message this chat is answering. Defaults to 50 coins, maximum 200. This NEVER authorizes spending: the owner must review the exact words and financial scope in the chat Message coins control. Build workers cannot use message allowances.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "coins": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            },
+            "required": [
+              "words"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   ],
   "settings": [
@@ -42,8 +155,12 @@
           "label": "Staging"
         },
         {
-          "value": "https://zero.alayalab.ai",
+          "value": "https://gearzero.ai",
           "label": "Production"
+        },
+        {
+          "value": "https://zero.alayalab.ai",
+          "label": "Legacy production"
         },
         {
           "value": "http://127.0.0.1:8082",
