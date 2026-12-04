@@ -1,6 +1,6 @@
 # Build, test and pack every official plugin; on `main`, publish the new versions to the registry.
 #
-# This repository is `plugins/` of AlayaGear/gear-cadre, which owns the package format, the build
+# This repository is `plugins/` of DASHUIBOJI/gear-cadre, which owns the package format, the build
 # (`packages/client/scripts/build-plugin-packages.mjs`), the pnpm workspace and lockfile, and the
 # `cadre` CLI that packs and publishes. So the build checks out gear-cadre and puts *this* commit
 # where its `plugins/` goes. `vars.GEAR_CADRE_REF` picks the gear-cadre ref (default `main`).
@@ -58,7 +58,7 @@ jobs:
           HAS_TOKEN: ${{ secrets.GEAR_CADRE_READ_TOKEN != '' }}
         run: |
           if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::error::Set the secret GEAR_CADRE_READ_TOKEN: a token with contents:read on AlayaGear/gear-cadre (see README, 'CI access to gear-cadre')."
+            echo "::error::Set the secret GEAR_CADRE_READ_TOKEN: a token with contents:read on DASHUIBOJI/gear-cadre (see README, 'CI access to gear-cadre')."
             exit 1
           fi
 
@@ -67,7 +67,7 @@ jobs:
       - name: Check out gear-cadre
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: AlayaGear/gear-cadre
+          repository: DASHUIBOJI/gear-cadre
           ref: ${{ vars.GEAR_CADRE_REF || 'main' }}
           token: ${{ secrets.GEAR_CADRE_READ_TOKEN }}
           path: gear-cadre
