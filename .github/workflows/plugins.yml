@@ -99,7 +99,8 @@ jobs:
       - name: Every changed plugin raised its version
         if: github.event_name == 'pull_request'
         working-directory: gear-cadre
-        run: node plugins/scripts/release.mjs check-versions origin/${{ github.base_ref }}
+        # Checkout uses GitHub's PR merge commit. Its first parent is the exact base.
+        run: node plugins/scripts/release.mjs check-versions HEAD^1
 
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
