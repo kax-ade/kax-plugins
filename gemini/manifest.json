@@ -1,0 +1,65 @@
+{
+  "id": "cadre.gemini",
+  "name": "Antigravity",
+  "version": "1.0.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Run Antigravity CLI chats on this machine. Experimental.",
+  "permissions": [],
+  "contributions": [
+    {
+      "kind": "agentProvider",
+      "id": "cadre.gemini.provider",
+      "version": "^1.0.0",
+      "provider": {
+        "providerId": "gemini",
+        "label": "Antigravity",
+        "productName": "Antigravity CLI",
+        "experimental": true,
+        "newChat": true,
+        "drivers": [
+          {
+            "id": "gemini-acp",
+            "kind": "session",
+            "mode": "acp",
+            "enabled": true,
+            "runtime": "native",
+            "entry": "bin/cadre-provider-gemini"
+          },
+          {
+            "id": "gemini-tail",
+            "kind": "mirror",
+            "enabled": true
+          }
+        ],
+        "executable": {
+          "command": "agy",
+          "envVar": "CADRE_GEMINI_PATH"
+        },
+        "installUrl": "https://antigravity.google/docs/getting-started",
+        "loginCommand": "agy",
+        "endpointEnv": "GOOGLE_GEMINI_BASE_URL",
+        "capabilities": {
+          "setsModel": false,
+          "requeriesMcp": false,
+          "planMode": false,
+          "autoApproval": false,
+          "branching": false,
+          "forkNeedsSameFolder": false,
+          "rewindCaveat": false,
+          "readsSettingsFile": false,
+          "appServerRestart": false,
+          "promptEnhancement": false
+        },
+        "models": {
+          "aliases": {},
+          "longContext": []
+        },
+        "cliUpdate": [
+          "update"
+        ]
+      }
+    }
+  ]
+}

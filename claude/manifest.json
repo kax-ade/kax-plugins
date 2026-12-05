@@ -1,0 +1,74 @@
+{
+  "id": "cadre.claude",
+  "name": "Claude",
+  "version": "1.0.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Run Claude Code chats on this machine, and read the sessions it starts in a terminal.",
+  "permissions": [],
+  "contributions": [
+    {
+      "kind": "agentProvider",
+      "id": "cadre.claude.provider",
+      "version": "^1.0.0",
+      "provider": {
+        "providerId": "claude",
+        "label": "Claude",
+        "productName": "Claude",
+        "experimental": false,
+        "newChat": true,
+        "drivers": [
+          {
+            "id": "claude",
+            "kind": "session",
+            "mode": "sdk",
+            "enabled": true,
+            "runtime": "native",
+            "entry": "bin/cadre-provider-claude"
+          },
+          {
+            "id": "claude-pty",
+            "kind": "session",
+            "mode": "pty",
+            "enabled": false
+          },
+          {
+            "id": "claude-tail",
+            "kind": "mirror",
+            "enabled": true
+          }
+        ],
+        "executable": {
+          "command": "claude",
+          "envVar": "CADRE_CLAUDE_PATH"
+        },
+        "installUrl": "https://docs.claude.com/en/docs/claude-code/setup",
+        "loginCommand": "claude auth login",
+        "endpointEnv": "ANTHROPIC_BASE_URL",
+        "capabilities": {
+          "setsModel": true,
+          "requeriesMcp": false,
+          "planMode": true,
+          "autoApproval": true,
+          "branching": true,
+          "forkNeedsSameFolder": true,
+          "rewindCaveat": true,
+          "readsSettingsFile": true,
+          "appServerRestart": false,
+          "promptEnhancement": true
+        },
+        "models": {
+          "aliases": {},
+          "longContext": []
+        },
+        "cliVersion": {
+          "minimum": "2.1.218"
+        },
+        "cliUpdate": [
+          "update"
+        ]
+      }
+    }
+  ]
+}

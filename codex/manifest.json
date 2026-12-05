@@ -1,0 +1,68 @@
+{
+  "id": "cadre.codex",
+  "name": "Codex",
+  "version": "1.0.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Run Codex chats on this machine, and read the sessions it starts in a terminal.",
+  "permissions": [],
+  "contributions": [
+    {
+      "kind": "agentProvider",
+      "id": "cadre.codex.provider",
+      "version": "^1.0.0",
+      "provider": {
+        "providerId": "codex",
+        "label": "Codex",
+        "productName": "Codex",
+        "experimental": false,
+        "newChat": true,
+        "drivers": [
+          {
+            "id": "codex-app-server",
+            "kind": "session",
+            "mode": "sdk",
+            "enabled": true,
+            "runtime": "native",
+            "entry": "bin/cadre-provider-codex"
+          },
+          {
+            "id": "codex-tail",
+            "kind": "mirror",
+            "enabled": true
+          }
+        ],
+        "executable": {
+          "command": "codex",
+          "envVar": "CADRE_CODEX_PATH"
+        },
+        "installUrl": "https://github.com/openai/codex",
+        "loginCommand": "codex login",
+        "endpointEnv": "OPENAI_BASE_URL",
+        "capabilities": {
+          "setsModel": false,
+          "requeriesMcp": true,
+          "planMode": false,
+          "autoApproval": true,
+          "branching": true,
+          "forkNeedsSameFolder": false,
+          "rewindCaveat": false,
+          "readsSettingsFile": true,
+          "appServerRestart": true,
+          "promptEnhancement": true
+        },
+        "models": {
+          "aliases": {},
+          "longContext": []
+        },
+        "cliVersion": {
+          "minimum": "0.173.0"
+        },
+        "cliUpdate": [
+          "update"
+        ]
+      }
+    }
+  ]
+}
