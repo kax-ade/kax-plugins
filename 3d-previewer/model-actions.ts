@@ -169,10 +169,11 @@ export class ModelActions {
     let offset = 0, size = 0, digest = "", data = "";
     for (let pages = 0; pages < 32; pages++) {
       const page = unwrap<{offset:number;size:number;sha256:string;base64:string;next:number|null}>(await this.bridge.call("blender.thumbnail", { id, offset }));
-      if (page.offset !== offset || !Number.isSafeInteger(page.size) || page.size < 1 || page.size > 512 * 1024 || !/^[a-f0-9]{64}$/.test(page.sha256)) throw new Error("Invalid retained Blender thumbnail.");
+      if (page.offset !== offset || !Number.isSafeInteger(page.size) || page.size < 1 || page.size > 512 * 1024 || !/^[a-f0-9]{64}$/.test(page.sha256) || typeof page.base64 !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(page.base64)) throw new Error("Invalid retained Blender thumbnail.");
       if (!size) { size = page.size; digest = page.sha256; }
       if (page.size !== size || page.sha256 !== digest || page.base64.length > 32768) throw new Error("Retained Blender thumbnail changed.");
       data += page.base64;
+      if (data.length > Math.ceil(size / 3) * 4) throw new Error("Retained Blender thumbnail exceeds declared size.");
       if (page.next === null) return `data:image/png;base64,${data}`;
       if (page.next <= offset || page.next % 24576 !== 0) throw new Error("Invalid thumbnail continuation.");
       offset = page.next;
@@ -186,7 +187,10 @@ export class ModelActions {
       if(!Array.isArray(page.rows))return {rows:[],older:0}; // Older hosts expose retained-editor history only.
       if(page.offset!==offset||page.rows.length>8||page.total>4096||(generation&&generation!==page.generation))throw new Error("Save evidence changed while paging; refresh all cards.");
       generation=page.generation;const older=page.older;
-      for(const row of page.rows){if(ids.has(row.save.id)||gameId&&row.editor.gameId!==gameId)throw new Error("Invalid Blender save identity.");ids.add(row.save.id);rows.push(row);}
+      for(const row of page.rows){
+        if(!row||typeof row.save?.id!=="string"||!row.save.id||!Number.isSafeInteger(row.save.revision)||typeof row.save.status!=="string"||typeof row.editor?.id!=="string"||!row.editor.id||typeof row.editor?.gameId!=="string"||ids.has(row.save.id)||(gameId&&row.editor.gameId!==gameId))throw new Error("Invalid Blender save identity.");
+        ids.add(row.save.id);rows.push(row);
+      }
       if(page.next===null){if(rows.length!==page.total)throw new Error("Incomplete Blender save evidence.");return {rows,older};}
       if(page.next!==rows.length||page.next<=offset)throw new Error("Invalid Blender save continuation.");offset=page.next;
     }
@@ -386,10 +390,30 @@ export class ModelActions {
     for (const receipt of this.blenderHistory) {
       const row = this.el("article"); row.setAttribute("aria-label", `Retained Blender ${receipt.id}`);
       row.append(this.el("p", `${receipt.status} · ${receipt.options.operation} · ${receipt.sourcePath}`), this.el("small", `Created ${new Date(receipt.createdAt * 1000).toLocaleString()} · output retained until ${new Date(receipt.expiresAt * 1000).toLocaleString()}`), this.el("p", `SHA-256: ${receipt.sha256 || "No published output"}`), this.el("pre", JSON.stringify(receipt.report, null, 2)));
-      if (receipt.status === "ready" && (receipt as BlenderReceipt & { thumbnailSize?: number }).thumbnailSize) row.append(this.button("Load retained thumbnail", async ticket => {
-        try { const src = await this.thumbnail(receipt.id); if (this.active(ticket)) { const image = document.createElement("img"); image.src = src; image.alt = "Retained Blender thumbnail"; image.width = 256; image.height = 256; row.prepend(image); } }
-        catch (error) { if (this.active(ticket)) this.notice = error instanceof Error ? error.message : "Thumbnail unavailable."; }
-      }));
+      if (receipt.status === "ready" && (receipt as BlenderReceipt & { thumbnailSize?: number }).thumbnailSize) {
+        let thumbLoading = false;
+        const thumbButton = this.button("Load retained thumbnail", async ticket => {
+          if (thumbLoading) return;
+          thumbLoading = true;
+          thumbButton.disabled = true;
+          try {
+            const src = await this.thumbnail(receipt.id);
+            if (this.active(ticket) && row.isConnected) {
+              row.querySelector("img[data-blender-thumbnail]")?.remove();
+              const image = document.createElement("img");
+              image.dataset.blenderThumbnail = "1";
+              image.src = src; image.alt = "Retained Blender thumbnail"; image.width = 256; image.height = 256;
+              row.prepend(image);
+            }
+          } catch (error) {
+            if (this.active(ticket)) this.notice = error instanceof Error ? error.message : "Thumbnail unavailable.";
+          } finally {
+            thumbLoading = false;
+            thumbButton.disabled = this.busy;
+          }
+        });
+        row.append(thumbButton);
+      }
       if (receipt.gameId === info.gameId && (receipt.status === "ready" || receipt.status === "import-uncertain")) row.append(this.button(receipt.status === "import-uncertain" ? "Reconcile uncertain import and restore (may duplicate)" : "Restore retained Blender result for review", async ticket => {
         if (this.blenderImportId || this.blenderResult) throw new Error("Finish or discard the current reviewed result before restoring another.");
         this.busy = true; this.render();
