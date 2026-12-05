@@ -175,7 +175,9 @@ impl Registry {
             !matches
         });
         for job in self.jobs.values() {
-            if connection.is_none_or(|id| crate::same_connection(&job.quote.requester.connection_id, id)) {
+            if connection
+                .is_none_or(|id| crate::same_connection(&job.quote.requester.connection_id, id))
+            {
                 job.cancel();
             }
         }

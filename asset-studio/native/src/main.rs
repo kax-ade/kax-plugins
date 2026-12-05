@@ -472,8 +472,8 @@ impl NativePlugin for AssetStudioPlugin {
                     "No authorized workspace.",
                 ));
             }
-            let needs_write = req.method != "nativeImages.readiness"
-                && req.method != "nativeImages.status";
+            let needs_write =
+                req.method != "nativeImages.readiness" && req.method != "nativeImages.status";
             if needs_write && !req.can_write {
                 return Err(PluginError::new(
                     "DENIED:read-only",

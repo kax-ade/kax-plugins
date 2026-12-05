@@ -148,15 +148,18 @@ pub mod asset_studio {
             let ws = self
                 .resolve_context(context, requester, FsAccess::Read)
                 .await?;
-            let pinned = crate::web_preview::fs_ops::kernel_path(root)
-                .map_err(|err| StudioError::recoverable("WORKSPACE_UNAVAILABLE", err.to_string()))?;
+            let pinned = crate::web_preview::fs_ops::kernel_path(root).map_err(|err| {
+                StudioError::recoverable("WORKSPACE_UNAVAILABLE", err.to_string())
+            })?;
             let expected_dir =
                 crate::web_preview::fs_ops::open_dir_nofollow(std::path::Path::new(&ws.root))
                     .map_err(|err| {
                         StudioError::recoverable("WORKSPACE_UNAVAILABLE", err.to_string())
                     })?;
-            let expected = crate::web_preview::fs_ops::kernel_path(&expected_dir)
-                .map_err(|err| StudioError::recoverable("WORKSPACE_UNAVAILABLE", err.to_string()))?;
+            let expected =
+                crate::web_preview::fs_ops::kernel_path(&expected_dir).map_err(|err| {
+                    StudioError::recoverable("WORKSPACE_UNAVAILABLE", err.to_string())
+                })?;
             if pinned != expected {
                 return Err(StudioError::denied(
                     "workspace-moved",

@@ -116,10 +116,7 @@ mod desktop {
             req: CallRequest,
         ) -> Result<CallResponse, PluginError> {
             let router = self.ensure_router()?;
-            if matches!(
-                req.method.as_str(),
-                "start" | "playtest.postbuild.trigger"
-            ) {
+            if matches!(req.method.as_str(), "start" | "playtest.postbuild.trigger") {
                 self.refresh_node(ctx).await;
             }
             if req.method.starts_with("playtest.") {

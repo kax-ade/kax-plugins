@@ -19,7 +19,9 @@ mod desktop {
     use cadre_plugin_web_preview::asset_studio::StudioAuthorizer;
     use cadre_plugin_web_preview::ipc_shim;
     use cadre_plugin_web_preview::web_preview::router::Router;
-    use cadre_plugin_web_preview::{PostbuildHook, PostbuildRequest, WorktreeGuard, WorktreeLocker};
+    use cadre_plugin_web_preview::{
+        PostbuildHook, PostbuildRequest, WorktreeGuard, WorktreeLocker,
+    };
     use serde_json::json;
 
     const PLUGIN_ID: &str = "cadre.game-preview";
@@ -63,7 +65,11 @@ mod desktop {
             // after the kernel already granted a lease, we immediately unlock the orphan lease.
             tokio::spawn(async move {
                 let res = ctx
-                    .call_service("cadre.sessions", "worktree.lock", json!({ "path": path_str }))
+                    .call_service(
+                        "cadre.sessions",
+                        "worktree.lock",
+                        json!({ "path": path_str }),
+                    )
                     .await
                     .map_err(|err| err.to_string())
                     .and_then(|res| {

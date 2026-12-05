@@ -278,11 +278,7 @@ impl NativePlugin for ThreeDPreviewerPlugin {
             .contribution_id
             .clone()
             .unwrap_or_else(|| "cadre.3d-previewer.editor".into());
-        let instance_id = req
-            .caller
-            .instance_id
-            .clone()
-            .or(Some(base_conn));
+        let instance_id = req.caller.instance_id.clone().or(Some(base_conn));
 
         let call = PluginCall {
             r#type: PluginCall::TYPE.to_owned(),
