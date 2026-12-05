@@ -1,0 +1,27 @@
+[package]
+name = "cadre-plugin-asset-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cadre-plugin-asset-studio"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+base64 = "0.22"
+cadre-adapter = { path = "../../../crates/cadre-adapter" }
+cadre-daemon-support.workspace = true
+cadre-plugin-sdk.workspace = true
+cadre-plugin-studio-common = { path = "../../studio-common", features = ["custody", "node-supervisor"] }
+cadre-process.workspace = true
+png = "0.18"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tempfile = "3"
+time = "0.3"
+tokio.workspace = true
+uuid = { version = "1", features = ["v4"] }

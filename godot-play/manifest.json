@@ -1,7 +1,7 @@
 {
   "id": "cadre.godot-play",
   "name": "Godot Play",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -13,6 +13,12 @@
     "glyph": "play",
     "tone": "rose"
   },
+  "provides": [
+    { "service": "cadre.godot-play", "version": "1.0.0" }
+  ],
+  "inject": [
+    { "service": "cadre.settings", "version": "^1.0.0", "optional": true }
+  ],
   "skills": [
     { "name": "gameplay-brief" }
   ],
@@ -36,7 +42,22 @@
         "min": "project",
         "max": "session"
       },
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-godot-play",
+      "methods": [
+        { "name": "status", "access": "read" },
+        { "name": "project.list", "access": "read" },
+        { "name": "directory.resolve", "access": "read" },
+        { "name": "scene.list", "access": "read" },
+        { "name": "values.read", "access": "read" },
+        { "name": "run.start", "access": "write" },
+        { "name": "run.stop", "access": "write" },
+        { "name": "run.poll", "access": "write" },
+        { "name": "run.attach", "access": "write" },
+        { "name": "run.surface", "access": "write" },
+        { "name": "run.control", "access": "write" },
+        { "name": "run.detach", "access": "write" }
+      ],
       "tools": [
         {
           "name": "status",

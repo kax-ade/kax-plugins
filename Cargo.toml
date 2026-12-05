@@ -5,11 +5,20 @@
 [workspace]
 resolver = "2"
 members = [
+  "studio-common",
+  "3d-previewer/native",
+  "asset-studio/native",
   "claude/native",
   "codex/native",
   "forges-native",
+  "game-design/native",
+  "game-export/native",
   "gemini/native",
+  "git-panel/native",
+  "godot-play/native",
+  "tripo/native",
   "unreal-farm/native",
+  "web-preview-native",
 ]
 
 [workspace.package]
@@ -21,6 +30,7 @@ publish = false
 [workspace.dependencies]
 async-trait = "0.1"
 base64 = "0.22"
+cadre-daemon-support = { path = "../crates/cadre-daemon-support" }
 cadre-plugin-ipc = { path = "../crates/cadre-plugin-ipc" }
 cadre-plugin-sdk = { path = "../crates/cadre-plugin-sdk" }
 cadre-process = { path = "../crates/cadre-process" }

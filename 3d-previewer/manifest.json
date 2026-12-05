@@ -1,7 +1,7 @@
 {
   "id": "cadre.3d-previewer",
   "name": "3D Asset Studio",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -30,7 +30,48 @@
         "min": "project",
         "max": "project"
       },
-      "runtime": "daemon"
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-3d-previewer",
+      "methods": [
+        { "name": "scene.list", "access": "write" },
+        { "name": "scene.preview", "access": "write" },
+        { "name": "scene.cancel", "access": "write" },
+        { "name": "scene.groups", "access": "write" },
+        { "name": "scene.group.save", "access": "write" },
+        { "name": "blender.editor.open", "access": "write" },
+        { "name": "blender.editor.reopen", "access": "write" },
+        { "name": "blender.editor.history", "access": "write" },
+        { "name": "blender.editor.saves", "access": "write" },
+        { "name": "blender.editor.bindChat", "access": "write" },
+        { "name": "blender.editor.dismissSave", "access": "write" },
+        { "name": "blender.editor.closeSave", "access": "write" },
+        { "name": "blender.editor.storage", "access": "write" },
+        { "name": "blender.editor.forgetStored", "access": "write" },
+        { "name": "blender.editor.export", "access": "write" },
+        { "name": "blender.editor.forget", "access": "write" },
+        { "name": "blender.program.discover", "access": "write" },
+        { "name": "blender.program.select", "access": "write" },
+        { "name": "blender.program.reset", "access": "write" },
+        { "name": "blender.program.installation", "access": "write" },
+        { "name": "blender.program.install", "access": "write" },
+        { "name": "blender.program.cancelInstall", "access": "write" },
+        { "name": "blender.probe", "access": "write" },
+        { "name": "blender.run", "access": "write" },
+        { "name": "blender.page", "access": "write" },
+        { "name": "blender.thumbnail", "access": "write" },
+        { "name": "blender.discard", "access": "write" },
+        { "name": "blender.cancel", "access": "write" },
+        { "name": "blender.history", "access": "write" },
+        { "name": "blender.restore", "access": "write" },
+        { "name": "blender.forget", "access": "write" },
+        { "name": "blender.imported", "access": "write" },
+        { "name": "blender.importing", "access": "write" },
+        { "name": "blender.bindIntent", "access": "write" },
+        { "name": "blender.bindingEnded", "access": "write" },
+        { "name": "blender.importEnded", "access": "write" },
+        { "name": "blender.storage", "access": "write" },
+        { "name": "blender.forgetStored", "access": "write" }
+      ]
     }
   ]
 }
