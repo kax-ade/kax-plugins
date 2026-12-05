@@ -77,6 +77,7 @@ pub mod plugins {
 }
 
 pub mod asset_studio {
+    #[cfg(any(target_os = "macos", windows))]
     use std::fs::File;
 
     use cadre_fs::{FsAccess, FsRequester};
