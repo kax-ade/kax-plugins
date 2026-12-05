@@ -36,8 +36,8 @@ const TARGETS = [
   ["x86_64-pc-windows-msvc", "win32-x64"],
 ];
 
-function run(cmd, args) {
-  execFileSync(cmd, args, { cwd: ROOT, stdio: "inherit" });
+function run(cmd, args, extraEnv = {}) {
+  execFileSync(cmd, args, { cwd: ROOT, stdio: "inherit", env: { ...process.env, ...extraEnv } });
 }
 
 /** `plugins/<dir>/dist` for every package the build produced. */
@@ -58,8 +58,12 @@ function hasNativeAddon(dir) {
   return false;
 }
 
-function build(triple) {
-  run("node", ["packages/client/scripts/build-plugin-packages.mjs", "--target", triple]);
+function hasNativeBinary(pkg) {
+  return (pkg.manifest.contributions ?? []).some((c) => c.kind === "service" && c.runtime === "native");
+}
+
+function build(triple, extraEnv = {}) {
+  run("node", ["packages/client/scripts/build-plugin-packages.mjs", "--target", triple], extraEnv);
 }
 
 function packInto(entries, pkg, platform) {
@@ -78,27 +82,30 @@ function pack() {
   const [[hostTriple, hostPlatform], ...others] = TARGETS;
 
   build(hostTriple);
-  const native = new Set();
+  const nodeNative = new Set();
   for (const pkg of builtPackages()) {
     if (hasNativeAddon(pkg.dist)) {
-      native.add(pkg.manifest.id);
+      nodeNative.add(pkg.manifest.id);
+      packInto(entries, pkg, hostPlatform);
+    } else if (hasNativeBinary(pkg)) {
       packInto(entries, pkg, hostPlatform);
     } else {
       packInto(entries, pkg, "any");
     }
   }
-  // Rebuilding for another target rebuilds everything; only the native packages differ.
-  for (const [triple, platform] of native.size ? others : []) {
-    build(triple);
-    for (const pkg of builtPackages()) if (native.has(pkg.manifest.id)) packInto(entries, pkg, platform);
+  // Rebuilding for another target rebuilds Node native-addon packages (`sharp`); native Rust
+  // plugins are compiled on each platform's own runner rather than cross-linked on Linux.
+  for (const [triple, platform] of nodeNative.size ? others : []) {
+    build(triple, { CADRE_NATIVE_PLUGINS_ALLOW_FOREIGN_SKIP: "1" });
+    for (const pkg of builtPackages()) if (nodeNative.has(pkg.manifest.id)) packInto(entries, pkg, platform);
   }
   // A source package the build did not produce would simply be absent from the release.
   const packed = new Set(entries.map((e) => e.id));
   const sourceIds = sourcePackageDirs().map((dir) => JSON.parse(readFileSync(join(PLUGINS, dir, "manifest.json"), "utf8")).id);
   const unbuilt = sourceIds.filter((id) => !packed.has(id));
   if (!sourceIds.length || unbuilt.length) throw new Error(`not built: ${unbuilt.join(", ") || "no packages at all"}`);
-  // A native package missing a target would publish for some platforms and quietly not others.
-  for (const id of native) {
+  // A Node-native-addon package missing a target would publish for some platforms and quietly not others.
+  for (const id of nodeNative) {
     const missing = TARGETS.filter(([, platform]) => !entries.some((e) => e.id === id && e.platform === platform));
     if (missing.length) throw new Error(`${id} was not packed for ${missing.map(([, p]) => p).join(", ")}`);
   }
@@ -230,6 +237,17 @@ function sourcePackageDirs() {
  * source files names the directory (`gear-zero-shared`, copied into each service that imports it).
  */
 function usesShared(pkg, shared) {
+  // Shared Rust native plugin crates (e.g. `forges-native/Cargo.toml` declaring `[[bin]] name = ...`)
+  const sharedCargo = join(PLUGINS, shared, "Cargo.toml");
+  const pkgManifestPath = join(PLUGINS, pkg, "manifest.json");
+  if (existsSync(sharedCargo) && existsSync(pkgManifestPath)) {
+    const cargoText = readFileSync(sharedCargo, "utf8");
+    const manifest = JSON.parse(readFileSync(pkgManifestPath, "utf8"));
+    const nativeBin = (manifest.contributions ?? [])
+      .find((c) => c.kind === "service" && c.runtime === "native" && typeof c.entry === "string")
+      ?.entry?.replace(/^bin\//, "");
+    if (nativeBin && cargoText.includes(`name = "${nativeBin}"`)) return true;
+  }
   const sharedPkg = join(PLUGINS, shared, "package.json");
   const name = existsSync(sharedPkg) ? JSON.parse(readFileSync(sharedPkg, "utf8")).name : undefined;
   const pkgJson = join(PLUGINS, pkg, "package.json");

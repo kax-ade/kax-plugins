@@ -1,13 +1,25 @@
 {
   "id": "cadre.unreal-farm",
   "name": "Unreal Farm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
-    "cadre": ">=0.2.19"
+    "cadre": ">=0.2.25"
   },
   "description": "Cook, package and build an Unreal Engine project on another machine of the same account. Each tool names a machineId from list_machines and forwards to that machine's Unreal Build service over the relay, so a cook runs on the build box and its log is read back here. Owner only: the other machine acts as this machine's account.",
   "permissions": [
     "network"
+  ],
+  "provides": [
+    {
+      "service": "cadre.unreal-farm.service",
+      "version": "1.0.0"
+    }
+  ],
+  "inject": [
+    {
+      "service": "cadre.peer",
+      "version": "^1.0.0"
+    }
   ],
   "icon": {
     "glyph": "sync",
@@ -19,7 +31,19 @@
       "id": "cadre.unreal-farm.service",
       "name": "Unreal Farm Service",
       "scope": { "min": "project", "max": "session" },
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-unreal-farm",
+      "methods": [
+        { "name": "machines", "access": "read" },
+        { "name": "build.start", "access": "write" },
+        { "name": "cook.start", "access": "write" },
+        { "name": "package.start", "access": "write" },
+        { "name": "run.list", "access": "read" },
+        { "name": "run.status", "access": "read" },
+        { "name": "run.errors", "access": "read" },
+        { "name": "run.log", "access": "read" },
+        { "name": "run.cancel", "access": "write" }
+      ],
       "tools": [
         {
           "name": "list_machines",
