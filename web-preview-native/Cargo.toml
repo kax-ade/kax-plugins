@@ -39,4 +39,5 @@ uuid = { version = "1", features = ["v4"] }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
 rustix = { version = "1", features = ["fs", "process"] }

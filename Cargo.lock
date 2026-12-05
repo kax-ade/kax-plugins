@@ -511,6 +511,7 @@ dependencies = [
  "cadre-plugin-sdk",
  "cadre-plugin-studio-common",
  "cadre-process",
+ "libc",
  "png",
  "serde",
  "serde_json",
@@ -625,6 +626,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -640,6 +642,7 @@ dependencies = [
  "cadre-plugin-studio-common",
  "cadre-protocol",
  "futures",
+ "libc",
  "security-framework",
  "serde",
  "serde_json",
@@ -675,6 +678,7 @@ dependencies = [
  "cadre-protocol",
  "futures",
  "httparse",
+ "libc",
  "percent-encoding",
  "png",
  "qrcode",
