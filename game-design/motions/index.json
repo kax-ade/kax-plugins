@@ -1,0 +1,2755 @@
+{
+  "version": 1,
+  "fps": 30,
+  "license": "CC0-1.0",
+  "artist": "Quaternius",
+  "sha256": "0117e3c9d95410ff43b16a6f35277039073557f2095eff4c13eb08a152d71ca6",
+  "bones": [
+    {
+      "name": "hips",
+      "at": [
+        0,
+        0.9167,
+        -0.0501
+      ],
+      "turn": [
+        0.125841,
+        0,
+        0,
+        0.99205
+      ]
+    },
+    {
+      "name": "spine",
+      "at": [
+        0,
+        1.0505,
+        -0.0156
+      ],
+      "turn": [
+        0.061389,
+        0,
+        0,
+        0.998114
+      ]
+    },
+    {
+      "name": "spine-mid",
+      "at": [
+        0,
+        1.1736,
+        -0.0004
+      ],
+      "turn": [
+        -0.015929,
+        0,
+        0,
+        0.999873
+      ]
+    },
+    {
+      "name": "chest",
+      "at": [
+        0,
+        1.3148,
+        -0.0049
+      ],
+      "turn": [
+        -0.016197,
+        0,
+        0,
+        0.999869
+      ]
+    },
+    {
+      "name": "neck",
+      "at": [
+        0,
+        1.4876,
+        -0.0105
+      ],
+      "turn": [
+        0.094874,
+        0,
+        0,
+        0.995489
+      ]
+    },
+    {
+      "name": "head",
+      "at": [
+        0,
+        1.5687,
+        0.0051
+      ],
+      "turn": [
+        0.016261,
+        0,
+        0,
+        0.999868
+      ]
+    },
+    {
+      "name": "shoulder-l",
+      "at": [
+        0.0188,
+        1.4579,
+        0.0714
+      ],
+      "turn": [
+        -0.614041,
+        -0.350836,
+        -0.351081,
+        0.613685
+      ]
+    },
+    {
+      "name": "upper-arm-l",
+      "at": [
+        0.1919,
+        1.4408,
+        -0.0654
+      ],
+      "turn": [
+        -0.006041,
+        0.00607,
+        -0.707081,
+        0.707081
+      ]
+    },
+    {
+      "name": "forearm-l",
+      "at": [
+        0.4663,
+        1.4408,
+        -0.0701
+      ],
+      "turn": [
+        0.006095,
+        -0.006095,
+        -0.707081,
+        0.707081
+      ]
+    },
+    {
+      "name": "hand-l",
+      "at": [
+        0.7389,
+        1.4408,
+        -0.0654
+      ],
+      "turn": [
+        0,
+        0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    {
+      "name": "shoulder-r",
+      "at": [
+        -0.0188,
+        1.4579,
+        0.0714
+      ],
+      "turn": [
+        -0.614041,
+        0.350836,
+        0.351081,
+        0.613685
+      ]
+    },
+    {
+      "name": "upper-arm-r",
+      "at": [
+        -0.1919,
+        1.4408,
+        -0.0654
+      ],
+      "turn": [
+        -0.006041,
+        -0.00607,
+        0.707081,
+        0.707081
+      ]
+    },
+    {
+      "name": "forearm-r",
+      "at": [
+        -0.4663,
+        1.4408,
+        -0.0701
+      ],
+      "turn": [
+        0.006095,
+        0.006095,
+        0.707081,
+        0.707081
+      ]
+    },
+    {
+      "name": "hand-r",
+      "at": [
+        -0.7389,
+        1.4408,
+        -0.0654
+      ],
+      "turn": [
+        0,
+        0,
+        0.707107,
+        0.707107
+      ]
+    },
+    {
+      "name": "thigh-l",
+      "at": [
+        0.089,
+        0.9321,
+        0.0014
+      ],
+      "turn": [
+        0.999994,
+        0,
+        0,
+        -0.003497
+      ]
+    },
+    {
+      "name": "calf-l",
+      "at": [
+        0.089,
+        0.5318,
+        -0.0014
+      ],
+      "turn": [
+        0.999196,
+        0.000005,
+        -0.000131,
+        -0.040081
+      ]
+    },
+    {
+      "name": "foot-l",
+      "at": [
+        0.089,
+        0.1037,
+        -0.0358
+      ],
+      "turn": [
+        0.869101,
+        -0.000256,
+        -0.00045,
+        0.494635
+      ]
+    },
+    {
+      "name": "toe-l",
+      "at": [
+        0.089,
+        0.0152,
+        0.1132
+      ],
+      "turn": [
+        0,
+        -0.707107,
+        -0.707107,
+        0
+      ]
+    },
+    {
+      "name": "thigh-r",
+      "at": [
+        -0.089,
+        0.9321,
+        0.0014
+      ],
+      "turn": [
+        0.999994,
+        0,
+        0,
+        -0.003497
+      ]
+    },
+    {
+      "name": "calf-r",
+      "at": [
+        -0.089,
+        0.5318,
+        -0.0014
+      ],
+      "turn": [
+        0.999196,
+        0.000005,
+        -0.000131,
+        -0.040081
+      ]
+    },
+    {
+      "name": "foot-r",
+      "at": [
+        -0.089,
+        0.1037,
+        -0.0358
+      ],
+      "turn": [
+        0.869101,
+        -0.000256,
+        -0.00045,
+        0.494635
+      ]
+    },
+    {
+      "name": "toe-r",
+      "at": [
+        -0.089,
+        0.0152,
+        0.1132
+      ],
+      "turn": [
+        0,
+        -0.707107,
+        -0.707107,
+        0
+      ]
+    },
+    {
+      "name": "thumb-1-l",
+      "at": [
+        0.7662,
+        1.418,
+        -0.0318
+      ],
+      "turn": [
+        0.843725,
+        0.49383,
+        0.105965,
+        0.181745
+      ]
+    },
+    {
+      "name": "thumb-2-l",
+      "at": [
+        0.8004,
+        1.3988,
+        -0.0141
+      ],
+      "turn": [
+        0.843732,
+        0.493762,
+        0.105978,
+        0.181891
+      ]
+    },
+    {
+      "name": "thumb-3-l",
+      "at": [
+        0.8394,
+        1.3769,
+        0.0061
+      ],
+      "turn": [
+        0.843504,
+        0.494255,
+        0.105827,
+        0.181698
+      ]
+    },
+    {
+      "name": "index-1-l",
+      "at": [
+        0.8588,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        0.500002,
+        -0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "index-2-l",
+      "at": [
+        0.8995,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        0.500002,
+        -0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "index-3-l",
+      "at": [
+        0.9343,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        0.500002,
+        -0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "middle-1-l",
+      "at": [
+        0.8605,
+        1.4412,
+        -0.0602
+      ],
+      "turn": [
+        0.488052,
+        0.511673,
+        -0.511669,
+        0.488048
+      ]
+    },
+    {
+      "name": "middle-2-l",
+      "at": [
+        0.9028,
+        1.4412,
+        -0.0622
+      ],
+      "turn": [
+        0.488826,
+        0.510934,
+        -0.51093,
+        0.488822
+      ]
+    },
+    {
+      "name": "middle-3-l",
+      "at": [
+        0.9367,
+        1.4412,
+        -0.0637
+      ],
+      "turn": [
+        0.488248,
+        0.511485,
+        -0.511482,
+        0.488245
+      ]
+    },
+    {
+      "name": "ring-1-l",
+      "at": [
+        0.858,
+        1.4409,
+        -0.0825
+      ],
+      "turn": [
+        0.491021,
+        0.508824,
+        -0.508821,
+        0.491017
+      ]
+    },
+    {
+      "name": "ring-2-l",
+      "at": [
+        0.8973,
+        1.4409,
+        -0.0839
+      ],
+      "turn": [
+        0.491027,
+        0.508818,
+        -0.508815,
+        0.491024
+      ]
+    },
+    {
+      "name": "ring-3-l",
+      "at": [
+        0.9282,
+        1.4409,
+        -0.085
+      ],
+      "turn": [
+        0.490484,
+        0.509342,
+        -0.509338,
+        0.49048
+      ]
+    },
+    {
+      "name": "pinky-1-l",
+      "at": [
+        0.8466,
+        1.4392,
+        -0.1062
+      ],
+      "turn": [
+        0.482958,
+        0.516483,
+        -0.51648,
+        0.482954
+      ]
+    },
+    {
+      "name": "pinky-2-l",
+      "at": [
+        0.8868,
+        1.4392,
+        -0.1089
+      ],
+      "turn": [
+        0.482527,
+        0.516886,
+        -0.516883,
+        0.482523
+      ]
+    },
+    {
+      "name": "pinky-3-l",
+      "at": [
+        0.9144,
+        1.4392,
+        -0.1108
+      ],
+      "turn": [
+        0.482842,
+        0.516592,
+        -0.516589,
+        0.482838
+      ]
+    },
+    {
+      "name": "thumb-1-r",
+      "at": [
+        -0.7662,
+        1.418,
+        -0.0318
+      ],
+      "turn": [
+        0.843725,
+        -0.49383,
+        -0.105965,
+        0.181745
+      ]
+    },
+    {
+      "name": "thumb-2-r",
+      "at": [
+        -0.8004,
+        1.3988,
+        -0.0141
+      ],
+      "turn": [
+        0.843732,
+        -0.493762,
+        -0.105978,
+        0.181891
+      ]
+    },
+    {
+      "name": "thumb-3-r",
+      "at": [
+        -0.8394,
+        1.3769,
+        0.0061
+      ],
+      "turn": [
+        0.843504,
+        -0.494255,
+        -0.105827,
+        0.181698
+      ]
+    },
+    {
+      "name": "index-1-r",
+      "at": [
+        -0.8588,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        -0.500002,
+        0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "index-2-r",
+      "at": [
+        -0.8995,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        -0.500002,
+        0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "index-3-r",
+      "at": [
+        -0.9343,
+        1.4388,
+        -0.0345
+      ],
+      "turn": [
+        0.500002,
+        -0.500002,
+        0.499998,
+        0.499998
+      ]
+    },
+    {
+      "name": "middle-1-r",
+      "at": [
+        -0.8605,
+        1.4412,
+        -0.0602
+      ],
+      "turn": [
+        0.488052,
+        -0.511673,
+        0.511669,
+        0.488048
+      ]
+    },
+    {
+      "name": "middle-2-r",
+      "at": [
+        -0.9028,
+        1.4412,
+        -0.0622
+      ],
+      "turn": [
+        0.488826,
+        -0.510933,
+        0.51093,
+        0.488822
+      ]
+    },
+    {
+      "name": "middle-3-r",
+      "at": [
+        -0.9367,
+        1.4412,
+        -0.0637
+      ],
+      "turn": [
+        0.488248,
+        -0.511485,
+        0.511482,
+        0.488245
+      ]
+    },
+    {
+      "name": "ring-1-r",
+      "at": [
+        -0.858,
+        1.4409,
+        -0.0825
+      ],
+      "turn": [
+        0.491021,
+        -0.508824,
+        0.508821,
+        0.491018
+      ]
+    },
+    {
+      "name": "ring-2-r",
+      "at": [
+        -0.8973,
+        1.4409,
+        -0.0839
+      ],
+      "turn": [
+        0.491027,
+        -0.508818,
+        0.508815,
+        0.491024
+      ]
+    },
+    {
+      "name": "ring-3-r",
+      "at": [
+        -0.9282,
+        1.4409,
+        -0.085
+      ],
+      "turn": [
+        0.490484,
+        -0.509342,
+        0.509338,
+        0.490481
+      ]
+    },
+    {
+      "name": "pinky-1-r",
+      "at": [
+        -0.8466,
+        1.4392,
+        -0.1062
+      ],
+      "turn": [
+        0.482958,
+        -0.516483,
+        0.51648,
+        0.482955
+      ]
+    },
+    {
+      "name": "pinky-2-r",
+      "at": [
+        -0.8868,
+        1.4392,
+        -0.1089
+      ],
+      "turn": [
+        0.482527,
+        -0.516886,
+        0.516883,
+        0.482523
+      ]
+    },
+    {
+      "name": "pinky-3-r",
+      "at": [
+        -0.9144,
+        1.4392,
+        -0.1108
+      ],
+      "turn": [
+        0.482842,
+        -0.516592,
+        0.516589,
+        0.482838
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "ual1-back-flip",
+      "clip": "BackFlip",
+      "pack": "UAL1",
+      "frames": 59,
+      "offset": 0,
+      "loop": false
+    },
+    {
+      "id": "ual1-celebration",
+      "clip": "Celebration",
+      "pack": "UAL1",
+      "frames": 121,
+      "offset": 25252,
+      "loop": false
+    },
+    {
+      "id": "ual1-climb-down-loop",
+      "clip": "Climb_Down_Loop",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 77040,
+      "loop": true
+    },
+    {
+      "id": "ual1-climb-enter",
+      "clip": "Climb_Enter",
+      "pack": "UAL1",
+      "frames": 45,
+      "offset": 93732,
+      "loop": false
+    },
+    {
+      "id": "ual1-climb-exit",
+      "clip": "Climb_Exit",
+      "pack": "UAL1",
+      "frames": 45,
+      "offset": 112992,
+      "loop": false
+    },
+    {
+      "id": "ual1-climb-idle-loop",
+      "clip": "Climb_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 89,
+      "offset": 132252,
+      "loop": true
+    },
+    {
+      "id": "ual1-climb-left-loop",
+      "clip": "Climb_Left_Loop",
+      "pack": "UAL1",
+      "frames": 27,
+      "offset": 170344,
+      "loop": true
+    },
+    {
+      "id": "ual1-climb-right-loop",
+      "clip": "Climb_Right_Loop",
+      "pack": "UAL1",
+      "frames": 27,
+      "offset": 181900,
+      "loop": true
+    },
+    {
+      "id": "ual1-climb-up-loop",
+      "clip": "Climb_Up_Loop",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 193456,
+      "loop": true
+    },
+    {
+      "id": "ual1-climb-ledge",
+      "clip": "ClimbLedge",
+      "pack": "UAL1",
+      "frames": 20,
+      "offset": 210148,
+      "loop": false
+    },
+    {
+      "id": "ual1-counter-angry",
+      "clip": "Counter_Angry",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 218708,
+      "loop": false
+    },
+    {
+      "id": "ual1-counter-enter",
+      "clip": "Counter_Enter",
+      "pack": "UAL1",
+      "frames": 36,
+      "offset": 244816,
+      "loop": false
+    },
+    {
+      "id": "ual1-counter-exit",
+      "clip": "Counter_Exit",
+      "pack": "UAL1",
+      "frames": 36,
+      "offset": 260224,
+      "loop": false
+    },
+    {
+      "id": "ual1-counter-give",
+      "clip": "Counter_Give",
+      "pack": "UAL1",
+      "frames": 132,
+      "offset": 275632,
+      "loop": false
+    },
+    {
+      "id": "ual1-counter-idle-loop",
+      "clip": "Counter_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 81,
+      "offset": 332128,
+      "loop": true
+    },
+    {
+      "id": "ual1-counter-show",
+      "clip": "Counter_Show",
+      "pack": "UAL1",
+      "frames": 141,
+      "offset": 366796,
+      "loop": false
+    },
+    {
+      "id": "ual1-crawl-bwd-loop",
+      "clip": "Crawl_Bwd_Loop",
+      "pack": "UAL1",
+      "frames": 76,
+      "offset": 427144,
+      "loop": true
+    },
+    {
+      "id": "ual1-crawl-enter",
+      "clip": "Crawl_Enter",
+      "pack": "UAL1",
+      "frames": 65,
+      "offset": 459672,
+      "loop": false
+    },
+    {
+      "id": "ual1-crawl-exit",
+      "clip": "Crawl_Exit",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 487492,
+      "loop": false
+    },
+    {
+      "id": "ual1-crawl-fwd-loop",
+      "clip": "Crawl_Fwd_Loop",
+      "pack": "UAL1",
+      "frames": 66,
+      "offset": 513600,
+      "loop": true
+    },
+    {
+      "id": "ual1-crawl-idle-loop",
+      "clip": "Crawl_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 71,
+      "offset": 541848,
+      "loop": true
+    },
+    {
+      "id": "ual1-crawl-left-loop",
+      "clip": "Crawl_Left_Loop",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 572236,
+      "loop": true
+    },
+    {
+      "id": "ual1-crawl-right-loop",
+      "clip": "Crawl_Right_Loop",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 588928,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-bwd-l-loop",
+      "clip": "Crouch_Bwd_L_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 605620,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-bwd-loop",
+      "clip": "Crouch_Bwd_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 631728,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-bwd-r-loop",
+      "clip": "Crouch_Bwd_R_Loop",
+      "pack": "UAL1",
+      "frames": 73,
+      "offset": 657836,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-enter",
+      "clip": "Crouch_Enter",
+      "pack": "UAL1",
+      "frames": 26,
+      "offset": 689080,
+      "loop": false
+    },
+    {
+      "id": "ual1-crouch-exit",
+      "clip": "Crouch_Exit",
+      "pack": "UAL1",
+      "frames": 26,
+      "offset": 700208,
+      "loop": false
+    },
+    {
+      "id": "ual1-crouch-fwd-l-loop",
+      "clip": "Crouch_Fwd_L_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 711336,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-fwd-loop",
+      "clip": "Crouch_Fwd_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 737444,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-fwd-r-loop",
+      "clip": "Crouch_Fwd_R_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 763552,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-idle-loop",
+      "clip": "Crouch_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 89,
+      "offset": 789660,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-left-loop",
+      "clip": "Crouch_Left_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 827752,
+      "loop": true
+    },
+    {
+      "id": "ual1-crouch-right-loop",
+      "clip": "Crouch_Right_Loop",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 853860,
+      "loop": true
+    },
+    {
+      "id": "ual1-crying",
+      "clip": "Crying",
+      "pack": "UAL1",
+      "frames": 146,
+      "offset": 879968,
+      "loop": false
+    },
+    {
+      "id": "ual1-dance-loop",
+      "clip": "Dance_Loop",
+      "pack": "UAL1",
+      "frames": 31,
+      "offset": 942456,
+      "loop": true
+    },
+    {
+      "id": "ual1-death01",
+      "clip": "Death01",
+      "pack": "UAL1",
+      "frames": 73,
+      "offset": 955724,
+      "loop": false
+    },
+    {
+      "id": "ual1-death02",
+      "clip": "Death02",
+      "pack": "UAL1",
+      "frames": 75,
+      "offset": 986968,
+      "loop": false
+    },
+    {
+      "id": "ual1-dodge-left",
+      "clip": "Dodge_Left",
+      "pack": "UAL1",
+      "frames": 40,
+      "offset": 1019068,
+      "loop": false
+    },
+    {
+      "id": "ual1-dodge-right",
+      "clip": "Dodge_Right",
+      "pack": "UAL1",
+      "frames": 40,
+      "offset": 1036188,
+      "loop": false
+    },
+    {
+      "id": "ual1-drink",
+      "clip": "Drink",
+      "pack": "UAL1",
+      "frames": 91,
+      "offset": 1053308,
+      "loop": false
+    },
+    {
+      "id": "ual1-driving-loop",
+      "clip": "Driving_Loop",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 1092256,
+      "loop": true
+    },
+    {
+      "id": "ual1-fixing-kneeling",
+      "clip": "Fixing_Kneeling",
+      "pack": "UAL1",
+      "frames": 157,
+      "offset": 1114084,
+      "loop": false
+    },
+    {
+      "id": "ual1-ground-sit-enter",
+      "clip": "GroundSit_Enter",
+      "pack": "UAL1",
+      "frames": 76,
+      "offset": 1181280,
+      "loop": false
+    },
+    {
+      "id": "ual1-ground-sit-exit",
+      "clip": "GroundSit_Exit",
+      "pack": "UAL1",
+      "frames": 66,
+      "offset": 1213808,
+      "loop": false
+    },
+    {
+      "id": "ual1-ground-sit-idle-loop",
+      "clip": "GroundSit_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 41,
+      "offset": 1242056,
+      "loop": true
+    },
+    {
+      "id": "ual1-hit-chest",
+      "clip": "Hit_Chest",
+      "pack": "UAL1",
+      "frames": 11,
+      "offset": 1259604,
+      "loop": false
+    },
+    {
+      "id": "ual1-hit-head",
+      "clip": "Hit_Head",
+      "pack": "UAL1",
+      "frames": 14,
+      "offset": 1264312,
+      "loop": false
+    },
+    {
+      "id": "ual1-hit-shoulder-l",
+      "clip": "Hit_Shoulder_L",
+      "pack": "UAL1",
+      "frames": 17,
+      "offset": 1270304,
+      "loop": false
+    },
+    {
+      "id": "ual1-hit-shoulder-r",
+      "clip": "Hit_Shoulder_R",
+      "pack": "UAL1",
+      "frames": 16,
+      "offset": 1277580,
+      "loop": false
+    },
+    {
+      "id": "ual1-hit-stomach",
+      "clip": "Hit_Stomach",
+      "pack": "UAL1",
+      "frames": 21,
+      "offset": 1284428,
+      "loop": false
+    },
+    {
+      "id": "ual1-idle-look-around-loop",
+      "clip": "Idle_LookAround_Loop",
+      "pack": "UAL1",
+      "frames": 139,
+      "offset": 1293416,
+      "loop": true
+    },
+    {
+      "id": "ual1-idle-loop",
+      "clip": "Idle_Loop",
+      "pack": "UAL1",
+      "frames": 76,
+      "offset": 1352908,
+      "loop": true
+    },
+    {
+      "id": "ual1-idle-paper",
+      "clip": "Idle_Paper",
+      "pack": "UAL1",
+      "frames": 95,
+      "offset": 1385436,
+      "loop": false
+    },
+    {
+      "id": "ual1-idle-rock",
+      "clip": "Idle_Rock",
+      "pack": "UAL1",
+      "frames": 95,
+      "offset": 1426096,
+      "loop": false
+    },
+    {
+      "id": "ual1-idle-scissors",
+      "clip": "Idle_Scissors",
+      "pack": "UAL1",
+      "frames": 95,
+      "offset": 1466756,
+      "loop": false
+    },
+    {
+      "id": "ual1-idle-talking-loop",
+      "clip": "Idle_Talking_Loop",
+      "pack": "UAL1",
+      "frames": 89,
+      "offset": 1507416,
+      "loop": true
+    },
+    {
+      "id": "ual1-idle-tired-loop",
+      "clip": "Idle_Tired_Loop",
+      "pack": "UAL1",
+      "frames": 70,
+      "offset": 1545508,
+      "loop": true
+    },
+    {
+      "id": "ual1-idle-torch-loop",
+      "clip": "Idle_Torch_Loop",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 1575468,
+      "loop": true
+    },
+    {
+      "id": "ual1-interact",
+      "clip": "Interact",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 1592160,
+      "loop": false
+    },
+    {
+      "id": "ual1-jog-bwd-l-loop",
+      "clip": "Jog_Bwd_L_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1618268,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-bwd-loop",
+      "clip": "Jog_Bwd_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1630680,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-bwd-r-loop",
+      "clip": "Jog_Bwd_R_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1643092,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-fwd-l-loop",
+      "clip": "Jog_Fwd_L_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1655504,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-fwd-lean-l-loop",
+      "clip": "Jog_Fwd_LeanL_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1667916,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-fwd-lean-r-loop",
+      "clip": "Jog_Fwd_LeanR_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1680328,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-fwd-loop",
+      "clip": "Jog_Fwd_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1692740,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-fwd-r-loop",
+      "clip": "Jog_Fwd_R_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1705152,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-left-loop",
+      "clip": "Jog_Left_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1717564,
+      "loop": true
+    },
+    {
+      "id": "ual1-jog-right-loop",
+      "clip": "Jog_Right_Loop",
+      "pack": "UAL1",
+      "frames": 29,
+      "offset": 1729976,
+      "loop": true
+    },
+    {
+      "id": "ual1-jump-land",
+      "clip": "Jump_Land",
+      "pack": "UAL1",
+      "frames": 39,
+      "offset": 1742388,
+      "loop": false
+    },
+    {
+      "id": "ual1-jump-loop",
+      "clip": "Jump_Loop",
+      "pack": "UAL1",
+      "frames": 76,
+      "offset": 1759080,
+      "loop": true
+    },
+    {
+      "id": "ual1-jump-start",
+      "clip": "Jump_Start",
+      "pack": "UAL1",
+      "frames": 41,
+      "offset": 1791608,
+      "loop": false
+    },
+    {
+      "id": "ual1-kick",
+      "clip": "Kick",
+      "pack": "UAL1",
+      "frames": 34,
+      "offset": 1809156,
+      "loop": false
+    },
+    {
+      "id": "ual1-pick-up-kneeling",
+      "clip": "PickUp_Kneeling",
+      "pack": "UAL1",
+      "frames": 59,
+      "offset": 1823708,
+      "loop": false
+    },
+    {
+      "id": "ual1-pick-up-table",
+      "clip": "PickUp_Table",
+      "pack": "UAL1",
+      "frames": 26,
+      "offset": 1848960,
+      "loop": false
+    },
+    {
+      "id": "ual1-pistol-aim-down",
+      "clip": "Pistol_Aim_Down",
+      "pack": "UAL1",
+      "frames": 6,
+      "offset": 1860088,
+      "loop": false
+    },
+    {
+      "id": "ual1-pistol-aim-neutral",
+      "clip": "Pistol_Aim_Neutral",
+      "pack": "UAL1",
+      "frames": 6,
+      "offset": 1862656,
+      "loop": false
+    },
+    {
+      "id": "ual1-pistol-aim-up",
+      "clip": "Pistol_Aim_Up",
+      "pack": "UAL1",
+      "frames": 6,
+      "offset": 1865224,
+      "loop": false
+    },
+    {
+      "id": "ual1-pistol-idle-loop",
+      "clip": "Pistol_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 1867792,
+      "loop": true
+    },
+    {
+      "id": "ual1-pistol-reload",
+      "clip": "Pistol_Reload",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 1889620,
+      "loop": false
+    },
+    {
+      "id": "ual1-pistol-shoot",
+      "clip": "Pistol_Shoot",
+      "pack": "UAL1",
+      "frames": 20,
+      "offset": 1911448,
+      "loop": false
+    },
+    {
+      "id": "ual1-punch-cross",
+      "clip": "Punch_Cross",
+      "pack": "UAL1",
+      "frames": 31,
+      "offset": 1920008,
+      "loop": false
+    },
+    {
+      "id": "ual1-punch-jab",
+      "clip": "Punch_Jab",
+      "pack": "UAL1",
+      "frames": 27,
+      "offset": 1933276,
+      "loop": false
+    },
+    {
+      "id": "ual1-punch-kick-enter",
+      "clip": "PunchKick_Enter",
+      "pack": "UAL1",
+      "frames": 21,
+      "offset": 1944832,
+      "loop": false
+    },
+    {
+      "id": "ual1-punch-kick-exit",
+      "clip": "PunchKick_Exit",
+      "pack": "UAL1",
+      "frames": 21,
+      "offset": 1953820,
+      "loop": false
+    },
+    {
+      "id": "ual1-push-enter",
+      "clip": "Push_Enter",
+      "pack": "UAL1",
+      "frames": 21,
+      "offset": 1962808,
+      "loop": false
+    },
+    {
+      "id": "ual1-push-exit",
+      "clip": "Push_Exit",
+      "pack": "UAL1",
+      "frames": 37,
+      "offset": 1971796,
+      "loop": false
+    },
+    {
+      "id": "ual1-push-loop",
+      "clip": "Push_Loop",
+      "pack": "UAL1",
+      "frames": 81,
+      "offset": 1987632,
+      "loop": true
+    },
+    {
+      "id": "ual1-roll",
+      "clip": "Roll",
+      "pack": "UAL1",
+      "frames": 45,
+      "offset": 2022300,
+      "loop": false
+    },
+    {
+      "id": "ual1-sitting-enter",
+      "clip": "Sitting_Enter",
+      "pack": "UAL1",
+      "frames": 40,
+      "offset": 2041560,
+      "loop": false
+    },
+    {
+      "id": "ual1-sitting-exit",
+      "clip": "Sitting_Exit",
+      "pack": "UAL1",
+      "frames": 32,
+      "offset": 2058680,
+      "loop": false
+    },
+    {
+      "id": "ual1-sitting-idle02-loop",
+      "clip": "Sitting_Idle02_Loop",
+      "pack": "UAL1",
+      "frames": 76,
+      "offset": 2072376,
+      "loop": true
+    },
+    {
+      "id": "ual1-sitting-idle03-loop",
+      "clip": "Sitting_Idle03_Loop",
+      "pack": "UAL1",
+      "frames": 126,
+      "offset": 2104904,
+      "loop": true
+    },
+    {
+      "id": "ual1-sitting-idle-loop",
+      "clip": "Sitting_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 2158832,
+      "loop": true
+    },
+    {
+      "id": "ual1-sitting-nodding-loop",
+      "clip": "Sitting_Nodding_Loop",
+      "pack": "UAL1",
+      "frames": 89,
+      "offset": 2180660,
+      "loop": true
+    },
+    {
+      "id": "ual1-sitting-talking-loop",
+      "clip": "Sitting_Talking_Loop",
+      "pack": "UAL1",
+      "frames": 89,
+      "offset": 2218752,
+      "loop": true
+    },
+    {
+      "id": "ual1-spell-double-enter",
+      "clip": "Spell_Double_Enter",
+      "pack": "UAL1",
+      "frames": 20,
+      "offset": 2256844,
+      "loop": false
+    },
+    {
+      "id": "ual1-spell-double-exit",
+      "clip": "Spell_Double_Exit",
+      "pack": "UAL1",
+      "frames": 20,
+      "offset": 2265404,
+      "loop": false
+    },
+    {
+      "id": "ual1-spell-double-idle-loop",
+      "clip": "Spell_Double_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 64,
+      "offset": 2273964,
+      "loop": true
+    },
+    {
+      "id": "ual1-spell-double-shoot-loop",
+      "clip": "Spell_Double_Shoot_Loop",
+      "pack": "UAL1",
+      "frames": 9,
+      "offset": 2301356,
+      "loop": true
+    },
+    {
+      "id": "ual1-spell-simple-enter",
+      "clip": "Spell_Simple_Enter",
+      "pack": "UAL1",
+      "frames": 17,
+      "offset": 2305208,
+      "loop": false
+    },
+    {
+      "id": "ual1-spell-simple-exit",
+      "clip": "Spell_Simple_Exit",
+      "pack": "UAL1",
+      "frames": 14,
+      "offset": 2312484,
+      "loop": false
+    },
+    {
+      "id": "ual1-spell-simple-idle-loop",
+      "clip": "Spell_Simple_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 64,
+      "offset": 2318476,
+      "loop": true
+    },
+    {
+      "id": "ual1-spell-simple-shoot",
+      "clip": "Spell_Simple_Shoot",
+      "pack": "UAL1",
+      "frames": 16,
+      "offset": 2345868,
+      "loop": false
+    },
+    {
+      "id": "ual1-sprint-enter",
+      "clip": "Sprint_Enter",
+      "pack": "UAL1",
+      "frames": 27,
+      "offset": 2352716,
+      "loop": false
+    },
+    {
+      "id": "ual1-sprint-exit",
+      "clip": "Sprint_Exit",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 2364272,
+      "loop": false
+    },
+    {
+      "id": "ual1-sprint-loop",
+      "clip": "Sprint_Loop",
+      "pack": "UAL1",
+      "frames": 21,
+      "offset": 2386100,
+      "loop": true
+    },
+    {
+      "id": "ual1-swim-fwd-loop",
+      "clip": "Swim_Fwd_Loop",
+      "pack": "UAL1",
+      "frames": 41,
+      "offset": 2395088,
+      "loop": true
+    },
+    {
+      "id": "ual1-swim-idle-loop",
+      "clip": "Swim_Idle_Loop",
+      "pack": "UAL1",
+      "frames": 101,
+      "offset": 2412636,
+      "loop": true
+    },
+    {
+      "id": "ual1-sword-attack",
+      "clip": "Sword_Attack",
+      "pack": "UAL1",
+      "frames": 47,
+      "offset": 2455864,
+      "loop": false
+    },
+    {
+      "id": "ual1-sword-attack-standing",
+      "clip": "Sword_Attack_Standing",
+      "pack": "UAL1",
+      "frames": 47,
+      "offset": 2475980,
+      "loop": false
+    },
+    {
+      "id": "ual1-sword-enter",
+      "clip": "Sword_Enter",
+      "pack": "UAL1",
+      "frames": 40,
+      "offset": 2496096,
+      "loop": false
+    },
+    {
+      "id": "ual1-sword-exit",
+      "clip": "Sword_Exit",
+      "pack": "UAL1",
+      "frames": 40,
+      "offset": 2513216,
+      "loop": false
+    },
+    {
+      "id": "ual1-sword-idle",
+      "clip": "Sword_Idle",
+      "pack": "UAL1",
+      "frames": 51,
+      "offset": 2530336,
+      "loop": false
+    },
+    {
+      "id": "ual1-turn90-l",
+      "clip": "Turn90_L",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 2552164,
+      "loop": false
+    },
+    {
+      "id": "ual1-turn90-r",
+      "clip": "Turn90_R",
+      "pack": "UAL1",
+      "frames": 61,
+      "offset": 2578272,
+      "loop": false
+    },
+    {
+      "id": "ual1-walk-formal-loop",
+      "clip": "Walk_Formal_Loop",
+      "pack": "UAL1",
+      "frames": 41,
+      "offset": 2604380,
+      "loop": true
+    },
+    {
+      "id": "ual1-walk-loop",
+      "clip": "Walk_Loop",
+      "pack": "UAL1",
+      "frames": 41,
+      "offset": 2621928,
+      "loop": true
+    },
+    {
+      "id": "ual2-bandage-loop",
+      "clip": "Bandage_Loop",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 2639476,
+      "loop": true
+    },
+    {
+      "id": "ual2-bow-aim-down",
+      "clip": "Bow_Aim_Down",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 2648464,
+      "loop": false
+    },
+    {
+      "id": "ual2-bow-aim-neutral",
+      "clip": "Bow_Aim_Neutral",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 2666012,
+      "loop": false
+    },
+    {
+      "id": "ual2-bow-aim-up",
+      "clip": "Bow_Aim_Up",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 2698540,
+      "loop": false
+    },
+    {
+      "id": "ual2-bow-notch",
+      "clip": "Bow_Notch",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 2716088,
+      "loop": false
+    },
+    {
+      "id": "ual2-bow-rapid-shoot-loop",
+      "clip": "Bow_RapidShoot_Loop",
+      "pack": "UAL2",
+      "frames": 14,
+      "offset": 2748616,
+      "loop": true
+    },
+    {
+      "id": "ual2-bow-shoot",
+      "clip": "Bow_Shoot",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 2754608,
+      "loop": false
+    },
+    {
+      "id": "ual2-chest-open",
+      "clip": "Chest_Open",
+      "pack": "UAL2",
+      "frames": 42,
+      "offset": 2763596,
+      "loop": false
+    },
+    {
+      "id": "ual2-climb-up-1m",
+      "clip": "ClimbUp_1m",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 2781572,
+      "loop": false
+    },
+    {
+      "id": "ual2-climb-up-2m",
+      "clip": "ClimbUp_2m",
+      "pack": "UAL2",
+      "frames": 40,
+      "offset": 2790560,
+      "loop": false
+    },
+    {
+      "id": "ual2-consume",
+      "clip": "Consume",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 2807680,
+      "loop": false
+    },
+    {
+      "id": "ual2-double-jump",
+      "clip": "DoubleJump",
+      "pack": "UAL2",
+      "frames": 28,
+      "offset": 2825228,
+      "loop": false
+    },
+    {
+      "id": "ual2-farm-harvest",
+      "clip": "Farm_Harvest",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 2837212,
+      "loop": false
+    },
+    {
+      "id": "ual2-farm-picking-tree",
+      "clip": "Farm_PickingTree",
+      "pack": "UAL2",
+      "frames": 68,
+      "offset": 2869740,
+      "loop": false
+    },
+    {
+      "id": "ual2-farm-plant-seed",
+      "clip": "Farm_PlantSeed",
+      "pack": "UAL2",
+      "frames": 84,
+      "offset": 2898844,
+      "loop": false
+    },
+    {
+      "id": "ual2-farm-scattering-seeds",
+      "clip": "Farm_ScatteringSeeds",
+      "pack": "UAL2",
+      "frames": 48,
+      "offset": 2934796,
+      "loop": false
+    },
+    {
+      "id": "ual2-farm-watering",
+      "clip": "Farm_Watering",
+      "pack": "UAL2",
+      "frames": 115,
+      "offset": 2955340,
+      "loop": false
+    },
+    {
+      "id": "ual2-fish-cast",
+      "clip": "Fish_Cast",
+      "pack": "UAL2",
+      "frames": 56,
+      "offset": 3004560,
+      "loop": false
+    },
+    {
+      "id": "ual2-fish-cast-idle-loop",
+      "clip": "Fish_Cast_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 71,
+      "offset": 3028528,
+      "loop": true
+    },
+    {
+      "id": "ual2-fish-oh-idle-loop",
+      "clip": "Fish_OH_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 71,
+      "offset": 3058916,
+      "loop": true
+    },
+    {
+      "id": "ual2-fish-reel",
+      "clip": "Fish_Reel",
+      "pack": "UAL2",
+      "frames": 70,
+      "offset": 3089304,
+      "loop": false
+    },
+    {
+      "id": "ual2-fish-reel-failed",
+      "clip": "Fish_Reel_Failed",
+      "pack": "UAL2",
+      "frames": 84,
+      "offset": 3119264,
+      "loop": false
+    },
+    {
+      "id": "ual2-get-off-wall-2m",
+      "clip": "GetOffWall_2m",
+      "pack": "UAL2",
+      "frames": 20,
+      "offset": 3155216,
+      "loop": false
+    },
+    {
+      "id": "ual2-hit-knockback",
+      "clip": "Hit_Knockback",
+      "pack": "UAL2",
+      "frames": 26,
+      "offset": 3163776,
+      "loop": false
+    },
+    {
+      "id": "ual2-idle-fold-arms-loop",
+      "clip": "Idle_FoldArms_Loop",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3174904,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-lantern-loop",
+      "clip": "Idle_Lantern_Loop",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3207432,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-no-loop",
+      "clip": "Idle_No_Loop",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3239960,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-rail-call",
+      "clip": "Idle_Rail_Call",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3272488,
+      "loop": false
+    },
+    {
+      "id": "ual2-idle-rail-loop",
+      "clip": "Idle_Rail_Loop",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3305016,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-shield-break",
+      "clip": "Idle_Shield_Break",
+      "pack": "UAL2",
+      "frames": 33,
+      "offset": 3337544,
+      "loop": false
+    },
+    {
+      "id": "ual2-idle-shield-loop",
+      "clip": "Idle_Shield_Loop",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 3351668,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-talking-phone-loop",
+      "clip": "Idle_TalkingPhone_Loop",
+      "pack": "UAL2",
+      "frames": 89,
+      "offset": 3384196,
+      "loop": true
+    },
+    {
+      "id": "ual2-idle-to-lay",
+      "clip": "IdleToLay",
+      "pack": "UAL2",
+      "frames": 91,
+      "offset": 3422288,
+      "loop": false
+    },
+    {
+      "id": "ual2-jog-to-flip",
+      "clip": "JogToFlip",
+      "pack": "UAL2",
+      "frames": 37,
+      "offset": 3461236,
+      "loop": false
+    },
+    {
+      "id": "ual2-kip-up",
+      "clip": "KipUp",
+      "pack": "UAL2",
+      "frames": 36,
+      "offset": 3477072,
+      "loop": false
+    },
+    {
+      "id": "ual2-lay-to-idle",
+      "clip": "LayToIdle",
+      "pack": "UAL2",
+      "frames": 47,
+      "offset": 3492480,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air",
+      "clip": "LiftAir",
+      "pack": "UAL2",
+      "frames": 15,
+      "offset": 3512596,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air-fall",
+      "clip": "LiftAir_Fall",
+      "pack": "UAL2",
+      "frames": 29,
+      "offset": 3519016,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air-fall-air-loop",
+      "clip": "LiftAir_Fall_Air_Loop",
+      "pack": "UAL2",
+      "frames": 40,
+      "offset": 3531428,
+      "loop": true
+    },
+    {
+      "id": "ual2-lift-air-fall-impact",
+      "clip": "LiftAir_Fall_Impact",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 3548548,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air-hit-l",
+      "clip": "LiftAir_Hit_L",
+      "pack": "UAL2",
+      "frames": 16,
+      "offset": 3557536,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air-hit-r",
+      "clip": "LiftAir_Hit_R",
+      "pack": "UAL2",
+      "frames": 16,
+      "offset": 3564384,
+      "loop": false
+    },
+    {
+      "id": "ual2-lift-air-idle-loop",
+      "clip": "LiftAir_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 61,
+      "offset": 3571232,
+      "loop": true
+    },
+    {
+      "id": "ual2-melee-combo",
+      "clip": "Melee_Combo",
+      "pack": "UAL2",
+      "frames": 69,
+      "offset": 3597340,
+      "loop": false
+    },
+    {
+      "id": "ual2-melee-hook",
+      "clip": "Melee_Hook",
+      "pack": "UAL2",
+      "frames": 15,
+      "offset": 3626872,
+      "loop": false
+    },
+    {
+      "id": "ual2-melee-hook-rec",
+      "clip": "Melee_Hook_Rec",
+      "pack": "UAL2",
+      "frames": 19,
+      "offset": 3633292,
+      "loop": false
+    },
+    {
+      "id": "ual2-melee-knee",
+      "clip": "Melee_Knee",
+      "pack": "UAL2",
+      "frames": 27,
+      "offset": 3641424,
+      "loop": false
+    },
+    {
+      "id": "ual2-melee-knee-rec",
+      "clip": "Melee_Knee_Rec",
+      "pack": "UAL2",
+      "frames": 8,
+      "offset": 3652980,
+      "loop": false
+    },
+    {
+      "id": "ual2-melee-uppercut",
+      "clip": "Melee_Uppercut",
+      "pack": "UAL2",
+      "frames": 33,
+      "offset": 3656404,
+      "loop": false
+    },
+    {
+      "id": "ual2-mining-loop",
+      "clip": "Mining_Loop",
+      "pack": "UAL2",
+      "frames": 28,
+      "offset": 3670528,
+      "loop": true
+    },
+    {
+      "id": "ual2-monster-transformation",
+      "clip": "MonsterTransformation",
+      "pack": "UAL2",
+      "frames": 68,
+      "offset": 3682512,
+      "loop": false
+    },
+    {
+      "id": "ual2-ninja-jump-double",
+      "clip": "NinjaJump_Double",
+      "pack": "UAL2",
+      "frames": 28,
+      "offset": 3711616,
+      "loop": false
+    },
+    {
+      "id": "ual2-ninja-jump-idle-loop",
+      "clip": "NinjaJump_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 61,
+      "offset": 3723600,
+      "loop": true
+    },
+    {
+      "id": "ual2-ninja-jump-land",
+      "clip": "NinjaJump_Land",
+      "pack": "UAL2",
+      "frames": 39,
+      "offset": 3749708,
+      "loop": false
+    },
+    {
+      "id": "ual2-ninja-jump-start",
+      "clip": "NinjaJump_Start",
+      "pack": "UAL2",
+      "frames": 30,
+      "offset": 3766400,
+      "loop": false
+    },
+    {
+      "id": "ual2-overhand-throw",
+      "clip": "OverhandThrow",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 3779240,
+      "loop": false
+    },
+    {
+      "id": "ual2-safety-vault",
+      "clip": "SafetyVault",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 3796788,
+      "loop": false
+    },
+    {
+      "id": "ual2-shield-dash",
+      "clip": "Shield_Dash",
+      "pack": "UAL2",
+      "frames": 34,
+      "offset": 3806632,
+      "loop": false
+    },
+    {
+      "id": "ual2-shield-one-shot",
+      "clip": "Shield_OneShot",
+      "pack": "UAL2",
+      "frames": 26,
+      "offset": 3821184,
+      "loop": false
+    },
+    {
+      "id": "ual2-slide-exit",
+      "clip": "Slide_Exit",
+      "pack": "UAL2",
+      "frames": 16,
+      "offset": 3832312,
+      "loop": false
+    },
+    {
+      "id": "ual2-slide-loop",
+      "clip": "Slide_Loop",
+      "pack": "UAL2",
+      "frames": 61,
+      "offset": 3839160,
+      "loop": true
+    },
+    {
+      "id": "ual2-slide-start",
+      "clip": "Slide_Start",
+      "pack": "UAL2",
+      "frames": 26,
+      "offset": 3865268,
+      "loop": false
+    },
+    {
+      "id": "ual2-sprint-shield-loop",
+      "clip": "Sprint_Shield_Loop",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 3876396,
+      "loop": true
+    },
+    {
+      "id": "ual2-step-up",
+      "clip": "StepUp",
+      "pack": "UAL2",
+      "frames": 21,
+      "offset": 3885384,
+      "loop": false
+    },
+    {
+      "id": "ual2-surprise",
+      "clip": "Surprise",
+      "pack": "UAL2",
+      "frames": 75,
+      "offset": 3894372,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-aerial-a",
+      "clip": "Sword_Aerial_A",
+      "pack": "UAL2",
+      "frames": 13,
+      "offset": 3926472,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-aerial-a-rec",
+      "clip": "Sword_Aerial_A_Rec",
+      "pack": "UAL2",
+      "frames": 14,
+      "offset": 3932036,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-aerial-b",
+      "clip": "Sword_Aerial_B",
+      "pack": "UAL2",
+      "frames": 18,
+      "offset": 3938028,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-aerial-combo-loop",
+      "clip": "Sword_Aerial_Combo_Loop",
+      "pack": "UAL2",
+      "frames": 31,
+      "offset": 3945732,
+      "loop": true
+    },
+    {
+      "id": "ual2-sword-aerial-idle-loop",
+      "clip": "Sword_Aerial_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 33,
+      "offset": 3959000,
+      "loop": true
+    },
+    {
+      "id": "ual2-sword-block",
+      "clip": "Sword_Block",
+      "pack": "UAL2",
+      "frames": 38,
+      "offset": 3973124,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-dash",
+      "clip": "Sword_Dash",
+      "pack": "UAL2",
+      "frames": 48,
+      "offset": 3989388,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-ground-pound",
+      "clip": "Sword_GroundPound",
+      "pack": "UAL2",
+      "frames": 36,
+      "offset": 4009932,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-a",
+      "clip": "Sword_Heavy_A",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4025340,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-a-rec",
+      "clip": "Sword_Heavy_A_Rec",
+      "pack": "UAL2",
+      "frames": 31,
+      "offset": 4035184,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-b",
+      "clip": "Sword_Heavy_B",
+      "pack": "UAL2",
+      "frames": 16,
+      "offset": 4048452,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-b-rec",
+      "clip": "Sword_Heavy_B_Rec",
+      "pack": "UAL2",
+      "frames": 24,
+      "offset": 4055300,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-c",
+      "clip": "Sword_Heavy_C",
+      "pack": "UAL2",
+      "frames": 22,
+      "offset": 4065572,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-c-rec",
+      "clip": "Sword_Heavy_C_Rec",
+      "pack": "UAL2",
+      "frames": 18,
+      "offset": 4074988,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-combo",
+      "clip": "Sword_Heavy_Combo",
+      "pack": "UAL2",
+      "frames": 131,
+      "offset": 4082692,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-heavy-d",
+      "clip": "Sword_Heavy_D",
+      "pack": "UAL2",
+      "frames": 71,
+      "offset": 4138760,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-a",
+      "clip": "Sword_Light_A",
+      "pack": "UAL2",
+      "frames": 12,
+      "offset": 4169148,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-a-rec",
+      "clip": "Sword_Light_A_Rec",
+      "pack": "UAL2",
+      "frames": 16,
+      "offset": 4174284,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-b",
+      "clip": "Sword_Light_B",
+      "pack": "UAL2",
+      "frames": 14,
+      "offset": 4181132,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-b-rec",
+      "clip": "Sword_Light_B_Rec",
+      "pack": "UAL2",
+      "frames": 18,
+      "offset": 4187124,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-c",
+      "clip": "Sword_Light_C",
+      "pack": "UAL2",
+      "frames": 27,
+      "offset": 4194828,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-c-rec",
+      "clip": "Sword_Light_C_Rec",
+      "pack": "UAL2",
+      "frames": 22,
+      "offset": 4206384,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-combo",
+      "clip": "Sword_Light_Combo",
+      "pack": "UAL2",
+      "frames": 103,
+      "offset": 4215800,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-light-d",
+      "clip": "Sword_Light_D",
+      "pack": "UAL2",
+      "frames": 51,
+      "offset": 4259884,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-a",
+      "clip": "Sword_Regular_A",
+      "pack": "UAL2",
+      "frames": 14,
+      "offset": 4281712,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-a-rec",
+      "clip": "Sword_Regular_A_Rec",
+      "pack": "UAL2",
+      "frames": 30,
+      "offset": 4287704,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-b",
+      "clip": "Sword_Regular_B",
+      "pack": "UAL2",
+      "frames": 17,
+      "offset": 4300544,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-b-rec",
+      "clip": "Sword_Regular_B_Rec",
+      "pack": "UAL2",
+      "frames": 32,
+      "offset": 4307820,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-c",
+      "clip": "Sword_Regular_C",
+      "pack": "UAL2",
+      "frames": 61,
+      "offset": 4321516,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-regular-combo",
+      "clip": "Sword_Regular_Combo",
+      "pack": "UAL2",
+      "frames": 91,
+      "offset": 4347624,
+      "loop": false
+    },
+    {
+      "id": "ual2-sword-upper-cut",
+      "clip": "Sword_UpperCut",
+      "pack": "UAL2",
+      "frames": 22,
+      "offset": 4386572,
+      "loop": false
+    },
+    {
+      "id": "ual2-tree-chopping-loop",
+      "clip": "TreeChopping_Loop",
+      "pack": "UAL2",
+      "frames": 30,
+      "offset": 4395988,
+      "loop": true
+    },
+    {
+      "id": "ual2-turn180-l",
+      "clip": "Turn180_L",
+      "pack": "UAL2",
+      "frames": 51,
+      "offset": 4408828,
+      "loop": false
+    },
+    {
+      "id": "ual2-turn180-r",
+      "clip": "Turn180_R",
+      "pack": "UAL2",
+      "frames": 51,
+      "offset": 4430656,
+      "loop": false
+    },
+    {
+      "id": "ual2-walk-bwd-l-loop",
+      "clip": "Walk_Bwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4452484,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-bwd-loop",
+      "clip": "Walk_Bwd_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4470032,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-bwd-r-loop",
+      "clip": "Walk_Bwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4487580,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-carry-loop",
+      "clip": "Walk_Carry_Loop",
+      "pack": "UAL2",
+      "frames": 61,
+      "offset": 4505128,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-fwd-l-loop",
+      "clip": "Walk_Fwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4531236,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-fwd-loop",
+      "clip": "Walk_Fwd_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4548784,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-fwd-r-loop",
+      "clip": "Walk_Fwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4566332,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-l-loop",
+      "clip": "Walk_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4583880,
+      "loop": true
+    },
+    {
+      "id": "ual2-walk-r-loop",
+      "clip": "Walk_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4601428,
+      "loop": true
+    },
+    {
+      "id": "ual2-wall-run-jump-l",
+      "clip": "WallRun_Jump_L",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4618976,
+      "loop": false
+    },
+    {
+      "id": "ual2-wall-run-jump-r",
+      "clip": "WallRun_Jump_R",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4628820,
+      "loop": false
+    },
+    {
+      "id": "ual2-wall-run-l-loop",
+      "clip": "WallRun_L_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4638664,
+      "loop": true
+    },
+    {
+      "id": "ual2-wall-run-r-loop",
+      "clip": "WallRun_R_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4648508,
+      "loop": true
+    },
+    {
+      "id": "ual2-yes",
+      "clip": "Yes",
+      "pack": "UAL2",
+      "frames": 76,
+      "offset": 4658352,
+      "loop": false
+    },
+    {
+      "id": "ual2-zombie-bite",
+      "clip": "Zombie_Bite",
+      "pack": "UAL2",
+      "frames": 46,
+      "offset": 4690880,
+      "loop": false
+    },
+    {
+      "id": "ual2-zombie-idle-loop",
+      "clip": "Zombie_Idle_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4710568,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-bwd-l-loop",
+      "clip": "Zombie_Run_Bwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4728116,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-bwd-loop",
+      "clip": "Zombie_Run_Bwd_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4737960,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-bwd-r-loop",
+      "clip": "Zombie_Run_Bwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4747804,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-fwd-l-loop",
+      "clip": "Zombie_Run_Fwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4757648,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-fwd-loop",
+      "clip": "Zombie_Run_Fwd_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4767492,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-fwd-r-loop",
+      "clip": "Zombie_Run_Fwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4777336,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-l-loop",
+      "clip": "Zombie_Run_L_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4787180,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-run-r-loop",
+      "clip": "Zombie_Run_R_Loop",
+      "pack": "UAL2",
+      "frames": 23,
+      "offset": 4797024,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-scratch",
+      "clip": "Zombie_Scratch",
+      "pack": "UAL2",
+      "frames": 55,
+      "offset": 4806868,
+      "loop": false
+    },
+    {
+      "id": "ual2-zombie-spawn",
+      "clip": "Zombie_Spawn",
+      "pack": "UAL2",
+      "frames": 86,
+      "offset": 4830408,
+      "loop": false
+    },
+    {
+      "id": "ual2-zombie-walk-bwd-l-loop",
+      "clip": "Zombie_Walk_Bwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4867216,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-bwd-loop",
+      "clip": "Zombie_Walk_Bwd_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4884764,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-bwd-r-loop",
+      "clip": "Zombie_Walk_Bwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4902312,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-fwd-l-loop",
+      "clip": "Zombie_Walk_Fwd_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4919860,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-fwd-loop",
+      "clip": "Zombie_Walk_Fwd_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4937408,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-fwd-r-loop",
+      "clip": "Zombie_Walk_Fwd_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4954956,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-l-loop",
+      "clip": "Zombie_Walk_L_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4972504,
+      "loop": true
+    },
+    {
+      "id": "ual2-zombie-walk-r-loop",
+      "clip": "Zombie_Walk_R_Loop",
+      "pack": "UAL2",
+      "frames": 41,
+      "offset": 4990052,
+      "loop": true
+    }
+  ]
+}

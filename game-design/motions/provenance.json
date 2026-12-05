@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "upstream": [
+    "https://quaternius.com/packs/universalanimationlibrary.html",
+    "https://quaternius.com/packs/universalanimationlibrary2.html"
+  ],
+  "licenseSource": {
+    "repository": "https://github.com/J-Ponzo/gltf-universal-animation-library",
+    "commit": "e24c23cf2a1323488a3faa226ea7ea21f644b73e",
+    "path": "LICENSE",
+    "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+  },
+  "measurementSource": "gear-zero-desktop39ae325a11776b6606d2e3cee5d38a9e4f79f5a2/src/action-library",
+  "inputCatalogSHA256": "f23d1dde914516dfe08d4f757c854209d1cc51b221da725c41ef91ba9555a14d",
+  "inputTracksSHA256": "0117e3c9d95410ff43b16a6f35277039073557f2095eff4c13eb08a152d71ca6",
+  "outputIndexSHA256": "e7e529c83520e1175d87ee6f6a4a09f7fa1fac60f3b419ebacf826a2c3d236fb",
+  "scope": "CC0 motion/rest numeric data and upstream clip names only. No application code, catalogue translations, tags, thumbnails or UI copied."
+}
