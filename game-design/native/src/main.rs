@@ -67,12 +67,24 @@ impl NativePlugin for GameDesignPlugin {
             return Ok(CallResponse::json(value));
         }
 
-        let mut body = req.params;
-        if let Value::Object(ref mut obj) = body {
-            if !obj.contains_key("_godot") {
-                let godot = godot_discovery::detect_cached();
-                obj.insert("_godot".into(), Value::from(godot));
+        let mut config = req.caller.settings.as_object().cloned().unwrap_or_default();
+        let has_godot = config
+            .get("godotPath")
+            .and_then(Value::as_str)
+            .is_some_and(|p| !p.trim().is_empty());
+        if !has_godot {
+            if let Some(godot) = godot_discovery::detect_cached().into_iter().next() {
+                config.insert("godotPath".into(), Value::String(godot));
             }
+        }
+        let can_capture = !req.caller.is_relay && req.caller.role.as_deref() == Some("owner");
+        let mut body = serde_json::json!({
+            "config": config,
+            "params": req.params,
+            "canCapture": can_capture,
+        });
+        if let Some(session_id) = req.caller.session_id.as_deref() {
+            body["sessionId"] = Value::String(session_id.to_owned());
         }
         let reply = self
             .supervisor
