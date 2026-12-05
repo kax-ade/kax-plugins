@@ -105,7 +105,7 @@ use serde_json::Value;
 
 const PLUGIN_ID: &str = "cadre.tripo";
 const SERVICE_ID: &str = "cadre.tripo.service";
-const PROVIDES_ID: &str = "cadre.tripo.coin-gate@1";
+const PROVIDES_ID: &str = "cadre.tripo.coin-gate";
 
 struct IpcReplyContext {
     connection_id: String,

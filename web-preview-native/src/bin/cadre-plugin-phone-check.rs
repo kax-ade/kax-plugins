@@ -24,7 +24,7 @@ mod desktop {
 
     const PLUGIN_ID: &str = "cadre.phone-check";
     const SERVICE_ID: &str = "cadre.phone-check.service";
-    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest@1";
+    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest";
 
     pub struct PhoneCheckPlugin {
         router: OnceLock<Router>,
@@ -185,7 +185,7 @@ mod unsupported {
                 plugin_version: env!("CARGO_PKG_VERSION").into(),
                 services: vec![
                     "cadre.phone-check.service".into(),
-                    "cadre.phone-check.playtest@1".into(),
+                    "cadre.phone-check.playtest".into(),
                 ],
                 hooks: Vec::new(),
             }

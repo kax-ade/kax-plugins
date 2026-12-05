@@ -30,7 +30,7 @@ use runtime::Run;
 
 const PLUGIN_ID: &str = "cadre.godot-play";
 const SERVICE_ID: &str = "cadre.godot-play.service";
-const PROVIDES_ID: &str = "cadre.godot-play@1";
+const PROVIDES_ID: &str = "cadre.godot-play";
 
 const METHODS: &[&str] = &[
     "status",

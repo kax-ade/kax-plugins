@@ -13,7 +13,7 @@
   ],
   "provides": [
     {
-      "service": "cadre.vcs@1",
+      "service": "cadre.vcs",
       "version": "1.0.0"
     }
   ],

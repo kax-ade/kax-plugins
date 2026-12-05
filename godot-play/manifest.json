@@ -14,10 +14,10 @@
     "tone": "rose"
   },
   "provides": [
-    { "service": "cadre.godot-play@1", "version": "1.0.0" }
+    { "service": "cadre.godot-play", "version": "1.0.0" }
   ],
   "inject": [
-    { "service": "cadre.settings", "required": false }
+    { "service": "cadre.settings", "version": "^1.0.0", "optional": true }
   ],
   "skills": [
     { "name": "gameplay-brief" }

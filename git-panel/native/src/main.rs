@@ -22,7 +22,7 @@ use session_commits::{committed_shas, SessionEvidence};
 
 const PLUGIN_ID: &str = "cadre.git-panel";
 const SERVICE_ID: &str = "cadre.git-panel.status";
-const PROVIDES_ID: &str = "cadre.vcs@1";
+const PROVIDES_ID: &str = "cadre.vcs";
 
 struct GitPanelPlugin {
     view: GitView,

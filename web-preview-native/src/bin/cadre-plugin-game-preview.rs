@@ -26,7 +26,7 @@ mod desktop {
 
     const PLUGIN_ID: &str = "cadre.game-preview";
     const SERVICE_ID: &str = "cadre.game-preview.service";
-    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest@1";
+    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest";
 
     struct KernelWorktreeGuard {
         ctx: PluginContext,

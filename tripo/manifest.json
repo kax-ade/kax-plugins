@@ -13,7 +13,7 @@
   ],
   "provides": [
     {
-      "service": "cadre.tripo.coin-gate@1",
+      "service": "cadre.tripo.coin-gate",
       "version": "1.0.0"
     }
   ],
