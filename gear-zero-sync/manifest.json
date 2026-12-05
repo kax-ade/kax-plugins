@@ -49,7 +49,37 @@
         "max": "project"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-gear-zero-sync"
+      "entry": "bin/cadre-plugin-gear-zero-sync",
+      "methods": [
+        { "name": "status", "access": "write" },
+        { "name": "games.list", "access": "write" },
+        { "name": "games.get", "access": "write" },
+        { "name": "cover.upload", "access": "write" },
+        { "name": "presentation.localize", "access": "write" },
+        { "name": "auth.start", "access": "write" },
+        { "name": "auth.poll", "access": "write" },
+        { "name": "auth.logout", "access": "write" },
+        { "name": "project.inspect", "access": "write" },
+        { "name": "project.excludedStats", "access": "write" },
+        { "name": "project.directories", "access": "write" },
+        { "name": "project.configure", "access": "write" },
+        { "name": "project.bind", "access": "write" },
+        { "name": "scope.confirm", "access": "write" },
+        { "name": "project.unbind", "access": "write" },
+        { "name": "task.start", "access": "write" },
+        { "name": "task.poll", "access": "write" },
+        { "name": "task.cancel", "access": "write" },
+        { "name": "conflict.read", "access": "write" },
+        { "name": "conflict.resolve", "access": "write" },
+        { "name": "recover", "access": "write" },
+        { "name": "merge.apply", "access": "write" },
+        { "name": "merge.undo", "access": "write" },
+        { "name": "arcade.inspect", "access": "write" },
+        { "name": "arcade.prepare", "access": "write" },
+        { "name": "arcade.commit", "access": "write" },
+        { "name": "open.room", "access": "write" },
+        { "name": "open.play", "access": "write" }
+      ]
     }
   ],
   "settings": [

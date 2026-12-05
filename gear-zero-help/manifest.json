@@ -50,7 +50,40 @@
         "max": "project"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-gear-zero-help"
+      "entry": "bin/cadre-plugin-gear-zero-help",
+      "methods": [
+        { "name": "help.list", "access": "write" },
+        { "name": "help.detail", "access": "write" },
+        { "name": "help.claim", "access": "write" },
+        { "name": "help.profile", "access": "write" },
+        { "name": "help.release", "access": "write" },
+        { "name": "help.complete", "access": "write" },
+        { "name": "help.messages", "access": "write" },
+        { "name": "help.message", "access": "write" },
+        { "name": "help.attachment", "access": "write" },
+        { "name": "help.download", "access": "write" },
+        { "name": "help.forget", "access": "write" },
+        { "name": "help.project", "access": "write" },
+        { "name": "help.resume", "access": "write" },
+        { "name": "help.recover", "access": "write" },
+        { "name": "status", "access": "write" },
+        { "name": "auth.start", "access": "write" },
+        { "name": "auth.poll", "access": "write" },
+        { "name": "auth.logout", "access": "write" },
+        { "name": "project.inspect", "access": "write" },
+        { "name": "project.excludedStats", "access": "write" },
+        { "name": "project.directories", "access": "write" },
+        { "name": "project.configure", "access": "write" },
+        { "name": "project.bind", "access": "write" },
+        { "name": "scope.confirm", "access": "write" },
+        { "name": "task.start", "access": "write" },
+        { "name": "task.poll", "access": "write" },
+        { "name": "task.cancel", "access": "write" },
+        { "name": "conflict.read", "access": "write" },
+        { "name": "conflict.resolve", "access": "write" },
+        { "name": "recover", "access": "write" },
+        { "name": "open.room", "access": "write" }
+      ]
     }
   ],
   "settings": [

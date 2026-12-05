@@ -44,6 +44,26 @@
         "min": "project",
         "max": "session"
       },
+      "methods": [
+        { "name": "thread.list", "access": "read" },
+        { "name": "thread.create", "access": "write" },
+        { "name": "thread.dispatch", "access": "write" },
+        { "name": "thread.checkpoint", "access": "write" },
+        { "name": "thread.turn", "access": "write" },
+        { "name": "thread.note", "access": "write" },
+        { "name": "thread.resolve", "access": "write" },
+        { "name": "thread.reopen", "access": "write" },
+        { "name": "thread.delete", "access": "write" },
+        { "name": "thread.preview", "access": "write" },
+        { "name": "thread.land", "access": "write" },
+        { "name": "thread.repair", "access": "write" },
+        { "name": "thread.adopt", "access": "write" },
+        { "name": "thread.reconcile", "access": "write" },
+        { "name": "nested.inspect", "access": "read" },
+        { "name": "nested.review", "access": "write" },
+        { "name": "nested.accept", "access": "write" },
+        { "name": "nested.reconcile", "access": "write" }
+      ],
       "tools": [
         {
           "name": "list_threads",

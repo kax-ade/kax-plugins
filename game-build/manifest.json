@@ -70,6 +70,29 @@
         "min": "project",
         "max": "session"
       },
+      "methods": [
+        { "name": "run.list", "access": "read" },
+        { "name": "run.read", "access": "read" },
+        { "name": "run.report", "access": "read" },
+        { "name": "run.start", "access": "write" },
+        { "name": "run.approve", "access": "write" },
+        { "name": "run.stop", "access": "write" },
+        { "name": "run.resume", "access": "write" },
+        { "name": "run.wrap", "access": "write" },
+        { "name": "run.land", "access": "write" },
+        { "name": "run.repair", "access": "write" },
+        { "name": "run.acceptRepair", "access": "write" },
+        { "name": "run.observeLanding", "access": "write" },
+        { "name": "run.resolve", "access": "write" },
+        { "name": "run.recover", "access": "write" },
+        { "name": "run.abandon", "access": "write" },
+        { "name": "proof.read", "access": "read" },
+        { "name": "proof.frame", "access": "read" },
+        { "name": "proof.play", "access": "read" },
+        { "name": "judge.quote", "access": "write" },
+        { "name": "judge.start", "access": "write" },
+        { "name": "judge.cancel", "access": "write" }
+      ],
       "tools": [
         {
           "name": "list_build",
