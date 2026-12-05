@@ -1,15 +1,157 @@
 {
-  "id":"cadre.tripo", "name":"Tripo Membership", "version":"0.1.1", "engines":{"cadre":">=0.2.0"},
-  "description":"Make and edit Tripo models with your own Tripo Studio credits. Email-code sign-in, explicit public/private review and retained once-only jobs; separate from Gear Zero coins.",
-  "permissions":["storage","downloads"], "icon":{"glyph":"volume","tone":"sky"},
-  "contributions":[
-    {"kind":"editor","id":"cadre.tripo.editor","title":"Tripo Membership","entry":"frame/tripo.editor.html","scope":{"min":"machine","max":"session"}},
-    {"kind":"service","id":"cadre.tripo.service","name":"Tripo Membership Service","runtime":"daemon","scope":{"min":"session","max":"session"},"tools":[
-      {"name":"tripo_readiness","method":"readiness","description":"Read whether this machine's enabled own Tripo membership account can be used. Credits are separate from Gear Zero coins. Unknown prices are never quotes.","access":"read","inputSchema":{"type":"object","properties":{},"additionalProperties":false}},
-      {"name":"text_model","method":"generation.submit","description":"Dispatch an exact native request (text, image, multiview, rig, preset animation, fewer faces or new texture) already approved by the local owner in Tripo Membership or Toolbox. Its owner approval expires after 90 seconds and is bound to this native chat/account/physical workspace. Supply its retained UUID. This cannot approve credits, change prompts or privacy, or retry a sent/uncertain request.","access":"write","inputSchema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"],"additionalProperties":false}},
-      {"name":"tripo_jobs","method":"jobs.list","description":"Read retained jobs belonging to this original Tripo account, native chat and physical workspace, eight per page.","access":"read","inputSchema":{"type":"object","properties":{"historyOffset":{"type":"integer","minimum":0,"maximum":256,"multipleOf":8}},"additionalProperties":false}},
-      {"name":"tripo_job","method":"jobs.get","description":"Read one original-account job without submitting it again.","access":"read","inputSchema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"],"additionalProperties":false}},
-      {"name":"tripo_retrieve","method":"jobs.refresh","description":"Read progress or retrieve a known approved model. May perform its once-only reviewed GLB export, never a new generation. original=true uses the original output without repeating an interrupted export. No local refund or cancellation is inferred.","access":"write","inputSchema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"original":{"type":"boolean"}},"required":["id"],"additionalProperties":false}}
-    ]}
+  "id": "cadre.tripo",
+  "name": "Tripo Membership",
+  "version": "0.2.0",
+  "engines": {
+    "cadre": ">=0.2.0"
+  },
+  "description": "Make and edit Tripo models with your own Tripo Studio credits. Email-code sign-in, explicit public/private review and retained once-only jobs; separate from Gear Zero coins.",
+  "permissions": [
+    "storage",
+    "downloads",
+    "network"
+  ],
+  "provides": [
+    {
+      "service": "cadre.tripo.coin-gate@1",
+      "version": "1.0.0"
+    }
+  ],
+  "icon": {
+    "glyph": "volume",
+    "tone": "sky"
+  },
+  "contributions": [
+    {
+      "kind": "editor",
+      "id": "cadre.tripo.editor",
+      "title": "Tripo Membership",
+      "entry": "frame/tripo.editor.html",
+      "scope": {
+        "min": "machine",
+        "max": "session"
+      }
+    },
+    {
+      "kind": "service",
+      "id": "cadre.tripo.service",
+      "name": "Tripo Membership Service",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-tripo",
+      "scope": {
+        "min": "session",
+        "max": "session"
+      },
+      "methods": [
+        { "name": "readiness", "access": "read" },
+        { "name": "jobs.list", "access": "read" },
+        { "name": "jobs.get", "access": "read" },
+        { "name": "jobs.read", "access": "read" },
+        { "name": "cadre-plugin-bridge.tripo.auth.start", "access": "write" },
+        { "name": "auth.finish", "access": "write" },
+        { "name": "auth.logout", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.review", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.authorize", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.adopt.review", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.adopt.confirm", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.cancel", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.coin.review", "access": "write" },
+        { "name": "cadre-plugin-bridge.tripo.coin.confirm", "access": "write" },
+        { "name": "generation.submit", "access": "write" },
+        { "name": "jobs.refresh", "access": "write" },
+        { "name": "coin.gate.check", "access": "write" }
+      ],
+      "tools": [
+        {
+          "name": "tripo_readiness",
+          "method": "readiness",
+          "description": "Read whether this machine's enabled own Tripo membership account can be used. Credits are separate from Gear Zero coins. Unknown prices are never quotes.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "text_model",
+          "method": "generation.submit",
+          "description": "Dispatch an exact native request (text, image, multiview, rig, preset animation, fewer faces or new texture) already approved by the local owner in Tripo Membership or Toolbox. Its owner approval expires after 90 seconds and is bound to this native chat/account/physical workspace. Supply its retained UUID. This cannot approve credits, change prompts or privacy, or retry a sent/uncertain request.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "tripo_jobs",
+          "method": "jobs.list",
+          "description": "Read retained jobs belonging to this original Tripo account, native chat and physical workspace, eight per page.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "historyOffset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 256,
+                "multipleOf": 8
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "tripo_job",
+          "method": "jobs.get",
+          "description": "Read one original-account job without submitting it again.",
+          "access": "read",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "tripo_retrieve",
+          "method": "jobs.refresh",
+          "description": "Read progress or retrieve a known approved model. May perform its once-only reviewed GLB export, never a new generation. original=true uses the original output without repeating an interrupted export. No local refund or cancellation is inferred.",
+          "access": "write",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "original": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
   ]
 }

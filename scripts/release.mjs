@@ -241,7 +241,8 @@ function sourcePackageDirs() {
  * source files names the directory (`gear-zero-shared`, copied into each service that imports it).
  */
 function usesShared(pkg, shared) {
-  // Shared Rust native plugin crates (e.g. `forges-native/Cargo.toml` declaring `[[bin]] name = ...`)
+  // Shared Rust native plugin crates (e.g. `forges-native/Cargo.toml` declaring `[[bin]] name = ...`,
+  // or shared Rust libraries like `studio-common` referenced by `pkg/native/Cargo.toml`).
   const sharedCargo = join(PLUGINS, shared, "Cargo.toml");
   const pkgManifestPath = join(PLUGINS, pkg, "manifest.json");
   if (existsSync(sharedCargo) && existsSync(pkgManifestPath)) {
@@ -251,6 +252,10 @@ function usesShared(pkg, shared) {
       .find((c) => c.kind === "service" && c.runtime === "native" && typeof c.entry === "string")
       ?.entry?.replace(/^bin\//, "");
     if (nativeBin && cargoText.includes(`name = "${nativeBin}"`)) return true;
+    const pkgNativeCargo = join(PLUGINS, pkg, "native", "Cargo.toml");
+    if (existsSync(pkgNativeCargo) && readFileSync(pkgNativeCargo, "utf8").includes(`../../${shared}`)) {
+      return true;
+    }
   }
   const sharedPkg = join(PLUGINS, shared, "package.json");
   const name = existsSync(sharedPkg) ? JSON.parse(readFileSync(sharedPkg, "utf8")).name : undefined;

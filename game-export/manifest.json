@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-export",
   "name": "Game Export",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -28,7 +28,13 @@
       "kind": "service",
       "id": "cadre.game-export.service",
       "name": "Game Export Service",
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-game-export",
+      "methods": [
+        { "name": "export.review", "access": "write" },
+        { "name": "export.chunk", "access": "write" },
+        { "name": "export.release", "access": "write" }
+      ],
       "scope": {
         "min": "project",
         "max": "session"

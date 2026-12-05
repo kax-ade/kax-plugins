@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Cadre phone playtest</title>
+<style>html,body{margin:0;width:100%;height:100%;background:#10151d;color:white;font:14px system-ui}body{display:flex;flex-direction:column}header{padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}iframe{border:0;flex:1;width:100%;min-height:0;background:black}button{font:inherit}small{opacity:.8}</style>
+<header><b>Cadre phone playtest</b><span id="state">Loading game…</span><button id="stop">Stop reporting</button><small>LAN HTTP · browser reports, device identity unverified · no temperature/battery measurement</small></header>
+<iframe id="game" title="Frozen game build" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allow="fullscreen; autoplay"></iframe>
+<script>
+(()=>{const game=document.querySelector('#game'),state=document.querySelector('#state'),button=document.querySelector('#stop');
+const started=performance.now(),id=crypto.randomUUID?.()??'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]&15;return(c==='x'?r:(r&3)|8).toString(16)});
+let sequence=0,frames=0,slowFrames=0,maxFrameMs=0,last=0,closed=false,pending=false;const errors=[];
+const bounded=value=>{let result="",bytes=0;for(let char of String(value)){const unit=char.charCodeAt(0);if(char.length===1&&unit>=0xD800&&unit<=0xDFFF)char="\uFFFD";const size=new TextEncoder().encode(char).length;if(bytes+size>512)break;result+=char;bytes+=size}return result};
+const note=value=>{if(errors.length<3)errors.push(bounded(value))};
+function report(beacon=false){if((closed&&!beacon)||(pending&&!beacon))return;const sample={id,sequence:++sequence,elapsedMs:Math.min(1800000,Math.round(performance.now()-started)),frames,slowFrames,maxFrameMs,visible:!document.hidden,closed,width:Math.min(8192,Math.max(1,innerWidth)),height:Math.min(8192,Math.max(1,innerHeight)),userAgent:bounded(navigator.userAgent),errors};
+const data=JSON.stringify(sample);if(beacon){navigator.sendBeacon('metrics',new Blob([data],{type:'application/json'}));return}pending=true;fetch('metrics',{method:'POST',body:data,headers:{'Content-Type':'application/json'},cache:'no-store'}).then(r=>{if(closed)return;state.textContent=r.ok?'Reporting browser cadence':'Link stopped or report refused';if(!r.ok)stop()}).catch(()=>{if(closed)return;state.textContent='Connection lost';stop()}).finally(()=>{pending=false})}
+function frame(at){if(closed)return;if(!document.hidden&&last){const dt=at-last;if(dt>0&&dt<=60000){frames++;if(dt>50)slowFrames++;maxFrameMs=Math.max(maxFrameMs,dt)}}last=document.hidden?0:at;try{game.contentWindow.requestAnimationFrame(frame)}catch(e){note(e)}}
+addEventListener('visibilitychange',()=>{last=0});
+game.addEventListener('load',()=>{if(closed)return;try{game.contentWindow.addEventListener('error',e=>note(e.message));game.contentWindow.addEventListener('unhandledrejection',e=>note(e.reason));last=0;game.contentWindow.requestAnimationFrame(frame);state.textContent='Reporting browser cadence'}catch(e){note(e);state.textContent='Game unavailable'}});
+game.src='__GAME_URL__';const timer=setInterval(()=>report(),2000);function stop(){if(closed)return;closed=true;clearInterval(timer);report(true);game.src='about:blank';button.disabled=true}button.onclick=()=>{stop();state.textContent='Stopped'};addEventListener('pagehide',stop);setTimeout(stop,1800000);
+})();</script></html>

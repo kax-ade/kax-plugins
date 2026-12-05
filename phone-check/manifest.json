@@ -1,7 +1,7 @@
 {
   "id": "cadre.phone-check",
   "name": "Phone Check",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "engines": {
     "cadre": ">=0.2.19"
   },
@@ -28,8 +28,14 @@
       "kind": "service",
       "id": "cadre.phone-check.service",
       "name": "Phone Check Service",
-      "runtime": "daemon",
-      "entry": "service/browser-dependencies.mjs",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-phone-check",
+      "provides": [
+        "cadre.phone-check.playtest@1"
+      ],
+      "inject": [
+        "cadre.runtime"
+      ],
       "scope": {
         "min": "project",
         "max": "session"
@@ -61,6 +67,30 @@
         },
         {
           "name": "postbuild.set",
+          "access": "write"
+        },
+        {
+          "name": "playtest.receipts.list",
+          "access": "read"
+        },
+        {
+          "name": "playtest.receipt.get",
+          "access": "read"
+        },
+        {
+          "name": "playtest.receipt.frame",
+          "access": "read"
+        },
+        {
+          "name": "playtest.receipt.verifyPlayable",
+          "access": "read"
+        },
+        {
+          "name": "playtest.postbuild.enabled",
+          "access": "read"
+        },
+        {
+          "name": "playtest.postbuild.trigger",
           "access": "write"
         }
       ],

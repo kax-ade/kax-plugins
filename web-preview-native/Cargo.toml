@@ -1,0 +1,42 @@
+[package]
+name = "cadre-plugin-web-preview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cadre-plugin-game-preview"
+path = "src/bin/cadre-plugin-game-preview.rs"
+
+[[bin]]
+name = "cadre-plugin-phone-check"
+path = "src/bin/cadre-plugin-phone-check.rs"
+
+[dependencies]
+async-trait.workspace = true
+base64 = "0.22"
+cadre-daemon-support.workspace = true
+cadre-fs = { path = "../../crates/cadre-fs" }
+cadre-plugin-sdk.workspace = true
+cadre-plugin-studio-common = { path = "../studio-common", features = ["custody", "godot", "node-supervisor", "owned-child"] }
+cadre-process.workspace = true
+cadre-protocol.workspace = true
+futures = "0.3"
+httparse = "1"
+percent-encoding = "2"
+png = "0.18"
+qrcode = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tempfile = "3"
+tokio.workspace = true
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }

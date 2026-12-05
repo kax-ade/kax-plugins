@@ -1,7 +1,7 @@
 {
   "id": "cadre.git-panel",
   "name": "Git",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -10,6 +10,18 @@
     "panel",
     "data:sessions",
     "data:git"
+  ],
+  "provides": [
+    {
+      "service": "cadre.vcs@1",
+      "version": "1.0.0"
+    }
+  ],
+  "inject": [
+    {
+      "service": "cadre.history",
+      "version": "^1.0.0"
+    }
   ],
   "icon": {
     "glyph": "library",
@@ -47,11 +59,23 @@
         "min": "project",
         "max": "session"
       },
-      "runtime": "node",
-      "entry": "service/service.mjs",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-git-panel",
       "methods": [
         {
           "name": "fileStatus",
+          "access": "read"
+        },
+        {
+          "name": "summary",
+          "access": "read"
+        },
+        {
+          "name": "diff",
+          "access": "read"
+        },
+        {
+          "name": "remote",
           "access": "read"
         }
       ],

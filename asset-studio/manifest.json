@@ -1,7 +1,7 @@
 {
   "id": "cadre.asset-studio",
   "name": "2D Asset Studio",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -10,6 +10,16 @@
     "network",
     "storage",
     "downloads"
+  ],
+  "inject": [
+    {
+      "service": "cadre.credentials",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.runtime",
+      "version": "^1.0.0"
+    }
   ],
   "icon": {
     "glyph": "canvas",
@@ -45,8 +55,49 @@
         "min": "project",
         "max": "session"
       },
-      "runtime": "daemon",
-      "entry": "service/service.mjs",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-asset-studio",
+      "methods": [
+        { "name": "sprite.targets", "access": "read" },
+        { "name": "sprite.import", "access": "write" },
+        { "name": "nativeImages.readiness", "access": "read" },
+        { "name": "nativeImages.start", "access": "write" },
+        { "name": "nativeImages.list", "access": "read" },
+        { "name": "nativeImages.get", "access": "read" },
+        { "name": "nativeImages.cancel", "access": "write" },
+        { "name": "nativeImages.discard", "access": "write" },
+        { "name": "nativeImages.read", "access": "read" },
+        { "name": "nativeImages.place", "access": "write" },
+        { "name": "transfer.assemble", "access": "write" },
+        { "name": "resource.list", "access": "read" },
+        { "name": "resource.inspect", "access": "read" },
+        { "name": "resource.state", "access": "read" },
+        { "name": "resource.download", "access": "read" },
+        { "name": "resource.save", "access": "write" },
+        { "name": "document.history", "access": "read" },
+        { "name": "document.download", "access": "read" },
+        { "name": "document.save", "access": "write" },
+        { "name": "readiness", "access": "read" },
+        { "name": "providerModels", "access": "write" },
+        { "name": "estimate", "access": "read" },
+        { "name": "listProjects", "access": "read" },
+        { "name": "createProject", "access": "write" },
+        { "name": "getProject", "access": "read" },
+        { "name": "renameProject", "access": "write" },
+        { "name": "archiveProject", "access": "write" },
+        { "name": "saveCanvas", "access": "write" },
+        { "name": "importPath", "access": "write" },
+        { "name": "accept", "access": "write" },
+        { "name": "createAsset", "access": "write" },
+        { "name": "editAsset", "access": "write" },
+        { "name": "startOperation", "access": "write" },
+        { "name": "getOperation", "access": "read" },
+        { "name": "cancelOperation", "access": "write" },
+        { "name": "export", "access": "write" },
+        { "name": "exportPack", "access": "write" },
+        { "name": "downloadToken", "access": "read" },
+        { "name": "download", "access": "read" }
+      ],
       "tools": [
         {
           "name": "list_projects",

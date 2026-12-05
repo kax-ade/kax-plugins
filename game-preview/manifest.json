@@ -1,14 +1,48 @@
 {
   "id": "cadre.game-preview",
   "name": "Game Preview",
-  "version": "0.1.8",
-  "engines": { "cadre": ">=0.2.0" },
+  "version": "0.2.0",
+  "engines": { "cadre": ">=0.2.19" },
   "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Build scripts run only after explicit host approval. Includes a bounded, untrusted input tape for explicit record and replay. Separately confirm headless Godot pacing measurements on a private project copy.",
   "permissions": [],
   "icon": { "glyph": "play", "tone": "sky" },
   "skills": [{"name": "live-controls"}],
   "contributions": [
     { "kind": "editor", "id": "cadre.game-preview.editor", "title": "Game Preview", "entry": "frame/game-preview.editor.html", "frame": "native", "scope": { "min": "project", "max": "session" } },
-    { "kind": "service", "id": "cadre.game-preview.service", "name": "Game Preview Service", "runtime": "daemon", "scope": { "min": "project", "max": "session" } }
+    {
+      "kind": "service",
+      "id": "cadre.game-preview.service",
+      "name": "Game Preview Service",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-game-preview",
+      "inject": [
+        "cadre.sessions",
+        "cadre.phone-check.playtest@1"
+      ],
+      "scope": { "min": "project", "max": "session" },
+      "methods": [
+        { "name": "inspect", "access": "read" },
+        { "name": "pace.inspect", "access": "read" },
+        { "name": "pace.start", "access": "write" },
+        { "name": "pace.poll", "access": "read" },
+        { "name": "pace.cancel", "access": "write" },
+        { "name": "run.start", "access": "write" },
+        { "name": "run.poll", "access": "read" },
+        { "name": "run.stop", "access": "write" },
+        { "name": "run.attach", "access": "write" },
+        { "name": "run.renew", "access": "write" },
+        { "name": "run.detach", "access": "write" },
+        { "name": "phone.start", "access": "write" },
+        { "name": "phone.poll", "access": "write" },
+        { "name": "phone.stop", "access": "write" },
+        { "name": "build.prepare", "access": "write" },
+        { "name": "build.start", "access": "write" },
+        { "name": "build.poll", "access": "write" },
+        { "name": "build.cancel", "access": "write" },
+        { "name": "build.finish", "access": "write" },
+        { "name": "values.prepare", "access": "write" },
+        { "name": "values.save", "access": "write" }
+      ]
+    }
   ]
 }
