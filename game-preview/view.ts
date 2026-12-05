@@ -202,7 +202,11 @@ export class GamePreviewView {
         const epoch = this.epoch, id = this.run.id;
         const result = await this.call<{started?: boolean}>("game.record.start", {runId: id});
         if (result?.started !== true) throw new Error("The game did not start input recording");
-        if (!this.disposed && epoch === this.epoch && this.run?.id === id) { this.recordingActive = true; this.recording = undefined; this.render(); }
+        if (this.disposed || epoch !== this.epoch || this.run?.id !== id) {
+          void this.bridge.call("game.record.stop", {runId: id}).catch(() => undefined);
+          return;
+        }
+        this.recordingActive = true; this.recording = undefined; this.render();
         return;
       }
       if (action === "record-stop") {
@@ -215,8 +219,9 @@ export class GamePreviewView {
       }
       if (action === "replay") {
         if (!this.run || this.run.state !== "running" || this.nativeState !== "attached" || !this.recording || this.recordingActive) return;
-        await this.call("game.record.replay", {runId: this.run.id, recording: this.recording});
-        if (!this.disposed) this.render();
+        const epoch = this.epoch, id = this.run.id;
+        await this.call("game.record.replay", {runId: id, recording: this.recording});
+        if (!this.disposed && epoch === this.epoch && this.run?.id === id) this.render();
         return;
       }
       if (action === "observe" || action === "capture") {
@@ -272,7 +277,7 @@ export class GamePreviewView {
         const result = readStatus(await this.call<unknown>("run.poll", {runId: run.id}));
         if (result.run.id !== run.id) invalidResponse();
         if (!this.disposed && this.epoch === epoch && this.run?.id === run.id) {
-          if (result.run.state !== "running") { this.epoch += 1; this.operation += 1; this.busy = false; this.interruptible = false; }
+          if (result.run.state !== "running") { this.epoch += 1; this.operation += 1; this.busy = false; this.interruptible = false; this.recording = undefined; this.recordingActive = false; }
           this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.render(); this.viewport();
         }
       }
@@ -289,6 +294,7 @@ export class GamePreviewView {
       const run = this.run;
       this.epoch += 1;
       this.operation += 1; this.busy = false; this.interruptible = false;
+      this.recording = undefined; this.recordingActive = false;
       if (run?.state === "running") void this.perform("stop");
     }
     this.render();
@@ -340,6 +346,7 @@ export class GamePreviewView {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true; this.epoch += 1; this.operation += 1;
+    this.recording = undefined; this.recordingActive = false;
     this.build.dispose();
     this.live.setSession(undefined,true);
     this.pacing.dispose();

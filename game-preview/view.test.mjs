@@ -117,6 +117,22 @@ test('malformed or oversized input tapes never become replayable UI state',async
   assert.match(get('.preview-error').textContent,/Invalid input recording/);assert.equal(get('[data-action=replay]').disabled,true);
   assert.equal(calls.some(call=>call.method==='game.record.replay'),false);
 });
+test('input tape clears immediately on tab hide and stops stale record starts',async t=>{
+  const start=deferred();
+  const {view,dom,get,calls}=setup(t,{
+    'game.record.start':()=>start.promise,
+    'game.record.stop':()=>ok({status:'recorded',recording:{schemaVersion:1,durationMs:10,complete:true,events:[]}}),
+  });
+  await view.start();await view.perform('play');
+  const pending=view.perform('record');
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'hidden',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  start.resolve(ok({started:true}));await pending;
+  assert.ok(calls.some(c=>c.method==='game.record.stop'&&c.params.runId==='r-1'));
+  Object.defineProperty(dom.window.document,'visibilityState',{value:'visible',configurable:true});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  assert.equal(get('[data-action=replay]').disabled,true);
+});
 test('disposed late starts are stopped, and no raw script/address native bridge is exposed',async t=>{
   const start=deferred();const {view,calls}=setup(t,{'run.start':()=>start.promise});
   await view.start();const pending=view.perform('play');view.dispose();
