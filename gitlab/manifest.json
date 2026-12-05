@@ -1,14 +1,27 @@
 {
   "id": "cadre.gitlab",
   "name": "GitLab",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": {
-    "cadre": ">=0.2.19"
+    "cadre": ">=0.2.25"
   },
   "description": "GitLab merge requests, pipelines and issue references for a session's branch, added to the Git panel.",
   "permissions": [
     "panel",
     "network"
+  ],
+  "provides": [
+    {
+      "service": "cadre.forge.gitlab",
+      "version": "1.0.0"
+    }
+  ],
+  "inject": [
+    {
+      "service": "cadre.history",
+      "version": "^1.0.0",
+      "optional": true
+    }
   ],
   "icon": {
     "glyph": "library",
@@ -49,7 +62,8 @@
         "min": "session",
         "max": "session"
       },
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-gitlab",
       "methods": [
         {
           "name": "reviewRequests",
