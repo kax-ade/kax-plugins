@@ -88,10 +88,12 @@ function pack() {
   build(hostTriple);
   const nodeNative = new Set();
   for (const pkg of builtPackages()) {
-    if (hasNativeAddon(pkg.dist)) {
-      nodeNative.add(pkg.manifest.id);
+    if (hasNativeBinary(pkg)) {
+      // Native Rust binaries (including hybrid Rust+Node plugins like asset-studio) are compiled
+      // on each platform's own runner rather than cross-linked on Linux.
       packInto(entries, pkg, hostPlatform);
-    } else if (hasNativeBinary(pkg)) {
+    } else if (hasNativeAddon(pkg.dist)) {
+      nodeNative.add(pkg.manifest.id);
       packInto(entries, pkg, hostPlatform);
     } else {
       packInto(entries, pkg, "any");
