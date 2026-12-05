@@ -45,3 +45,48 @@ test('retained editing recovery is reachable without a selected or readable game
 test('forgetting an editor defers polling until its deletion completes',async t=>{
  let deleted;const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.forget'?new Promise(done=>deleted=done):ok({}));await f.panel.select(info.path);await delay(0);button(f,'Forget private Blender editor').click();const before=f.calls.filter(c=>c.method==='blender.editor.history').length;await f.panel.refreshEditors();assert.equal(f.calls.filter(c=>c.method==='blender.editor.history').length,before);deleted(ok({forgotten:true}));await delay(10);assert.equal(f.panel.host.querySelector('[aria-label="Blender saved editor crate"]'),null);
 });
+
+const observation={editor:{...editor,chatId:null},save:{id:'33333333-3333-4333-8333-333333333333',revision:1,version:'f'.repeat(64),at:1700000000,status:'waiting'},available:true};
+function savePage(rows,older=0){return {generation:'e'.repeat(64),offset:0,rows,next:null,total:rows.length,older};}
+test('durable observations distinguish historical event metadata from current retained bytes and never auto-send',async t=>{
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([observation],4)):ok({}));await f.panel.select(info.path);await delay(0);
+ assert.match(f.panel.host.textContent,/1 retained Blender save observations · 4 older no longer retained/);assert.match(f.panel.host.textContent,/observed save 1/);assert.match(f.panel.host.textContent,/current retained revision 2/);assert.ok(button(f,'Bind save cards to this exact chat'));assert.ok(button(f,'Review current document for save 1'));
+ assert.equal(f.calls.some(c=>['blender.editor.export','blender.putBack','sendInput','agent.send'].includes(c.method)),false);
+ await click(f,'Not now for this save');assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.dismissSave').params,{id:editor.id,saveId:observation.save.id,expectedGameId:'game'});
+});
+test('explicit chat binding never supplies an active chat identifier in params',async t=>{
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([observation])):ok({}));await f.panel.select(info.path);await delay(0);await click(f,'Bind save cards to this exact chat');assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.bindChat').params,{id:editor.id,expectedGameId:'game'});
+});
+test('reviewing a save correlates the event with the latest retained document and keeps Put back separate',async t=>{
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([observation])):method==='blender.editor.export'?ok(result):ok({}));await f.panel.select(info.path);await delay(0);await click(f,'Review current document for save 1');const params=f.calls.find(c=>c.method==='blender.editor.export').params;assert.equal(params.saveId,observation.save.id);assert.equal(params.expectedSavedVersion,editor.savedVersion);assert.equal(f.calls.some(c=>c.method==='blender.putBack'),false);assert.ok(button(f,'Put saved Blender edits back into game'));
+});
+test('terminal observations retain evidence without review or dismissal actions',async t=>{
+ const rows=['superseded','dismissed','completed'].map((status,n)=>({...observation,save:{...observation.save,id:`33333333-3333-4333-8333-${String(n+1).padStart(12,'0')}`,revision:n+1,status,closedResultStatus:status==='completed'?'import-uncertain':undefined}}));
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage(rows)):ok({}));await f.panel.select(info.path);await delay(0);assert.equal(button(f,'Review current document for save 1'),undefined);assert.equal(button(f,'Not now for this save'),undefined);assert.match(f.panel.host.textContent,/review closed \(import-uncertain\)/);assert.match(f.panel.host.textContent,/Forget.*|Forgetting deletes its editing file and local save\/chat cards/);
+});
+
+test('project-only observations can be found and explicitly bound without selecting a readable game model',async t=>{
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([observation])):ok({}));document.body.append(f.panel.recoveryHost);await delay(0);
+ const find=name=>[...f.panel.recoveryHost.querySelectorAll('button')].find(button=>button.textContent===name);
+ find('Find retained Blender editors').click();await delay(10);assert.match(f.panel.recoveryHost.textContent,/save 1 · waiting/);find('Bind recovered save cards to this exact chat').click();await delay(10);
+ assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.bindChat').params,{id:editor.id,expectedGameId:'game'});assert.equal(f.calls.some(c=>c.method==='model.read'),false);
+});
+
+test('a missing exact result can be explicitly inspected and closed without deleting its editor',async t=>{
+ const saved={...observation,save:{...observation.save,status:'reviewed',resultId:result.id}};
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([saved])):method==='blender.history'?ok({receipts:[]}):ok({closed:true}));
+ await f.panel.select(info.path);await delay(0);await click(f,'Close inspected save review');assert.equal(f.calls.some(c=>c.method==='blender.editor.closeSave'),false);
+ await click(f,'Inspect this save export receipt');await click(f,'Close inspected save review');assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.closeSave').params,{id:editor.id,saveId:observation.save.id,expectedGameId:'game',resultId:result.id,expectedResultStatus:'missing-receipt',expectedInspection:'missing-receipt'});
+ assert.equal(f.calls.some(c=>c.method==='blender.editor.forget'),false);
+});
+test('studio closure rejects a receipt changed since the explicit inspection',async t=>{
+ let changed=false;const saved={...observation,save:{...observation.save,status:'reviewed',resultId:result.id}};
+ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.saves'?ok(savePage([saved])):method==='blender.history'?ok({receipts:[{...result,gameId:'game',sourcePath:info.path,options:{operation:'editor-export'},createdAt:1700000000,expiresAt:1700600000,status:changed?'imported':'ready',inspection:changed?'new':'old'}]}):ok({}));
+ await f.panel.select(info.path);await delay(0);await click(f,'Inspect this save export receipt');changed=true;await click(f,'Close inspected save review');assert.equal(f.calls.some(c=>c.method==='blender.editor.closeSave'),false);assert.match(f.panel.host.textContent,/receipt changed/);
+});
+test('missing Blender still permits metadata discovery and explicit missing-receipt closure',async t=>{
+ const calls=[],saved={...observation,save:{...observation.save,status:'reviewed',resultId:result.id}};
+ const panel=new ModelActions({call:async(method,params)=>{calls.push({method,params});if(method==='blender.program.discover')return ok({selected:{executable:'/missing/Blender',available:false,changed:true},revision:'a'.repeat(64),candidates:[]});if(method==='model.read')return ok(info);if(method==='blender.editor.history')return ok({editors:[editor]});if(method==='blender.editor.saves')return ok(savePage([saved]));if(method==='blender.history')return ok({receipts:[]});return ok({closed:true});}},async()=>{});t.after(()=>panel.dispose());document.body.replaceChildren(panel.host,panel.recoveryHost);await panel.select(info.path);await delay(0);
+ const f={panel,calls};await click(f,'Inspect this save export receipt');await click(f,'Close inspected save review');assert.equal(calls.some(c=>c.method==='blender.editor.closeSave'),true);assert.equal(calls.some(c=>['blender.probe','blender.editor.export'].includes(c.method)),false);
+ const find=[...panel.recoveryHost.querySelectorAll('button')].find(button=>button.textContent==='Find retained Blender editors');assert.equal(find.disabled,false);find.click();await delay(10);assert.match(panel.recoveryHost.textContent,/Choose an editor/);
+});
