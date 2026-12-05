@@ -1,7 +1,7 @@
 {
   "id": "cadre.3d-previewer",
   "name": "3D Asset Studio",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "engines": {
     "cadre": ">=0.2.0"
   },
@@ -19,7 +19,7 @@
       "entry": "frame/3d-previewer.editor.html",
       "scope": {
         "min": "project",
-        "max": "project"
+        "max": "session"
       }
     },
     {

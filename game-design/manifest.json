@@ -1,7 +1,7 @@
 {
   "id": "cadre.game-design",
   "name": "Game Design",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "engines": {
     "cadre": ">=0.2.0"
   },

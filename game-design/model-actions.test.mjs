@@ -69,3 +69,8 @@ test('replacement rollback retains original bytes even if the original public fi
 test('an unchanged replacement retains one content-addressed version and remains reversible',t=>{
  const {root,store}=project(t),request=replacement(store,root);writeFileSync(join(root,request.source),readFileSync(join(root,request.path)));request.expectedSourceVersion=store.model(root,request.source).version;const out=store.replaceModel(request,true);const history=store.history(root).data.entries[0];assert.equal(history.before,history.after);store.rollbackModel({expectedGameId:'game',id:out.id,expectedThingsVersion:store.source(root,'things').file.version},true);assert.equal(store.history(root).data.entries[0].status,'rolled-back');
 });
+test('Blender replacement durably records the exact native export and binding intent',t=>{
+ const {root,store}=project(t),request=replacement(store,root),blenderResultId='11111111-1111-4111-8111-111111111111',blenderIntentId='22222222-2222-4222-8222-222222222222';
+ assert.throws(()=>store.replaceModel({...request,blenderResultId},true),/supplied together/);assert.equal(store.history(root).data.entries.length,0);
+ store.replaceModel({...request,blenderResultId,blenderIntentId},true);const entry=store.history(root).data.entries[0];assert.equal(entry.blenderResultId,blenderResultId);assert.equal(entry.blenderIntentId,blenderIntentId);assert.equal(entry.status,'applied');
+});
