@@ -59,7 +59,11 @@ function hasNativeAddon(dir) {
 }
 
 function hasNativeBinary(pkg) {
-  return (pkg.manifest.contributions ?? []).some((c) => c.kind === "service" && c.runtime === "native");
+  return (pkg.manifest.contributions ?? []).some(
+    (c) =>
+      (c.kind === "service" && c.runtime === "native") ||
+      (c.kind === "agentProvider" && (c.provider?.drivers ?? []).some((d) => d.runtime === "native")),
+  );
 }
 
 function build(triple, extraEnv = {}) {
