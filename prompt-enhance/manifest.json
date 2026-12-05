@@ -1,0 +1,51 @@
+{
+  "id": "cadre.prompt-enhance",
+  "name": "Prompt Enhance",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.25"
+  },
+  "description": "Rewrite composer drafts, generate implementation plans, and explore game ideas via isolated tool-free inference turns.",
+  "permissions": [
+    "storage"
+  ],
+  "provides": [
+    {
+      "service": "cadre.prompt-enhance",
+      "version": "1.0.0"
+    }
+  ],
+  "inject": [
+    {
+      "service": "cadre.inference",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.settings",
+      "version": "^1.0.0"
+    }
+  ],
+  "icon": {
+    "glyph": "canvas",
+    "tone": "violet"
+  },
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.prompt-enhance.service",
+      "name": "Prompt Enhance Service",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-prompt-enhance",
+      "scope": {
+        "min": "machine",
+        "max": "session"
+      },
+      "methods": [
+        { "name": "settings.read", "access": "read" },
+        { "name": "settings.write", "access": "write" },
+        { "name": "enhance", "access": "write" },
+        { "name": "cancel", "access": "write" }
+      ]
+    }
+  ]
+}

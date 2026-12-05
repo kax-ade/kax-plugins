@@ -1,14 +1,24 @@
 {
   "id": "cadre.gear-zero-help",
   "name": "Gear Zero Assistant",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "cadre": ">=0.2.25"
   },
   "description": "Help creators develop games: edit locally, deliver source and private playable versions, and return the room.",
   "permissions": [
     "storage",
     "downloads"
+  ],
+  "inject": [
+    {
+      "service": "cadre.runtime",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.authz",
+      "version": "^1.0.0"
+    }
   ],
   "contributions": [
     {
@@ -39,8 +49,8 @@
         "min": "machine",
         "max": "project"
       },
-      "runtime": "daemon",
-      "entry": "service/service.mjs"
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-gear-zero-help"
     }
   ],
   "settings": [

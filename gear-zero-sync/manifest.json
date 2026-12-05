@@ -1,13 +1,23 @@
 {
   "id": "cadre.gear-zero-sync",
   "name": "Gear Zero Sync",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "cadre": ">=0.2.25"
   },
   "description": "Build for Web and sync source and private playable versions. Supports Godot, Vite and static HTML.",
   "permissions": [
     "storage"
+  ],
+  "inject": [
+    {
+      "service": "cadre.runtime",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.authz",
+      "version": "^1.0.0"
+    }
   ],
   "contributions": [
     {
@@ -38,8 +48,8 @@
         "min": "project",
         "max": "project"
       },
-      "runtime": "daemon",
-      "entry": "service/service.mjs"
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-gear-zero-sync"
     }
   ],
   "settings": [

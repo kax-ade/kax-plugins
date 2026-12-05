@@ -1,13 +1,33 @@
 {
   "id": "cadre.gear-zero-assets",
   "name": "Gear Zero Assets",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "cadre": ">=0.2.25"
   },
   "description": "Browse permitted Gear Zero assets, inspect your coin wallet, explicitly buy assets at a reviewed price, and import originals.",
   "permissions": [
     "storage"
+  ],
+  "inject": [
+    {
+      "service": "cadre.authz",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.sessions",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.tripo.coin-gate",
+      "version": "^1.0.0",
+      "optional": true
+    },
+    {
+      "service": "cadre.game-build.funding",
+      "version": "^1.0.0",
+      "optional": true
+    }
   ],
   "contributions": [
     {
@@ -24,7 +44,8 @@
       "kind": "service",
       "id": "cadre.gear-zero-assets.service",
       "name": "Gear Zero Assets Service",
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-gear-zero-assets",
       "scope": {
         "min": "machine",
         "max": "session"

@@ -406,6 +406,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cadre-daemon"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "cadre-archive",
+ "cadre-daemon-support",
+ "cadre-protocol",
+ "cadre-vcs",
+ "futures",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "cadre-daemon-support"
 version = "0.2.25"
 dependencies = [
@@ -489,6 +508,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cadre-plugin-computer-use"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "cadre-plugin-sdk",
+ "cadre-process",
+ "cadre-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "cadre-plugin-forges"
 version = "0.2.0"
 dependencies = [
@@ -546,6 +578,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "cadre-plugin-gear-zero"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "cadre-adapter",
+ "cadre-archive",
+ "cadre-daemon",
+ "cadre-daemon-support",
+ "cadre-fs",
+ "cadre-plugin-orchestration",
+ "cadre-plugin-sdk",
+ "cadre-plugin-studio-common",
+ "cadre-process",
+ "cadre-protocol",
+ "cadre-transport",
+ "caseless",
+ "exacl",
+ "flate2",
+ "futures",
+ "httparse",
+ "image",
+ "libc",
+ "percent-encoding",
+ "png",
+ "qrcode",
+ "read-fonts",
+ "regex",
+ "rustix",
+ "rustls-pki-types",
+ "same-file",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "skera",
+ "skrifa",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "unicode-normalization",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "cadre-plugin-git-panel"
 version = "0.2.0"
 dependencies = [
@@ -587,6 +669,47 @@ dependencies = [
 name = "cadre-plugin-ipc"
 version = "0.2.25"
 dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "cadre-plugin-orchestration"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "cadre-adapter",
+ "cadre-daemon",
+ "cadre-daemon-support",
+ "cadre-fs",
+ "cadre-plugin-sdk",
+ "cadre-plugin-studio-common",
+ "cadre-process",
+ "cadre-protocol",
+ "futures",
+ "libc",
+ "png",
+ "rustix",
+ "same-file",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "cadre-plugin-prompt-enhance"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "cadre-plugin-sdk",
+ "cadre-protocol",
  "serde",
  "serde_json",
  "tokio",

@@ -1,12 +1,22 @@
 {
   "id": "cadre.project-coordinator",
   "name": "Project Coordinator",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "cadre": ">=0.2.25"
   },
   "permissions": [
     "storage"
+  ],
+  "inject": [
+    {
+      "service": "cadre.sessions",
+      "version": "^1.0.0"
+    },
+    {
+      "service": "cadre.authz",
+      "version": "^1.0.0"
+    }
   ],
   "description": "Route requests to independent working threads, review results and land changes safely.",
   "icon": {
@@ -28,7 +38,8 @@
       "kind": "service",
       "id": "cadre.project-coordinator.service",
       "name": "Project Coordinator Service",
-      "runtime": "daemon",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-project-coordinator",
       "scope": {
         "min": "project",
         "max": "session"
