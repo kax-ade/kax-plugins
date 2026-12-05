@@ -1,0 +1,51 @@
+[package]
+name = "cadre-plugin-orchestration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "cadre_plugin_orchestration"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cadre-plugin-project-coordinator"
+path = "src/bin/cadre-plugin-project-coordinator.rs"
+
+[[bin]]
+name = "cadre-plugin-game-build"
+path = "src/bin/cadre-plugin-game-build.rs"
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+cadre-adapter = { path = "../../crates/cadre-adapter" }
+cadre-daemon = { path = "../../crates/cadre-daemon" }
+cadre-daemon-support = { path = "../../crates/cadre-daemon-support" }
+cadre-fs = { path = "../../crates/cadre-fs" }
+cadre-plugin-sdk.workspace = true
+cadre-plugin-studio-common = { path = "../studio-common" }
+cadre-process.workspace = true
+cadre-protocol.workspace = true
+futures.workspace = true
+png = "0.18"
+same-file = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2"
+tokio.workspace = true
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Threading",
+] }

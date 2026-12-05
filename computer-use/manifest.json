@@ -1,0 +1,46 @@
+{
+  "id": "cadre.computer-use",
+  "name": "Computer Use",
+  "version": "0.1.0",
+  "engines": {
+    "cadre": ">=0.2.25"
+  },
+  "description": "Screen-and-input MCP server integration (cua-driver) for local owner agent sessions.",
+  "permissions": [
+    "storage"
+  ],
+  "provides": [
+    {
+      "service": "cadre.computer-use",
+      "version": "1.0.0"
+    }
+  ],
+  "inject": [
+    {
+      "service": "cadre.settings",
+      "version": "^1.0.0"
+    }
+  ],
+  "icon": {
+    "glyph": "interface",
+    "tone": "amber"
+  },
+  "contributions": [
+    {
+      "kind": "service",
+      "id": "cadre.computer-use.service",
+      "name": "Computer Use Service",
+      "runtime": "native",
+      "entry": "bin/cadre-plugin-computer-use",
+      "scope": {
+        "min": "machine",
+        "max": "session"
+      },
+      "methods": [
+        { "name": "read", "access": "read" },
+        { "name": "write", "access": "write" },
+        { "name": "mcp.prepare", "access": "read" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+[package]
+name = "cadre-plugin-computer-use"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "cadre-plugin-computer-use"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+cadre-plugin-sdk.workspace = true
+cadre-process.workspace = true
+cadre-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
