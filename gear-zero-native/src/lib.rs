@@ -558,17 +558,11 @@ pub mod paths {
     static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
     fn plugin_config_path(state_dir: &Path, plugin_id: &str) -> PathBuf {
-        state_dir
-            .join("plugins")
-            .join("config")
-            .join(format!("{plugin_id}.json"))
+        state_dir.join(format!("{plugin_id}.json"))
     }
 
     fn plugin_secrets_path(state_dir: &Path, plugin_id: &str) -> PathBuf {
-        state_dir
-            .join("plugins")
-            .join("secrets")
-            .join(format!("{plugin_id}.json"))
+        state_dir.join(format!("{plugin_id}.secrets.json"))
     }
 
     pub fn read_plugin_config(
