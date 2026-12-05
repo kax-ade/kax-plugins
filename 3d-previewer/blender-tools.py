@@ -31,14 +31,31 @@ def thumbnail(objects):
     center = (low + high) / 2
     extent = max((high - low).length, 0.1)
     scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    for candidate in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE', 'BLENDER_WORKBENCH'):
+        try:
+            scene.render.engine = candidate
+            break
+        except TypeError:
+            continue
+    else:
+        raise RuntimeError('No supported Blender thumbnail renderer is available.')
     scene.render.resolution_x = 256
     scene.render.resolution_y = 256
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
     scene.render.film_transparent = False
     scene.render.filepath = os.path.abspath('thumbnail.png')
-    scene.world.color = (0.04, 0.05, 0.07)
+    world = bpy.data.worlds.new('Cadre thumbnail world')
+    world.color = (0.04, 0.05, 0.07)
+    if getattr(world, 'node_tree', None) is not None:
+        nodes = world.node_tree.nodes
+        nodes.clear()
+        bg = nodes.new('ShaderNodeBackground')
+        bg.inputs[0].default_value = (0.04, 0.05, 0.07, 1.0)
+        bg.inputs[1].default_value = 1.0
+        out = nodes.new('ShaderNodeOutputWorld')
+        world.node_tree.links.new(bg.outputs[0], out.inputs[0])
+    scene.world = world
     camera_data = bpy.data.cameras.new('Cadre thumbnail camera')
     camera = bpy.data.objects.new('Cadre thumbnail camera', camera_data)
     scene.collection.objects.link(camera)
