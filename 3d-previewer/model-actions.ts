@@ -1,10 +1,19 @@
 import { BlenderPrograms } from "./blender-programs.js";
+import { motionPoseFigure, validMotionPose, type MotionPose } from "./action-pose.js";
+import type { FbxSnapshot } from "./fbx-converter.js";
 type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean; chatId?: string | null };
 type SaveRow = {editor:BlenderEditor;available:boolean;save:{id:string;revision:number;version:string;at:number;status:string;resultId?:string;closedResultStatus?:string}};
-type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
+type Bridge = { call(method: string, params?: unknown): Promise<unknown>; callBinary?(method:string,bytes:Uint8Array,params?:unknown):Promise<unknown> };
+type FbxConvert = (snapshot:FbxSnapshot,bytes:ArrayBuffer,signal:AbortSignal)=>Promise<Uint8Array>;
+const convertFbx: FbxConvert = async (...args) => (await import("./fbx-converter.js")).convertFbx(...args);
 type BlenderReceipt = { bindingActive?: boolean; id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; thumbnailSize?: number; thumbnailSha256?: string; report: unknown; importedPath?: string; importedIntegrity?: string };
 type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
 type Bone = { index: number; name: string };
+type Library = {
+  version: string; total: number; matched: number; next: number | null; targetVersion: string;
+  bones: Bone[]; suggestedMapping: Record<string, number>; suggestedRootMotionScale: number;
+  actions: { id: string; name: string; seconds: number; loop: boolean; pose?: MotionPose }[];
+};
 type Info = {
   gameId: string; path: string; version: string; bones: Bone[];
   clips: { index: number; name: string; channels: number }[];
@@ -31,6 +40,9 @@ export class ModelActions {
   private path = "";
   private busy = false;
   private disposed = false;
+  private fbxAbort?: AbortController;
+  private fbxResult?: {snapshot:FbxSnapshot;bytes:Uint8Array;imported?:string};
+  private fbxHistory: {path:string;version:string;sourceVersion:string}[] = [];
   private info?: Info;
   private notice = "";
   private sourcePath = "";
@@ -40,6 +52,14 @@ export class ModelActions {
   private thing = "";
   private readonly programs: BlenderPrograms;
   private get blenderExecutable() { return this.programs.path; }
+  private library?: Library;
+  private libraryQuery = "";
+  private libraryMap = "";
+  private libraryKey = "";
+  private librarySelected = new Set<string>();
+  private libraryRootScale = 1;
+  private importedMode = "exact";
+  private importedRootScale = 1;
   private blenderVersion = "";
   private blenderRunning = false;
   private blenderImportId = "";
@@ -61,7 +81,9 @@ export class ModelActions {
   private editorRead?: { ticket: number; pending: Promise<void> };
   private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string; sha256?: string };
   private blenderInspection?: { report: unknown; sourceVersion: string; version: string };
-  constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
+  constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>,
+    private readonly preview?: (bytes: Uint8Array, current: () => boolean) => Promise<unknown>,
+    private readonly convert: FbxConvert = convertFbx) {
     this.host.className = "model-actions";
     this.host.setAttribute("aria-label", "Game model actions");
     this.host.hidden = true;
@@ -96,6 +118,7 @@ export class ModelActions {
     for (const input of this.host.querySelectorAll<HTMLInputElement>('[aria-label="Blender executable path"]')) input.disabled = this.busy || blocked;
   }
   async select(path: string) {
+    this.fbxAbort?.abort(); this.fbxAbort = undefined; this.fbxResult = undefined; this.fbxHistory = [];
     const ticket = ++this.ticket;
     if (!this.programs.ready) await this.programs.initialized;
     if (this.disposed || ticket !== this.ticket) return;
@@ -108,12 +131,15 @@ export class ModelActions {
     this.blenderInspection = undefined;
     this.busy = false;
     this.sourcePath = this.sourceKey = this.mapping = this.thing = "";
+    this.library = undefined; this.libraryKey = this.libraryMap = this.libraryQuery = ""; this.librarySelected.clear();
+    this.libraryRootScale = this.importedRootScale = 1; this.importedMode = "exact";
     this.selected.clear();
-    this.host.hidden = !path.endsWith(".glb");
+    this.host.hidden = !/\.(?:glb|fbx)$/i.test(path);
     this.render();
-    if (!this.host.hidden && !this.disposed) { await this.load(undefined, ticket); if (this.info && this.active(ticket)) { void this.refreshEditors(); this.editorTimer=setInterval(()=>{if (!this.busy) void this.refreshEditors();},2500); (this.editorTimer as unknown as {unref?:()=>void}).unref?.(); } }
+    if (!this.host.hidden && !this.disposed && /\.glb$/i.test(path)) { await this.load(undefined, ticket); if (this.info && this.active(ticket)) { void this.refreshEditors(); this.editorTimer=setInterval(()=>{if (!this.busy) void this.refreshEditors();},2500); (this.editorTimer as unknown as {unref?:()=>void}).unref?.(); } }
+    if (!this.host.hidden && !this.disposed && /\.fbx$/i.test(path)) await this.loadFbxHistory(ticket);
   }
-  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[];this.saveRows=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
+  deactivate() { this.fbxAbort?.abort(); this.fbxAbort = undefined; this.fbxResult = undefined; if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[];this.saveRows=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
   dispose() { this.disposed = true; this.programs.dispose(); this.deactivate(); this.host.remove(); this.recoveryHost.remove(); }
   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
   private async load(source?: string, ticket = ++this.ticket) {
@@ -151,7 +177,7 @@ export class ModelActions {
     button.addEventListener("click", () => {
       if (this.busy || this.programs.busy || !this.programs.ready || this.recoveryBusy || this.disposed) return;
       const ticket = ++this.ticket;
-      void run(ticket).catch(error => {
+      void (async () => { await run(ticket); })().catch(error => {
         if (!this.active(ticket)) return;
         this.notice = error instanceof Error ? error.message : "Model action failed.";
         this.busy = false;
@@ -292,6 +318,110 @@ export class ModelActions {
         this.busy=true;this.render();try {unwrap(await this.bridge.call("blender.editor.forget",{id:editor.id,expectedGameId:editor.gameId}));if(this.active(ticket)){this.blenderEditors=this.blenderEditors.filter(row=>row.id!==editor.id);this.saveRows=this.saveRows.filter(row=>row.editor.id!==editor.id);this.notice="Private editing file and local save/chat cards forgotten. Separate export/import receipts and game models were kept.";}}finally{if(this.active(ticket)){this.busy=false;this.render();}}
       }));section.append(card);
     }
+  }
+  private async previewAction(params: unknown, ticket: number) {
+    if (!this.preview) throw new Error("In-memory model preview is unavailable in this viewer.");
+    this.busy = true; this.render();
+    try {
+      const raw = await this.bridge.call("model.preview", params);
+      const answer = unwrap<{ size: number; sha256: string }>(raw);
+      if (!this.active(ticket)) return;
+      const buffer = (raw as {bytes?: unknown}).bytes;
+      if (!(buffer instanceof ArrayBuffer) || !Number.isSafeInteger(answer.size) || answer.size < 20 || answer.size > 4194304 || !/^[a-f0-9]{64}$/.test(answer.sha256)) throw new Error("Invalid in-memory model preview.");
+      if (buffer.byteLength !== answer.size) throw new Error("The model preview was truncated.");
+      // Host verified SHA-256 before transferring these bytes. The opaque frame cannot use
+      // SubtleCrypto, and never accepts base64 inside its bounded JSON channel.
+      const bytes = new Uint8Array(buffer);
+      if (!this.active(ticket)) return;
+      await this.preview(bytes, () => this.active(ticket));
+      if (this.active(ticket)) this.notice = "In-memory preview only. Use the viewer's clip controls; no game file or thing was changed. Reload the original to leave this preview.";
+    } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+  }
+  private thingChoices(info: Info, label = "Game thing for model actions") {
+    const select = this.el("select"); select.setAttribute("aria-label", label);
+    const separate = this.el("option", "Keep as a separate asset"); separate.value = ""; select.append(separate);
+    for (const row of info.things.filter(row => row.file === info.path && !row.final)) { const option = this.el("option", row.name); option.value = row.id; select.append(option); }
+    select.value = this.thing; select.disabled = this.busy;
+    select.addEventListener("change", () => { this.thing = select.value; this.render(); });
+    return select;
+  }
+  private rootScale(label: string, value: number, set: (value: number) => void) {
+    const field = this.el("label", label), input = this.el("input");
+    input.type = "number"; input.min = ".001"; input.max = "1000"; input.step = ".01"; input.value = String(value); input.disabled = this.busy;
+    input.setAttribute("aria-label", label); input.addEventListener("input", () => set(Number(input.value))); field.append(input); return field;
+  }
+  private async loadLibrary(ticket: number, offset = 0) {
+    const info = this.info;
+    if (!info) return;
+    this.busy = true; this.render();
+    try {
+      const library = unwrap<Library>(await this.bridge.call("model.library", { path: info.path, expectedGameId: info.gameId, expectedVersion: info.version, query: this.libraryQuery, offset }));
+      if (!this.active(ticket)) return;
+      if (typeof library?.version !== "string" || library.version.length > 128 || library.total !== 252 || !Number.isSafeInteger(library.matched) || library.matched < 0 || library.matched > 252 ||
+        !(library.next === null || Number.isSafeInteger(library.next) && library.next > offset && library.next <= 252) ||
+        !Array.isArray(library.bones) || library.bones.length !== 52 || !Array.isArray(library.actions) || library.actions.length > 32 ||
+        library.actions.some(action => typeof action?.id !== "string" || action.id.length > 160 || typeof action.name !== "string" || action.name.length > 160 || !Number.isFinite(action.seconds) || action.seconds <= 0 || action.seconds > 120 || typeof action.loop !== "boolean" || action.pose !== undefined && !validMotionPose(action.pose)) ||
+        !library.suggestedMapping || typeof library.suggestedMapping !== "object" || Array.isArray(library.suggestedMapping) ||
+        !Number.isFinite(library.suggestedRootMotionScale) || library.suggestedRootMotionScale < .001 || library.suggestedRootMotionScale > 1000) throw new Error("Invalid offline motion inventory.");
+      if (library.targetVersion !== info.version) throw new Error("The model changed. Inspect it again.");
+      const key = `${info.version}:${library.version}`;
+      if (this.libraryKey !== key) { this.libraryKey = key; this.libraryMap = JSON.stringify(library.suggestedMapping,null,2); this.libraryRootScale = library.suggestedRootMotionScale; this.librarySelected.clear(); }
+      this.library = library;
+      this.notice = "";
+    } catch (error) {
+      if (this.active(ticket)) { this.library = undefined; this.libraryKey = ""; this.librarySelected.clear(); }
+      throw error;
+    } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+  }
+  private renderLibrary(info: Info) {
+    const section = this.el("details"); section.open = !!this.library;
+    section.append(this.el("summary", "Offline action library · 252 free motions"), this.el("small", "Quaternius CC0 humanoid motions. Works offline without sign-in or generation charges. Inspect every suggested joint; unmapped or ambiguous bones are never guessed. Incomplete fingers stay at rest."));
+    const query = this.el("input"); query.value = this.libraryQuery; query.disabled = this.busy; query.setAttribute("aria-label", "Search offline actions");
+    query.addEventListener("input", () => { this.libraryQuery = query.value; });
+    section.append(query, this.button("Search offline actions", ticket => this.loadLibrary(ticket)));
+    const library = this.library;
+    if (library) {
+      section.append(this.el("p", `${library.matched} matching / ${library.total} motions · ${this.librarySelected.size}/24 selected`), this.el("small", "Library-person poses. Preview a motion on your model before applying it."));
+      const cards = this.el("div"); cards.className = "library-action-cards";
+      for (const action of library.actions) {
+        const card = this.el("article"); card.className = "library-action-card";
+        if (action.pose) card.append(motionPoseFigure(action.pose));
+        const controls = this.el("div");
+        const row = this.el("label"), box = this.el("input"); box.type = "checkbox"; box.checked = this.librarySelected.has(action.id);
+        const exists = info.clips.some(clip => clip.name === action.id);
+        box.disabled = this.busy || exists;
+        box.dataset.libraryAction = action.id;
+        box.addEventListener("change", () => {
+          if (box.checked) { if (this.librarySelected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; } else this.librarySelected.add(action.id); } else this.librarySelected.delete(action.id);
+          const focused = this.host.ownerDocument.activeElement === box;
+          this.render();
+          if (focused) [...this.host.querySelectorAll<HTMLInputElement>("input[data-library-action]")].find(input => input.dataset.libraryAction === action.id)?.focus();
+        });
+        row.append(box, this.el("span", `${action.name} · ${action.seconds.toFixed(1)}s${action.loop ? " · loop" : ""}${exists ? " · already in model" : ""}`));
+        const preview = this.button(`Preview ${action.name}`, ticket => this.previewAction({ mode:"library", expectedGameId:info.gameId, path:info.path, expectedVersion:info.version, expectedLibraryVersion:library.version, actions:[action.id], mapping:JSON.parse(this.libraryMap) as unknown, rootMotionScale:this.libraryRootScale }, ticket));
+        preview.disabled = this.busy || exists;
+        if (exists) preview.title = "This clip is already in the model. Use the viewer's clip controls.";
+        controls.append(row, preview);
+        card.append(controls); cards.append(card);
+      }
+      section.append(cards);
+      if (library.next !== null) section.append(this.button("Next actions", ticket => this.loadLibrary(ticket, library.next!)));
+      if (this.librarySelected.size) {
+        section.append(this.el("p", `Selected: ${[...this.librarySelected].join(", ")}`), this.button("Clear selected actions", async () => { this.librarySelected.clear(); this.render(); }));
+      }
+      const bones = this.el("details"); bones.append(this.el("summary", "Review library and model joints"), this.el("pre", JSON.stringify({ library:library.bones, target:info.bones },null,2))); section.append(bones);
+      const map = this.el("textarea"); map.value = this.libraryMap; map.disabled = this.busy; map.setAttribute("aria-label", "Library to model joint map"); map.addEventListener("input", () => { this.libraryMap = map.value; });
+      section.append(map, this.rootScale("Library root motion scale",this.libraryRootScale,value => { this.libraryRootScale = value; }), this.thingChoices(info, "Game thing for offline actions"));
+      const params = () => ({ mode:"library", expectedGameId:info.gameId, path:info.path, expectedVersion:info.version, expectedThingsVersion:info.thingsVersion,
+        expectedLibraryVersion:library.version, actions:[...this.librarySelected], mapping:JSON.parse(this.libraryMap) as unknown, rootMotionScale:this.libraryRootScale, thing:this.thing, keepSeparate:!this.thing });
+      section.append(this.button("Preview selected offline actions", ticket => this.previewAction(params(),ticket)), this.button("Apply selected offline actions", async ticket => {
+        if (!this.librarySelected.size) throw new Error("Choose at least one offline motion.");
+        const input = params(); this.busy = true; this.render();
+        try { const result = unwrap<{ path: string }>(await this.bridge.call("model.apply",input)); if (this.active(ticket)) await this.show(result.path,() => this.active(ticket)); }
+        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+      }));
+    }
+    this.host.append(section);
   }
   private renderBlender(info: Info) {
     const section = this.el("details");
@@ -462,6 +592,59 @@ export class ModelActions {
     section.open = this.busy || !!result || !!this.blenderInspection || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0 || this.blenderEditors.length > 0 || this.editorStorage.length>0;
     this.host.append(section);
   }
+  private renderFbx() {
+    this.host.append(this.el("h4","Convert FBX for offline actions"),this.el("small","Binary FBX 7.4/7.5 only, with an existing humanoid skin. Local conversion preserves supported PNG/JPEG textures; Phong/Lambert materials use a GLB PBR approximation. Constraints, layered/unsupported maps and general rig creation are refused. Inspect the preview before importing. Source plus sibling textures and the output each fit 4 MiB; textures fit 2048 × 2048. No account or native installer is needed."));
+    this.host.append(this.button("Convert and preview FBX",async ticket => {
+      if (!this.preview) throw new Error("In-memory model preview is unavailable in this viewer.");
+      this.fbxResult = undefined; this.fbxAbort?.abort();
+      const controller = new AbortController(); this.fbxAbort = controller;
+      this.busy = true; this.notice = "Converting in an isolated worker…"; this.render();
+      try {
+        const raw = await this.bridge.call("model.fbx.source",{path:this.path});
+        const snapshot = unwrap<FbxSnapshot>(raw), buffer = (raw as {bytes?:unknown}).bytes;
+        if (!this.active(ticket)) return;
+        if (!(buffer instanceof ArrayBuffer) || snapshot.path !== this.path || typeof snapshot.gameId !== "string" || typeof snapshot.sourceVersion !== "string") throw new Error("Invalid FBX source snapshot.");
+        const bytes = await this.convert(snapshot,buffer,controller.signal);
+        if (!this.active(ticket)) return;
+        await this.preview(bytes,() => this.active(ticket));
+        if (this.active(ticket)) {
+          this.fbxResult = {snapshot,bytes};
+          this.notice = "Converted preview only. Inspect skin, texture appearance and scale. Import creates a separate GLB; the original and game catalogue stay intact.";
+        }
+      } finally {
+        if (this.active(ticket)) { this.busy = false; this.fbxAbort = undefined; this.render(); }
+      }
+    }));
+    for (const imported of this.fbxHistory) this.host.append(this.el("p",`Retained import: ${imported.path}`),this.button("Open retained converted GLB",ticket => this.show(imported.path,() => this.active(ticket))));
+    const result = this.fbxResult;
+    if (!result) return;
+    if (result.imported) {
+      this.host.append(this.el("p",`Imported separately: ${result.imported}`),this.button("Open imported GLB for offline actions",ticket => this.show(result.imported!,() => this.active(ticket))));
+    } else {
+      this.host.append(this.button("Import separate GLB",async ticket => {
+        if (!this.bridge.callBinary) throw new Error("Binary model import is unavailable in this viewer.");
+        this.busy = true; this.render();
+        try {
+          const snapshot = result.snapshot;
+          const imported = unwrap<{path:string;version:string;sourceVersion:string}>(await this.bridge.callBinary("model.fbx.import",result.bytes,{path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:"cadre-three-0.185.1-v1",size:result.bytes.length}));
+          if (!this.active(ticket)) return;
+          if (!/^[a-f0-9]{64}$/.test(imported.version) || imported.path !== `assets/imported/models/${imported.version}.glb` || imported.sourceVersion !== snapshot.sourceVersion) throw new Error("Invalid converted-model import receipt. Inspect retained files before retrying.");
+          result.imported = imported.path; this.notice = "Imported as a separate immutable asset. Open it to inspect the offline action library; no game thing was rebound.";
+        } catch (error) { if (this.active(ticket)) this.fbxResult = undefined; throw error; }
+        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
+      }));
+    }
+  }
+  private async loadFbxHistory(ticket: number) {
+    try {
+      const answer = unwrap<{gameId:string;imports:{path:string;version:string;sourceVersion:string}[];truncated:boolean}>(await this.bridge.call("model.fbx.history",{path:this.path}));
+      if (!this.active(ticket)) return;
+      if (!Array.isArray(answer.imports) || answer.imports.length > 8 || answer.imports.some(row => !/^[a-f0-9]{64}$/.test(row.version) || row.path !== `assets/imported/models/${row.version}.glb` || !/^[a-f0-9]{64}$/.test(row.sourceVersion))) throw new Error("Invalid retained FBX import inventory.");
+      this.fbxHistory = answer.imports;
+      if (answer.truncated) this.notice = "Showing eight retained source associations. Older receipts remain in .cadre/fbx-imports for inspection.";
+    } catch (error) { if (this.active(ticket)) { this.fbxHistory = []; this.notice = error instanceof Error ? error.message : "Retained FBX imports are unavailable."; } }
+    finally { if (this.active(ticket)) this.render(); }
+  }
   private render() {
     this.programs.setBlocked(this.busy || this.recoveryBusy);
     this.host.replaceChildren();
@@ -469,9 +652,11 @@ export class ModelActions {
     this.host.append(this.el("h3", "Model actions"));
     if (this.notice) { const notice = this.el("p", this.notice); notice.setAttribute("role", "status"); this.host.append(notice); }
     if (this.busy) this.host.append(this.el("p", "Working…"));
+    if (/\.fbx$/i.test(this.path)) { this.renderFbx(); this.syncProgramControls(); return; }
     const info = this.info;
     if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); this.syncProgramControls(); return; }
-    this.host.append(this.el("p", `${info.bones.length} skin joints · ${info.clips.length} clips`), this.el("small", "Existing playback controls preview clips. Actions below create a new file and update one non-Final game thing; code references are kept."));
+    this.host.append(this.el("p", `${info.bones.length} skin joints · ${info.clips.length} clips`), this.el("small", "Preview actions in memory, then explicitly keep a new asset or replace one exact non-Final game thing. Original files and code references are kept."));
+    this.renderLibrary(info);
     const bones = this.el("details");
     bones.append(this.el("summary", "Inspect bones and clips"), this.el("pre", JSON.stringify({ target: { bones: info.bones, clips: info.clips }, ...(info.source ? { source: { path: info.source.path, bones: info.source.bones, clips: info.source.clips } } : {}) }, null, 2)));
     this.host.append(bones);
@@ -479,32 +664,34 @@ export class ModelActions {
     source.placeholder = "assets/actions.glb"; source.setAttribute("aria-label", "Action library GLB path");
     source.value = this.sourcePath; source.disabled = this.busy;
     source.addEventListener("input", () => { this.sourcePath = source.value; });
-    this.host.append(source, this.button("Inspect action file", ticket => this.load(this.sourcePath.trim(), ticket)), this.el("small", "Local action files only. Matching rest transforms and joint hierarchy are required. General retargeting, rig creation and bundled motion packs are not available."));
+    this.host.append(source, this.button("Inspect action file", ticket => this.load(this.sourcePath.trim(), ticket)), this.el("small", "Import a local action GLB with an explicit map. Choose exact-rest copy or sampled world-rest retargeting. Rig creation is separate."));
     if (info.source) {
       const choices = this.el("div");
       for (const clip of info.source.clips) {
         const label = this.el("label"), box = this.el("input");
         box.type = "checkbox"; box.disabled = this.busy; box.checked = this.selected.has(clip.index);
-        box.addEventListener("change", () => { if (box.checked) this.selected.add(clip.index); else this.selected.delete(clip.index); });
+        box.addEventListener("change", () => { if (box.checked) { if (this.selected.size >= 24) { box.checked = false; this.notice = "Choose up to 24 motions."; this.render(); return; } this.selected.add(clip.index); } else this.selected.delete(clip.index); });
         label.append(box, this.el("span", clip.name)); choices.append(label);
       }
       const map = this.el("textarea");
       map.value = this.mapping; map.setAttribute("aria-label", "Source to target joint map"); map.disabled = this.busy;
       map.addEventListener("input", () => { this.mapping = map.value; });
-      const thing = this.el("select");
-      thing.setAttribute("aria-label", "Game thing for model actions");
-      for (const row of info.things.filter(row => row.file === info.path && !row.final)) { const option = this.el("option", row.name); option.value = row.id; thing.append(option); }
-      thing.value = this.thing; thing.disabled = this.busy;
-      thing.addEventListener("change", () => { this.thing = thing.value; });
+      const mode = this.el("select"); mode.setAttribute("aria-label", "Imported action transfer mode"); mode.disabled = this.busy;
+      for (const [value,label] of [["exact","Exact matching rest transforms"],["retarget","World-rest pose retarget · 30 Hz"]]) { const option = this.el("option",label); option.value = value; mode.append(option); }
+      mode.value = this.importedMode; mode.addEventListener("change", () => { this.importedMode = mode.value; });
+      const thing = this.thingChoices(info);
       const sourceInfo = info.source;
-      this.host.append(this.el("h4", "Choose actions"), choices, this.el("small", "Mapping uses source node indices as keys and target joint indices as values. Review the bone list before applying."), map, thing, this.button("Apply actions to game thing", async ticket => {
+      const params = () => ({ mode:this.importedMode, rootMotionScale:this.importedRootScale, expectedGameId:info.gameId, path:info.path, expectedVersion:info.version, source:sourceInfo.path, expectedSourceVersion:sourceInfo.version, expectedThingsVersion:info.thingsVersion, thing:this.thing, keepSeparate:!this.thing, clips:[...this.selected], mapping:JSON.parse(this.mapping) as unknown });
+      this.host.append(this.el("h4", "Choose actions"), choices, this.el("small", "Mapping uses source node indices as keys and target joint indices as values. World-rest transfer keeps target limb lengths, samples linear/step rotation at 30 Hz and transfers only reviewed root displacement. Uniform positive scale is required."), map, mode, this.rootScale("Imported root motion scale",this.importedRootScale,value => { this.importedRootScale = value; }), thing, this.button("Preview imported actions", async ticket => {
+        if (this.sourcePath.trim() !== sourceInfo.path) throw new Error("Inspect the displayed action file before previewing clips.");
+        await this.previewAction(params(),ticket);
+      }), this.button("Apply imported actions", async ticket => {
         if (this.sourcePath.trim() !== sourceInfo.path) throw new Error("Inspect the displayed action file before applying clips.");
-        if (!this.selected.size || !this.thing) throw new Error("Choose action clips and an exact game thing.");
-        const mapping: unknown = JSON.parse(this.mapping);
-        const params = { expectedGameId: info.gameId, path: info.path, expectedVersion: info.version, source: sourceInfo.path, expectedSourceVersion: sourceInfo.version, expectedThingsVersion: info.thingsVersion, thing: this.thing, clips: [...this.selected], mapping };
+        if (!this.selected.size) throw new Error("Choose action clips and an exact game thing, or keep a separate asset.");
+        const input = params();
         this.busy = true; this.render();
         try {
-          const result = unwrap<{ path: string }>(await this.bridge.call("model.apply", params));
+          const result = unwrap<{ path: string }>(await this.bridge.call("model.apply", input));
           if (this.active(ticket)) await this.show(result.path, () => this.active(ticket));
         } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
       }));
@@ -513,7 +700,7 @@ export class ModelActions {
       const history = this.el("details"); history.append(this.el("summary", "Retained model versions"));
       for (const item of info.history) {
         history.append(this.el("p", `${item.status} · ${item.thing}: ${item.before} → ${item.after}`));
-        if (item.status === "applied" && (item.after === info.path || item.before === info.path || item.originalPath === info.path)) history.append(this.button(item.after === info.path || item.originalPath === info.path ? "Roll back game thing" : "Reconcile rollback receipt", async ticket => {
+        if (item.status === "applied" && item.thing && (item.after === info.path || item.before === info.path || item.originalPath === info.path)) history.append(this.button(item.after === info.path || item.originalPath === info.path ? "Roll back game thing" : "Reconcile rollback receipt", async ticket => {
           this.busy = true; this.render();
           try {
             const result = unwrap<{ path: string }>(await this.bridge.call("model.rollback", { expectedGameId: info.gameId, id: item.id, expectedThingsVersion: info.thingsVersion }));

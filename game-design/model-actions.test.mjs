@@ -8,6 +8,31 @@ import { encodeModel, parseModel, inspectModel, transferActions } from './model-
 import { fixtureModel } from './model-test-fixture.mjs';
 
 function change(bytes,fn){const model=parseModel(bytes);fn(model.document,model.bin);return encodeModel(model.document,model.bin);}
+test('adding a linear action preserves a valid existing cubic animation',()=>{
+ const {document,bin}=parseModel(fixtureModel(true)),expanded=Buffer.alloc(104);bin.copy(expanded,0,0,8);
+ // Two cubic keyframes, each with input tangent, quaternion value, output tangent.
+ expanded.writeFloatLE(1,8+7*4);expanded.writeFloatLE(1,8+19*4);
+ document.bufferViews[1].byteLength=96;document.accessors[1].count=6;
+ document.animations[0].name='Retained cubic';document.animations[0].samplers[0].interpolation='CUBICSPLINE';
+ const target=encodeModel(document,expanded),result=parseModel(transferActions(target,fixtureModel(true),[0],{0:0,1:1}));
+ assert.deepEqual(result.document.animations[0],document.animations[0]);assert.equal(result.document.animations.length,2);
+});
+test('preserved times support long animations and implicit zero accessors within the model budget',()=>{
+ for(const count of [1,20001]){
+  const {document}=parseModel(fixtureModel(true)),bin=Buffer.alloc(count*20);
+  for(let index=0;index<count;index++){bin.writeFloatLE(index/30,index*4);bin.writeFloatLE(1,count*4+index*16+12);}
+  document.animations[0].name='Retained animation';document.accessors[0].count=count;document.accessors[1].count=count;
+  document.bufferViews=[{buffer:0,byteOffset:0,byteLength:count*4},{buffer:0,byteOffset:count*4,byteLength:count*16}];
+  if(count===1){delete document.accessors[0].bufferView;document.accessors[0].max=[0];}
+  const target=encodeModel(document,bin),result=parseModel(transferActions(target,fixtureModel(true),[0],{0:0,1:1}));
+  assert.equal(result.document.animations.length,2);assert.equal(result.document.accessors[0].count,count);
+ }
+});
+test('matrix columns may omit unused trailing padding in the last element',()=>{
+ const {document}=parseModel(fixtureModel());document.bufferViews=[{buffer:0,byteOffset:0,byteLength:11}];document.accessors=[{bufferView:0,componentType:5121,type:'MAT3',count:1}];
+ assert.doesNotThrow(()=>parseModel(encodeModel(document,Buffer.alloc(11))));
+ document.bufferViews[0].byteLength=10;assert.throws(()=>parseModel(encodeModel(document,Buffer.alloc(11))),/escapes/);
+});
 test('duplicate empty BIN chunks are refused',()=>{const first=encodeModel({asset:{version:'2.0'},nodes:[],buffers:[{byteLength:0}]},Buffer.alloc(0)),second=Buffer.alloc(8);second.writeUInt32LE(0x004e4942,4);const bytes=Buffer.concat([first,second]);bytes.writeUInt32LE(bytes.length,8);assert.throws(()=>parseModel(bytes),/duplicate GLB/);});
 function project(t){const root=mkdtempSync(join(tmpdir(),'cadre-model-actions-'));t.after(()=>rmSync(root,{recursive:true,force:true}));mkdirSync(join(root,'assets'));mkdirSync(join(root,'data'));writeFileSync(join(root,'.cadre-game.json'),JSON.stringify({version:1,id:'game',title:'Game',engine:'web',notes:'NOTES.md',references:[]}));writeFileSync(join(root,'assets/hero.glb'),fixtureModel());writeFileSync(join(root,'assets/actions.glb'),fixtureModel(true));writeFileSync(join(root,'data/things.json'),JSON.stringify({version:1,custom:42,things:[{id:'hero',kind:'model',look:{file:'assets/hero.glb',rig:'keep'},unknown:7}]}));return {root,store:new ModelActionsStore(root)};}
 function proposal(store){const read=store.readModel({path:'assets/hero.glb',source:'assets/actions.glb'});return {expectedGameId:read.gameId,path:read.path,expectedVersion:read.version,source:read.source.path,expectedSourceVersion:read.source.version,expectedThingsVersion:read.thingsVersion,thing:'hero',clips:[0],mapping:read.suggestedMapping};}
@@ -26,7 +51,7 @@ for(const [name,mutate,pattern] of [
  ['non-finite output',(_doc,bin)=>bin.writeFloatLE(Infinity,8),/finite/],
  ['sparse animation',doc=>{doc.accessors[1].sparse={count:1};},/non-sparse/],
  ['accessor escape',doc=>{doc.accessors[1].byteOffset=40;},/escapes/],
- ['cubic interpolation',doc=>{doc.animations[0].samplers[0].interpolation='CUBICSPLINE';},/linear/],
+ ['cubic interpolation',doc=>{doc.animations[0].samplers[0].interpolation='CUBICSPLINE';},/preserved animation sampler shape/],
  ['duplicate time',(_doc,bin)=>bin.writeFloatLE(0,4),/times/],
  ['non-unit rotation',(_doc,bin)=>bin.writeFloatLE(8,8),/unit/],
  ['non-unit rest rotation',doc=>{doc.nodes[0].rotation=[0,0,0,2];},/finite TRS/],
