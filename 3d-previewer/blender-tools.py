@@ -23,6 +23,40 @@ def measure(objects):
             'min': low, 'max': high}
 
 
+def thumbnail(objects):
+    """Render a bounded, deterministic thumbnail for the checked static mesh."""
+    points = [o.matrix_world @ Vector(corner) for o in objects for corner in o.bound_box]
+    low = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+    high = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+    center = (low + high) / 2
+    extent = max((high - low).length, 0.1)
+    scene = bpy.context.scene
+    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    scene.render.resolution_x = 256
+    scene.render.resolution_y = 256
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.film_transparent = False
+    scene.render.filepath = os.path.abspath('thumbnail.png')
+    scene.world.color = (0.04, 0.05, 0.07)
+    camera_data = bpy.data.cameras.new('Cadre thumbnail camera')
+    camera = bpy.data.objects.new('Cadre thumbnail camera', camera_data)
+    scene.collection.objects.link(camera)
+    camera.location = center + Vector((1.55, -1.8, 1.2)).normalized() * (extent * 2.4)
+    camera.rotation_euler = (center - camera.location).to_track_quat('-Z', 'Y').to_euler()
+    camera_data.lens = 52
+    scene.camera = camera
+    light_data = bpy.data.lights.new('Cadre thumbnail key', 'AREA')
+    light_data.energy = 900
+    light_data.shape = 'DISK'
+    light_data.size = extent * 2
+    light = bpy.data.objects.new('Cadre thumbnail key', light_data)
+    scene.collection.objects.link(light)
+    light.location = center + Vector((1.2, -1.4, 2.0)).normalized() * (extent * 2)
+    light.rotation_euler = (center - light.location).to_track_quat('-Z', 'Y').to_euler()
+    bpy.ops.render.render(write_still=True)
+
+
 def main():
     request_path = sys.argv[sys.argv.index('--') + 1]
     with open(request_path, encoding='utf8') as file:
@@ -101,6 +135,7 @@ def main():
         raise RuntimeError('Simplification did not reduce the triangle count.')
     bpy.ops.export_scene.gltf(filepath=os.path.abspath('output.glb'), export_format='GLB',
                               export_animations=False, export_cameras=False, export_lights=False)
+    thumbnail(objects)
     with open('report.json', 'w', encoding='utf8') as file:
         json.dump({'before': before, 'after': after, 'clipsBefore': [], 'clipsAfter': [],
                    'warning': 'Inspect the result visually. Repair and simplification can alter topology, UV seams and materials.'}, file, allow_nan=False)
