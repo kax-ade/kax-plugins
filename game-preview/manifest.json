@@ -1,9 +1,9 @@
 {
   "id": "cadre.game-preview",
   "name": "Game Preview",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "engines": { "cadre": ">=0.2.0" },
-  "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Build scripts run only after explicit host approval. Separately confirm headless Godot pacing measurements on a private project copy.",
+  "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Build scripts run only after explicit host approval. Includes a bounded, untrusted input tape for explicit record and replay. Separately confirm headless Godot pacing measurements on a private project copy.",
   "permissions": [],
   "icon": { "glyph": "play", "tone": "sky" },
   "skills": [{"name": "live-controls"}],

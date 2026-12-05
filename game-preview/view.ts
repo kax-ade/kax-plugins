@@ -1,4 +1,4 @@
-import type { Capture, Envelope, Run } from "./contract.js";
+import type { Capture, Envelope, InputRecording, Run } from "./contract.js";
 import {BuildPreviewPanel} from "./build.js";
 import { SpotEvidenceView } from "./evidence.js";
 import { PhonePlaytest } from "./phone.js";
@@ -36,6 +36,27 @@ function readCapabilities(value: unknown): Capabilities {
   return capabilities;
 }
 
+function validRecording(value: unknown): value is InputRecording {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const recording = value as Record<string, unknown>;
+  if (Object.keys(recording).sort().join() !== "complete,durationMs,events,schemaVersion" || recording.schemaVersion !== 1 || typeof recording.durationMs !== "number" || !Number.isInteger(recording.durationMs) || recording.durationMs < 0 || recording.durationMs > 10_000
+    || typeof recording.complete !== "boolean" || !Array.isArray(recording.events) || recording.events.length < 1 || recording.events.length > 256) return false;
+  let previous = 0;
+  const keys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Space"]);
+  for (const event of recording.events) {
+    if (!event || typeof event !== "object" || Array.isArray(event)) return false;
+    const item = event as Record<string, unknown>;
+    if (item.kind === "key") {
+      if (Object.keys(item).sort().join() !== "atMs,key,kind,pressed" || typeof item.atMs !== "number" || !Number.isInteger(item.atMs) || item.atMs < previous || item.atMs > recording.durationMs || typeof item.key !== "string" || !(keys.has(item.key) || /^[A-Za-z0-9]$/.test(item.key)) || typeof item.pressed !== "boolean") return false;
+    } else if (item.kind === "pointer") {
+      if (Object.keys(item).sort().join() !== "atMs,button,kind,phase,x,y" || typeof item.atMs !== "number" || !Number.isInteger(item.atMs) || item.atMs < previous || item.atMs > recording.durationMs
+        || !["down", "up", "move"].includes(item.phase as string) || ![item.x, item.y].every(n => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1) || ![0, 1, 2].includes(item.button as number)) return false;
+    } else return false;
+    previous = item.atMs as number;
+  }
+  return JSON.stringify(recording).length <= 65_536;
+}
+
 /** Controls for a host-owned game surface. The frame never receives an address. */
 export class GamePreviewView {
   readonly root: HTMLElement;
@@ -48,6 +69,8 @@ export class GamePreviewView {
   private observation?: unknown;
   private nativeState = "detached";
   private snapshot?: {base64: string; width: number; height: number};
+  private recording?: InputRecording;
+  private recordingActive = false;
   private readonly bridge: Bridge;
   private readonly live: LiveControlsPanel;
   private readonly build: BuildPreviewPanel;
@@ -74,7 +97,7 @@ export class GamePreviewView {
     this.root.innerHTML = `
       <header><div class="preview-mark" aria-hidden="true">▷</div><div><h1>Game Preview</h1><p>Play the build you chose.</p></div><span class="preview-local">Local desktop</span></header>
       <div class="preview-source" role="group" aria-label="Build source"><label>Built output folder<input name="directory" value="dist" spellcheck="false" placeholder="dist"></label><label>HTML entry<input name="entry" value="index.html" spellcheck="false" placeholder="index.html"></label><button type="button" data-action="inspect">Inspect build</button></div>
-      <div class="preview-controls"><button type="button" data-action="play" class="primary">Play</button><button type="button" data-action="stop">Stop</button><button type="button" data-action="reload">Reload build</button><button type="button" data-action="observe">Read game state</button><button type="button" data-action="capture">Capture game</button></div>
+      <div class="preview-controls"><button type="button" data-action="play" class="primary">Play</button><button type="button" data-action="stop">Stop</button><button type="button" data-action="reload">Reload build</button><button type="button" data-action="observe">Read game state</button><button type="button" data-action="capture">Capture game</button><button type="button" data-action="record">Record input</button><button type="button" data-action="record-stop">Stop recording</button><button type="button" data-action="replay">Replay input</button></div>
       <p class="preview-status" role="status" aria-live="polite">Connecting to this workspace…</p>
       <p class="preview-error" role="alert" hidden></p>
       <p class="preview-stale" hidden>The source changed. You are still playing the captured revision. Rebuild the export, then reload when you are ready.</p>
@@ -90,7 +113,7 @@ export class GamePreviewView {
       changed: () => { if (!this.disposed) this.render(); },
       publish: result => {
         this.epoch += 1; this.run = result.run; this.capture = result.run.capture; this.nativeState = result.native;
-        this.observation = undefined; this.snapshot = undefined; this.render(); this.viewport();
+        this.observation = undefined; this.snapshot = undefined; this.recording = undefined; this.recordingActive = false; this.render(); this.viewport();
       },
     });
     this.get(".preview-source").addEventListener("input", () => {void this.build.cancel();});
@@ -107,7 +130,7 @@ export class GamePreviewView {
     this.get(".preview-source").addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); void this.inspect(); }
     });
-    for (const action of ["play", "stop", "reload", "observe", "capture"] as const)
+    for (const action of ["play", "stop", "reload", "observe", "capture", "record", "record-stop", "replay"] as const)
       this.get(`[data-action=${action}]`).addEventListener("click", () => { void this.perform(action); });
     this.resize = new this.win.ResizeObserver(this.viewport);
     this.resize.observe(this.stage);
@@ -163,7 +186,7 @@ export class GamePreviewView {
       if (!this.disposed && epoch === this.epoch) this.capture = capture;
     });
   }
-  async perform(action: "play" | "stop" | "reload" | "observe" | "capture"): Promise<void> {
+  async perform(action: "play" | "stop" | "reload" | "observe" | "capture" | "record" | "record-stop" | "replay"): Promise<void> {
     if (action === "stop") {
       if (this.disposed || this.stopping || (this.busy && !this.interruptible) || !this.capabilities?.native || !this.capabilities.canWrite) return;
       this.operation += 1; this.busy = false; this.interruptible = false; this.stopping = true; this.error = undefined; this.render();
@@ -174,6 +197,28 @@ export class GamePreviewView {
     }
     await this.guarded(async () => {
       const operation = this.operation;
+      if (action === "record") {
+        if (!this.run || this.run.state !== "running" || this.nativeState !== "attached" || this.recordingActive) return;
+        const epoch = this.epoch, id = this.run.id;
+        const result = await this.call<{started?: boolean}>("game.record.start", {runId: id});
+        if (result?.started !== true) throw new Error("The game did not start input recording");
+        if (!this.disposed && epoch === this.epoch && this.run?.id === id) { this.recordingActive = true; this.recording = undefined; this.render(); }
+        return;
+      }
+      if (action === "record-stop") {
+        if (!this.run || this.run.state !== "running" || this.nativeState !== "attached" || !this.recordingActive) return;
+        const epoch = this.epoch, id = this.run.id;
+        const result = await this.call<{status?: string; recording?: InputRecording}>("game.record.stop", {runId: id});
+        if (result?.status !== "recorded" || !validRecording(result.recording)) throw new Error(result?.status === "unavailable" ? "The game did not return an input recording" : "Invalid input recording");
+        if (!this.disposed && epoch === this.epoch && this.run?.id === id) { this.recordingActive = false; this.recording = result.recording; this.render(); }
+        return;
+      }
+      if (action === "replay") {
+        if (!this.run || this.run.state !== "running" || this.nativeState !== "attached" || !this.recording || this.recordingActive) return;
+        await this.call("game.record.replay", {runId: this.run.id, recording: this.recording});
+        if (!this.disposed) this.render();
+        return;
+      }
       if (action === "observe" || action === "capture") {
         if (!this.run || this.run.state !== "running") return;
         const epoch = this.epoch, id = this.run.id;
@@ -205,8 +250,8 @@ export class GamePreviewView {
         void this.bridge.call("run.stop", {runId: result.run.id}).catch(() => undefined);
         return;
       }
-      this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined;
-    }, action === "observe" || action === "capture");
+      this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.capture = result.run.capture; this.observation = undefined; this.snapshot = undefined; this.recording = undefined; this.recordingActive = false;
+    }, action === "observe" || action === "capture" || action === "record" || action === "record-stop" || action === "replay");
   }
   private async stop(): Promise<void> {
     const run = this.run;
@@ -214,7 +259,7 @@ export class GamePreviewView {
     if (!run || run.state !== "running") return;
     const result = readStatus(await this.call<unknown>("run.stop", {runId: run.id}));
     if (result.run.id !== run.id || result.run.state !== "stopped") throw new Error("The game is still running. Stop it before reloading.");
-    if (!this.disposed && this.run?.id === run.id) { this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; }
+    if (!this.disposed && this.run?.id === run.id) { this.run = result.run; this.nativeState = result.native ?? "detached"; this.error = result.nativeError; this.recording = undefined; this.recordingActive = false; }
   }
   private fail(error: unknown): void { this.error = (error instanceof Error ? error.message : String(error)).slice(0, 2000); }
   private pollLater(): void {
@@ -262,10 +307,10 @@ export class GamePreviewView {
       });
   };
   private render(): void {
-    const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running";
-    this.phone.update(allowed && this.capabilities?.phone === true && running && this.nativeState === "attached" ? this.run!.id : undefined);
+    const allowed = this.capabilities?.native && this.capabilities.canWrite && this.root.ownerDocument.visibilityState !== "hidden", running = this.run?.state === "running", attached = running && this.nativeState === "attached";
+    this.phone.update(allowed && this.capabilities?.phone === true && attached ? this.run!.id : undefined);
     this.evidence.setAvailable(this.capabilities?.evidence === true,
-      running && this.nativeState === "attached" && this.root.ownerDocument.visibilityState !== "hidden",
+      attached && this.root.ownerDocument.visibilityState !== "hidden",
       this.capabilities?.evidenceReason);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(".preview-source button,.preview-controls button")) button.disabled = this.busy || this.stopping || this.build.busy || !allowed;
     for (const input of this.root.querySelectorAll<HTMLInputElement>(".preview-source input")) input.disabled = this.busy || this.stopping || this.build.busy || !allowed;
@@ -274,7 +319,10 @@ export class GamePreviewView {
     this.get<HTMLButtonElement>("[data-action=stop]").disabled = !running || !allowed || this.stopping || this.build.busy || (this.busy && !this.interruptible);
     this.get<HTMLButtonElement>("[data-action=observe]").disabled ||= !running || this.nativeState !== "attached";
     this.get<HTMLButtonElement>("[data-action=capture]").disabled ||= !running || this.nativeState !== "attached";
-    this.get(".preview-status").textContent = this.busy ? "Working…" : this.capabilities?.reason ?? (running ? this.nativeState === "attached" ? "Playing the captured build" : "Attaching the native game…" : this.run ? "Stopped. Play captures the current build again." : this.capabilities ? "Ready to inspect a public build" : "Connecting to this workspace…");
+    this.get<HTMLButtonElement>("[data-action=record]").disabled ||= !attached || this.recordingActive;
+    this.get<HTMLButtonElement>("[data-action=record-stop]").disabled ||= !attached || !this.recordingActive;
+    this.get<HTMLButtonElement>("[data-action=replay]").disabled ||= !attached || !this.recording || this.recordingActive;
+    this.get(".preview-status").textContent = this.busy ? "Working…" : this.recordingActive ? "Recording trusted keyboard and pointer input…" : this.recording ? `Input recording ready · ${this.recording.events.length} events · ${this.recording.complete ? "complete" : "capped"}` : this.capabilities?.reason ?? (running ? this.nativeState === "attached" ? "Playing the captured build" : "Attaching the native game…" : this.run ? "Stopped. Play captures the current build again." : this.capabilities ? "Ready to inspect a public build" : "Connecting to this workspace…");
     this.get(".preview-error").hidden = !this.error;
     this.get(".preview-error").textContent = this.error ?? "";
     this.get(".preview-stale").hidden = !this.run?.stale;

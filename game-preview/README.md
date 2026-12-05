@@ -18,6 +18,15 @@ uses the native WebKit view, with a 2048-pixel axis and 4 MiB file limit. Observ
 load completion alone does not establish a working game. Ordinary exports can
 play without a contract. Never include secrets in public build files.
 
+The native player also offers an explicit, bounded input tape. **Record input**
+captures trusted keyboard and pointer events for at most 10 seconds and 256
+events; **Stop recording** returns the tape only after native validation, and
+**Replay input** dispatches the same events in order as synthetic, untrusted
+events. Timestamps are retained for context but replay does not promise timing,
+determinism, scores or game state. Tapes are scoped to the current run and are
+dropped on Stop, Reload, tab hide or disposal. Unsupported or oversized tapes
+are refused without retry.
+
 Cadre core must include the matching native player/service support. Browser,
 remote and unsupported desktop connections show an unavailable state. Hidden automated playtests and trusted build/Vite execution
 are being added separately; no passing playtest is fabricated here.

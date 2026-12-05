@@ -7,3 +7,7 @@ export interface BuildStatus {
   id: string; state: BuildState; output: {text: string; truncated: boolean};
   error: string | null; exitCode: number | null; capture: Capture | null;
 }
+export type RecordedInput =
+  | {kind: "key"; atMs: number; key: string; pressed: boolean}
+  | {kind: "pointer"; atMs: number; phase: "down" | "up" | "move"; x: number; y: number; button: number};
+export interface InputRecording { schemaVersion: 1; durationMs: number; complete: boolean; events: RecordedInput[] }
