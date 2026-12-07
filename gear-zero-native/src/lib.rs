@@ -5,7 +5,7 @@
 //! `cadre.game-build.funding`, `cadre.sessions`, `cadre.runtime`, `cadre.authz`) route
 //! strictly through the microkernel `ServiceBus`.
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod font_subset;
 pub mod gear_zero_allowance;
 mod gear_zero_api;

@@ -1,8 +1,8 @@
 //! Native Rust plugin worker for `cadre.godot-play`.
 //!
 //! Owns Godot 4 engine discovery, project/scene/values inspection, and supervised live game runs
-//! on macOS and Windows. Publishes `cadre.activity` events for keep-awake coordination and cancels
-//! tab runs on `connection.closed`.
+//! on macOS, Linux, and Windows. Publishes `cadre.activity` events for keep-awake coordination and
+//! cancels tab runs on `connection.closed`.
 
 pub mod codec;
 pub mod runtime;
@@ -98,10 +98,10 @@ struct GodotPlayPlugin {
 }
 
 fn check_platform() -> StudioResult<()> {
-    if !cfg!(any(target_os = "macos", windows)) {
+    if !cfg!(any(target_os = "macos", target_os = "linux", windows)) {
         return Err(StudioError::recoverable(
             "PLATFORM_UNSUPPORTED",
-            "Godot Play currently supports macOS and Windows desktop only.",
+            "Godot Play currently supports macOS, Linux, and Windows desktop only.",
         ));
     }
     Ok(())
@@ -450,7 +450,7 @@ mod tests {
         );
     }
 
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     #[test]
     fn desktop_platform_allows_godot_play_service_and_discovers_projects() {
         check_platform().unwrap();

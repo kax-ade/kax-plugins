@@ -2,11 +2,11 @@
 #[cfg(windows)]
 use cadre_daemon_support::win_fs;
 use regex::Regex;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use rustix::fs::{openat, renameat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags};
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::io::Write;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::os::fd::OwnedFd;
 use std::{
     collections::BTreeSet,
@@ -19,18 +19,18 @@ use std::{
     },
 };
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 const READ: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC)
     .union(OFlags::NONBLOCK);
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 type DirHandle = OwnedFd;
 #[cfg(windows)]
 type DirHandle = File;
@@ -165,7 +165,7 @@ fn classify_regular_entry(path: String, bytes: u64, nlink: u64) -> io::Result<En
     })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn inventory(
     directory: &DirHandle,
     prefix: &str,
@@ -220,11 +220,10 @@ fn inventory(
                 if stat.st_size < 0 {
                     return Err(invalid("packed file is not an independent regular copy"));
                 }
-                out.push(classify_regular_entry(
-                    path,
-                    stat.st_size as u64,
-                    u64::from(stat.st_nlink),
-                )?);
+                #[allow(clippy::useless_conversion)]
+                // st_nlink is u16 on macOS and u64 on Linux x86_64
+                let nlink = u64::from(stat.st_nlink);
+                out.push(classify_regular_entry(path, stat.st_size as u64, nlink)?);
             }
             _ => {
                 return Err(invalid(
@@ -337,7 +336,7 @@ fn inventory(
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn parent(root: &DirHandle, path: &str) -> io::Result<(OwnedFd, String)> {
     let mut dir = openat(root, ".", DIRECTORY, Mode::empty())?;
     let mut parts = path.split('/').peekable();
@@ -353,7 +352,7 @@ fn parent(root: &DirHandle, path: &str) -> io::Result<(OwnedFd, String)> {
     Err(invalid("empty build-copy path"))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn read(root: &DirHandle, entry: &Entry, limit: u64) -> io::Result<Vec<u8>> {
     if entry.bytes > limit {
         return Err(invalid("packed file exceeds bounded font scan"));
@@ -673,7 +672,7 @@ fn outside(path: &str, text: &str, admitted: &BTreeSet<&str>) -> bool {
             && unreviewed_resource(text, admitted)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn replace(
     root: &DirHandle,
     entry: &Entry,
@@ -734,7 +733,7 @@ fn replace(
 
 pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
     check(cancel)?;
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     let root = rustix::fs::open(work, DIRECTORY, Mode::empty())?;
     #[cfg(windows)]
     let (root, root_path) = {
@@ -744,7 +743,7 @@ pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
     };
     let mut entries = Vec::new();
     let mut seen = 0;
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     let inv_result = inventory(&root, "", 0, &mut entries, &mut seen, cancel);
     #[cfg(windows)]
     let inv_result = inventory(
@@ -777,7 +776,7 @@ pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
             if total > TOTAL_TEXT {
                 return Err(invalid("aggregate text exceeds font scan limit"));
             }
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             let bytes = read(&root, entry, TEXT_LIMIT)?;
             #[cfg(windows)]
             let bytes = read(&root, &root_path, entry, TEXT_LIMIT)?;
@@ -814,14 +813,14 @@ pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
             continue;
         }
         let result: io::Result<Option<usize>> = (|| {
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             let original = read(&root, entry, FONT_LIMIT)?;
             #[cfg(windows)]
             let (original, original_id) = read_with_identity(&root, &root_path, entry, FONT_LIMIT)?;
             let smaller = crate::font_subset::subset(&original, &kept).map_err(invalid)?;
             check(cancel)?;
             if let Some(smaller) = smaller {
-                #[cfg(target_os = "macos")]
+                #[cfg(unix)]
                 replace(&root, entry, &original, &smaller, cancel)?;
                 #[cfg(windows)]
                 replace(

@@ -61,7 +61,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 libc = "0.2"
 rustix = { version = "1.1.4", features = ["process", "fs", "time"] }
 
-[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "linux", windows))'.dependencies]
 read-fonts = "0.47"
 skera = "0.10"
 
@@ -71,7 +71,7 @@ exacl = "0.13"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 security-framework = "3"
 
-[target.'cfg(any(target_os = "macos", windows))'.dev-dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "linux", windows))'.dev-dependencies]
 skrifa = "0.50"
 
 [target.'cfg(windows)'.dependencies]

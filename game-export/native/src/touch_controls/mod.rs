@@ -443,7 +443,7 @@ fn insertion(
 }
 
 /// Reuse the conservative scanner for an early export-only runtime.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub(crate) fn phone_insertion(html: &str, expected: &str) -> io::Result<(usize, bool)> {
     insertion(html, expected, "data-cadre-phone-runtime", true)
 }

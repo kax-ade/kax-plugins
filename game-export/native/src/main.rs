@@ -1,24 +1,24 @@
 //! Native Rust plugin worker for `cadre.game-export`.
 //!
 //! Local-only, bounded static web output review and ZIP export. Native filesystem capture runs on
-//! macOS and Windows; other platforms return the recoverable `PLATFORM_UNSUPPORTED` error
+//! macOS, Linux, and Windows; other platforms return the recoverable `PLATFORM_UNSUPPORTED` error
 //! identically to the former in-daemon router.
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod capture;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod font_subset;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod glb;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod phone;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod reachability;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod slim;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod touch;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod touch_controls;
 
 use async_trait::async_trait;
@@ -26,13 +26,13 @@ use cadre_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 use cadre_plugin_studio_common::StudioError;
 
 const PLUGIN_ID: &str = "cadre.game-export";
 const SERVICE_ID: &str = "cadre.game-export.service";
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod platform {
     use std::collections::HashMap;
     use std::fs::File;
@@ -330,14 +330,14 @@ mod platform {
 }
 
 struct GameExportPlugin {
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     state: std::sync::Arc<platform::State>,
 }
 
 impl GameExportPlugin {
     fn new() -> Self {
         Self {
-            #[cfg(any(target_os = "macos", windows))]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             state: platform::State::new(),
         }
     }
@@ -359,30 +359,30 @@ impl NativePlugin for GameExportPlugin {
         _ctx: &PluginContext,
         req: CallRequest,
     ) -> Result<CallResponse, PluginError> {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         {
             let value = self.state.handle(&req).await.map_err(PluginError::from)?;
             Ok(CallResponse::json(value))
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
         {
             let _ = req;
             Err(StudioError::recoverable(
                 "PLATFORM_UNSUPPORTED",
-                "Game Export currently requires the macOS or Windows desktop.",
+                "Game Export currently requires a macOS, Linux, or Windows desktop.",
             )
             .into())
         }
     }
 
     async fn on_event(&self, _ctx: &PluginContext, event: DeliveredEvent) {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         if event.topic == "connection.closed" {
             if let Some(conn) = event.payload.get("connectionId").and_then(|v| v.as_str()) {
                 self.state.on_disconnect(conn);
             }
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
         let _ = event;
     }
 }
@@ -407,7 +407,7 @@ mod tests {
         assert_eq!(info.services, vec![SERVICE_ID.to_owned()]);
     }
 
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     #[tokio::test]
     async fn review_chunk_and_release_round_trip_on_desktop() {
         use base64::Engine as _;

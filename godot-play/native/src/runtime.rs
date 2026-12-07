@@ -548,14 +548,6 @@ fn complete_utf8_prefix(bytes: &[u8]) -> usize {
 }
 async fn kill(child: &mut OwnedChild) {
     child.kill_group();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if let Some(pid) = child.child.id() {
-        // This PID is an owned child created in its own process group, never a client input.
-        let _ = cadre_process::tokio_command("/bin/kill")
-            .args(["-KILL", &format!("-{pid}")])
-            .status()
-            .await;
-    }
     let _ = child.child.start_kill();
     let _ = child.child.wait().await;
 }
@@ -760,6 +752,60 @@ mod tests {
         let _ = godot.kill().await;
         #[cfg(windows)]
         kill(&mut godot).await;
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn owned_child_terminates_descendant_process_on_kill() {
+        let mut cmd = cadre_process::tokio_command("sh");
+        cmd.args(["-c", "sleep 60 & echo $!; wait"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .process_group(0);
+        let mut owned = OwnedChild::spawn(cmd).unwrap();
+        let mut stdout = owned.take_stdout().unwrap();
+        let mut line = Vec::new();
+        let mut buf = [0u8; 64];
+        let grandchild_pid: i32 = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let n = stdout.read(&mut buf).await.unwrap();
+                assert!(n > 0, "parent exited before printing grandchild PID");
+                line.extend_from_slice(&buf[..n]);
+                if let Some(pos) = line.iter().position(|&b| b == b'\n') {
+                    let text = std::str::from_utf8(&line[..pos]).unwrap().trim();
+                    break text.parse::<i32>().unwrap();
+                }
+            }
+        })
+        .await
+        .expect("grandchild PID printed");
+
+        kill(&mut owned).await;
+
+        let alive = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let output = cadre_process::tokio_command("ps")
+                    .args(["-o", "stat=", "-p", &grandchild_pid.to_string()])
+                    .stdin(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .output()
+                    .await
+                    .unwrap();
+                let stat = String::from_utf8_lossy(&output.stdout);
+                let stat = stat.trim();
+                if !output.status.success() || stat.is_empty() || stat.starts_with('Z') {
+                    return false;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .unwrap_or(true);
+        assert!(
+            !alive,
+            "Unix process group kill must terminate grandchild PID {grandchild_pid}"
+        );
     }
     #[cfg(windows)]
     #[tokio::test]

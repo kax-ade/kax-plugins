@@ -173,7 +173,7 @@ pub(in crate::gear_zero_sync) fn confirm(
     Ok(json!({"state":state,"confirmed":true}))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn open(root: &Path, path: &str) -> Result<File> {
     use rustix::fs::{open, openat, Mode, OFlags};
     let directory = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -193,7 +193,7 @@ fn open(root: &Path, path: &str) -> Result<File> {
 fn open(root: &Path, path: &str) -> Result<File> {
     cadre_daemon_support::win_fs::open_regular_read(root, Path::new(path)).map_err(project::io)
 }
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(unix, windows)))]
 fn open(root: &Path, path: &str) -> Result<File> {
     File::open(project::contained(root, path)?).map_err(project::io)
 }
