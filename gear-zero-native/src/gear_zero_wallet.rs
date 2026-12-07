@@ -88,11 +88,44 @@ pub(crate) fn scope(server: &str, account: &str, asset: &str) -> String {
             .as_bytes(),
     )
 }
+fn verify_real_intent_dir(directory: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        match cadre_daemon_support::win_fs::physical_identity(directory) {
+            Ok(id) if id.is_dir => Ok(()),
+            _ => Err(fail(
+                "PURCHASE_STORAGE",
+                "Purchase intent storage must be a real directory.",
+            )),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if std::fs::symlink_metadata(directory)
+            .is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink())
+        {
+            Ok(())
+        } else {
+            Err(fail(
+                "PURCHASE_STORAGE",
+                "Purchase intent storage must be a real directory.",
+            ))
+        }
+    }
+}
 pub(crate) fn check_unsubmitted(root: &Path, scope: &str) -> Result<()> {
-    match std::fs::symlink_metadata(
-        root.join("gear-zero-purchase-intents")
-            .join(format!("{scope}.json")),
-    ) {
+    let directory = root.join("gear-zero-purchase-intents");
+    match std::fs::symlink_metadata(&directory) {
+        Ok(_) => verify_real_intent_dir(&directory)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => {
+            return Err(fail(
+                "PURCHASE_STORAGE",
+                "Cannot inspect purchase intent storage. No purchase was submitted.",
+            ));
+        }
+    }
+    match std::fs::symlink_metadata(directory.join(format!("{scope}.json"))) {
         Ok(_) => Err(uncertain()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(_) => Err(fail(
@@ -110,14 +143,7 @@ pub(crate) fn reserve(root: &Path, scope: &str, intent: &Value) -> Result<()> {
             "Unable to retain the purchase intent. Nothing was submitted.",
         )
     })?;
-    if !std::fs::symlink_metadata(&directory)
-        .is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink())
-    {
-        return Err(fail(
-            "PURCHASE_STORAGE",
-            "Purchase intent storage must be a real directory.",
-        ));
-    }
+    verify_real_intent_dir(&directory)?;
     if std::fs::read_dir(&directory)
         .map_err(|_| fail("PURCHASE_STORAGE", "Cannot inspect purchase intents."))?
         .take(257)
@@ -240,5 +266,34 @@ mod tests {
         );
         assert!(!directory.join("next.json").exists());
         assert_eq!(std::fs::read_dir(directory).unwrap().count(), 256);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_junction_purchase_intent_dir_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let link = root.path().join("gear-zero-purchase-intents");
+        let status = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &link.to_string_lossy(),
+                &outside.path().to_string_lossy(),
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+        assert_eq!(
+            check_unsubmitted(root.path(), "scope_a").unwrap_err().code,
+            "PURCHASE_STORAGE"
+        );
+        assert_eq!(
+            reserve(root.path(), "scope_a", &json!({}))
+                .unwrap_err()
+                .code,
+            "PURCHASE_STORAGE"
+        );
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
     }
 }

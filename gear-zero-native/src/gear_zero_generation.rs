@@ -140,6 +140,31 @@ impl GenerationCall<'_> {
         ))
     }
 }
+fn is_tripo_coin_gated(operation: &str, params: &Value) -> bool {
+    match operation {
+        "tripo.text" => true,
+        "tripo.image" => {
+            params.get("inputPath").and_then(Value::as_str).is_some()
+                && params.get("inputAssetId").is_none()
+                && params.get("inputId").is_none()
+        }
+        "tripo.multiview" => params
+            .get("references")
+            .and_then(Value::as_array)
+            .is_some_and(|refs| {
+                refs.len() == 4
+                    && ["front", "back", "left", "right"].iter().all(|side| {
+                        refs.iter().any(|r| {
+                            r["view"].as_str() == Some(*side)
+                                && r.get("inputPath").and_then(Value::as_str).is_some()
+                                && r.get("inputAssetId").is_none()
+                                && r.get("inputId").is_none()
+                        })
+                    })
+            }),
+        _ => false,
+    }
+}
 pub(super) fn uncertain() -> StudioError {
     fail("GENERATION_UNCERTAIN", "This request was admitted and may have charged. Its reservation is retained. Cadre will not submit it again; read a known job or check Gear Zero before starting different work.")
 }
@@ -971,8 +996,9 @@ impl Router {
                 let operation = body["operation"].as_str().unwrap().to_owned();
                 let local = operations::local_input(Path::new(&scope.cwd), params, &operation)?;
                 let references = operations::local_references(Path::new(&scope.cwd), params)?;
+                let tripo_gated = is_tripo_coin_gated(&operation, params);
                 let mut fingerprint_body = body.clone();
-                if operation == "tripo.text" && params.get("tripoException").is_some() {
+                if tripo_gated && params.get("tripoException").is_some() {
                     fingerprint_body["tripoException"] = params["tripoException"].clone();
                 }
                 if let Some(local) = &local {
@@ -992,7 +1018,7 @@ impl Router {
                 {
                     return Err(fail("ALLOWANCE_REQUIRED", "Review a finite allowance for this budget and current account login before generating."));
                 }
-                if operation == "tripo.text" {
+                if tripo_gated {
                     if let Some(bus) = self.0.tripo_bus.as_ref() {
                         if let Err((code, message, _)) = crate::check_tripo_coin_gate(
                             bus,

@@ -64,6 +64,8 @@ fn operation_tool(p: &Value) -> Result<&str> {
         "multiview-model",
         "rig",
         "animate",
+        "simplify",
+        "retexture",
     ]
     .contains(&tool)
     {
@@ -494,17 +496,19 @@ impl Router {
                 .map(|v| relative_picture(&scope.root, v))
                 .collect::<Result<Vec<_>>>()?;
             let source_project = p["modelProject"].as_str().map(str::to_owned);
-            if ["rig", "animate"].contains(&tool)
+            if ["rig", "animate", "simplify", "retexture"].contains(&tool)
                 && source_project
                     .as_deref()
                     .is_none_or(|v| identifier(&json!(v)).is_none())
             {
                 return Err(fail(
                     "INVALID_PARAMS",
-                    "Rig and animate need the original Tripo project id.",
+                    "Rig, animate, simplify, and retexture need the original Tripo project id.",
                 ));
             }
-            if ["image-model", "multiview-model"].contains(&tool) && source_project.is_some() {
+            if ["text-model", "image-model", "multiview-model"].contains(&tool)
+                && source_project.is_some()
+            {
                 return Err(fail(
                     "INVALID_PARAMS",
                     "New Tripo models cannot include a source project.",
@@ -570,9 +574,26 @@ impl Router {
                 expires: Instant::now() + Duration::from_secs(90),
                 candidate: None,
             })?;
-            return Ok(
-                json!({"token":token,"account":account.view(),"prompt":spec.prompt,"faces":spec.faces,"public":spec.public,"root":scope.root,"sessionId":scope.session,"expiresIn":90}),
-            );
+            let pictures_view: Vec<Value> = spec
+                .pictures
+                .iter()
+                .map(|pic| json!({"path":pic.path,"sha256":pic.sha256,"bytes":pic.bytes,"format":pic.format}))
+                .collect();
+            return Ok(json!({
+                "token": token,
+                "account": account.view(),
+                "tool": spec.tool,
+                "prompt": spec.prompt,
+                "faces": spec.faces,
+                "public": spec.public,
+                "pictures": pictures_view,
+                "modelProject": spec.source_project,
+                "rig": spec.rig,
+                "animations": spec.animations,
+                "root": scope.root,
+                "sessionId": scope.session,
+                "expiresIn": 90,
+            }));
         }
         if call.method == AUTHORIZE {
             let review = self.take_review(call, ctx, &p, &account, &scope, generation)?;
@@ -874,5 +895,475 @@ impl Router {
         let gate = self.coin_gate(call, ctx, p, server, zero_account).await?;
         gate.check_without_manager(ctx)?;
         Ok(json!({ "allowed": true }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+    use cadre_fs::CallerIdentity;
+    use cadre_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginContextRef};
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct FakeVault(Mutex<Option<Vec<u8>>>);
+    impl vault::Vault for FakeVault {
+        fn read(&self) -> Result<Option<Vec<u8>>> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn write(&self, bytes: Option<&[u8]>) -> Result<()> {
+            *self.0.lock().unwrap() = bytes.map(|b| b.to_vec());
+            Ok(())
+        }
+    }
+
+    #[derive(Clone)]
+    struct SeenRequest {
+        path: String,
+        body: Value,
+    }
+
+    struct FakeCloud {
+        sends: AtomicUsize,
+        seen: Mutex<Vec<SeenRequest>>,
+        history: Mutex<Vec<Value>>,
+    }
+    impl Default for FakeCloud {
+        fn default() -> Self {
+            Self {
+                sends: AtomicUsize::new(0),
+                seen: Mutex::new(Vec::new()),
+                history: Mutex::new(Vec::new()),
+            }
+        }
+    }
+    #[async_trait::async_trait]
+    impl HttpTransport for FakeCloud {
+        async fn send(
+            &self,
+            request: HttpRequest,
+        ) -> std::result::Result<HttpResponse, ArchiveError> {
+            let parsed = url::Url::parse(&request.url).unwrap();
+            let path = parsed.path().to_owned();
+            let body: Value = request
+                .body
+                .as_deref()
+                .and_then(|b| serde_json::from_slice(b).ok())
+                .unwrap_or(Value::Null);
+            self.seen.lock().unwrap().push(SeenRequest {
+                path: path.clone(),
+                body: body.clone(),
+            });
+            let response = match (request.method, path.as_str()) {
+                ("GET", "/self-service/login/api") => json!({"id": "flow-1"}),
+                ("POST", "/self-service/login") if body.get("code").is_none() => {
+                    json!({"state": "sent_email"})
+                }
+                ("POST", "/self-service/login") => json!({
+                    "session_token": "session-tok-1",
+                    "session": { "identity": { "id": "tripo-acct-1", "traits": { "email": "owner@example.test" } } }
+                }),
+                ("GET", "/sessions/whoami") => {
+                    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                        .encode(json!({"exp": (now() / 1000) + 3600}).to_string());
+                    let jwt = format!("hdr.{payload}.sig");
+                    json!({
+                        "tokenized": jwt,
+                        "identity": { "id": "tripo-acct-1", "traits": { "email": "owner@example.test" } }
+                    })
+                }
+                ("GET", "/v2/studio/user/profile/payment") => json!({
+                    "code": 0,
+                    "data": { "membership": "pro", "credits": 50, "expiring": [] }
+                }),
+                ("GET", "/v2/studio/assets/v2") => json!({
+                    "code": 0,
+                    "data": { "projects": *self.history.lock().unwrap() }
+                }),
+                ("POST", "/v2/studio/operation/text_to_model")
+                | ("POST", "/v2/studio/operation/remesh")
+                | ("POST", "/v2/studio/operation/texture_model") => {
+                    let n = self.sends.fetch_add(1, Ordering::SeqCst) + 1;
+                    let project = body
+                        .get("project_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| format!("project-{n}"));
+                    self.history.lock().unwrap().push(json!({
+                        "id": project,
+                        "operator": { "operator_id": format!("op-{n}"), "created_at": now() }
+                    }));
+                    json!({
+                        "code": 0,
+                        "data": { "operator_id": format!("op-{n}"), "project_id": project }
+                    })
+                }
+                ("GET", p) if p.starts_with("/v2/studio/progress/") => json!({
+                    "code": 0,
+                    "data": { "status": "success", "progress": 100 }
+                }),
+                ("POST", "/v2/studio/operation/export") => json!({
+                    "code": 0,
+                    "data": { "cache_hit": true, "model_url": "https://cdn.tripo3d.ai/result.glb" }
+                }),
+                _ => panic!("unexpected http call: {} {}", request.method, request.url),
+            };
+            Ok(HttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&response).unwrap(),
+            })
+        }
+    }
+
+    struct FakeDownload;
+    #[async_trait::async_trait]
+    impl client::Download for FakeDownload {
+        async fn model(&self, _url: &str) -> Result<Vec<u8>> {
+            let doc = br#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}"#;
+            let pad = (4 - (doc.len() % 4)) % 4;
+            let json_len = (doc.len() + pad) as u32;
+            let total = 20 + json_len;
+            let mut glb = Vec::with_capacity(total as usize);
+            glb.extend_from_slice(&0x46546c67u32.to_le_bytes());
+            glb.extend_from_slice(&2u32.to_le_bytes());
+            glb.extend_from_slice(&total.to_le_bytes());
+            glb.extend_from_slice(&json_len.to_le_bytes());
+            glb.extend_from_slice(&0x4e4f534au32.to_le_bytes());
+            glb.extend_from_slice(doc);
+            glb.resize(total as usize, b' ');
+            Ok(glb)
+        }
+    }
+
+    struct TestCtx {
+        conn: String,
+        identity: CallerIdentity,
+    }
+    impl ReplyContext for TestCtx {
+        fn connection_id(&self) -> &str {
+            &self.conn
+        }
+        fn identity(&self) -> Option<&CallerIdentity> {
+            Some(&self.identity)
+        }
+        fn reply(&self, _: DaemonEvent) {}
+        fn reply_binary(&self, _: BinaryFrameHeader, _: &[u8]) {}
+    }
+
+    struct Fixture {
+        _state: tempfile::TempDir,
+        workspace: tempfile::TempDir,
+        cloud: Arc<FakeCloud>,
+        router: Router,
+    }
+    impl Fixture {
+        fn new() -> Self {
+            let state = tempfile::tempdir().unwrap();
+            let workspace = tempfile::tempdir().unwrap();
+            let cloud = Arc::new(FakeCloud::default());
+            let mut client = client::Client::new(cloud.clone());
+            client.auth = "https://auth.tripo3d.test".into();
+            client.api = "https://api.tripo3d.test/v2/studio".into();
+            let router = Router::with_dependencies(
+                StudioAuthorizer,
+                state.path(),
+                client,
+                Arc::new(FakeVault::default()),
+                Arc::new(FakeDownload),
+            );
+            router.set_enabled(true);
+            Self {
+                _state: state,
+                workspace,
+                cloud,
+                router,
+            }
+        }
+        fn ctx(&self) -> TestCtx {
+            let root = self
+                .workspace
+                .path()
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            TestCtx {
+                conn: "local-1::role:owner".into(),
+                identity: CallerIdentity {
+                    user_id: root,
+                    name: String::new(),
+                },
+            }
+        }
+        async fn call(&self, method: &str, params: Value) -> Result<Value> {
+            let ctx = self.ctx();
+            let call = PluginCall {
+                r#type: PluginCall::TYPE.to_owned(),
+                request_id: None,
+                context: PluginContextRef {
+                    machine_id: "local".into(),
+                    session_id: Some("chat-1".into()),
+                    workspace_path: Some(ctx.identity.user_id.clone()),
+                },
+                plugin_id: PLUGIN_ID.to_owned(),
+                contribution_id: "cadre.tripo.editor".to_owned(),
+                instance_id: Some("pane-1".into()),
+                method: method.to_owned(),
+                params: Some(params),
+            };
+            self.router
+                .answer(&call, &ctx, self.router.generation())
+                .await
+        }
+        async fn login(&self) {
+            self.call(
+                AUTH_START,
+                json!({"email": "owner@example.test", "confirmed": true}),
+            )
+            .await
+            .unwrap();
+            self.call("auth.finish", json!({"code": "123456"}))
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn simplify_and_retexture_expose_full_review_and_emit_remesh_and_texture_contracts() {
+        let f = Fixture::new();
+        f.login().await;
+
+        let base_id = uuid::Uuid::new_v4().to_string();
+        let base_review = f
+            .call(
+                REVIEW,
+                json!({"id": base_id, "prompt": "a wooden bird", "faces": 5000, "keepPrivate": true}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(base_review["tool"], "text-model");
+        f.call(AUTHORIZE, json!({"token": base_review["token"]}))
+            .await
+            .unwrap();
+        f.call("generation.submit", json!({"id": base_id}))
+            .await
+            .unwrap();
+        f.call("jobs.refresh", json!({"id": base_id}))
+            .await
+            .unwrap();
+
+        let simplify_id = uuid::Uuid::new_v4().to_string();
+        let simplify_review = f
+            .call(
+                REVIEW,
+                json!({"id": simplify_id, "tool": "simplify", "modelProject": "project-1", "faces": 1500, "keepPrivate": true}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(simplify_review["tool"], "simplify");
+        assert_eq!(simplify_review["modelProject"], "project-1");
+        assert_eq!(simplify_review["faces"], 1500);
+        f.call(AUTHORIZE, json!({"token": simplify_review["token"]}))
+            .await
+            .unwrap();
+        f.call("generation.submit", json!({"id": simplify_id}))
+            .await
+            .unwrap();
+        f.call("jobs.refresh", json!({"id": simplify_id}))
+            .await
+            .unwrap();
+        let remesh = f
+            .cloud
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|req| req.path == "/v2/studio/operation/remesh")
+            .cloned()
+            .expect("remesh request");
+        assert_eq!(
+            remesh.body,
+            json!({
+                "project_id": "project-1",
+                "model_version": client::MODEL,
+                "quad": false,
+                "bake": true,
+                "face_limit": 1500,
+                "part_name_list": []
+            })
+        );
+
+        let retexture_id = uuid::Uuid::new_v4().to_string();
+        let retexture_review = f
+            .call(
+                REVIEW,
+                json!({"id": retexture_id, "tool": "retexture", "modelProject": "project-1", "faces": 5000, "keepPrivate": true}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(retexture_review["tool"], "retexture");
+        assert_eq!(retexture_review["modelProject"], "project-1");
+        f.call(AUTHORIZE, json!({"token": retexture_review["token"]}))
+            .await
+            .unwrap();
+        f.call("generation.submit", json!({"id": retexture_id}))
+            .await
+            .unwrap();
+        let texture = f
+            .cloud
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|req| req.path == "/v2/studio/operation/texture_model")
+            .cloned()
+            .expect("texture_model request");
+        assert_eq!(
+            texture.body,
+            json!({
+                "project_id": "project-1",
+                "model_version": client::MODEL,
+                "texture_quality": "standard",
+                "texture_alignment": "standard"
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn coin_gate_enforces_tripo_first_for_text_local_image_and_local_multiview_only() {
+        let f = Fixture::new();
+        f.login().await;
+        let ctx = f.ctx();
+        let make_call = |method: &str| PluginCall {
+            r#type: PluginCall::TYPE.to_owned(),
+            request_id: None,
+            context: PluginContextRef {
+                machine_id: "local".into(),
+                session_id: Some("chat-1".into()),
+                workspace_path: Some(ctx.identity.user_id.clone()),
+            },
+            plugin_id: PLUGIN_ID.to_owned(),
+            contribution_id: "cadre.tripo.service".to_owned(),
+            instance_id: Some("pane-1".into()),
+            method: method.to_owned(),
+            params: None,
+        };
+        let sha = "a".repeat(64);
+        let local_image = json!({
+            "requestId": "req_local_image_0001",
+            "operation": "tripo.image",
+            "prompt": "bird",
+            "inputPath": "assets/bird.png",
+            "expectedInputSha256": sha,
+            "expectedCoinCost": 10,
+            "expectedFunding": { "originalFinite": true },
+            "environment": "https://gearzero.ai",
+            "expectedAccountId": "gz-acct-1"
+        });
+        let err = f
+            .router
+            .coin_gate_verify(
+                &make_call("coin.gate.check"),
+                &ctx,
+                &local_image,
+                "https://gearzero.ai",
+                "gz-acct-1",
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "TRIPO_FIRST");
+
+        // Owner reviews and confirms an exact coin exception for the local image request.
+        let reviewed = f
+            .call(
+                coins::QUOTE,
+                json!({
+                    "request": local_image,
+                    "reason": "person_asked",
+                    "detail": "owner requested Gear Zero coins"
+                }),
+            )
+            .await
+            .unwrap();
+        let confirmed = f
+            .call(coins::CONFIRM, json!({"token": reviewed["token"]}))
+            .await
+            .unwrap();
+        let mut with_exception = local_image.clone();
+        with_exception["tripoException"] = confirmed["tripoException"].clone();
+        assert_eq!(
+            f.router
+                .coin_gate_verify(
+                    &make_call("coin.gate.check"),
+                    &ctx,
+                    &with_exception,
+                    "https://gearzero.ai",
+                    "gz-acct-1",
+                )
+                .await
+                .unwrap(),
+            json!({"allowed": true})
+        );
+
+        // Local 4-view multiview is also gated.
+        let local_multiview = json!({
+            "requestId": "req_local_multi_0001",
+            "operation": "tripo.multiview",
+            "references": [
+                {"view": "front", "inputPath": "a.png", "expectedInputSha256": sha},
+                {"view": "back", "inputPath": "b.png", "expectedInputSha256": sha},
+                {"view": "left", "inputPath": "c.png", "expectedInputSha256": sha},
+                {"view": "right", "inputPath": "d.png", "expectedInputSha256": sha}
+            ],
+            "expectedCoinCost": 10,
+            "expectedFunding": { "originalFinite": true }
+        });
+        assert_eq!(
+            f.router
+                .coin_gate_verify(
+                    &make_call("coin.gate.check"),
+                    &ctx,
+                    &local_multiview,
+                    "https://gearzero.ai",
+                    "gz-acct-1",
+                )
+                .await
+                .unwrap_err()
+                .code,
+            "TRIPO_FIRST"
+        );
+
+        // Server-side inputAssetId and sourceAssetId operations are NOT falsely blocked.
+        for server_op in [
+            json!({
+                "requestId": "req_server_img_0001",
+                "operation": "tripo.image",
+                "inputAssetId": "genasset_123",
+                "expectedCoinCost": 10,
+                "expectedFunding": { "originalFinite": true }
+            }),
+            json!({
+                "requestId": "req_server_rig_0001",
+                "operation": "tripo.rig",
+                "sourceAssetId": "genasset_456",
+                "expectedCoinCost": 10,
+                "expectedFunding": { "originalFinite": true }
+            }),
+        ] {
+            assert_eq!(
+                f.router
+                    .coin_gate_verify(
+                        &make_call("coin.gate.check"),
+                        &ctx,
+                        &server_op,
+                        "https://gearzero.ai",
+                        "gz-acct-1",
+                    )
+                    .await
+                    .unwrap(),
+                json!({"allowed": true})
+            );
+        }
     }
 }

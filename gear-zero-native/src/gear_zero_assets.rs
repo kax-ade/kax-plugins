@@ -610,21 +610,42 @@ impl Router {
                 let path = reveal_target(Path::new(&workspace.root), string(&params, "path")?)?;
                 self.check(generation, &owner, view)?;
                 self.same_credential(&server, &credential)?;
-                let status = cadre_process::tokio_command("/usr/bin/open")
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .arg("-R")
-                    .arg(path)
-                    .status()
-                    .await
-                    .map_err(|e| fail("REVEAL_FAILED", &e.to_string()))?;
-                if !status.success() {
-                    return Err(fail(
-                        "REVEAL_FAILED",
-                        "Unable to reveal the file in Finder.",
-                    ));
+                #[cfg(target_os = "macos")]
+                {
+                    let status = cadre_process::tokio_command("/usr/bin/open")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .arg("-R")
+                        .arg(&path)
+                        .status()
+                        .await
+                        .map_err(|e| fail("REVEAL_FAILED", &e.to_string()))?;
+                    if !status.success() {
+                        return Err(fail(
+                            "REVEAL_FAILED",
+                            "Unable to reveal the file in Finder.",
+                        ));
+                    }
                 }
+                #[cfg(windows)]
+                {
+                    let display = cadre_fs::paths::strip_verbatim(&path.to_string_lossy());
+                    // explorer.exe /select,<path> routinely exits with status 1 even on success,
+                    // so spawning the process cleanly is the reliable signal on Windows.
+                    cadre_process::tokio_command("explorer.exe")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .arg(format!("/select,{display}"))
+                        .spawn()
+                        .map_err(|e| fail("REVEAL_FAILED", &e.to_string()))?;
+                }
+                #[cfg(not(any(target_os = "macos", windows)))]
+                return Err(fail(
+                    "REVEAL_FAILED",
+                    "Reveal in file manager is unsupported on this platform.",
+                ));
                 json!({"done":true})
             }
             "assets.import" => {

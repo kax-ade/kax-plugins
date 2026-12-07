@@ -194,6 +194,61 @@ fn build_context_and_call(req: &CallRequest) -> (PluginCall, IpcReplyContext) {
     (call, ctx)
 }
 
+fn authorize_coin_gate_call(
+    req: &CallRequest,
+) -> Result<(PluginCall, IpcReplyContext), PluginError> {
+    if let Some(caller_plugin) = req.caller_plugin.as_deref() {
+        if caller_plugin != "cadre.gear-zero-assets"
+            || req.caller.is_relay
+            || req.caller.role.as_deref() != Some("owner")
+            || !req.can_write
+        {
+            return Err(PluginError::new(
+                "DENIED:local-only",
+                "Tripo coin gate checks require a local owner sibling call from Gear Zero Assets.",
+            ));
+        }
+        let mut synthesized = req.clone();
+        if let Some(ctx_obj) = req.params.get("context") {
+            if synthesized.caller.session_id.is_none() {
+                synthesized.caller.session_id = ctx_obj
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            if synthesized.workspace.is_empty() {
+                if let Some(ws) = ctx_obj.get("workspacePath").and_then(Value::as_str) {
+                    synthesized.workspace = ws.to_owned();
+                }
+            }
+        }
+        Ok(build_context_and_call(&synthesized))
+    } else {
+        require_local_owner(
+            req,
+            "local-only",
+            "Tripo membership requires this machine's local owner connection.",
+        )?;
+        Ok(build_context_and_call(req))
+    }
+}
+
+fn extract_coin_gate_args(req: &CallRequest) -> Result<(&str, &str, Value), PluginError> {
+    let server = req
+        .params
+        .get("server")
+        .and_then(Value::as_str)
+        .ok_or_else(|| PluginError::new("INVALID_PARAMS", "missing `server`"))?;
+    let zero_account = req
+        .params
+        .get("zeroAccount")
+        .or_else(|| req.params.get("accountId"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| PluginError::new("INVALID_PARAMS", "missing `zeroAccount`"))?;
+    let inner_params = req.params.get("params").cloned().unwrap_or(Value::Null);
+    Ok((server, zero_account, inner_params))
+}
+
 #[async_trait]
 impl NativePlugin for TripoPlugin {
     fn info(&self) -> PluginManifestInfo {
@@ -211,41 +266,20 @@ impl NativePlugin for TripoPlugin {
         req: CallRequest,
     ) -> Result<CallResponse, PluginError> {
         if req.method == "coin.gate.check" {
-            let (call, reply_ctx) = if req.caller_plugin.is_some() {
-                if req.caller.contribution_id.is_some() || req.caller.is_relay {
-                    return Err(PluginError::new(
-                        "DENIED:local-only",
-                        "Tripo coin gate checks require a local sibling plugin caller.",
-                    ));
-                }
-                let mut synthesized = req.clone();
-                synthesized.caller.role = Some("owner".into());
-                synthesized.can_write = true;
-                build_context_and_call(&synthesized)
-            } else {
-                require_local_owner(
-                    &req,
-                    "local-only",
-                    "Tripo membership requires this machine's local owner connection.",
-                )?;
-                build_context_and_call(&req)
-            };
-            let server = req
-                .params
-                .get("server")
-                .and_then(Value::as_str)
-                .ok_or_else(|| PluginError::new("INVALID_PARAMS", "missing `server`"))?;
-            let zero_account = req
-                .params
-                .get("zeroAccount")
-                .and_then(Value::as_str)
-                .ok_or_else(|| PluginError::new("INVALID_PARAMS", "missing `zeroAccount`"))?;
-            let inner_params = req.params.get("params").cloned().unwrap_or(Value::Null);
-            let value = self
+            let (call, reply_ctx) = authorize_coin_gate_call(&req)?;
+            let (server, zero_account, inner_params) = extract_coin_gate_args(&req)?;
+            let value = match self
                 .router
                 .coin_gate_verify(&call, &reply_ctx, &inner_params, server, zero_account)
                 .await
-                .map_err(PluginError::from)?;
+            {
+                Ok(allowed) => allowed,
+                Err(err) => serde_json::json!({
+                    "allowed": false,
+                    "code": err.code,
+                    "message": err.message,
+                }),
+            };
             return Ok(CallResponse::json(value));
         }
         if req.caller_plugin.is_some() {
@@ -290,5 +324,69 @@ async fn main() {
     if let Err(err) = serve(TripoPlugin::new()).await {
         eprintln!("cadre-plugin-tripo exited with error: {err}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod ipc_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_req(caller_plugin: Option<&str>) -> CallRequest {
+        let mut req = CallRequest {
+            id: 1,
+            method: "coin.gate.check".into(),
+            workspace: "/game".into(),
+            can_write: true,
+            params: json!({
+                "server": "https://gearzero.ai",
+                "accountId": "gz-1",
+                "params": {"operation": "tripo.text"},
+                "context": {"sessionId": "chat-1", "workspacePath": "/game"}
+            }),
+            blob: Vec::new(),
+            secret: None,
+            caller_plugin: caller_plugin.map(str::to_owned),
+            caller: Default::default(),
+        };
+        req.caller.session_id = Some("chat-1".into());
+        req.caller.connection_id = Some("local-1".into());
+        req.caller.instance_id = Some("pane-1".into());
+        req.caller.contribution_id = Some("cadre.gear-zero-assets.editor".into());
+        req.caller.role = Some("owner".into());
+        req
+    }
+
+    #[test]
+    fn coin_gate_accepts_gear_zero_sibling_with_contribution_id_and_account_id() {
+        let req = sample_req(Some("cadre.gear-zero-assets"));
+        let (call, _ctx) = authorize_coin_gate_call(&req).expect("sibling authorized");
+        assert_eq!(call.context.session_id.as_deref(), Some("chat-1"));
+        let (server, zero_account, _) = extract_coin_gate_args(&req).expect("args extracted");
+        assert_eq!(server, "https://gearzero.ai");
+        assert_eq!(zero_account, "gz-1");
+    }
+
+    #[test]
+    fn coin_gate_refuses_relay_non_owner_or_other_sibling_plugin() {
+        let mut relay = sample_req(Some("cadre.gear-zero-assets"));
+        relay.caller.is_relay = true;
+        assert_eq!(
+            authorize_coin_gate_call(&relay).err().unwrap().code,
+            "DENIED:local-only"
+        );
+
+        let mut observer = sample_req(Some("cadre.gear-zero-assets"));
+        observer.caller.role = Some("observer".into());
+        assert_eq!(
+            authorize_coin_gate_call(&observer).err().unwrap().code,
+            "DENIED:local-only"
+        );
+
+        let other = sample_req(Some("cadre.game-design"));
+        assert_eq!(
+            authorize_coin_gate_call(&other).err().unwrap().code,
+            "DENIED:local-only"
+        );
     }
 }

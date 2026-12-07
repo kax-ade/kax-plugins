@@ -5,6 +5,32 @@ pub(super) const CONFIRM: &str = "cadre-plugin-bridge.tripo.coin.confirm";
 pub(super) fn is_host(method: &str) -> bool {
     matches!(method, QUOTE | CONFIRM)
 }
+pub(super) fn is_gated_operation(p: &Value) -> bool {
+    match p["operation"].as_str() {
+        Some("tripo.text") => true,
+        Some("tripo.image") => {
+            p.get("inputPath").and_then(Value::as_str).is_some()
+                && p.get("inputAssetId").is_none()
+                && p.get("inputId").is_none()
+        }
+        Some("tripo.multiview") => {
+            p.get("references")
+                .and_then(Value::as_array)
+                .is_some_and(|refs| {
+                    refs.len() == 4
+                        && ["front", "back", "left", "right"].iter().all(|side| {
+                            refs.iter().any(|r| {
+                                r["view"].as_str() == Some(*side)
+                                    && r.get("inputPath").and_then(Value::as_str).is_some()
+                                    && r.get("inputAssetId").is_none()
+                                    && r.get("inputId").is_none()
+                            })
+                        })
+                })
+        }
+        _ => false,
+    }
+}
 fn request(p: &Value, server: &str, account: &str) -> Result<Value> {
     let (id, body, cost) = crate::gear_zero_operations::input(p)?;
     let funding=p["expectedFunding"].as_object().ok_or_else(||fail("TRIPO_FUNDING_REQUIRED","Review the concrete finite, message or automatic financial source for this coin exception."))?;
@@ -23,10 +49,10 @@ fn request(p: &Value, server: &str, account: &str) -> Result<Value> {
         ));
     }
 
-    if body["operation"] != "tripo.text" {
+    if !is_gated_operation(p) {
         return Err(fail(
             "INVALID_PARAMS",
-            "This exception only applies to text-model generation.",
+            "This exception only applies to direct-Tripo-eligible model generation (tripo.text, local tripo.image, or 4-view local tripo.multiview).",
         ));
     }
     Ok(json!([
@@ -36,7 +62,9 @@ fn request(p: &Value, server: &str, account: &str) -> Result<Value> {
         server,
         account,
         p.get("expectedToolboxCustody"),
-        p.get("expectedFunding")
+        p.get("expectedFunding"),
+        p.get("inputPath"),
+        p.get("expectedInputSha256")
     ]))
 }
 pub(crate) struct CoinGate {
@@ -98,7 +126,7 @@ impl Router {
             epoch,
             receipt: None,
         };
-        if !self.0.enabled.load(Ordering::SeqCst) || p["operation"] != "tripo.text" {
+        if !self.0.enabled.load(Ordering::SeqCst) || !is_gated_operation(p) {
             return Ok(gate);
         }
         let account = match self.0.auth.account().await {
@@ -216,11 +244,43 @@ impl Router {
                 .journal
                 .get(&scope, &account.id, text(p, "failedJob")?)?;
             let settings = json!({"face_limit":job.spec.faces,"texture":true,"model_version":client::MODEL,"visibility":if job.spec.public {"public"}else{"private"}});
+            let op_matches = match raw["operation"].as_str() {
+                Some("tripo.text") => {
+                    job.spec.tool == "text-model" && raw["prompt"] == job.spec.prompt
+                }
+                Some("tripo.image") => {
+                    job.spec.tool == "image-model"
+                        && raw["prompt"].as_str().unwrap_or("") == job.spec.prompt
+                        && job.spec.pictures.len() == 1
+                        && raw["inputPath"].as_str() == Some(job.spec.pictures[0].path.as_str())
+                        && raw["expectedInputSha256"].as_str()
+                            == Some(job.spec.pictures[0].sha256.as_str())
+                }
+                Some("tripo.multiview") => {
+                    job.spec.tool == "multiview-model"
+                        && raw["prompt"].as_str().unwrap_or("") == job.spec.prompt
+                        && job.spec.pictures.len() == 4
+                        && raw["references"].as_array().is_some_and(|refs| {
+                            ["front", "back", "left", "right"].iter().enumerate().all(
+                                |(idx, side)| {
+                                    refs.iter().any(|r| {
+                                        r["view"].as_str() == Some(*side)
+                                            && r["inputPath"].as_str()
+                                                == Some(job.spec.pictures[idx].path.as_str())
+                                            && r["expectedInputSha256"].as_str()
+                                                == Some(job.spec.pictures[idx].sha256.as_str())
+                                    })
+                                },
+                            )
+                        })
+                }
+                _ => false,
+            };
             if job.status != "failed"
                 || job.uncertain_charge
                 || job.uncertain_export_charge
                 || job.sent_at == 0
-                || raw["prompt"] != job.spec.prompt
+                || !op_matches
                 || raw["parameters"] != settings
             {
                 return Err(fail("TRIPO_FAILURE_REQUIRED","Use a matching definite Tripo failure with exact prompt/settings. An uncertain charge or cancelled approval cannot justify fallback."));
