@@ -128,6 +128,7 @@ impl SubagentTracker {
                     ambient: bool_at(extra, "ambient").filter(|a| *a),
                     can_stop: Some(true),
                     can_background: Some(!background && tool_call_id.is_some()),
+                    can_input: Some(false),
                 };
                 if let Some(id) = &tool_call_id {
                     self.spawned_by.insert(id.clone(), task_id.to_string());

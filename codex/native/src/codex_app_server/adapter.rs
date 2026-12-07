@@ -1998,6 +1998,99 @@ impl AgentSession for CodexAppServerSession {
             .await
     }
 
+    /// Send a direct user message to a Codex child thread (#999).
+    ///
+    /// If the child currently has an active turn, tries `turn/steer` first and falls back to
+    /// `turn/start` if that turn finished meanwhile. When Codex runs multi-agent v2, it refuses
+    /// with `"direct app-server input is not allowed for multi-agent v2 sub-agents"`, in which case
+    /// we record the refusal and re-emit child snapshots with `canInput: false` so the UI falls
+    /// back to **Ask the parent**.
+    async fn send_subagent_input(&self, agent_id: &str, text: &str) -> Result<(), AdapterError> {
+        let record_v2_refusal = |message: &str| {
+            if !message
+                .to_ascii_lowercase()
+                .contains("direct app-server input is not allowed")
+            {
+                return;
+            }
+            let snapshots = self
+                .subagents
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .mark_direct_input_refused();
+            for event in snapshots {
+                self.sink.push(event);
+            }
+        };
+
+        let (is_open, already_refused, active_turn) = {
+            let subagents = self
+                .subagents
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                subagents.is_open(agent_id),
+                subagents.direct_input_refused(),
+                subagents.active_turn(agent_id),
+            )
+        };
+        if !is_open {
+            return Err(AdapterError::Other(format!(
+                "subagent {agent_id} is not open"
+            )));
+        }
+        if already_refused {
+            return Err(AdapterError::Other(
+                "direct input is not supported for Codex multi-agent v2 subagents".into(),
+            ));
+        }
+
+        let input = json!([{ "type": "text", "text": text, "text_elements": [] }]);
+        let deadline = tokio::time::Instant::now() + SUBAGENT_STOP_BOUND;
+
+        if let Some(turn_id) = active_turn {
+            let steer_params = json!({
+                "threadId": agent_id,
+                "expectedTurnId": turn_id,
+                "input": input,
+            });
+            match tokio::time::timeout_at(deadline, self.client.request("turn/steer", steer_params))
+                .await
+            {
+                Ok(Ok(_)) => return Ok(()),
+                Ok(Err(message)) if is_no_turn_refusal(&message) => {
+                    // The child's turn finished between our check and Codex's: start a new turn.
+                }
+                Ok(Err(message)) => {
+                    record_v2_refusal(&message);
+                    return Err(AdapterError::Other(message));
+                }
+                Err(_) => {
+                    return Err(AdapterError::Other(format!(
+                        "subagent {agent_id} did not answer direct input"
+                    )));
+                }
+            }
+        }
+
+        let start_params = json!({
+            "threadId": agent_id,
+            "input": input,
+        });
+        match tokio::time::timeout_at(deadline, self.client.request("turn/start", start_params))
+            .await
+        {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(message)) => {
+                record_v2_refusal(&message);
+                Err(AdapterError::Other(message))
+            }
+            Err(_) => Err(AdapterError::Other(format!(
+                "subagent {agent_id} did not answer direct input"
+            ))),
+        }
+    }
+
     /// The session-level Stop, for the children: every child with a turn in flight is interrupted,
     /// together and under one bound, so a Codex session's Stop ends its agents as explicitly as a
     /// Claude one's does.
@@ -5847,5 +5940,129 @@ mod tests {
             .set_approvals_bypassed(false)
             .await
             .expect("at rest");
+    }
+
+    /// #999: direct input to a Codex child thread uses `turn/start` (or `turn/steer` mid-turn),
+    /// and a multi-agent v2 refusal flips `canInput` to `false` on a fresh snapshot.
+    #[tokio::test]
+    async fn send_subagent_input_routes_to_child_and_handles_v2_refusal() {
+        let reject_v2 = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reject_flag = Arc::clone(&reject_v2);
+        let inner = codex(
+            answer("on-request", json!({ "type": "workspaceWrite" })),
+            None,
+            false,
+        );
+        let (transport, session, mut events, _codex) =
+            started_against(SpawnOptions::new("/repo"), move |method, params| {
+                if method == "turn/start" && params["threadId"] == "child-1" {
+                    if reject_flag.load(std::sync::atomic::Ordering::SeqCst) {
+                        return Some(Err(
+                            "direct app-server input is not allowed for multi-agent v2 sub-agents"
+                                .into(),
+                        ));
+                    }
+                    return Some(Ok(
+                        json!({ "turn": { "id": "ct-2", "status": "inProgress" } }),
+                    ));
+                }
+                if method == "turn/steer" && params["threadId"] == "child-1" {
+                    return Some(Ok(json!({ "turnId": params["expectedTurnId"] })));
+                }
+                inner(method, params)
+            })
+            .await;
+
+        // Unknown child is refused before touching the wire.
+        let missing = session
+            .send_subagent_input("unknown-child", "hello")
+            .await
+            .unwrap_err();
+        assert!(missing.to_string().contains("not open"), "{missing}");
+
+        // Register child-1 with an idle open thread.
+        transport.feed(json!({
+            "method": "thread/started",
+            "params": { "thread": { "id": "child-1", "source": { "subAgent": { "thread_spawn": { "parent_thread_id": "t-1", "depth": 1 } } } } }
+        }));
+        settle().await;
+
+        // Idle child -> `turn/start` on `child-1`.
+        session
+            .send_subagent_input("child-1", "check the edge case")
+            .await
+            .expect("v1 idle turn/start");
+        let starts = frames(&transport, "turn/start");
+        assert!(
+            starts.iter().any(|f| {
+                f["params"]["threadId"] == "child-1"
+                    && f["params"]["input"][0]["text"] == "check the edge case"
+            }),
+            "expected turn/start on child-1, got {starts:?}"
+        );
+
+        // Active turn on child-1 -> `turn/steer` with `expectedTurnId`.
+        transport.feed(json!({
+            "method": "turn/started",
+            "params": { "threadId": "child-1", "turn": { "id": "ct-2" } }
+        }));
+        settle().await;
+        session
+            .send_subagent_input("child-1", "also check windows paths")
+            .await
+            .expect("v1 active turn/steer");
+        let steers = frames(&transport, "turn/steer");
+        assert!(
+            steers.iter().any(|f| {
+                f["params"]["threadId"] == "child-1"
+                    && f["params"]["expectedTurnId"] == "ct-2"
+                    && f["params"]["input"][0]["text"] == "also check windows paths"
+            }),
+            "expected turn/steer on child-1, got {steers:?}"
+        );
+
+        // Complete the turn, then simulate a multi-agent v2 refusal.
+        transport.feed(json!({
+            "method": "turn/completed",
+            "params": { "threadId": "child-1", "turn": { "id": "ct-2", "status": "completed" } }
+        }));
+        settle().await;
+        // Drain earlier events so we observe the fresh refusal snapshot.
+        while events.try_recv().is_some() {}
+        reject_v2.store(true, std::sync::atomic::Ordering::SeqCst);
+        let refused = session
+            .send_subagent_input("child-1", "v2 attempt")
+            .await
+            .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains("direct app-server input is not allowed"),
+            "{refused}"
+        );
+
+        // Fresh snapshot advertises `canInput: false`.
+        let mut saw_false = false;
+        while let Some(ev) = events.try_recv() {
+            if ev.kind == EventKind::Subagent
+                && ev.data["subagentId"] == "child-1"
+                && ev.data["canInput"] == json!(false)
+            {
+                saw_false = true;
+            }
+        }
+        assert!(
+            saw_false,
+            "expected fresh subagent snapshot with canInput: false"
+        );
+
+        // Subsequent attempts fail fast without another RPC.
+        let before_count = frames(&transport, "turn/start").len();
+        let again = session
+            .send_subagent_input("child-1", "second v2 attempt")
+            .await
+            .unwrap_err();
+        assert!(again.to_string().contains("multi-agent v2"), "{again}");
+        assert_eq!(frames(&transport, "turn/start").len(), before_count);
     }
 }
