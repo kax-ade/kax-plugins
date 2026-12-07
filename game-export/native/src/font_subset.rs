@@ -93,7 +93,7 @@ mod tests {
     use super::*;
     #[test]
     fn real_font_subset_keeps_requested_glyphs_and_removes_other_coverage() {
-        let original = include_bytes!("game_export/fixtures/Abel-Regular.ttf");
+        let original = include_bytes!("fixtures/Abel-Regular.ttf");
         let out = subset(original, &BTreeSet::from(['A' as u32]))
             .unwrap()
             .expect("real font shrinks");
@@ -106,7 +106,7 @@ mod tests {
     }
     #[test]
     fn cff_and_cff2_outline_fonts_are_retained_whole() {
-        let original = include_bytes!("game_export/fixtures/NotoSansCJKsc-Regular-Subset.otf");
+        let original = include_bytes!("fixtures/NotoSansCJKsc-Regular-Subset.otf");
         assert!(FontRef::new(original)
             .unwrap()
             .data_for_tag(Tag::new(b"CFF "))
@@ -129,7 +129,7 @@ mod tests {
     }
     #[test]
     fn embedding_and_no_subset_permissions_preserve_the_original() {
-        let original = include_bytes!("game_export/fixtures/Abel-Regular.ttf");
+        let original = include_bytes!("fixtures/Abel-Regular.ttf");
         let count = u16::from_be_bytes(original[4..6].try_into().unwrap()) as usize;
         let table = (0..count)
             .map(|i| 12 + i * 16)

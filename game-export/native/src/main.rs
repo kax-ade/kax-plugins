@@ -1,24 +1,24 @@
 //! Native Rust plugin worker for `cadre.game-export`.
 //!
 //! Local-only, bounded static web output review and ZIP export. Native filesystem capture runs on
-//! macOS; other platforms return the recoverable `PLATFORM_UNSUPPORTED` error identically to the
-//! former in-daemon router.
+//! macOS and Windows; other platforms return the recoverable `PLATFORM_UNSUPPORTED` error
+//! identically to the former in-daemon router.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod capture;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod font_subset;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod glb;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod phone;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod reachability;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod slim;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod touch;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod touch_controls;
 
 use async_trait::async_trait;
@@ -26,13 +26,13 @@ use cadre_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use cadre_plugin_studio_common::StudioError;
 
 const PLUGIN_ID: &str = "cadre.game-export";
 const SERVICE_ID: &str = "cadre.game-export.service";
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod platform {
     use std::collections::HashMap;
     use std::fs::File;
@@ -202,16 +202,11 @@ mod platform {
                     let workspace = req.workspace.clone();
                     let root = self
                         .job(move || {
-                            rustix::fs::open(
-                                workspace.as_str(),
-                                rustix::fs::OFlags::RDONLY
-                                    | rustix::fs::OFlags::DIRECTORY
-                                    | rustix::fs::OFlags::NOFOLLOW
-                                    | rustix::fs::OFlags::CLOEXEC,
-                                rustix::fs::Mode::empty(),
-                            )
-                            .map(|fd| Arc::new(File::from(fd)))
-                            .map_err(|_| export_error("The project directory could not be opened."))
+                            capture::open_directory(std::path::Path::new(workspace.as_str()))
+                                .map(Arc::new)
+                                .map_err(|_| {
+                                    export_error("The project directory could not be opened.")
+                                })
                         })
                         .await?;
                     admission.check()?;
@@ -335,14 +330,14 @@ mod platform {
 }
 
 struct GameExportPlugin {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     state: std::sync::Arc<platform::State>,
 }
 
 impl GameExportPlugin {
     fn new() -> Self {
         Self {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             state: platform::State::new(),
         }
     }
@@ -364,30 +359,30 @@ impl NativePlugin for GameExportPlugin {
         _ctx: &PluginContext,
         req: CallRequest,
     ) -> Result<CallResponse, PluginError> {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         {
             let value = self.state.handle(&req).await.map_err(PluginError::from)?;
             Ok(CallResponse::json(value))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", windows)))]
         {
             let _ = req;
             Err(StudioError::recoverable(
                 "PLATFORM_UNSUPPORTED",
-                "Game Export currently requires the macOS desktop.",
+                "Game Export currently requires the macOS or Windows desktop.",
             )
             .into())
         }
     }
 
     async fn on_event(&self, _ctx: &PluginContext, event: DeliveredEvent) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         if event.topic == "connection.closed" {
             if let Some(conn) = event.payload.get("connectionId").and_then(|v| v.as_str()) {
                 self.state.on_disconnect(conn);
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", windows)))]
         let _ = event;
     }
 }
@@ -410,5 +405,78 @@ mod tests {
         let info = plugin.info();
         assert_eq!(info.plugin_id, PLUGIN_ID);
         assert_eq!(info.services, vec![SERVICE_ID.to_owned()]);
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[tokio::test]
+    async fn review_chunk_and_release_round_trip_on_desktop() {
+        use base64::Engine as _;
+        use cadre_plugin_sdk::PluginCallerContext;
+        use serde_json::json;
+
+        let root = tempfile::tempdir().unwrap();
+        let dist = root.path().join("dist");
+        std::fs::create_dir(&dist).unwrap();
+        std::fs::write(
+            dist.join("index.html"),
+            "<!doctype html><html><body><canvas></canvas></body></html>",
+        )
+        .unwrap();
+        std::fs::write(dist.join("game.js"), "console.log('ready');").unwrap();
+
+        let state = platform::State::new();
+        let make_req = |id: u64, method: &str, params: serde_json::Value| CallRequest {
+            id,
+            method: method.to_owned(),
+            workspace: root.path().to_string_lossy().into_owned(),
+            can_write: true,
+            params,
+            blob: Vec::new(),
+            secret: None,
+            caller_plugin: None,
+            caller: PluginCallerContext {
+                connection_id: Some("local-1".into()),
+                session_id: Some("sess-1".into()),
+                role: Some("owner".into()),
+                is_relay: false,
+                ..PluginCallerContext::default()
+            },
+        };
+
+        let reviewed = state
+            .handle(&make_req(
+                1,
+                "export.review",
+                json!({ "directory": "dist", "slim": true }),
+            ))
+            .await
+            .unwrap();
+        let review_id = reviewed["review"]["id"].as_str().unwrap().to_owned();
+        let expected_sha = reviewed["review"]["sha256"].as_str().unwrap().to_owned();
+        let zip_bytes = reviewed["review"]["zipBytes"].as_u64().unwrap();
+        assert!(zip_bytes > 0);
+
+        let chunk = state
+            .handle(&make_req(
+                2,
+                "export.chunk",
+                json!({ "id": review_id, "offset": 0 }),
+            ))
+            .await
+            .unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(chunk["base64"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(decoded.len() as u64, zip_bytes);
+        assert_eq!(
+            cadre_plugin_studio_common::sha256_hex(&decoded),
+            expected_sha
+        );
+
+        let released = state
+            .handle(&make_req(3, "export.release", json!({ "id": review_id })))
+            .await
+            .unwrap();
+        assert_eq!(released["released"], json!(true));
     }
 }

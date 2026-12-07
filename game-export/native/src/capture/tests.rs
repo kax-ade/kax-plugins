@@ -10,7 +10,26 @@ fn root() -> tempfile::TempDir {
     root
 }
 fn capture(root: &tempfile::TempDir) -> io::Result<Archive> {
-    Archive::create(&File::open(root.path())?, "dist", &AtomicBool::new(false))
+    Archive::create(
+        &open_directory(root.path())?,
+        "dist",
+        &AtomicBool::new(false),
+    )
+}
+
+#[cfg(windows)]
+fn create_junction(link: &Path, target: &Path) {
+    let status = cadre_process::command("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            link.to_str().unwrap(),
+            target.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success(), "mklink /J failed");
 }
 #[test]
 fn reviewed_zip_keeps_exact_runtime_bytes_and_names_held_back_entries() {
@@ -92,7 +111,7 @@ fn refuses_missing_entry_traversal_symlink_hardlink_and_case_collisions() {
     let root = root();
     let dist = root.path().join("dist");
     assert!(Archive::create(
-        &File::open(root.path()).unwrap(),
+        &open_directory(root.path()).unwrap(),
         "../dist",
         &AtomicBool::new(false)
     )
@@ -100,9 +119,20 @@ fn refuses_missing_entry_traversal_symlink_hardlink_and_case_collisions() {
     std::fs::rename(dist.join("index.html"), dist.join("INDEX.HTML")).unwrap();
     assert!(capture(&root).is_err());
     std::fs::rename(dist.join("INDEX.HTML"), dist.join("index.html")).unwrap();
-    std::os::unix::fs::symlink("/etc/passwd", dist.join("bad.txt")).unwrap();
-    assert!(capture(&root).is_err());
-    std::fs::remove_file(dist.join("bad.txt")).unwrap();
+    #[cfg(target_os = "macos")]
+    {
+        std::os::unix::fs::symlink("/etc/passwd", dist.join("bad.txt")).unwrap();
+        assert!(capture(&root).is_err());
+        std::fs::remove_file(dist.join("bad.txt")).unwrap();
+    }
+    #[cfg(windows)]
+    {
+        let outside = tempfile::tempdir().unwrap();
+        let link = dist.join("bad-dir");
+        create_junction(&link, outside.path());
+        assert!(capture(&root).is_err());
+        std::fs::remove_dir(&link).unwrap();
+    }
     std::fs::hard_link(dist.join("index.html"), dist.join("copy.html")).unwrap();
     assert!(capture(&root).is_err());
     std::fs::remove_file(dist.join("copy.html")).unwrap();
@@ -119,19 +149,38 @@ fn refuses_oversized_sparse_file_cancellation_and_nonportable_name() {
     let dist = root.path().join("dist");
     let file = File::create(dist.join("large.wasm")).unwrap();
     file.set_len(MAX_FILE + 1).unwrap();
+    drop(file);
     assert!(capture(&root).is_err());
     std::fs::remove_file(dist.join("large.wasm")).unwrap();
     assert!(Archive::create(
-        &File::open(root.path()).unwrap(),
+        &open_directory(root.path()).unwrap(),
         "dist",
         &AtomicBool::new(true)
     )
     .is_err());
-    std::fs::write(dist.join("CON.txt"), "bad").unwrap();
-    assert!(capture(&root).is_err());
-    std::fs::remove_file(dist.join("CON.txt")).unwrap();
-    std::fs::write(dist.join("COM¹.png"), "bad").unwrap();
-    assert!(capture(&root).is_err());
+    #[cfg(target_os = "macos")]
+    {
+        for bad in ["CON.txt", "COM¹.png"] {
+            std::fs::write(dist.join(bad), "bad").unwrap();
+            assert!(capture(&root).is_err(), "expected refusal for {bad}");
+            std::fs::remove_file(dist.join(bad)).unwrap();
+        }
+    }
+    #[cfg(windows)]
+    {
+        // Verbatim extended-length prefix bypasses Win32 device-name parsing so NTFS can hold
+        // reserved filenames (including superscript COM¹) and prove capture refuses them.
+        for bad in ["CON.txt", "COM¹.png"] {
+            let bad_path = PathBuf::from(format!(r"\\?\{}\{}", dist.display(), bad));
+            std::fs::write(&bad_path, "bad").unwrap();
+            assert!(
+                std::fs::metadata(&bad_path).is_ok(),
+                "fixture {bad} must exist on disk"
+            );
+            assert!(capture(&root).is_err(), "expected refusal for {bad}");
+            std::fs::remove_file(&bad_path).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -156,14 +205,13 @@ fn a_pinned_descendant_moved_outside_is_refused_before_enumeration() {
     let root = root();
     let outside = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("dist/sub")).unwrap();
-    let pinned: OwnedFd =
+    #[cfg(target_os = "macos")]
+    let pinned: DirHandle =
         rustix::fs::open(root.path().join("dist/sub"), DIRECTORY, Mode::empty()).unwrap();
-    let source = PathBuf::from(
-        rustix::fs::getpath(File::open(root.path().join("dist")).unwrap())
-            .unwrap()
-            .to_str()
-            .unwrap(),
-    );
+    #[cfg(windows)]
+    let pinned: DirHandle = open_directory(&root.path().join("dist/sub")).unwrap();
+    let dist_handle = open_directory(&root.path().join("dist")).unwrap();
+    let source = kernel_path(&dist_handle).unwrap();
     std::fs::rename(root.path().join("dist/sub"), outside.path().join("moved")).unwrap();
     std::fs::write(outside.path().join("moved/private.json"), "outside data").unwrap();
     let mut file = tempfile::tempfile().unwrap();
@@ -171,6 +219,8 @@ fn a_pinned_descendant_moved_outside_is_refused_before_enumeration() {
     let cancel = AtomicBool::new(false);
     let mut builder = Builder {
         source,
+        #[cfg(windows)]
+        source_handle: &dist_handle,
         zip: &mut zip,
         included: Vec::new(),
         excluded: Vec::new(),
@@ -189,7 +239,7 @@ fn alternate_directory_case_is_accepted_where_the_filesystem_supports_it() {
     let root = root();
     if root.path().join("DIST").exists() {
         let archive = Archive::create(
-            &File::open(root.path()).unwrap(),
+            &open_directory(root.path()).unwrap(),
             "DIST",
             &AtomicBool::new(false),
         )
@@ -201,10 +251,13 @@ fn alternate_directory_case_is_accepted_where_the_filesystem_supports_it() {
 fn pinned_root_cannot_be_swapped_for_outside_content() {
     let parent = tempfile::tempdir().unwrap();
     let root = root();
-    let pinned = File::open(root.path()).unwrap();
+    let pinned = open_directory(root.path()).unwrap();
     std::fs::rename(root.path().join("dist"), parent.path().join("original")).unwrap();
     std::fs::create_dir(parent.path().join("outside")).unwrap();
     std::fs::write(parent.path().join("outside/index.html"), "outside").unwrap();
+    #[cfg(target_os = "macos")]
     std::os::unix::fs::symlink(parent.path().join("outside"), root.path().join("dist")).unwrap();
+    #[cfg(windows)]
+    create_junction(&root.path().join("dist"), &parent.path().join("outside"));
     assert!(Archive::create(&pinned, "dist", &AtomicBool::new(false)).is_err());
 }

@@ -78,6 +78,23 @@ fn setting(source: &str, key: &str) -> Option<String> {
     })
 }
 
+fn wire_relative_path(relative: &Path) -> Option<String> {
+    let mut parts = Vec::new();
+    for component in relative.components() {
+        match component {
+            Component::Normal(part) => {
+                let text = part.to_str()?;
+                if text.is_empty() || text.contains(['/', '\\', ':']) {
+                    return None;
+                }
+                parts.push(text);
+            }
+            _ => return None,
+        }
+    }
+    Some(parts.join("/"))
+}
+
 pub fn list_projects(root: &Path) -> StudioResult<Value> {
     let root = root.canonicalize().map_err(io_error)?;
     let mut projects = Vec::new();
@@ -90,8 +107,10 @@ pub fn list_projects(root: &Path) -> StudioResult<Value> {
         }
         let config = dir.join("project.godot");
         if config.is_file() {
+            let Some(relative) = wire_relative_path(dir.strip_prefix(&root).unwrap()) else {
+                continue;
+            };
             let source = read_project_config(&dir)?;
-            let relative = dir.strip_prefix(&root).unwrap().to_string_lossy();
             let id = if relative.is_empty() { "." } else { &relative };
             projects.push(json!({"id":id,"relativePath":id,
                 "name":setting(&source,"config/name").unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into()),
@@ -162,14 +181,11 @@ pub fn list_scenes(root: &Path, project_id: &str) -> StudioResult<Value> {
                     Some("tscn" | "scn")
                 )
             {
-                let relative = format!(
-                    "res://{}",
-                    entry
-                        .path()
-                        .strip_prefix(&project)
-                        .unwrap()
-                        .to_string_lossy()
-                );
+                let Some(rel) = wire_relative_path(entry.path().strip_prefix(&project).unwrap())
+                else {
+                    continue;
+                };
+                let relative = format!("res://{rel}");
                 scenes.push(
                     json!({"path":relative,"name":name,"isMain":main.as_deref()==Some(&relative)}),
                 );
@@ -531,5 +547,28 @@ mod tests {
             std::os::unix::fs::symlink(outside.path(), root.path().join("escape")).unwrap();
             assert!(contained(root.path(), "escape").is_err());
         }
+    }
+    #[test]
+    fn lists_nested_projects_and_scenes_with_forward_slashes() {
+        let root = tempfile::tempdir().unwrap();
+        let nested = root.path().join("games").join("demo");
+        std::fs::create_dir_all(nested.join("scenes").join("levels")).unwrap();
+        std::fs::write(
+            nested.join("project.godot"),
+            "config/name=\"Demo\"\nrun/main_scene=\"res://scenes/levels/main.tscn\"\n",
+        )
+        .unwrap();
+        std::fs::write(nested.join("scenes/levels/main.tscn"), "[gd_scene]\n").unwrap();
+
+        let projects = list_projects(root.path()).unwrap();
+        let list = projects["projects"].as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["id"], "games/demo");
+
+        let scenes = list_scenes(root.path(), "games/demo").unwrap();
+        let scene_list = scenes["scenes"].as_array().unwrap();
+        assert_eq!(scene_list.len(), 1);
+        assert_eq!(scene_list[0]["path"], "res://scenes/levels/main.tscn");
+        assert_eq!(scene_list[0]["isMain"], true);
     }
 }

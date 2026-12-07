@@ -61,15 +61,17 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 libc = "0.2"
 rustix = { version = "1.1.4", features = ["process", "fs", "time"] }
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+read-fonts = "0.47"
+skera = "0.10"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 caseless = "0.2.2"
 exacl = "0.13"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-read-fonts = "0.47"
 security-framework = "3"
-skera = "0.10"
 
-[target.'cfg(target_os = "macos")'.dev-dependencies]
+[target.'cfg(any(target_os = "macos", windows))'.dev-dependencies]
 skrifa = "0.50"
 
 [target.'cfg(windows)'.dependencies]

@@ -13,7 +13,7 @@ path = "src/main.rs"
 async-trait.workspace = true
 cadre-daemon-support.workspace = true
 cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../../studio-common", features = ["godot"] }
+cadre-plugin-studio-common = { path = "../../studio-common", features = ["godot", "owned-child"] }
 cadre-process.workspace = true
 cadre-protocol.workspace = true
 serde.workspace = true
@@ -22,9 +22,6 @@ sha2 = "0.10"
 socket2 = "0.6"
 tokio = { workspace = true, features = ["net"] }
 uuid = { version = "1", features = ["v4"] }
-
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.4", features = ["process", "fs", "time"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,13 +1,17 @@
 //! A reviewed archive is the captured bytes, never a later read of the project.
+#[cfg(windows)]
+use cadre_daemon_support::win_fs;
 use caseless::Caseless;
+#[cfg(target_os = "macos")]
 use rustix::fs::{openat, Dir, FileType, Mode, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+#[cfg(target_os = "macos")]
+use std::os::fd::OwnedFd;
 use std::{
     collections::BTreeSet,
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
-    os::fd::OwnedFd,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -15,10 +19,28 @@ use unicode_normalization::UnicodeNormalization;
 
 pub const MAX_TOTAL: u64 = 128 * 1024 * 1024;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
+#[cfg(target_os = "macos")]
 const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
+
+#[cfg(target_os = "macos")]
+type DirHandle = OwnedFd;
+#[cfg(windows)]
+type DirHandle = File;
+
+/// Open a non-symlink/non-reparse directory as a pinned handle.
+pub fn open_directory(path: &Path) -> io::Result<File> {
+    #[cfg(target_os = "macos")]
+    {
+        rustix::fs::open(path, DIRECTORY, Mode::empty()).map(File::from)
+    }
+    #[cfg(windows)]
+    {
+        win_fs::open_dir_handle(path)
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -197,10 +219,16 @@ impl Archive {
     pub fn create(workspace: &File, directory: &str, cancel: &AtomicBool) -> io::Result<Self> {
         check(cancel)?;
         let mut expected = kernel_path(workspace)?;
+        #[cfg(target_os = "macos")]
         let mut source = openat(workspace, ".", DIRECTORY, Mode::empty())?;
+        #[cfg(windows)]
+        let mut source = workspace.try_clone()?;
         for component in relative(directory)? {
             verify_path(&source, &expected)?;
+            #[cfg(target_os = "macos")]
             let next = openat(&source, component, DIRECTORY, Mode::empty())?;
+            #[cfg(windows)]
+            let next = win_fs::open_dir_handle(&expected.join(component))?;
             let actual = kernel_path(&next)?;
             // Use the actual spelling (case/Unicode normalization) while checking
             // that the newly opened directory remains a direct child of this pin.
@@ -218,6 +246,8 @@ impl Archive {
         let mut zip = zip::ZipWriter::new(&mut output);
         let mut builder = Builder {
             source: expected,
+            #[cfg(windows)]
+            source_handle: &source,
             zip: &mut zip,
             included: Vec::new(),
             excluded: Vec::new(),
@@ -275,6 +305,8 @@ impl Archive {
 }
 struct Builder<'a, 'b> {
     source: PathBuf,
+    #[cfg(windows)]
+    source_handle: &'a DirHandle,
     zip: &'a mut zip::ZipWriter<&'b mut File>,
     included: Vec<Entry>,
     excluded: Vec<Entry>,
@@ -285,51 +317,91 @@ struct Builder<'a, 'b> {
     cancel: &'a AtomicBool,
 }
 impl Builder<'_, '_> {
-    fn visit(&mut self, directory: &OwnedFd, prefix: &str, depth: usize) -> io::Result<()> {
-        let expected = self.source.join(prefix.trim_end_matches('/'));
+    fn visit(&mut self, directory: &DirHandle, prefix: &str, depth: usize) -> io::Result<()> {
+        let expected = join_rel(&self.source, prefix);
         verify_path(directory, &expected)?;
         if depth > 32 {
             return Err(invalid("The output exceeds 32 directory levels."));
         }
-        let mut entries = Dir::read_from(directory)?;
-        while let Some(entry) = entries.read() {
-            check(self.cancel)?;
-            let entry = entry?;
-            let name = entry
-                .file_name()
-                .to_str()
-                .map_err(|_| invalid("Output names must be UTF-8."))?;
-            if matches!(name, "." | "..") {
-                continue;
+        #[cfg(target_os = "macos")]
+        {
+            let mut entries = Dir::read_from(directory)?;
+            while let Some(entry) = entries.read() {
+                check(self.cancel)?;
+                let entry = entry?;
+                let name = entry
+                    .file_name()
+                    .to_str()
+                    .map_err(|_| invalid("Output names must be UTF-8."))?;
+                if matches!(name, "." | "..") {
+                    continue;
+                }
+                self.visit_entry(directory, &expected, prefix, name, depth)?;
             }
-            let path = format!("{prefix}{name}");
-            self.entries += 1;
-            self.report_bytes += path.len();
-            if self.entries > 8192 || self.report_bytes > 1024 * 1024 || path.len() > 512 {
-                return Err(invalid(
-                    "The review exceeds 8192 entries, 1 MiB of path names or a 512-byte path.",
-                ));
+        }
+        #[cfg(windows)]
+        {
+            verify_path(self.source_handle, &self.source)?;
+            for entry in std::fs::read_dir(&expected)? {
+                check(self.cancel)?;
+                verify_path(self.source_handle, &self.source)?;
+                verify_path(directory, &expected)?;
+                let entry = entry?;
+                let file_name = entry.file_name();
+                let name = file_name
+                    .to_str()
+                    .ok_or_else(|| invalid("Output names must be UTF-8."))?;
+                if matches!(name, "." | "..") {
+                    continue;
+                }
+                self.visit_entry(directory, &expected, prefix, name, depth)?;
             }
-            // Hidden entries are named, never opened or recursively inspected.
-            if name.starts_with('.') {
-                self.excluded.push(Entry {
-                    path,
-                    bytes: None,
-                    reason: "Hidden entry (not inspected)".into(),
-                });
-                continue;
-            }
-            if !portable(name) {
-                return Err(invalid("An output name is not portable to Windows."));
-            }
-            // Canonical Unicode folding merges case and normalization aliases.
-            // Conservative extra matches refuse a review rather than overwrite
-            // a member when the archive is extracted on another filesystem.
-            let keys = collision_keys(&path);
-            if !self.names.is_disjoint(&keys) {
-                return Err(invalid("Case-insensitive output names collide."));
-            }
-            self.names.extend(keys);
+            verify_path(self.source_handle, &self.source)?;
+        }
+        verify_path(directory, &expected)
+    }
+
+    fn visit_entry(
+        &mut self,
+        directory: &DirHandle,
+        expected_dir: &Path,
+        prefix: &str,
+        name: &str,
+        depth: usize,
+    ) -> io::Result<()> {
+        let path = format!("{prefix}{name}");
+        self.entries += 1;
+        self.report_bytes += path.len();
+        if self.entries > 8192 || self.report_bytes > 1024 * 1024 || path.len() > 512 {
+            return Err(invalid(
+                "The review exceeds 8192 entries, 1 MiB of path names or a 512-byte path.",
+            ));
+        }
+        // Hidden entries are named, never opened or recursively inspected.
+        if name.starts_with('.') {
+            self.excluded.push(Entry {
+                path,
+                bytes: None,
+                reason: "Hidden entry (not inspected)".into(),
+            });
+            return Ok(());
+        }
+        if !portable(name) {
+            return Err(invalid("An output name is not portable to Windows."));
+        }
+        // Canonical Unicode folding merges case and normalization aliases.
+        // Conservative extra matches refuse a review rather than overwrite
+        // a member when the archive is extracted on another filesystem.
+        let keys = collision_keys(&path);
+        if !self.names.is_disjoint(&keys) {
+            return Err(invalid("Case-insensitive output names collide."));
+        }
+        self.names.extend(keys);
+        let entry_expected = join_rel(&self.source, &path);
+
+        #[cfg(target_os = "macos")]
+        let (handle, is_dir, size, nlink) = {
+            let _ = expected_dir;
             // NONBLOCK prevents a FIFO replacement from hanging before fstat.
             let fd = openat(
                 directory,
@@ -337,7 +409,7 @@ impl Builder<'_, '_> {
                 OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
                 Mode::empty(),
             )?;
-            verify_path(&fd, &self.source.join(&path))?;
+            verify_path(&fd, &entry_expected)?;
             let stat = rustix::fs::fstat(&fd)?;
             let kind = FileType::from_raw_mode(stat.st_mode);
             if !matches!(kind, FileType::Directory | FileType::RegularFile) {
@@ -345,55 +417,90 @@ impl Builder<'_, '_> {
                     "Only ordinary files and directories can be exported.",
                 ));
             }
-            if let Some(reason) = exclusion(name, kind == FileType::Directory) {
-                self.excluded.push(Entry {
-                    path,
-                    bytes: (kind == FileType::RegularFile).then_some(stat.st_size.max(0) as u64),
-                    reason: reason.into(),
-                });
-                continue;
-            }
-            if kind == FileType::Directory {
-                self.visit(&fd, &format!("{path}/"), depth + 1)?;
-                continue;
-            }
-            if stat.st_nlink != 1 || stat.st_size < 0 || stat.st_size as u64 > MAX_FILE {
+            if kind == FileType::RegularFile && stat.st_size < 0 {
                 return Err(invalid("Hard links and files over 64 MiB are unsupported."));
             }
-            if self.included.len() >= 4096 {
-                return Err(invalid("The output exceeds 4096 included files."));
-            }
-            self.zip.start_file(
-                &path,
-                zip::write::SimpleFileOptions::default()
-                    .compression_method(zip::CompressionMethod::Stored)
-                    .unix_permissions(0o644),
-            )?;
-            let mut input = File::from(fd);
-            let mut bytes = 0;
-            let mut buffer = vec![0; 64 * 1024];
-            loop {
-                check(self.cancel)?;
-                let n = input.read(&mut buffer)?;
-                if n == 0 {
-                    break;
-                }
-                bytes += n as u64;
-                self.raw += n as u64;
-                if bytes > MAX_FILE || self.raw > MAX_TOTAL {
-                    return Err(invalid("Export exceeds 64 MiB per file or 128 MiB total."));
-                }
-                self.zip.write_all(&buffer[..n])?;
-            }
-            verify_path(&input, &self.source.join(&path))?;
-            self.included.push(Entry {
+            (
+                fd,
+                kind == FileType::Directory,
+                stat.st_size.max(0) as u64,
+                u64::from(stat.st_nlink),
+            )
+        };
+        #[cfg(windows)]
+        let (handle, is_dir, size, nlink) = {
+            verify_path(self.source_handle, &self.source)?;
+            verify_path(directory, expected_dir)?;
+            let (file, id) = win_fs::open_entry_nofollow(&expected_dir.join(name))?;
+            verify_path(&file, &entry_expected)?;
+            verify_path(directory, expected_dir)?;
+            verify_path(self.source_handle, &self.source)?;
+            (file, id.is_dir, id.size, id.links)
+        };
+
+        if let Some(reason) = exclusion(name, is_dir) {
+            self.excluded.push(Entry {
                 path,
-                bytes: Some(bytes),
-                reason: "Included unchanged".into(),
+                bytes: (!is_dir).then_some(size),
+                reason: reason.into(),
             });
+            return Ok(());
         }
-        verify_path(directory, &expected)
+        if is_dir {
+            return self.visit(&handle, &format!("{path}/"), depth + 1);
+        }
+        if nlink != 1 || size > MAX_FILE {
+            return Err(invalid("Hard links and files over 64 MiB are unsupported."));
+        }
+        if self.included.len() >= 4096 {
+            return Err(invalid("The output exceeds 4096 included files."));
+        }
+        self.zip.start_file(
+            &path,
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .unix_permissions(0o644),
+        )?;
+        #[cfg(target_os = "macos")]
+        let mut input = File::from(handle);
+        #[cfg(windows)]
+        let mut input = handle;
+        let mut bytes = 0;
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            check(self.cancel)?;
+            let n = input.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            bytes += n as u64;
+            self.raw += n as u64;
+            if bytes > MAX_FILE || self.raw > MAX_TOTAL {
+                return Err(invalid("Export exceeds 64 MiB per file or 128 MiB total."));
+            }
+            self.zip.write_all(&buffer[..n])?;
+        }
+        verify_path(&input, &entry_expected)?;
+        #[cfg(windows)]
+        {
+            verify_path(directory, expected_dir)?;
+            verify_path(self.source_handle, &self.source)?;
+        }
+        self.included.push(Entry {
+            path,
+            bytes: Some(bytes),
+            reason: "Included unchanged".into(),
+        });
+        Ok(())
     }
+}
+
+fn join_rel(base: &Path, rel: &str) -> PathBuf {
+    let mut path = base.to_path_buf();
+    for part in rel.split('/').filter(|part| !part.is_empty()) {
+        path.push(part);
+    }
+    path
 }
 
 fn collision_key(path: &str) -> String {
@@ -407,6 +514,7 @@ fn collision_keys(path: &str) -> BTreeSet<String> {
         .collect()
 }
 
+#[cfg(target_os = "macos")]
 fn verify_path(fd: &impl std::os::fd::AsFd, expected: &Path) -> io::Result<()> {
     if kernel_path(fd)? != expected {
         return Err(invalid(
@@ -415,6 +523,7 @@ fn verify_path(fd: &impl std::os::fd::AsFd, expected: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+#[cfg(target_os = "macos")]
 fn kernel_path(fd: &impl std::os::fd::AsFd) -> io::Result<PathBuf> {
     let current = rustix::fs::getpath(fd)?;
     Ok(PathBuf::from(
@@ -422,6 +531,24 @@ fn kernel_path(fd: &impl std::os::fd::AsFd) -> io::Result<PathBuf> {
             .to_str()
             .map_err(|_| invalid("Output names must be UTF-8."))?,
     ))
+}
+
+#[cfg(windows)]
+fn verify_path(file: &File, expected: &Path) -> io::Result<()> {
+    if kernel_path(file)? != expected {
+        return Err(invalid(
+            "An output directory or file moved during capture. Review again.",
+        ));
+    }
+    Ok(())
+}
+#[cfg(windows)]
+fn kernel_path(file: &File) -> io::Result<PathBuf> {
+    let current = win_fs::final_path(file)?;
+    if current.to_str().is_none() {
+        return Err(invalid("Output names must be UTF-8."));
+    }
+    Ok(current)
 }
 
 #[cfg(test)]

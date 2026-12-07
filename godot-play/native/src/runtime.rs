@@ -9,86 +9,16 @@ use cadre_protocol::generated::PluginContextRef;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::process::{Child, Command};
+use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::codec::{self, Message, Variant};
+use cadre_plugin_studio_common::owned_child::OwnedChild;
 use cadre_plugin_studio_common::{StudioError, StudioResult};
 
 const LEASE: Duration = Duration::from_secs(10);
 const LOG_CHUNK_BYTES: usize = 4096;
 
-/// Only this owner can reap the process-group leader. On macOS, observe exit
-/// without reaping it, kill the remaining group, and only then release the PID.
-/// A saved numeric PID used after `Child::wait` would be eligible for reuse.
-pub(crate) struct OwnedChild {
-    child: Child,
-    #[cfg(target_os = "macos")]
-    group: Option<rustix::process::Pid>,
-}
-
-impl OwnedChild {
-    pub(crate) fn new(child: Child) -> io::Result<Self> {
-        #[cfg(target_os = "macos")]
-        let group = child
-            .id()
-            .and_then(|pid| i32::try_from(pid).ok())
-            .filter(|pid| *pid > 1)
-            .and_then(rustix::process::Pid::from_raw)
-            .ok_or_else(|| io::Error::other("Child has no owned process group"))?;
-        Ok(Self {
-            child,
-            #[cfg(target_os = "macos")]
-            group: Some(group),
-        })
-    }
-    pub(crate) fn id(&self) -> Option<u32> {
-        self.child.id()
-    }
-    pub(crate) async fn wait(&mut self) -> io::Result<std::process::ExitStatus> {
-        #[cfg(target_os = "macos")]
-        if let Some(group) = self.group {
-            use rustix::process::{waitid, WaitId, WaitIdOptions};
-            loop {
-                match waitid(
-                    WaitId::Pid(group),
-                    WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
-                ) {
-                    Ok(Some(_)) => {
-                        self.kill_group();
-                        break;
-                    }
-                    Ok(None) => tokio::time::sleep(Duration::from_millis(20)).await,
-                    Err(rustix::io::Errno::INTR) => continue,
-                    Err(error) => {
-                        // If another reaper took this child, its numeric ID is no longer
-                        // ours to signal. Never use it during Drop in that case.
-                        if error == rustix::io::Errno::CHILD {
-                            self.group = None;
-                        }
-                        return Err(error.into());
-                    }
-                }
-            }
-        }
-        self.child.wait().await
-    }
-
-    pub(crate) fn kill_group(&mut self) {
-        #[cfg(target_os = "macos")]
-        if let Some(group) = self.group.take() {
-            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        }
-    }
-}
-
-impl Drop for OwnedChild {
-    fn drop(&mut self) {
-        // `group` is cleared before reaping. While it is present, even an exited
-        // leader remains our zombie and prevents process/group ID reuse.
-        self.kill_group();
-    }
-}
 struct Control {
     messages: Vec<(&'static str, Vec<Variant>)>,
     done: oneshot::Sender<StudioResult<()>>,
@@ -493,14 +423,14 @@ impl Run {
             .kill_on_drop(true);
         #[cfg(unix)]
         command.process_group(0);
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-        if let Some(stdout) = child.stdout.take() {
+        let mut owned = OwnedChild::spawn(command).map_err(|error| error.to_string())?;
+        if let Some(stdout) = owned.take_stdout() {
             drain(stdout, Arc::clone(self), "stdout");
         }
-        if let Some(stderr) = child.stderr.take() {
+        if let Some(stderr) = owned.take_stderr() {
             drain(stderr, Arc::clone(self), "stderr");
         }
-        OwnedChild::new(child).map_err(|error| error.to_string())
+        Ok(owned)
     }
 }
 /// Accept the first connection to `listener` whose client end is held by the Godot process `godot`
@@ -760,7 +690,7 @@ mod tests {
     }
     /// #995: a loopback client that is not the Godot child connects first, inside the start-up
     /// window. It is refused and logged, and the listener goes on to accept the child's connection.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[tokio::test]
     async fn the_listener_refuses_a_stranger_and_accepts_the_godot_child() {
         let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
@@ -770,18 +700,35 @@ mod tests {
         let mut stranger = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         stranger.write_all(b"stranger").await.unwrap();
         // Stands in for Godot: a child process that connects after the stranger did.
-        let mut godot = cadre_process::tokio_command("bash")
-            .args([
+        #[cfg(unix)]
+        let mut godot = {
+            let mut cmd = cadre_process::tokio_command("bash");
+            cmd.args([
                 "-c",
                 &format!("exec 3<>/dev/tcp/127.0.0.1/{port}; printf godot >&3; read -r _"),
             ])
             .stdin(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
+            .kill_on_drop(true);
+            cmd.spawn().unwrap()
+        };
+        #[cfg(windows)]
+        let mut godot = {
+            let script = format!(
+                "$c=[System.Net.Sockets.TcpClient]::new('127.0.0.1',{port});\
+                 $s=$c.GetStream();\
+                 $b=[System.Text.Encoding]::ASCII.GetBytes('godot');\
+                 $s.Write($b,0,$b.Length);$s.Flush();\
+                 Start-Sleep -Seconds 30"
+            );
+            let mut cmd = cadre_process::tokio_command("powershell.exe");
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .stdin(std::process::Stdio::null())
+                .kill_on_drop(true);
+            OwnedChild::spawn(cmd).unwrap()
+        };
         let refusals = Mutex::new(Vec::new());
         let mut stream = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(15),
             accept_from(&listener, godot.id().unwrap(), |line| {
                 refusals.lock().unwrap().push(line.to_owned())
             }),
@@ -809,7 +756,74 @@ mod tests {
             matches!(read, Ok(0))
                 || read.is_err_and(|e| e.kind() == io::ErrorKind::ConnectionReset)
         );
+        #[cfg(unix)]
         let _ = godot.kill().await;
+        #[cfg(windows)]
+        kill(&mut godot).await;
+    }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn owned_child_terminates_descendant_process_on_kill() {
+        let mut cmd = cadre_process::tokio_command("powershell.exe");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$child = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; Write-Output $child.Id; Start-Sleep -Seconds 60",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+        let mut owned = OwnedChild::spawn(cmd).unwrap();
+        let mut stdout = owned.take_stdout().unwrap();
+        let mut line = Vec::new();
+        let mut buf = [0u8; 64];
+        let grandchild_pid: u32 = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let n = stdout.read(&mut buf).await.unwrap();
+                assert!(n > 0, "parent exited before printing grandchild PID");
+                line.extend_from_slice(&buf[..n]);
+                if let Some(pos) = line.iter().position(|&b| b == b'\n') {
+                    let text = std::str::from_utf8(&line[..pos]).unwrap().trim();
+                    break text.parse::<u32>().unwrap();
+                }
+            }
+        })
+        .await
+        .expect("grandchild PID printed");
+
+        kill(&mut owned).await;
+
+        let alive = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let check = cadre_process::tokio_command("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        &format!(
+                            "if (Get-Process -Id {grandchild_pid} -ErrorAction SilentlyContinue) {{ exit 0 }} else {{ exit 1 }}"
+                        ),
+                    ])
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .await
+                    .unwrap();
+                if !check.success() {
+                    return false;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap_or(true);
+        assert!(
+            !alive,
+            "Win32 Job Object must terminate grandchild PID {grandchild_pid} on kill"
+        );
     }
     /// #995 review: a stranger connects, sends forged bytes and resets. If Godot then reused the
     /// freed source port before the lookup ran, the tables would vouch for Godot's socket while the

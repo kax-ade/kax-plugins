@@ -1,8 +1,13 @@
 use super::*;
-use std::fs::{self, File};
+use std::fs;
 
 fn capture(root: &std::path::Path) -> Archive {
-    Archive::create(&File::open(root).unwrap(), ".", &AtomicBool::new(false)).unwrap()
+    Archive::create(
+        &crate::capture::open_directory(root).unwrap(),
+        ".",
+        &AtomicBool::new(false),
+    )
+    .unwrap()
 }
 fn files(archive: Archive) -> std::collections::BTreeMap<String, Vec<u8>> {
     let mut zip = zip::ZipArchive::new(archive.file).unwrap();
