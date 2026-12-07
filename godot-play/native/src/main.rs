@@ -1,8 +1,8 @@
 //! Native Rust plugin worker for `cadre.godot-play`.
 //!
 //! Owns Godot 4 engine discovery, project/scene/values inspection, and supervised live game runs
-//! on macOS. Publishes `cadre.activity` events for keep-awake coordination and cancels tab runs on
-//! `connection.closed`.
+//! on macOS and Windows. Publishes `cadre.activity` events for keep-awake coordination and cancels
+//! tab runs on `connection.closed`.
 
 pub mod codec;
 pub mod runtime;
@@ -97,6 +97,16 @@ struct GodotPlayPlugin {
     state: Arc<State>,
 }
 
+fn check_platform() -> StudioResult<()> {
+    if !cfg!(any(target_os = "macos", windows)) {
+        return Err(StudioError::recoverable(
+            "PLATFORM_UNSUPPORTED",
+            "Godot Play currently supports macOS and Windows desktop only.",
+        ));
+    }
+    Ok(())
+}
+
 impl GodotPlayPlugin {
     fn new() -> Self {
         Self {
@@ -149,14 +159,9 @@ impl GodotPlayPlugin {
         require_local_owner(
             req,
             "local-only",
-            "Godot Play requires this Mac's local desktop connection.",
+            "Godot Play requires this machine's local desktop connection.",
         )?;
-        if !cfg!(target_os = "macos") {
-            return Err(StudioError::recoverable(
-                "PLATFORM_UNSUPPORTED",
-                "Godot Play currently supports macOS only.",
-            ));
-        }
+        check_platform()?;
         if !METHODS.contains(&req.method.as_str()) {
             return Err(StudioError::new(
                 "UNKNOWN_METHOD",
@@ -427,5 +432,42 @@ async fn main() {
     if let Err(err) = serve(GodotPlayPlugin::new()).await {
         eprintln!("[cadre-plugin-godot-play] fatal: {err}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifest_info_identifies_godot_play_service() {
+        let plugin = GodotPlayPlugin::new();
+        let info = plugin.info();
+        assert_eq!(info.plugin_id, PLUGIN_ID);
+        assert_eq!(
+            info.services,
+            vec![SERVICE_ID.to_owned(), PROVIDES_ID.to_owned()]
+        );
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn desktop_platform_allows_godot_play_service_and_discovers_projects() {
+        check_platform().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let game = root.path().join("games").join("runner");
+        std::fs::create_dir_all(game.join("scenes")).unwrap();
+        std::fs::write(
+            game.join("project.godot"),
+            "config/name=\"Runner\"\nrun/main_scene=\"res://scenes/main.tscn\"\n",
+        )
+        .unwrap();
+        std::fs::write(game.join("scenes/main.tscn"), "[gd_scene format=3]\n").unwrap();
+
+        let listed = projects::list_projects(root.path()).unwrap();
+        assert_eq!(listed["projects"][0]["id"], "games/runner");
+        let scenes = projects::list_scenes(root.path(), "games/runner").unwrap();
+        assert_eq!(scenes["scenes"][0]["path"], "res://scenes/main.tscn");
+        assert_eq!(scenes["scenes"][0]["isMain"], true);
     }
 }

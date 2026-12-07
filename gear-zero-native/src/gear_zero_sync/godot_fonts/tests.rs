@@ -1,6 +1,8 @@
 use super::*;
 use read_fonts::{FontRef, TableProvider};
-use std::{fs, os::unix::fs::symlink};
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 const FONT: &[u8] = include_bytes!("fixtures/CadreCjkTest-Regular.ttf");
 fn project(text: &str) -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
@@ -176,7 +178,23 @@ fn packed_inventory_skips_hidden_and_gdignore_text_but_never_reads_links() {
     let outside = tempfile::tempdir().unwrap();
     let secret = outside.path().join("words.gd");
     fs::write(&secret, "var title=\"饕餮\"").unwrap();
+    #[cfg(unix)]
     symlink(&secret, linked.path().join("linked.gd")).unwrap();
+    #[cfg(windows)]
+    {
+        let junction = linked.path().join("linked-dir");
+        let status = cadre_process::command("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                junction.to_str().unwrap(),
+                outside.path().to_str().unwrap(),
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
     let before = fs::read(&secret).unwrap();
     optimize(linked.path(), &AtomicBool::new(false)).unwrap();
     assert!(
@@ -666,4 +684,55 @@ fn duplicate_resource_attributes_cannot_shadow_safe_types_or_paths() {
         optimize(root.path(), &AtomicBool::new(false)).unwrap();
         assert!(fs::read(root.path().join("game.ttf")).unwrap()==FONT,"{text}");
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_moved_subdir_and_recreated_font_are_refused() {
+    let root = project("var title=\"开始\"");
+    let sub = root.path().join("sub");
+    fs::create_dir(&sub).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root_handle = win_fs::open_dir_handle(root.path()).unwrap();
+    let root_path = win_fs::final_path(&root_handle).unwrap();
+    let sub_handle = win_fs::open_dir_handle(&sub).unwrap();
+    fs::rename(&sub, outside.path().join("moved")).unwrap();
+    fs::write(outside.path().join("moved/extra.gd"), "var a=\"x\"").unwrap();
+    let mut entries = Vec::new();
+    let mut seen = 0;
+    assert!(inventory(
+        &root_handle,
+        &root_path,
+        &sub_handle,
+        "sub/",
+        1,
+        &mut entries,
+        &mut seen,
+        &AtomicBool::new(false)
+    )
+    .is_err());
+
+    let entry = Entry {
+        path: "game.ttf".into(),
+        bytes: FONT.len() as u64,
+        font: true,
+        text: false,
+    };
+    let (original, original_id) =
+        read_with_identity(&root_handle, &root_path, &entry, FONT_LIMIT).unwrap();
+    // Recreate game.ttf with identical bytes at the same path -> different NTFS file_id.
+    let font_path = root.path().join("game.ttf");
+    fs::rename(&font_path, root.path().join("game.ttf.old")).unwrap();
+    fs::write(&font_path, &original).unwrap();
+    assert!(replace(
+        &root_handle,
+        &root_path,
+        &entry,
+        &original,
+        original_id,
+        b"subset",
+        &AtomicBool::new(false)
+    )
+    .is_err());
+    assert_eq!(fs::read(&font_path).unwrap(), original);
 }

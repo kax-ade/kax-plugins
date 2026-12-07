@@ -169,7 +169,7 @@ pub fn apply(mut archive: Archive, cancel: &AtomicBool) -> io::Result<Archive> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs::File, io::Read};
+    use std::io::Read;
 
     #[test]
     fn slim_removes_only_unnamed_media_from_the_immutable_capture() {
@@ -184,7 +184,12 @@ mod tests {
             std::fs::write(root.path().join("assets").join(name), name).unwrap();
         }
         let cancel = AtomicBool::new(false);
-        let captured = Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap();
+        let captured = Archive::create(
+            &crate::capture::open_directory(root.path()).unwrap(),
+            ".",
+            &cancel,
+        )
+        .unwrap();
         std::fs::write(root.path().join("index.html"), "changed").unwrap();
         let archive = apply(captured, &cancel).unwrap();
         let mut zip = zip::ZipArchive::new(archive.file).unwrap();
@@ -236,7 +241,12 @@ mod tests {
         }
         let cancel = AtomicBool::new(false);
         let archive = apply(
-            Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+            Archive::create(
+                &crate::capture::open_directory(root.path()).unwrap(),
+                ".",
+                &cancel,
+            )
+            .unwrap(),
             &cancel,
         )
         .unwrap();
@@ -264,7 +274,12 @@ mod tests {
             }
             let cancel = AtomicBool::new(false);
             let archive = apply(
-                Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+                Archive::create(
+                    &crate::capture::open_directory(root.path()).unwrap(),
+                    ".",
+                    &cancel,
+                )
+                .unwrap(),
                 &cancel,
             )
             .unwrap();
@@ -312,7 +327,12 @@ mod tests {
         .unwrap();
         let cancel = AtomicBool::new(false);
         let archive = apply(
-            Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+            Archive::create(
+                &crate::capture::open_directory(root.path()).unwrap(),
+                ".",
+                &cancel,
+            )
+            .unwrap(),
             &cancel,
         )
         .unwrap();
@@ -321,7 +341,12 @@ mod tests {
             .included
             .iter()
             .any(|e| e.path == "unused.png"));
-        let captured = Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap();
+        let captured = Archive::create(
+            &crate::capture::open_directory(root.path()).unwrap(),
+            ".",
+            &cancel,
+        )
+        .unwrap();
         assert!(apply(captured, &AtomicBool::new(true)).is_err());
     }
 }

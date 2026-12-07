@@ -124,8 +124,7 @@ pub fn apply(mut archive: Archive, cancel: &AtomicBool) -> io::Result<Archive> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::{self, File};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use std::fs;
     #[test]
     fn touch_export_hashes_exact_transformed_bytes_and_preserves_source_and_reexports() {
         let root = tempfile::tempdir().unwrap();
@@ -139,7 +138,12 @@ mod tests {
         .unwrap();
         let cancel = AtomicBool::new(false);
         let archive = apply(
-            Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+            Archive::create(
+                &crate::capture::open_directory(root.path()).unwrap(),
+                ".",
+                &cancel,
+            )
+            .unwrap(),
             &cancel,
         )
         .unwrap();
@@ -173,7 +177,12 @@ mod tests {
         }
         assert_eq!(total, expected_bytes);
         let again = apply(
-            Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+            Archive::create(
+                &crate::capture::open_directory(root.path()).unwrap(),
+                ".",
+                &cancel,
+            )
+            .unwrap(),
             &cancel,
         )
         .unwrap();
@@ -190,7 +199,12 @@ mod tests {
             fs::write(root.path().join(touch::LAYOUT), layout).unwrap();
             fs::write(root.path().join("CADRE-TOUCH-CONTROLS.JS"), "project").unwrap();
             assert!(apply(
-                Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap(),
+                Archive::create(
+                    &crate::capture::open_directory(root.path()).unwrap(),
+                    ".",
+                    &cancel
+                )
+                .unwrap(),
                 &cancel
             )
             .is_err());
@@ -207,7 +221,12 @@ mod tests {
         .unwrap();
         fs::write(root.path().join(touch::LAYOUT),r#"{"stick":"wasd","buttons":[{"id":"jump","key":"Space","label":{"en":"Jump","zh":"跳跃","ja":"ジャンプ"}},{"id":"also","key":"Space","label":{"en":"Also","zh":"也跳跃","ja":"もう一つ"}}]}"#).unwrap();
         let cancel = AtomicBool::new(false);
-        let captured = Archive::create(&File::open(root.path()).unwrap(), ".", &cancel).unwrap();
+        let captured = Archive::create(
+            &crate::capture::open_directory(root.path()).unwrap(),
+            ".",
+            &cancel,
+        )
+        .unwrap();
         let archive = apply(captured, &cancel).unwrap();
         let mut zip = zip::ZipArchive::new(archive.file).unwrap();
         for name in ["index.html", touch::SCRIPT, touch::LAYOUT] {

@@ -1,11 +1,17 @@
 //! Optimize fonts only in the disposable build copy, before Godot imports it.
+#[cfg(windows)]
+use cadre_daemon_support::win_fs;
 use regex::Regex;
+#[cfg(target_os = "macos")]
 use rustix::fs::{openat, renameat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags};
+#[cfg(target_os = "macos")]
+use std::io::Write;
+#[cfg(target_os = "macos")]
+use std::os::fd::OwnedFd;
 use std::{
     collections::BTreeSet,
     fs::File,
-    io::{self, Read, Write},
-    os::fd::OwnedFd,
+    io::{self, Read},
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -13,14 +19,21 @@ use std::{
     },
 };
 
+#[cfg(target_os = "macos")]
 const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
+#[cfg(target_os = "macos")]
 const READ: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC)
     .union(OFlags::NONBLOCK);
+
+#[cfg(target_os = "macos")]
+type DirHandle = OwnedFd;
+#[cfg(windows)]
+type DirHandle = File;
 const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
 const TOTAL_TEXT: u64 = 128 * 1024 * 1024;
 const FONT_LIMIT: u64 = 64 * 1024 * 1024;
@@ -65,8 +78,96 @@ fn extension(path: &str) -> String {
         .unwrap_or_default()
         .to_ascii_lowercase()
 }
+fn classify_regular_entry(path: String, bytes: u64, nlink: u64) -> io::Result<Entry> {
+    if nlink != 1 {
+        return Err(invalid("packed file is not an independent regular copy"));
+    }
+    let ext = extension(&path);
+    if matches!(
+        ext.as_str(),
+        "gdshader"
+            | "gdshaderinc"
+            | "glb"
+            | "scn"
+            | "res"
+            | "translation"
+            | "mo"
+            | "pck"
+            | "pak"
+            | "wasm"
+            | "cs"
+            | "dll"
+            | "so"
+            | "dylib"
+            | "gdextension"
+            | "lua"
+            | "py"
+            | "js"
+    ) {
+        return Err(invalid(
+            "opaque scene, translation or executable text retains whole fonts",
+        ));
+    }
+    let font = matches!(ext.as_str(), "ttf" | "otf");
+    let text = matches!(
+        ext.as_str(),
+        "gd" | "tscn"
+            | "tres"
+            | "json"
+            | "csv"
+            | "tsv"
+            | "po"
+            | "pot"
+            | "txt"
+            | "cfg"
+            | "godot"
+            | "xml"
+            | "yaml"
+            | "yml"
+            | "svg"
+            | "gltf"
+            | "uid"
+            | "import"
+    ) && path != "assets/assets.json";
+    let harmless = matches!(
+        ext.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "bmp"
+            | "tga"
+            | "ico"
+            | "exr"
+            | "hdr"
+            | "ktx"
+            | "ktx2"
+            | "dds"
+            | "wav"
+            | "ogg"
+            | "mp3"
+            | "flac"
+            | "opus"
+            | "mp4"
+            | "webm"
+            | "ogv"
+            | "bin"
+            | "md"
+    ) || path == "assets/assets.json";
+    if !font && !text && !harmless {
+        return Err(invalid("unrecognized packed format retains whole fonts"));
+    }
+    Ok(Entry {
+        path,
+        bytes,
+        font,
+        text,
+    })
+}
+
+#[cfg(target_os = "macos")]
 fn inventory(
-    directory: &OwnedFd,
+    directory: &DirHandle,
     prefix: &str,
     depth: usize,
     out: &mut Vec<Entry>,
@@ -116,90 +217,14 @@ fn inventory(
                 inventory(&fd, &format!("{path}/"), depth + 1, out, seen, cancel)?
             }
             FileType::RegularFile => {
-                if stat.st_size < 0 || stat.st_nlink != 1 {
+                if stat.st_size < 0 {
                     return Err(invalid("packed file is not an independent regular copy"));
                 }
-                let ext = extension(&path);
-                if matches!(
-                    ext.as_str(),
-                    "gdshader"
-                        | "gdshaderinc"
-                        | "glb"
-                        | "scn"
-                        | "res"
-                        | "translation"
-                        | "mo"
-                        | "pck"
-                        | "pak"
-                        | "wasm"
-                        | "cs"
-                        | "dll"
-                        | "so"
-                        | "dylib"
-                        | "gdextension"
-                        | "lua"
-                        | "py"
-                        | "js"
-                ) {
-                    return Err(invalid(
-                        "opaque scene, translation or executable text retains whole fonts",
-                    ));
-                }
-                let font = matches!(ext.as_str(), "ttf" | "otf");
-                let text = matches!(
-                    ext.as_str(),
-                    "gd" | "tscn"
-                        | "tres"
-                        | "json"
-                        | "csv"
-                        | "tsv"
-                        | "po"
-                        | "pot"
-                        | "txt"
-                        | "cfg"
-                        | "godot"
-                        | "xml"
-                        | "yaml"
-                        | "yml"
-                        | "svg"
-                        | "gltf"
-                        | "uid"
-                        | "import"
-                ) && path != "assets/assets.json";
-                let harmless = matches!(
-                    ext.as_str(),
-                    "png"
-                        | "jpg"
-                        | "jpeg"
-                        | "webp"
-                        | "bmp"
-                        | "tga"
-                        | "ico"
-                        | "exr"
-                        | "hdr"
-                        | "ktx"
-                        | "ktx2"
-                        | "dds"
-                        | "wav"
-                        | "ogg"
-                        | "mp3"
-                        | "flac"
-                        | "opus"
-                        | "mp4"
-                        | "webm"
-                        | "ogv"
-                        | "bin"
-                        | "md"
-                ) || path == "assets/assets.json";
-                if !font && !text && !harmless {
-                    return Err(invalid("unrecognized packed format retains whole fonts"));
-                }
-                out.push(Entry {
+                out.push(classify_regular_entry(
                     path,
-                    bytes: stat.st_size as u64,
-                    font,
-                    text,
-                });
+                    stat.st_size as u64,
+                    u64::from(stat.st_nlink),
+                )?);
             }
             _ => {
                 return Err(invalid(
@@ -210,7 +235,110 @@ fn inventory(
     }
     Ok(())
 }
-fn parent(root: &OwnedFd, path: &str) -> io::Result<(OwnedFd, String)> {
+
+#[cfg(windows)]
+fn join_rel(base: &Path, rel: &str) -> std::path::PathBuf {
+    let mut path = base.to_path_buf();
+    for part in rel.split('/').filter(|part| !part.is_empty()) {
+        path.push(part);
+    }
+    path
+}
+
+#[cfg(windows)]
+#[allow(clippy::too_many_arguments)]
+fn inventory(
+    root: &DirHandle,
+    root_path: &Path,
+    directory: &DirHandle,
+    prefix: &str,
+    depth: usize,
+    out: &mut Vec<Entry>,
+    seen: &mut usize,
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    check(cancel)?;
+    if depth > 32 {
+        return Err(invalid("directory depth exceeds font scan limit"));
+    }
+    if win_fs::final_path(root)? != root_path {
+        return Err(invalid("build copy moved during font scan"));
+    }
+    let expected_dir = join_rel(root_path, prefix);
+    if win_fs::final_path(directory)? != expected_dir {
+        return Err(invalid("build copy moved during font scan"));
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&expected_dir)? {
+        let entry = entry?;
+        let raw_name = entry.file_name();
+        let name = raw_name
+            .to_str()
+            .ok_or_else(|| invalid("non-UTF-8 packed name"))?;
+        if matches!(name, "." | "..") {
+            continue;
+        }
+        *seen += 1;
+        if *seen > 20_000 {
+            return Err(invalid("packed inventory exceeds 20000 entries"));
+        }
+        if name == ".gdignore" {
+            return Ok(());
+        }
+        if name.starts_with('.') {
+            continue;
+        }
+        if name.contains(['/', '\\']) {
+            return Err(invalid("unsupported packed name"));
+        }
+        names.push(name.to_string());
+    }
+    names.sort();
+    for name in names {
+        check(cancel)?;
+        let path = format!("{prefix}{name}");
+        if path.len() > 512 {
+            return Err(invalid("packed name exceeds scan limit"));
+        }
+        if win_fs::final_path(root)? != root_path || win_fs::final_path(directory)? != expected_dir
+        {
+            return Err(invalid("build copy moved during font scan"));
+        }
+        let (file, id) = win_fs::open_entry_nofollow(&expected_dir.join(&name))
+            .map_err(|_| invalid("links and special packed entries retain whole fonts"))?;
+        let expected_entry = join_rel(root_path, &path);
+        let actual = win_fs::final_path(&file)?;
+        if actual != expected_entry
+            || actual.parent() != Some(expected_dir.as_path())
+            || !actual.starts_with(root_path)
+        {
+            return Err(invalid(
+                "links and special packed entries retain whole fonts",
+            ));
+        }
+        if id.is_dir {
+            inventory(
+                root,
+                root_path,
+                &file,
+                &format!("{path}/"),
+                depth + 1,
+                out,
+                seen,
+                cancel,
+            )?;
+        } else {
+            out.push(classify_regular_entry(path, id.size, id.links)?);
+        }
+    }
+    if win_fs::final_path(root)? != root_path || win_fs::final_path(directory)? != expected_dir {
+        return Err(invalid("build copy moved during font scan"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn parent(root: &DirHandle, path: &str) -> io::Result<(OwnedFd, String)> {
     let mut dir = openat(root, ".", DIRECTORY, Mode::empty())?;
     let mut parts = path.split('/').peekable();
     while let Some(part) = parts.next() {
@@ -224,7 +352,9 @@ fn parent(root: &OwnedFd, path: &str) -> io::Result<(OwnedFd, String)> {
     }
     Err(invalid("empty build-copy path"))
 }
-fn read(root: &OwnedFd, entry: &Entry, limit: u64) -> io::Result<Vec<u8>> {
+
+#[cfg(target_os = "macos")]
+fn read(root: &DirHandle, entry: &Entry, limit: u64) -> io::Result<Vec<u8>> {
     if entry.bytes > limit {
         return Err(invalid("packed file exceeds bounded font scan"));
     }
@@ -244,6 +374,69 @@ fn read(root: &OwnedFd, entry: &Entry, limit: u64) -> io::Result<Vec<u8>> {
         return Err(invalid("build copy changed during font read"));
     }
     Ok(data)
+}
+
+#[cfg(windows)]
+fn read_with_identity(
+    root: &DirHandle,
+    root_path: &Path,
+    entry: &Entry,
+    limit: u64,
+) -> io::Result<(Vec<u8>, win_fs::PhysicalIdentity)> {
+    if entry.bytes > limit {
+        return Err(invalid("packed file exceeds bounded font scan"));
+    }
+    if win_fs::final_path(root)? != root_path {
+        return Err(invalid("build copy moved during font scan"));
+    }
+    let mut current_path = root_path.to_path_buf();
+    let mut pinned_ancestors: Vec<File> = Vec::new();
+    let mut parts = entry.path.split('/').peekable();
+    let leaf = loop {
+        let Some(part) = parts.next() else {
+            return Err(invalid("empty build-copy path"));
+        };
+        if part.is_empty() || matches!(part, "." | "..") || part.contains('\\') {
+            return Err(invalid("invalid build-copy path"));
+        }
+        if parts.peek().is_none() {
+            break part;
+        }
+        let next = win_fs::open_dir_handle(&current_path.join(part))?;
+        let next_path = win_fs::final_path(&next)?;
+        if next_path.parent() != Some(current_path.as_path())
+            || !next_path.starts_with(root_path)
+            || win_fs::final_path(root)? != root_path
+        {
+            return Err(invalid("build copy changed during font scan"));
+        }
+        current_path = next_path;
+        pinned_ancestors.push(next);
+    };
+    let expected_file = join_rel(root_path, &entry.path);
+    let (file, id) = win_fs::open_entry_nofollow(&current_path.join(leaf))?;
+    let file_path = win_fs::final_path(&file)?;
+    if file_path != expected_file
+        || file_path.parent() != Some(current_path.as_path())
+        || !file_path.starts_with(root_path)
+        || id.is_dir
+        || id.links != 1
+        || id.size != entry.bytes
+    {
+        return Err(invalid("build copy changed during font scan"));
+    }
+    let mut data = Vec::new();
+    file.take(limit + 1).read_to_end(&mut data)?;
+    if data.len() as u64 != entry.bytes || win_fs::final_path(root)? != root_path {
+        return Err(invalid("build copy changed during font read"));
+    }
+    drop(pinned_ancestors);
+    Ok((data, id))
+}
+
+#[cfg(windows)]
+fn read(root: &DirHandle, root_path: &Path, entry: &Entry, limit: u64) -> io::Result<Vec<u8>> {
+    read_with_identity(root, root_path, entry, limit).map(|(data, _)| data)
 }
 fn note(characters: &mut BTreeSet<u32>, text: &str) -> io::Result<()> {
     // Decode JSON/GDScript Unicode escapes, including UTF-16 surrogate pairs.
@@ -480,8 +673,9 @@ fn outside(path: &str, text: &str, admitted: &BTreeSet<&str>) -> bool {
             && unreviewed_resource(text, admitted)
 }
 
+#[cfg(target_os = "macos")]
 fn replace(
-    root: &OwnedFd,
+    root: &DirHandle,
     entry: &Entry,
     original: &[u8],
     smaller: &[u8],
@@ -513,12 +707,57 @@ fn replace(
     result
 }
 
+#[cfg(windows)]
+fn replace(
+    root: &DirHandle,
+    root_path: &Path,
+    entry: &Entry,
+    original: &[u8],
+    expected_id: win_fs::PhysicalIdentity,
+    smaller: &[u8],
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    check(cancel)?;
+    let (current, current_id) = read_with_identity(root, root_path, entry, FONT_LIMIT)?;
+    if current != original
+        || current_id.volume != expected_id.volume
+        || current_id.file_id != expected_id.file_id
+    {
+        return Err(invalid("font changed before replacement"));
+    }
+    check(cancel)?;
+    if win_fs::final_path(root)? != root_path {
+        return Err(invalid("build copy moved before replacement"));
+    }
+    win_fs::write_atomic(root_path, Path::new(&entry.path), smaller, true)
+}
+
 pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
     check(cancel)?;
+    #[cfg(target_os = "macos")]
     let root = rustix::fs::open(work, DIRECTORY, Mode::empty())?;
+    #[cfg(windows)]
+    let (root, root_path) = {
+        let handle = win_fs::open_dir_handle(work)?;
+        let path = win_fs::final_path(&handle)?;
+        (handle, path)
+    };
     let mut entries = Vec::new();
     let mut seen = 0;
-    if let Err(error) = inventory(&root, "", 0, &mut entries, &mut seen, cancel) {
+    #[cfg(target_os = "macos")]
+    let inv_result = inventory(&root, "", 0, &mut entries, &mut seen, cancel);
+    #[cfg(windows)]
+    let inv_result = inventory(
+        &root,
+        &root_path,
+        &root,
+        "",
+        0,
+        &mut entries,
+        &mut seen,
+        cancel,
+    );
+    if let Err(error) = inv_result {
         check(cancel)?;
         return Ok(Report {
             lines: vec![format!("Fonts retained whole: {error}")],
@@ -538,7 +777,10 @@ pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
             if total > TOTAL_TEXT {
                 return Err(invalid("aggregate text exceeds font scan limit"));
             }
+            #[cfg(target_os = "macos")]
             let bytes = read(&root, entry, TEXT_LIMIT)?;
+            #[cfg(windows)]
+            let bytes = read(&root, &root_path, entry, TEXT_LIMIT)?;
             let text = std::str::from_utf8(&bytes).map_err(|_| invalid("non-UTF-8 packed text"))?;
             if outside(&entry.path, text, &admitted) {
                 return Err(invalid("text coverage is unknown or includes runtime/native content; whole fonts retained"));
@@ -572,11 +814,25 @@ pub(super) fn optimize(work: &Path, cancel: &AtomicBool) -> io::Result<Report> {
             continue;
         }
         let result: io::Result<Option<usize>> = (|| {
+            #[cfg(target_os = "macos")]
             let original = read(&root, entry, FONT_LIMIT)?;
+            #[cfg(windows)]
+            let (original, original_id) = read_with_identity(&root, &root_path, entry, FONT_LIMIT)?;
             let smaller = crate::font_subset::subset(&original, &kept).map_err(invalid)?;
             check(cancel)?;
             if let Some(smaller) = smaller {
+                #[cfg(target_os = "macos")]
                 replace(&root, entry, &original, &smaller, cancel)?;
+                #[cfg(windows)]
+                replace(
+                    &root,
+                    &root_path,
+                    entry,
+                    &original,
+                    original_id,
+                    &smaller,
+                    cancel,
+                )?;
                 Ok(Some(smaller.len()))
             } else {
                 Ok(None)
