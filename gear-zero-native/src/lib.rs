@@ -1108,6 +1108,7 @@ pub async fn check_tripo_coin_gate(
             json!({
                 "params": params,
                 "server": server,
+                "zeroAccount": account_id,
                 "accountId": account_id,
                 "context": context,
             }),
@@ -1133,13 +1134,27 @@ pub async fn check_tripo_coin_gate(
             Err((code, message, false))
         }
         Err(err) => {
-            // Only allow proceeding when `cadre.tripo.coin-gate` is genuinely absent (not
-            // installed/enabled). Any other bus or plugin failure fails closed.
-            let msg = err.to_string();
-            if msg.contains("SERVICE_NOT_FOUND") || msg.contains("not registered") {
-                Ok(())
-            } else {
-                Err(("TRIPO_COIN_GATE_ERROR".to_owned(), msg, true))
+            // Only allow proceeding when the Service Bus authoritatively reports that
+            // `cadre.tripo.coin-gate` has no active provider (plugin not installed/enabled).
+            // Every other bus or plugin failure fails closed.
+            match err {
+                cadre_plugin_sdk::SdkError::HostCall { code, message } => {
+                    let absent = code == "SERVICE_NOT_FOUND"
+                        || (code == "UNAVAILABLE"
+                            && message
+                                == "no active provider on the Service Bus serves `cadre.tripo.coin-gate`");
+                    if absent {
+                        Ok(())
+                    } else {
+                        let code = if code.is_empty() {
+                            "TRIPO_COIN_GATE_ERROR".to_owned()
+                        } else {
+                            code
+                        };
+                        Err((code, message, false))
+                    }
+                }
+                other => Err(("TRIPO_COIN_GATE_ERROR".to_owned(), other.to_string(), true)),
             }
         }
     }

@@ -171,6 +171,44 @@ impl Jobs {
                     json!({"project_id":project,"model_version":"v2.5-20260210","rig_type":rig,"animations":spec.animations}),
                 ))
             }
+            "simplify" | "retexture" => {
+                let project = spec.source_project.as_deref().ok_or_else(invalid)?;
+                if !self
+                    .journal
+                    .list(&job.scope, &account.id)?
+                    .iter()
+                    .any(|item| item.project.as_deref() == Some(project))
+                {
+                    return Err(fail(
+                        "TRIPO_SOURCE",
+                        "The selected project was not produced by this Tripo plugin on this workspace.",
+                    ));
+                }
+                if !auth
+                    .client
+                    .newest(&account.jwt)
+                    .await?
+                    .iter()
+                    .any(|item| item["project"].as_str() == Some(project))
+                {
+                    return Err(fail(
+                        "TRIPO_SOURCE",
+                        "The selected project is not retained on the connected Tripo account.",
+                    ));
+                }
+                check()?;
+                if spec.tool == "simplify" {
+                    Ok((
+                        "/operation/remesh",
+                        json!({"project_id":project,"model_version":MODEL,"quad":false,"bake":true,"face_limit":spec.faces,"part_name_list":[]}),
+                    ))
+                } else {
+                    Ok((
+                        "/operation/texture_model",
+                        json!({"project_id":project,"model_version":MODEL,"texture_quality":"standard","texture_alignment":"standard"}),
+                    ))
+                }
+            }
             _ => Err(fail("INVALID_PARAMS", "Unknown Tripo operation.")),
         }
     }
