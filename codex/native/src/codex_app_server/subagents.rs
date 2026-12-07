@@ -56,6 +56,9 @@ impl Child {
 #[derive(Debug, Default)]
 pub struct CodexSubagents {
     children: HashMap<String, Child>,
+    /// Set once Codex refuses direct app-server input on a child thread (multi-agent v2). Once set,
+    /// every child snapshot advertises `canInput: false` so the UI falls back to Ask the parent.
+    direct_input_refused: bool,
 }
 
 impl CodexSubagents {
@@ -242,6 +245,27 @@ impl CodexSubagents {
         self.children.get(child)?.active_turn.clone()
     }
 
+    /// Whether `child` is a known child thread that has not reported `thread/closed`.
+    pub fn is_open(&self, child: &str) -> bool {
+        self.children.get(child).is_some_and(|c| !c.closed)
+    }
+
+    /// Whether Codex already told us direct input is unsupported (multi-agent v2).
+    pub fn direct_input_refused(&self) -> bool {
+        self.direct_input_refused
+    }
+
+    /// Record that Codex refuses direct child input (multi-agent v2) and emit fresh snapshots for
+    /// every open child so clients hide the direct composer immediately.
+    pub fn mark_direct_input_refused(&mut self) -> Vec<NormalizedEvent> {
+        if self.direct_input_refused {
+            return Vec::new();
+        }
+        self.direct_input_refused = true;
+        let open = self.open_children();
+        open.iter().map(|child| self.snapshot(child)).collect()
+    }
+
     /// Every child Codex may still have loaded: seen, and not reported closed. Leaving
     /// no-approval mode unloads these (#1417).
     pub fn open_children(&self) -> Vec<String> {
@@ -304,6 +328,7 @@ impl CodexSubagents {
                     ambient: None,
                     can_stop: None,
                     can_background: None,
+                    can_input: None,
                 },
                 active_turn: None,
                 worked: Duration::ZERO,
@@ -323,6 +348,7 @@ impl CodexSubagents {
         data.duration_ms = i64::try_from(worked.as_millis()).ok();
         data.can_stop = Some(entry.active_turn.is_some());
         data.can_background = Some(false);
+        data.can_input = Some(!entry.closed && !self.direct_input_refused);
         NormalizedEvent::new(
             EventKind::Subagent,
             serde_json::to_value(data).unwrap_or(Value::Null),
@@ -455,5 +481,54 @@ mod tests {
         let later = last(&t.on_parent_item(&spawn("completed")));
         assert_eq!(later.duration_ms, done.duration_ms, "frozen at the end");
         assert!(done.duration_ms.unwrap() >= 20);
+    }
+
+    #[test]
+    fn can_input_tracks_open_state_and_v2_refusal() {
+        let mut t = CodexSubagents::default();
+        let started = last(&t.on_child(
+            "thread/started",
+            &json!({ "thread": { "id": "c-1" } }),
+            "c-1",
+            "t-1",
+        ));
+        assert_eq!(started.can_input, Some(true));
+        assert!(t.is_open("c-1"));
+
+        // Completing a turn leaves the child thread open and still accepting follow-ups.
+        let done = last(&t.on_child(
+            "turn/completed",
+            &json!({ "turn": { "id": "k1", "status": "completed" } }),
+            "c-1",
+            "t-1",
+        ));
+        assert_eq!(done.can_input, Some(true));
+
+        // A v2 refusal flips every open child to `can_input: false`.
+        let refused = t.mark_direct_input_refused();
+        assert_eq!(refused.len(), 1);
+        assert_eq!(last(&refused).can_input, Some(false));
+        assert!(t.direct_input_refused());
+
+        // Subsequent child events stay `can_input: false`.
+        let again = last(&t.on_child(
+            "turn/started",
+            &json!({ "turn": { "id": "k2" } }),
+            "c-1",
+            "t-1",
+        ));
+        assert_eq!(again.can_input, Some(false));
+
+        // Closing a child on a fresh tracker also sets `can_input: false`.
+        let mut fresh = CodexSubagents::default();
+        fresh.on_child(
+            "thread/started",
+            &json!({ "thread": { "id": "c-2" } }),
+            "c-2",
+            "t-1",
+        );
+        let closed = last(&fresh.on_child("thread/closed", &json!({}), "c-2", "t-1"));
+        assert_eq!(closed.can_input, Some(false));
+        assert!(!fresh.is_open("c-2"));
     }
 }

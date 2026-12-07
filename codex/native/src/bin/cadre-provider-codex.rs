@@ -26,6 +26,7 @@ async fn main() -> std::io::Result<()> {
             refresh_mcp: Capability::supported(),
             stop_subagent: Capability::supported(),
             stop_all_subagents: Capability::supported(),
+            send_subagent_input: Capability::supported(),
             wait_for_exit: Capability::supported(),
             interactive_approvals: Some(true),
             session_mode: Some("sdk".into()),
