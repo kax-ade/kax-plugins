@@ -11,7 +11,7 @@ mod cloud_merge;
 mod download;
 #[cfg(test)]
 mod download_tests;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod godot_fonts;
 pub(crate) mod ignore;
 #[cfg(test)]

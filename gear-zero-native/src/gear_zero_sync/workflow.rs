@@ -555,7 +555,7 @@ fn place_leaderboard_manifest(output: &Path, manifest: Option<&[u8]>) -> Result<
 
 /// Aborting the upload future signals the bounded blocking font worker. It
 /// retains only descriptor-rooted access to this disposable build copy.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 async fn optimize_godot_fonts(root: &Path) -> Result<super::godot_fonts::Report> {
     struct CancelOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
     impl Drop for CancelOnDrop {
@@ -619,7 +619,7 @@ async fn build(root: &Path, dir: &Path, state: &mut State, godot: Option<&str>) 
             }
             std::fs::create_dir_all(&output).map_err(io)?;
             let leaderboards = read_leaderboard_manifest(root, state);
-            #[cfg(any(target_os = "macos", windows))]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             {
                 state.log.extend(optimize_godot_fonts(root).await?.lines);
                 save(&dir.join("state.json"), state)?;
@@ -729,7 +729,7 @@ mod packaging_smoke {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gear_zero_sync/fixtures/godot-packaging.sh")
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[tokio::test]
     async fn font_optimization_precedes_godot_import_and_keeps_upload_source_exact() {
         use std::os::unix::fs::PermissionsExt;
@@ -1721,7 +1721,7 @@ impl Router {
             if self.0.fail_language_probe {
                 return Err(fail("SCREENSHOT_CHROME", "test probe unavailable"));
             }
-            if !cfg!(any(target_os = "macos", windows)) {
+            if !cfg!(any(target_os = "macos", target_os = "linux", windows)) {
                 return Err(fail(
                     "LANGUAGE_PLATFORM",
                     "当前平台暂不支持 lang 参数自动检查。",

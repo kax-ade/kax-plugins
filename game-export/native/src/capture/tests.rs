@@ -119,7 +119,7 @@ fn refuses_missing_entry_traversal_symlink_hardlink_and_case_collisions() {
     std::fs::rename(dist.join("index.html"), dist.join("INDEX.HTML")).unwrap();
     assert!(capture(&root).is_err());
     std::fs::rename(dist.join("INDEX.HTML"), dist.join("index.html")).unwrap();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         std::os::unix::fs::symlink("/etc/passwd", dist.join("bad.txt")).unwrap();
         assert!(capture(&root).is_err());
@@ -158,7 +158,7 @@ fn refuses_oversized_sparse_file_cancellation_and_nonportable_name() {
         &AtomicBool::new(true)
     )
     .is_err());
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         for bad in ["CON.txt", "COM¹.png"] {
             std::fs::write(dist.join(bad), "bad").unwrap();
@@ -205,7 +205,7 @@ fn a_pinned_descendant_moved_outside_is_refused_before_enumeration() {
     let root = root();
     let outside = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("dist/sub")).unwrap();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let pinned: DirHandle =
         rustix::fs::open(root.path().join("dist/sub"), DIRECTORY, Mode::empty()).unwrap();
     #[cfg(windows)]
@@ -255,7 +255,7 @@ fn pinned_root_cannot_be_swapped_for_outside_content() {
     std::fs::rename(root.path().join("dist"), parent.path().join("original")).unwrap();
     std::fs::create_dir(parent.path().join("outside")).unwrap();
     std::fs::write(parent.path().join("outside/index.html"), "outside").unwrap();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     std::os::unix::fs::symlink(parent.path().join("outside"), root.path().join("dist")).unwrap();
     #[cfg(windows)]
     create_junction(&root.path().join("dist"), &parent.path().join("outside"));

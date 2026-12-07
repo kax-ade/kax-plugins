@@ -117,9 +117,9 @@
         "zh-CN": "Godot 可执行文件"
       },
       "placeholder": "/Applications/Godot.app/Contents/MacOS/Godot",
-      "description": "Official Godot 4.7 editor for macOS or Windows. Leave empty to find Godot on PATH or in its standard install location.",
+      "description": "Official Godot 4.7 editor for macOS, Linux, or Windows. Leave empty to find Godot on PATH or in its standard install location.",
       "descriptions": {
-        "zh-CN": "需要 macOS 或 Windows 版 Godot 4.7 官方编辑器。留空则查找 PATH 或标准安装位置。"
+        "zh-CN": "需要 macOS、Linux 或 Windows 版 Godot 4.7 官方编辑器。留空则查找 PATH 或标准安装位置。"
       }
     }
   ]

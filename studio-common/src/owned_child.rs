@@ -1,19 +1,19 @@
 //! Process-tree custody wrapper for spawned helper binaries.
 //!
-//! Only this owner can reap the process-group leader. On macOS, observe exit without reaping it,
-//! kill the remaining group, and only then release the PID. On Windows, bind the child and its
-//! descendants to a `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object so cancellation, timeout,
-//! exit, or drop terminates the entire process tree.
+//! Only this owner can reap the process-group leader. On Unix (macOS and Linux), observe exit
+//! without reaping it, kill the remaining group, and only then release the PID. On Windows, bind
+//! the child and its descendants to a `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object so
+//! cancellation, timeout, exit, or drop terminates the entire process tree.
 
 use std::io;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::time::Duration;
 
 use tokio::process::{Child, Command};
 
 pub struct OwnedChild {
     pub child: Child,
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     pub group: Option<rustix::process::Pid>,
     #[cfg(windows)]
     pub job: Option<cadre_daemon_support::win_job::JobObject>,
@@ -22,7 +22,7 @@ pub struct OwnedChild {
 impl OwnedChild {
     #[cfg(not(windows))]
     pub fn new(child: Child) -> io::Result<Self> {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         let group = child
             .id()
             .and_then(|pid| i32::try_from(pid).ok())
@@ -31,7 +31,7 @@ impl OwnedChild {
             .ok_or_else(|| io::Error::other("Child has no owned process group"))?;
         Ok(Self {
             child,
-            #[cfg(target_os = "macos")]
+            #[cfg(unix)]
             group: Some(group),
         })
     }
@@ -62,11 +62,13 @@ impl OwnedChild {
         }
         #[cfg(not(windows))]
         {
+            #[cfg(unix)]
+            command.process_group(0);
             Self::new(command.spawn()?)
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(unix, windows))]
     pub fn take_stdin(&mut self) -> Option<tokio::process::ChildStdin> {
         self.child.stdin.take()
     }
@@ -84,7 +86,7 @@ impl OwnedChild {
     }
 
     pub async fn wait(&mut self) -> io::Result<std::process::ExitStatus> {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         if let Some(group) = self.group {
             use rustix::process::{waitid, WaitId, WaitIdOptions};
             loop {
@@ -114,7 +116,7 @@ impl OwnedChild {
     }
 
     pub fn kill_group(&mut self) {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         if let Some(group) = self.group.take() {
             let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         }

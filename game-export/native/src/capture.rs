@@ -2,11 +2,11 @@
 #[cfg(windows)]
 use cadre_daemon_support::win_fs;
 use caseless::Caseless;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use rustix::fs::{openat, Dir, FileType, Mode, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::os::fd::OwnedFd;
 use std::{
     collections::BTreeSet,
@@ -19,22 +19,26 @@ use unicode_normalization::UnicodeNormalization;
 
 pub const MAX_TOTAL: u64 = 128 * 1024 * 1024;
 const MAX_FILE: u64 = 64 * 1024 * 1024;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 type DirHandle = OwnedFd;
 #[cfg(windows)]
 type DirHandle = File;
 
 /// Open a non-symlink/non-reparse directory as a pinned handle.
 pub fn open_directory(path: &Path) -> io::Result<File> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        rustix::fs::open(path, DIRECTORY, Mode::empty()).map(File::from)
+        Ok(File::from(rustix::fs::open(
+            path,
+            DIRECTORY,
+            Mode::empty(),
+        )?))
     }
     #[cfg(windows)]
     {
@@ -219,13 +223,13 @@ impl Archive {
     pub fn create(workspace: &File, directory: &str, cancel: &AtomicBool) -> io::Result<Self> {
         check(cancel)?;
         let mut expected = kernel_path(workspace)?;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         let mut source = openat(workspace, ".", DIRECTORY, Mode::empty())?;
         #[cfg(windows)]
         let mut source = workspace.try_clone()?;
         for component in relative(directory)? {
             verify_path(&source, &expected)?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             let next = openat(&source, component, DIRECTORY, Mode::empty())?;
             #[cfg(windows)]
             let next = win_fs::open_dir_handle(&expected.join(component))?;
@@ -323,7 +327,7 @@ impl Builder<'_, '_> {
         if depth > 32 {
             return Err(invalid("The output exceeds 32 directory levels."));
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             let mut entries = Dir::read_from(directory)?;
             while let Some(entry) = entries.read() {
@@ -399,7 +403,7 @@ impl Builder<'_, '_> {
         self.names.extend(keys);
         let entry_expected = join_rel(&self.source, &path);
 
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         let (handle, is_dir, size, nlink) = {
             let _ = expected_dir;
             // NONBLOCK prevents a FIFO replacement from hanging before fstat.
@@ -420,11 +424,13 @@ impl Builder<'_, '_> {
             if kind == FileType::RegularFile && stat.st_size < 0 {
                 return Err(invalid("Hard links and files over 64 MiB are unsupported."));
             }
+            #[allow(clippy::useless_conversion)] // st_nlink is u16 on macOS and u64 on Linux x86_64
+            let nlink = u64::from(stat.st_nlink);
             (
                 fd,
                 kind == FileType::Directory,
                 stat.st_size.max(0) as u64,
-                u64::from(stat.st_nlink),
+                nlink,
             )
         };
         #[cfg(windows)]
@@ -461,7 +467,7 @@ impl Builder<'_, '_> {
                 .compression_method(zip::CompressionMethod::Stored)
                 .unix_permissions(0o644),
         )?;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         let mut input = File::from(handle);
         #[cfg(windows)]
         let mut input = handle;
@@ -514,7 +520,7 @@ fn collision_keys(path: &str) -> BTreeSet<String> {
         .collect()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn verify_path(fd: &impl std::os::fd::AsFd, expected: &Path) -> io::Result<()> {
     if kernel_path(fd)? != expected {
         return Err(invalid(
@@ -531,6 +537,31 @@ fn kernel_path(fd: &impl std::os::fd::AsFd) -> io::Result<PathBuf> {
             .to_str()
             .map_err(|_| invalid("Output names must be UTF-8."))?,
     ))
+}
+#[cfg(target_os = "linux")]
+fn kernel_path(fd: &impl std::os::fd::AsFd) -> io::Result<PathBuf> {
+    use std::os::fd::AsRawFd as _;
+    let stat = rustix::fs::fstat(fd)?;
+    if stat.st_nlink == 0 {
+        return Err(invalid(
+            "An output directory or file was removed during capture. Review again.",
+        ));
+    }
+    let current =
+        std::fs::read_link(format!("/proc/self/fd/{}", fd.as_fd().as_raw_fd())).map_err(|err| {
+            if matches!(
+                err.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+            ) {
+                invalid("Linux /proc/self/fd is unavailable; cannot verify output paths safely.")
+            } else {
+                err
+            }
+        })?;
+    if current.to_str().is_none() {
+        return Err(invalid("Output names must be UTF-8."));
+    }
+    Ok(current)
 }
 
 #[cfg(windows)]
