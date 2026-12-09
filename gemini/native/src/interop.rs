@@ -45,8 +45,8 @@
 //! | Speaks v1 exactly | drives it | **live** — `gemini --acp` 0.55.1 answered `protocolVersion: 1`, and `crates/cadre-acp/tests/live_acp.rs` drives the handshake and `session/new` end to end |
 //! | Speaks v0 only | refused at `initialize`, named | tested (pure function) |
 //! | Speaks v2 only | refused at `initialize`, named | tested (pure function) |
-//! | Advertises capabilities CADRE does not model (`loadSession`, MCP, provider config, …) | **ignored, never refused.** A capability is the agent saying what it *can* do; nothing obliges a client to use it. Refusing would make every future agent capability a breaking change, which is the opposite of what capabilities are for | tested; and live — the measured reply carries `promptCapabilities` and `mcpCapabilities: {http, sse}`, neither of which CADRE models, and the session proceeded |
-//! | Advertises `loadSession` | ignored — CADRE does not resume ACP sessions. See [`AcpPolicy::LOAD_SESSION`] | tested; the live agent advertises it, and the `status` note naming the refusal is what the live run sees |
+//! | Advertises capabilities CADRE does not model (MCP, provider config, …) | **ignored, never refused.** A capability is the agent saying what it *can* do; nothing obliges a client to use it. Refusing would make every future agent capability a breaking change, which is the opposite of what capabilities are for | tested; and live — the measured reply carries `promptCapabilities` and `mcpCapabilities: {http, sse}`, neither of which CADRE models, and the session proceeded |
+//! | Advertises `sessionCapabilities.resume` / `loadSession` | **used on resume.** When resuming a conversation, CADRE prefers `session/resume` (no transcript replay) and falls back to `session/load` (suppressing replayed `session/update` notifications while keeping `available_commands_update`). See [`select_resume_method`] | tested (duplex mock agent) and live against `agy acp` |
 //! | Advertises `authMethods` | **kept, never acted on.** CADRE does not call `authenticate` — see [`crate::failure`] for the three reasons — and uses the list to say *how* the agent can be authenticated when a call fails for want of credentials | tested; and live — the diagnosis printed all four of Gemini's methods, and the live test asserts the list and one of its ids |
 //! | Returns `modes` from `session/new` | recorded as the session's approval posture; **not chosen from**. See `crate::normalize::mode_snapshot` | tested; and live — the four Gemini offers reach the log |
 //! | Returns a field the **SDK** does not model (Gemini's `models`) | invisible: serde drops it before this crate is reached. `set_model` therefore refuses, naming ACP rather than the session | tested (the refusal); the drop is a property of `agent-client-protocol` 2.0.0 |
@@ -119,6 +119,32 @@ pub fn accept_initialize(response: &InitializeResponse) -> Result<(), VersionRef
     }
 }
 
+/// How CADRE re-enters an existing ACP conversation, chosen from the agent's `initialize`
+/// capabilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumeMethod {
+    /// `session/resume` — preferred because it attaches to the existing session without replaying
+    /// historical `session/update` notifications that CADRE already holds.
+    SessionResume,
+    /// `session/load` — fallback for agents that advertise `loadSession` without
+    /// `sessionCapabilities.resume`; CADRE suppresses replayed history notifications while the load
+    /// request is in flight.
+    SessionLoad,
+}
+
+/// Choose the ACP method to resume an existing conversation from the agent's advertised
+/// capabilities, or `None` when the agent advertises neither `session/resume` nor `session/load`.
+#[must_use]
+pub fn select_resume_method(agent: &AgentCapabilities) -> Option<ResumeMethod> {
+    if agent.session_capabilities.resume.is_some() {
+        Some(ResumeMethod::SessionResume)
+    } else if agent.load_session {
+        Some(ResumeMethod::SessionLoad)
+    } else {
+        None
+    }
+}
+
 /// What CADRE serves an ACP agent, and what it refuses.
 ///
 /// Every field below is a **refusal**, and the design's own phrasing is the test: "Refusing is
@@ -167,20 +193,6 @@ impl AcpPolicy {
         "CADRE serves no terminal/* methods: an ACP terminal is the agent's private channel, and \
          CADRE's terminals are shared, leased and gated";
 
-    /// **`session/load` (the agent's `loadSession` capability): not used, even when offered.**
-    ///
-    /// This is the one where the refusal is upstream of the protocol, and it is D12's argument.
-    /// `session/load` replays a session the *agent* has stored. CADRE's route into an existing
-    /// conversation is mirror discovery, which finds sessions by tailing vendor transcript files;
-    /// an ACP agent need not write one, so the discovery step that would have to precede a
-    /// `session/load` never happens. Wiring it up would specify a path nothing reaches.
-    ///
-    /// Recorded here rather than only in the daemon because the *capability* is the thing an agent
-    /// advertises, and a reader of this crate should find the answer where the question is asked.
-    pub const LOAD_SESSION: &'static str =
-        "CADRE does not call session/load: take-over of an ACP conversation is unsupported (D12), \
-         because discovery finds sessions by tailing transcripts an ACP agent need not write";
-
     /// The capabilities CADRE declares to the agent — all of them false, and each one honestly.
     #[must_use]
     pub fn client_capabilities() -> ClientCapabilities {
@@ -193,12 +205,8 @@ impl AcpPolicy {
     /// Does this agent advertise something CADRE would refuse to use? Purely informational — the
     /// answer never blocks a session.
     #[must_use]
-    pub fn unused_capabilities(agent: &AgentCapabilities) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        if agent.load_session {
-            out.push(Self::LOAD_SESSION);
-        }
-        out
+    pub fn unused_capabilities(_agent: &AgentCapabilities) -> Vec<&'static str> {
+        Vec::new()
     }
 }
 
@@ -265,11 +273,37 @@ mod tests {
         capabilities.load_session = true;
         response.agent_capabilities = capabilities;
         assert_eq!(accept_initialize(&response), Ok(()));
-        // …and the thing we will not use is *named*, so it is a stated decision rather than a
-        // capability that fell on the floor.
+        // `loadSession` is now actively used for resume fallback rather than refused.
+        assert!(AcpPolicy::unused_capabilities(&response.agent_capabilities).is_empty());
+    }
+
+    #[test]
+    fn resume_method_prefers_session_resume_and_falls_back_to_session_load() {
+        use agent_client_protocol::schema::v1::SessionResumeCapabilities;
+
+        let none = AgentCapabilities::default();
+        assert_eq!(select_resume_method(&none), None);
+
+        let mut load_only = AgentCapabilities::default();
+        load_only.load_session = true;
         assert_eq!(
-            AcpPolicy::unused_capabilities(&response.agent_capabilities),
-            vec![AcpPolicy::LOAD_SESSION]
+            select_resume_method(&load_only),
+            Some(ResumeMethod::SessionLoad)
+        );
+
+        let mut resume_only = AgentCapabilities::default();
+        resume_only.session_capabilities.resume = Some(SessionResumeCapabilities::default());
+        assert_eq!(
+            select_resume_method(&resume_only),
+            Some(ResumeMethod::SessionResume)
+        );
+
+        let mut both = AgentCapabilities::default();
+        both.load_session = true;
+        both.session_capabilities.resume = Some(SessionResumeCapabilities::default());
+        assert_eq!(
+            select_resume_method(&both),
+            Some(ResumeMethod::SessionResume)
         );
     }
 

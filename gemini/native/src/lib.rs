@@ -15,10 +15,11 @@
 //! copied from it, so §4's provenance procedure does not apply — it is a linked dependency, and
 //! the obligation is the ordinary one.
 //!
-//! **Not a take-over route.** D12: a conversation CADRE did not start cannot be adopted for an
-//! ACP vendor, and the refusal is `cadre_protocol::binding::takeover_refusal`. The reason is
-//! upstream of the protocol — discovery finds sessions by tailing vendor transcript files, and an
-//! ACP agent need not write one.
+//! **Session resumption.** When `SpawnOptions::args` carries `resumeThreadId` or `resume`, the
+//! driver re-enters that conversation via `session/resume` (preferred, without replaying
+//! historical updates) or falls back to `session/load` (suppressing replayed transcript updates
+//! while preserving `available_commands_update`). Both CADRE-spawned sessions and discovered
+//! Antigravity transcripts can be resumed in place.
 //!
 //! # Where to look
 //!
@@ -66,4 +67,6 @@ mod process;
 
 pub use adapter::{GeminiAcpAdapter, GEMINI_ACP_ADAPTER_ID};
 pub use failure::{authentication_help, explain, is_cancellation, needs_authentication, readable};
-pub use interop::{accept_initialize, AcpPolicy, VersionRefusal, SPOKEN};
+pub use interop::{
+    accept_initialize, select_resume_method, AcpPolicy, ResumeMethod, VersionRefusal, SPOKEN,
+};

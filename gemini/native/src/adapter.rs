@@ -28,17 +28,18 @@
 
 use cadre_protocol::lifecycle::InterruptOutcome;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use agent_client_protocol::schema::v1::{
     AuthMethod, CancelNotification, ContentBlock, EnvVariable, HttpHeader, InitializeRequest,
-    McpCapabilities, McpServer, McpServerHttp, McpServerSse, McpServerStdio, NewSessionRequest,
-    PermissionOption, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionNotification, StopReason,
-    TextContent,
+    LoadSessionRequest, McpCapabilities, McpServer, McpServerHttp, McpServerSse, McpServerStdio,
+    NewSessionRequest, PermissionOption, PromptRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
+    SelectedPermissionOutcome, SessionId, SessionNotification, StopReason, TextContent,
 };
 use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::{AcpAgentConfig, Agent, ConnectionTo, Responder};
+use agent_client_protocol::{AcpAgentConfig, Agent, Client, ConnectTo, ConnectionTo, Responder};
 use async_trait::async_trait;
 use cadre_adapter::contract::SessionCapability;
 use cadre_adapter::path_search::PathSearchDeps;
@@ -51,7 +52,7 @@ use serde_json::json;
 
 use crate::executable::{resolve_gemini_command, ACP_FLAG, GEMINI};
 use crate::failure::explain;
-use crate::interop::{accept_initialize, AcpPolicy};
+use crate::interop::{accept_initialize, select_resume_method, AcpPolicy, ResumeMethod};
 use crate::permission;
 
 /// The id this driver registers under. Named for the vendor *and* the mode, because a second ACP
@@ -108,6 +109,443 @@ fn cancel_pending(pending: &PendingMap) {
             RequestPermissionOutcome::Cancelled,
         ));
     }
+}
+
+/// Extract the existing ACP conversation id to resume, if any.
+///
+/// The daemon's awaken, rebind, and archive paths pass `resumeThreadId` for non-Claude vendors,
+/// while `cadre-provider-worker::resume` passes `resume`. Accepting both keeps every resume door
+/// consistent. When either key is present but blank or non-string, refuse instead of silently
+/// falling through to `session/new`.
+fn resume_session_id(opts: &SpawnOptions) -> Result<Option<String>, AdapterError> {
+    let mut requested = false;
+    for key in ["resumeThreadId", "resume"] {
+        if opts.args.contains_key(key) {
+            requested = true;
+            if let Some(id) = opts.arg_str(key).map(str::trim).filter(|id| !id.is_empty()) {
+                return Ok(Some(id.to_owned()));
+            }
+        }
+    }
+    if requested {
+        return Err(AdapterError::BadRequest(
+            "cannot resume ACP session: resumeThreadId/resume must be a non-empty string"
+                .to_owned(),
+        ));
+    }
+    Ok(None)
+}
+
+/// Whether an ACP `session/update` represents historical transcript content that `session/load`
+/// replays. Live session metadata (`CurrentModeUpdate`, `UsageUpdate`, `AvailableCommandsUpdate`)
+/// is kept so a `session/load` response without optional fields still updates session state.
+fn is_history_replay_update(update: &agent_client_protocol::schema::v1::SessionUpdate) -> bool {
+    use agent_client_protocol::schema::v1::SessionUpdate;
+    matches!(
+        update,
+        SessionUpdate::UserMessageChunk(_)
+            | SessionUpdate::AgentMessageChunk(_)
+            | SessionUpdate::AgentThoughtChunk(_)
+            | SessionUpdate::ToolCall(_)
+            | SessionUpdate::ToolCallUpdate(_)
+            | SessionUpdate::Plan(_)
+    )
+}
+
+/// Compute the argv passed to `agy` from [`SpawnOptions`].
+fn agent_args(opts: &SpawnOptions) -> Vec<String> {
+    let mut args = vec![ACP_FLAG.to_owned()];
+    if let Some(dir) = opts
+        .arg_str("appDataDir")
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+    {
+        args.push("--app-data-dir".to_owned());
+        args.push(dir.to_owned());
+    }
+    if opts.bypass_approvals {
+        args.push("--dangerously-skip-permissions".to_owned());
+    }
+    args
+}
+
+/// Build the `agy acp` process launch configuration from [`SpawnOptions`].
+fn build_agent_config(command: &str, opts: &SpawnOptions) -> AcpAgentConfig {
+    let mut config = AcpAgentConfig::new(command);
+    for arg in agent_args(opts) {
+        config = config.arg(arg);
+    }
+    for (key, value) in &opts.env {
+        config = config.env(key, value);
+    }
+    config
+}
+
+/// Clears the replay-suppression flag even if the `session/load` future is dropped or fails.
+struct ReplayGuard(Arc<AtomicBool>);
+
+impl ReplayGuard {
+    fn enter(flag: &Arc<AtomicBool>) -> Self {
+        flag.store(true, Ordering::Release);
+        Self(Arc::clone(flag))
+    }
+}
+
+impl Drop for ReplayGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Start an ACP session over an arbitrary [`ConnectTo<Client>`] transport.
+///
+/// Production passes [`crate::process::AgentProcess`]; unit tests pass an in-memory duplex
+/// [`agent_client_protocol::Channel`] so the full JSON-RPC handshake, resume, load-replay
+/// suppression, and prompt dispatch can be exercised deterministically without spawning `agy`.
+fn start_with_transport<T>(
+    transport: T,
+    opts: SpawnOptions,
+) -> Result<(Box<dyn AgentSession>, Events), AdapterError>
+where
+    T: ConnectTo<Client> + Send + 'static,
+{
+    let resume_id = resume_session_id(&opts)?;
+    let (sink, events) = cadre_adapter::queue::channel::<NormalizedEvent>();
+    let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
+    // A resumed conversation already knows its vendor session id before the handshake returns,
+    // matching Codex's adapter so early teardown or discovery dedup never loses it.
+    let vendor_session_id = Arc::new(Mutex::new(resume_id.clone()));
+    // What `initialize` advertised, kept so a *later* failure can be diagnosed against it.
+    // Shared rather than owned by the driver closure because the connection can also fail from
+    // outside it, and both paths owe the user the same sentence.
+    let auth_methods: Arc<Mutex<Vec<AuthMethod>>> = Arc::new(Mutex::new(Vec::new()));
+    let (commands, mut inbox) = tokio::sync::mpsc::unbounded_channel::<Command>();
+    // **`stop` is a separate signal from the command channel, and that is a fix rather than a
+    // second door.** The first version ended the session with a `Command::Stop` the driver
+    // loop would `break` on — which the loop can only receive *after* `initialize` and
+    // `session/new` have both returned. An agent that starts and then says nothing is exactly
+    // the case `stop` exists for, and it was the one case `stop` could not reach: the send
+    // succeeded, `stop` answered `Ok`, and the process stayed. (Raised by an independent
+    // review.)
+    //
+    // Selecting on this cancels the connection future from *any* state, and dropping that
+    // future is what kills the child: the `ProcessGroup` in `crate::process` kills the whole
+    // process group in its `Drop`. So the abrupt path is also the thorough one.
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+
+    // This agent's own slash commands, filled by `available_commands_update` — which an ACP
+    // agent may send at any time and more than once, unlike claude's one-shot handshake.
+    let vendor_commands = Arc::new(cadre_adapter::commands::VendorCommands::new());
+    let driver_commands = Arc::clone(&vendor_commands);
+    // True while a fallback `session/load` is replaying historical `session/update` notifications
+    // that CADRE already holds in its transcript / replay ring.
+    let replaying = Arc::new(AtomicBool::new(false));
+    let notif_replaying = Arc::clone(&replaying);
+
+    let driver_sink = sink.clone();
+    let loop_sink = sink.clone();
+    let driver_pending = Arc::clone(&pending);
+    let teardown_pending = Arc::clone(&pending);
+    let driver_session_id = Arc::clone(&vendor_session_id);
+    let driver_auth_methods = Arc::clone(&auth_methods);
+    let teardown_auth_methods = Arc::clone(&auth_methods);
+    let cwd = opts.cwd.clone();
+    let session_mcp = opts.mcp_servers.clone();
+    let daemon_tool_server = opts.daemon_tool_server.clone();
+
+    // The connection runs for the life of the session. No `JoinHandle` is kept: `stop` ends it
+    // through the oneshot above, which drops the connection future in place — and *that* is
+    // what runs `ProcessGroup::drop` and kills the agent's process group. An `abort`
+    // would do the same thing less legibly.
+    tokio::spawn(async move {
+        let connection = agent_client_protocol::Client
+            .builder()
+            .name("cadre")
+            .on_receive_notification(
+                {
+                    let sink = driver_sink.clone();
+                    let commands = Arc::clone(&driver_commands);
+                    async move |notification: SessionNotification, _cx| {
+                        /*
+                          The command list is read here rather than in `normalize`, because it
+                          is not something that *happened*: it says what can be typed. An event
+                          would enter the transcript and the archive, where no renderer has
+                          anything to do with it — the objection the normalizer's own table has
+                          always made about this notification, which is why it dropped it.
+
+                          Wholesale, and on every update: each one is complete for the agent, so
+                          a command it has stopped offering disappears. Always processed, even
+                          during `session/load` replay, so slash commands are populated on resume.
+                        */
+                        if let agent_client_protocol::schema::v1::SessionUpdate::
+                            AvailableCommandsUpdate(update) = &notification.update
+                        {
+                            commands.set(crate::normalize::available_commands(update));
+                        }
+                        if !(notif_replaying.load(Ordering::Acquire)
+                            && is_history_replay_update(&notification.update))
+                        {
+                            if let Some(event) = crate::normalize::normalize(&notification.update) {
+                                sink.push(event);
+                            }
+                        }
+                        Ok(())
+                    }
+                },
+                agent_client_protocol::on_receive_notification!(),
+            )
+            .on_receive_request(
+                {
+                    let sink = driver_sink.clone();
+                    let pending = Arc::clone(&driver_pending);
+                    async move |request: RequestPermissionRequest,
+                                responder: Responder<RequestPermissionResponse>,
+                                _cx: ConnectionTo<Agent>| {
+                        // The dispatch loop blocks until this returns, so it must **not**
+                        // wait for a human: the responder is parked and the loop moves on.
+                        publish_permission(&pending, &sink, request, responder);
+                        Ok(())
+                    }
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .connect_with(transport, move |connection: ConnectionTo<Agent>| async move {
+                let initialized = connection
+                    .send_request(
+                        InitializeRequest::new(ProtocolVersion::V1)
+                            .client_capabilities(AcpPolicy::client_capabilities()),
+                    )
+                    .block_task()
+                    .await?;
+                if let Err(refusal) = accept_initialize(&initialized) {
+                    loop_sink.emit(EventKind::Error, json!({ "message": refusal.message() }));
+                    return Ok(());
+                }
+                for note in AcpPolicy::unused_capabilities(&initialized.agent_capabilities) {
+                    loop_sink.emit(
+                        EventKind::Status,
+                        json!({ "phase": "capability", "message": note }),
+                    );
+                }
+                // **Kept, not used.** CADRE never calls `authenticate` (see [`crate::failure`]
+                // for the three reasons and the measurement behind them); this is the list the
+                // *diagnosis* is built from when a later call fails for want of credentials,
+                // so that the fix a user is offered is the agent's own rather than one this
+                // crate invented.
+                *lock(&driver_auth_methods) = initialized.auth_methods.clone();
+
+                let (servers, skipped) = acp_mcp_servers(
+                    &session_mcp,
+                    daemon_tool_server.as_deref(),
+                    &initialized.agent_capabilities.mcp_capabilities,
+                );
+                for name in skipped {
+                    loop_sink.emit(
+                        EventKind::Status,
+                        json!({ "phase": "capability", "message": format!(
+                            "the MCP server {name} was not given to this agent: it speaks a \
+                             transport the agent does not support"
+                        ) }),
+                    );
+                }
+
+                let (session_id, modes) = if let Some(target_id) = resume_id {
+                    match select_resume_method(&initialized.agent_capabilities) {
+                        Some(ResumeMethod::SessionResume) => {
+                            let resumed = connection
+                                .send_request(
+                                    ResumeSessionRequest::new(
+                                        target_id.clone(),
+                                        std::path::PathBuf::from(&cwd),
+                                    )
+                                    .mcp_servers(servers),
+                                )
+                                .block_task()
+                                .await?;
+                            (SessionId::new(target_id), resumed.modes)
+                        }
+                        Some(ResumeMethod::SessionLoad) => {
+                            // Suppress replayed historical `session/update` notifications while
+                            // `session/load` is in flight, and clear the flag inside the ordered
+                            // `on_receiving_result` callback before any post-load notification is
+                            // dispatched by the connection loop.
+                            let _guard = ReplayGuard::enter(&replaying);
+                            let (tx, rx) = tokio::sync::oneshot::channel();
+                            let end_replay = Arc::clone(&replaying);
+                            connection
+                                .send_request(
+                                    LoadSessionRequest::new(
+                                        target_id.clone(),
+                                        std::path::PathBuf::from(&cwd),
+                                    )
+                                    .mcp_servers(servers),
+                                )
+                                .on_receiving_result(move |result| async move {
+                                    end_replay.store(false, Ordering::Release);
+                                    let _ = tx.send(result);
+                                    Ok(())
+                                })?;
+                            let loaded = match rx.await {
+                                Ok(result) => result?,
+                                Err(_) => {
+                                    return Err(agent_client_protocol::Error::internal_error());
+                                }
+                            };
+                            (SessionId::new(target_id), loaded.modes)
+                        }
+                        None => {
+                            loop_sink.emit(
+                                EventKind::Error,
+                                json!({
+                                    "message": "this ACP agent does not advertise session/resume \
+                                        or session/load, so CADRE cannot resume this conversation \
+                                        without losing its history. Upgrade the agent or start a \
+                                        new session."
+                                }),
+                            );
+                            return Ok(());
+                        }
+                    }
+                } else {
+                    let session = connection
+                        .send_request(
+                            NewSessionRequest::new(std::path::PathBuf::from(&cwd))
+                                .mcp_servers(servers),
+                        )
+                        .block_task()
+                        .await?;
+                    (session.session_id, session.modes)
+                };
+
+                // **The id is published before the first event goes out**, so that anything a
+                // consumer can *see* implies the session is fully established. Pushing the
+                // snapshot first left a window where a reader woken by it asked
+                // `vendor_session_id()` and got `None` — a race, not a rare one, since the
+                // sink hands the event to another task immediately. (Raised by an independent
+                // review.)
+                *lock(&driver_session_id) = Some(session_id.0.to_string());
+                // The agent's mode menu, which this driver used to read and discard. It is the
+                // session's approval posture — see `crate::normalize::mode_snapshot`.
+                if let Some(modes) = &modes {
+                    loop_sink.push(crate::normalize::mode_snapshot(modes));
+                }
+
+                while let Some(command) = inbox.recv().await {
+                    match command {
+                        Command::Send(text) => {
+                            // Spawned, not awaited: `session/prompt` completes at the **end of
+                            // the turn**, and awaiting it here would stop this loop reading
+                            // the interrupt that is supposed to end it.
+                            let prompt = connection.send_request(PromptRequest::new(
+                                session_id.clone(),
+                                vec![ContentBlock::Text(TextContent::new(text))],
+                            ));
+                            let sink = loop_sink.clone();
+                            let methods = lock(&driver_auth_methods).clone();
+                            connection.spawn(async move {
+                                // **Reported, not propagated**, and the difference is the
+                                // whole session. `ConnectionTo::spawn` runs this inside the
+                                // connection's task actor, so a `?` here returns `Err` from
+                                // the *connection future* — which ends it, drops the
+                                // `ProcessGroup`, and kills the agent. One failed turn would
+                                // therefore destroy the session, and on an unauthenticated
+                                // machine the very first turn fails. A turn that failed is a
+                                // turn that failed; the person must be able to fix the cause
+                                // and send another.
+                                match prompt.block_task().await {
+                                    Ok(response) => {
+                                        let interrupted =
+                                            matches!(response.stop_reason, StopReason::Cancelled);
+                                        sink.emit(
+                                            EventKind::Status,
+                                            json!({
+                                                "phase": "result",
+                                                "interrupted": interrupted,
+                                                "stopReason": serde_json::to_value(response.stop_reason).unwrap_or(json!(null)),
+                                            }),
+                                        );
+                                    }
+                                    // A turn that ended because somebody cancelled it is not
+                                    // a fault, and `Command::Interrupt` below is usually the
+                                    // one who did. See `failure::is_cancellation`.
+                                    Err(error) if crate::failure::is_cancellation(&error) => {
+                                        sink.emit(
+                                            EventKind::Status,
+                                            json!({ "phase": "result", "interrupted": true, "stopReason": "cancelled" }),
+                                        );
+                                    }
+                                    Err(error) => sink.emit(
+                                        EventKind::Error,
+                                        json!({
+                                            "message": explain(
+                                                &error,
+                                                GEMINI.label,
+                                                GEMINI.command,
+                                                &methods,
+                                            ),
+                                        }),
+                                    ),
+                                }
+                                Ok(())
+                            })?;
+                        }
+                        Command::Interrupt => {
+                            connection.send_notification(CancelNotification::new(
+                                session_id.clone(),
+                            ))?;
+                            // **A v1 MUST, not a courtesy.** The schema: "When a client sends
+                            // a `session/cancel` notification to cancel an ongoing prompt
+                            // turn, it MUST respond to all pending
+                            // `session/request_permission` requests with this `Cancelled`
+                            // outcome." Leaving them parked would block the agent's own
+                            // shutdown on questions nobody can now answer. (Raised by an
+                            // independent review, which found them leaked here.)
+                            //
+                            // `cancelled` is emphatically **not** a denial — it reports that
+                            // the question died with the turn — so nothing is written to the
+                            // audit trail: an `approval_resolved` here would record a decision
+                            // nobody made.
+                            cancel_pending(&driver_pending);
+                        }
+                    }
+                }
+                Ok(())
+            });
+        let outcome = tokio::select! {
+            outcome = connection => outcome,
+            // Dropping the connection future is the stop: it drops the `ProcessGroup`,
+            // which kills the agent's process group.
+            _ = stopped => Ok(()),
+        };
+        if let Err(error) = outcome {
+            // Through `explain`, not `to_string`: an `initialize` or `session/new` that fails
+            // for want of credentials arrives here, and the SDK's `Display` would render the
+            // nested envelope plus a CADRE source location. See [`crate::failure`].
+            let methods = lock(&teardown_auth_methods).clone();
+            driver_sink.emit(
+                EventKind::Error,
+                json!({ "message": explain(&error, GEMINI.label, GEMINI.command, &methods) }),
+            );
+        }
+        // Nothing can answer these now. Responding while the transport may already be gone is
+        // best-effort by nature; dropping them silently is not, so it is attempted.
+        cancel_pending(&teardown_pending);
+        // Whatever ended the connection, the log ends with it: a consumer blocked on the
+        // stream must learn that no further event is coming.
+        driver_sink.close();
+    });
+
+    Ok((
+        Box::new(AcpSession {
+            commands,
+            vendor_commands,
+            stop: Mutex::new(Some(stop)),
+            pending,
+            vendor_session_id,
+            _sink: sink,
+        }),
+        events,
+    ))
 }
 
 /// The ACP client adapter for Antigravity CLI.
@@ -210,281 +648,11 @@ impl AgentAdapter for GeminiAcpAdapter {
             return Err(AdapterError::Unavailable(reason));
         }
 
-        let (sink, events) = cadre_adapter::queue::channel::<NormalizedEvent>();
-        let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
-        let vendor_session_id = Arc::new(Mutex::new(None::<String>));
-        // What `initialize` advertised, kept so a *later* failure can be diagnosed against it.
-        // Shared rather than owned by the driver closure because the connection can also fail from
-        // outside it, and both paths owe the user the same sentence.
-        let auth_methods: Arc<Mutex<Vec<AuthMethod>>> = Arc::new(Mutex::new(Vec::new()));
-        let (commands, mut inbox) = tokio::sync::mpsc::unbounded_channel::<Command>();
-        // **`stop` is a separate signal from the command channel, and that is a fix rather than a
-        // second door.** The first version ended the session with a `Command::Stop` the driver
-        // loop would `break` on — which the loop can only receive *after* `initialize` and
-        // `session/new` have both returned. An agent that starts and then says nothing is exactly
-        // the case `stop` exists for, and it was the one case `stop` could not reach: the send
-        // succeeded, `stop` answered `Ok`, and the process stayed. (Raised by an independent
-        // review.)
-        //
-        // Selecting on this cancels the connection future from *any* state, and dropping that
-        // future is what kills the child: the `ProcessGroup` in `crate::process` kills the whole
-        // process group in its `Drop`. So the abrupt path is also the thorough one.
-        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-
-        let mut config = AcpAgentConfig::new(&resolved.command).arg(ACP_FLAG);
-        if opts.bypass_approvals {
-            config = config.arg("--dangerously-skip-permissions");
-        }
-        for (key, value) in &opts.env {
-            config = config.env(key, value);
-        }
+        let config = build_agent_config(&resolved.command, &opts);
         // Not the SDK's `AcpAgent`, which spawns with a `Command` of its own: on macOS that hands
         // the agent any socket another thread is halfway through creating (#1532).
         let agent = crate::process::AgentProcess::new(config).with_cwd(&opts.cwd);
-
-        // This agent's own slash commands, filled by `available_commands_update` — which an ACP
-        // agent may send at any time and more than once, unlike claude's one-shot handshake.
-        let vendor_commands = Arc::new(cadre_adapter::commands::VendorCommands::new());
-        let driver_commands = Arc::clone(&vendor_commands);
-
-        let driver_sink = sink.clone();
-        let loop_sink = sink.clone();
-        let driver_pending = Arc::clone(&pending);
-        let teardown_pending = Arc::clone(&pending);
-        let driver_session_id = Arc::clone(&vendor_session_id);
-        let driver_auth_methods = Arc::clone(&auth_methods);
-        let teardown_auth_methods = Arc::clone(&auth_methods);
-        let cwd = opts.cwd.clone();
-        let session_mcp = opts.mcp_servers.clone();
-        let daemon_tool_server = opts.daemon_tool_server.clone();
-
-        // The connection runs for the life of the session. No `JoinHandle` is kept: `stop` ends it
-        // through the oneshot above, which drops the connection future in place — and *that* is
-        // what runs `ProcessGroup::drop` and kills the agent's process group. An `abort`
-        // would do the same thing less legibly.
-        tokio::spawn(async move {
-            let connection = agent_client_protocol::Client
-                .builder()
-                .name("cadre")
-                .on_receive_notification(
-                    {
-                        let sink = driver_sink.clone();
-                        let commands = Arc::clone(&driver_commands);
-                        async move |notification: SessionNotification, _cx| {
-                            /*
-                              The command list is read here rather than in `normalize`, because it
-                              is not something that *happened*: it says what can be typed. An event
-                              would enter the transcript and the archive, where no renderer has
-                              anything to do with it — the objection the normalizer's own table has
-                              always made about this notification, which is why it dropped it.
-
-                              Wholesale, and on every update: each one is complete for the agent, so
-                              a command it has stopped offering disappears.
-                            */
-                            if let agent_client_protocol::schema::v1::SessionUpdate::
-                                AvailableCommandsUpdate(update) = &notification.update
-                            {
-                                commands.set(crate::normalize::available_commands(update));
-                            }
-                            if let Some(event) = crate::normalize::normalize(&notification.update) {
-                                sink.push(event);
-                            }
-                            Ok(())
-                        }
-                    },
-                    agent_client_protocol::on_receive_notification!(),
-                )
-                .on_receive_request(
-                    {
-                        let sink = driver_sink.clone();
-                        let pending = Arc::clone(&driver_pending);
-                        async move |request: RequestPermissionRequest,
-                                    responder: Responder<RequestPermissionResponse>,
-                                    _cx: ConnectionTo<Agent>| {
-                            // The dispatch loop blocks until this returns, so it must **not**
-                            // wait for a human: the responder is parked and the loop moves on.
-                            publish_permission(&pending, &sink, request, responder);
-                            Ok(())
-                        }
-                    },
-                    agent_client_protocol::on_receive_request!(),
-                )
-                .connect_with(agent, move |connection: ConnectionTo<Agent>| async move {
-                    let initialized = connection
-                        .send_request(
-                            InitializeRequest::new(ProtocolVersion::V1)
-                                .client_capabilities(AcpPolicy::client_capabilities()),
-                        )
-                        .block_task()
-                        .await?;
-                    if let Err(refusal) = accept_initialize(&initialized) {
-                        loop_sink.emit(EventKind::Error, json!({ "message": refusal.message() }));
-                        return Ok(());
-                    }
-                    for note in AcpPolicy::unused_capabilities(&initialized.agent_capabilities) {
-                        loop_sink.emit(
-                            EventKind::Status,
-                            json!({ "phase": "capability", "message": note }),
-                        );
-                    }
-                    // **Kept, not used.** CADRE never calls `authenticate` (see [`crate::failure`]
-                    // for the three reasons and the measurement behind them); this is the list the
-                    // *diagnosis* is built from when a later call fails for want of credentials,
-                    // so that the fix a user is offered is the agent's own rather than one this
-                    // crate invented.
-                    *lock(&driver_auth_methods) = initialized.auth_methods.clone();
-
-                    let (servers, skipped) = acp_mcp_servers(
-                        &session_mcp,
-                        daemon_tool_server.as_deref(),
-                        &initialized.agent_capabilities.mcp_capabilities,
-                    );
-                    for name in skipped {
-                        loop_sink.emit(
-                            EventKind::Status,
-                            json!({ "phase": "capability", "message": format!(
-                                "the MCP server {name} was not given to this agent: it speaks a \
-                                 transport the agent does not support"
-                            ) }),
-                        );
-                    }
-                    let session = connection
-                        .send_request(
-                            NewSessionRequest::new(std::path::PathBuf::from(&cwd))
-                                .mcp_servers(servers),
-                        )
-                        .block_task()
-                        .await?;
-                    // **The id is published before the first event goes out**, so that anything a
-                    // consumer can *see* implies the session is fully established. Pushing the
-                    // snapshot first left a window where a reader woken by it asked
-                    // `vendor_session_id()` and got `None` — a race, not a rare one, since the
-                    // sink hands the event to another task immediately. (Raised by an independent
-                    // review.)
-                    let session_id = session.session_id;
-                    *lock(&driver_session_id) = Some(session_id.0.to_string());
-                    // The agent's mode menu, which this driver used to read and discard. It is the
-                    // session's approval posture — see `crate::normalize::mode_snapshot`.
-                    if let Some(modes) = &session.modes {
-                        loop_sink.push(crate::normalize::mode_snapshot(modes));
-                    }
-
-                    while let Some(command) = inbox.recv().await {
-                        match command {
-                            Command::Send(text) => {
-                                // Spawned, not awaited: `session/prompt` completes at the **end of
-                                // the turn**, and awaiting it here would stop this loop reading
-                                // the interrupt that is supposed to end it.
-                                let prompt = connection.send_request(PromptRequest::new(
-                                    session_id.clone(),
-                                    vec![ContentBlock::Text(TextContent::new(text))],
-                                ));
-                                let sink = loop_sink.clone();
-                                let methods = lock(&driver_auth_methods).clone();
-                                connection.spawn(async move {
-                                    // **Reported, not propagated**, and the difference is the
-                                    // whole session. `ConnectionTo::spawn` runs this inside the
-                                    // connection's task actor, so a `?` here returns `Err` from
-                                    // the *connection future* — which ends it, drops the
-                                    // `ProcessGroup`, and kills the agent. One failed turn would
-                                    // therefore destroy the session, and on an unauthenticated
-                                    // machine the very first turn fails. A turn that failed is a
-                                    // turn that failed; the person must be able to fix the cause
-                                    // and send another.
-                                    match prompt.block_task().await {
-                                        Ok(response) => {
-                                            let interrupted =
-                                                matches!(response.stop_reason, StopReason::Cancelled);
-                                            sink.emit(
-                                                EventKind::Status,
-                                                json!({
-                                                    "phase": "result",
-                                                    "interrupted": interrupted,
-                                                    "stopReason": serde_json::to_value(response.stop_reason).unwrap_or(json!(null)),
-                                                }),
-                                            );
-                                        }
-                                        // A turn that ended because somebody cancelled it is not
-                                        // a fault, and `Command::Interrupt` below is usually the
-                                        // one who did. See `failure::is_cancellation`.
-                                        Err(error) if crate::failure::is_cancellation(&error) => {
-                                            sink.emit(
-                                                EventKind::Status,
-                                                json!({ "phase": "result", "interrupted": true, "stopReason": "cancelled" }),
-                                            );
-                                        }
-                                        Err(error) => sink.emit(
-                                            EventKind::Error,
-                                            json!({
-                                                "message": explain(
-                                                    &error,
-                                                    GEMINI.label,
-                                                    GEMINI.command,
-                                                    &methods,
-                                                ),
-                                            }),
-                                        ),
-                                    }
-                                    Ok(())
-                                })?;
-                            }
-                            Command::Interrupt => {
-                                connection.send_notification(CancelNotification::new(
-                                    session_id.clone(),
-                                ))?;
-                                // **A v1 MUST, not a courtesy.** The schema: "When a client sends
-                                // a `session/cancel` notification to cancel an ongoing prompt
-                                // turn, it MUST respond to all pending
-                                // `session/request_permission` requests with this `Cancelled`
-                                // outcome." Leaving them parked would block the agent's own
-                                // shutdown on questions nobody can now answer. (Raised by an
-                                // independent review, which found them leaked here.)
-                                //
-                                // `cancelled` is emphatically **not** a denial — it reports that
-                                // the question died with the turn — so nothing is written to the
-                                // audit trail: an `approval_resolved` here would record a decision
-                                // nobody made.
-                                cancel_pending(&driver_pending);
-                            }
-                        }
-                    }
-                    Ok(())
-                });
-            let outcome = tokio::select! {
-                outcome = connection => outcome,
-                // Dropping the connection future is the stop: it drops the `ProcessGroup`,
-                // which kills the agent's process group.
-                _ = stopped => Ok(()),
-            };
-            if let Err(error) = outcome {
-                // Through `explain`, not `to_string`: an `initialize` or `session/new` that fails
-                // for want of credentials arrives here, and the SDK's `Display` would render the
-                // nested envelope plus a CADRE source location. See [`crate::failure`].
-                let methods = lock(&teardown_auth_methods).clone();
-                driver_sink.emit(
-                    EventKind::Error,
-                    json!({ "message": explain(&error, GEMINI.label, GEMINI.command, &methods) }),
-                );
-            }
-            // Nothing can answer these now. Responding while the transport may already be gone is
-            // best-effort by nature; dropping them silently is not, so it is attempted.
-            cancel_pending(&teardown_pending);
-            // Whatever ended the connection, the log ends with it: a consumer blocked on the
-            // stream must learn that no further event is coming.
-            driver_sink.close();
-        });
-
-        Ok((
-            Box::new(AcpSession {
-                commands,
-                vendor_commands,
-                stop: Mutex::new(Some(stop)),
-                pending,
-                vendor_session_id,
-                _sink: sink,
-            }),
-            events,
-        ))
+        start_with_transport(agent, opts)
     }
 
     fn probe(&self) -> Option<AdapterAvailability> {
@@ -1056,5 +1224,383 @@ mod tests {
         // Idempotent: the daemon stops a session on teardown *and* on a rebind's way out, and the
         // second call must be the no-op "it is already not running" rather than an error.
         session.stop().await.expect("a second stop is a no-op");
+    }
+
+    #[test]
+    fn resume_session_id_accepts_resume_thread_id_and_resume_and_rejects_invalid() {
+        let fresh = SpawnOptions::new("/tmp/work");
+        assert_eq!(resume_session_id(&fresh).unwrap(), None);
+
+        let mut by_thread = SpawnOptions::new("/tmp/work");
+        by_thread
+            .args
+            .insert("resumeThreadId".into(), json!("conv-123"));
+        assert_eq!(
+            resume_session_id(&by_thread).unwrap().as_deref(),
+            Some("conv-123")
+        );
+
+        let mut by_resume = SpawnOptions::new("/tmp/work");
+        by_resume.args.insert("resume".into(), json!("conv-456"));
+        assert_eq!(
+            resume_session_id(&by_resume).unwrap().as_deref(),
+            Some("conv-456")
+        );
+
+        // A blank `resumeThreadId` does not mask a valid `resume`.
+        let mut fallback = SpawnOptions::new("/tmp/work");
+        fallback.args.insert("resumeThreadId".into(), json!("   "));
+        fallback.args.insert("resume".into(), json!("conv-789"));
+        assert_eq!(
+            resume_session_id(&fallback).unwrap().as_deref(),
+            Some("conv-789")
+        );
+
+        // An explicit resume request with only blank or non-string values must error rather than
+        // silently starting a brand-new conversation.
+        let mut blank = SpawnOptions::new("/tmp/work");
+        blank.args.insert("resumeThreadId".into(), json!("   "));
+        assert!(matches!(
+            resume_session_id(&blank),
+            Err(AdapterError::BadRequest(_))
+        ));
+
+        let mut non_string = SpawnOptions::new("/tmp/work");
+        non_string.args.insert("resume".into(), json!(42));
+        assert!(matches!(
+            resume_session_id(&non_string),
+            Err(AdapterError::BadRequest(_))
+        ));
+    }
+
+    #[test]
+    fn agent_args_forwards_app_data_dir_when_present() {
+        let mut opts = SpawnOptions::new("/tmp/work");
+        opts.args.insert("appDataDir".into(), json!("antigravity"));
+        assert_eq!(
+            agent_args(&opts),
+            vec!["acp", "--app-data-dir", "antigravity"]
+        );
+    }
+
+    /// When the agent advertises `sessionCapabilities.resume`, `resumeThreadId` calls
+    /// `session/resume` (never `session/new` or `session/load`), keeps the resumed `sessionId`
+    /// from the start, emits its `mode` snapshot, and delivers prompts to that id.
+    #[tokio::test]
+    async fn resumes_via_session_resume_when_agent_advertises_it() {
+        use agent_client_protocol::schema::v1::{
+            AgentCapabilities, ContentChunk, InitializeResponse, LoadSessionRequest,
+            LoadSessionResponse, NewSessionResponse, PromptResponse, ResumeSessionResponse,
+            SessionMode as AcpSessionMode, SessionModeState, SessionResumeCapabilities,
+            SessionUpdate,
+        };
+        use agent_client_protocol::Channel;
+
+        let (client_channel, agent_channel) = Channel::duplex();
+        let seen_methods: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_prompt_session: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+
+        let methods_for_new = Arc::clone(&seen_methods);
+        let methods_for_resume = Arc::clone(&seen_methods);
+        let methods_for_load = Arc::clone(&seen_methods);
+        let prompt_sid = Arc::clone(&seen_prompt_session);
+
+        let agent = tokio::spawn(
+            Agent
+                .builder()
+                .on_receive_request(
+                    async move |_req: InitializeRequest,
+                                responder: Responder<InitializeResponse>,
+                                _cx| {
+                        let mut caps = AgentCapabilities::default();
+                        caps.load_session = true;
+                        caps.session_capabilities.resume =
+                            Some(SessionResumeCapabilities::default());
+                        let mut resp = InitializeResponse::new(ProtocolVersion::V1);
+                        resp.agent_capabilities = caps;
+                        responder.respond(resp)
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |_req: NewSessionRequest,
+                                responder: Responder<NewSessionResponse>,
+                                _cx| {
+                        lock(&methods_for_new).push("session/new".into());
+                        responder.respond(NewSessionResponse::new("unexpected-new"))
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |req: ResumeSessionRequest,
+                                responder: Responder<ResumeSessionResponse>,
+                                _cx| {
+                        lock(&methods_for_resume)
+                            .push(format!("session/resume:{}", req.session_id.0));
+                        let modes = SessionModeState::new(
+                            "default",
+                            vec![AcpSessionMode::new("default", "Default")],
+                        );
+                        responder.respond(ResumeSessionResponse::new().modes(modes))
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |_req: LoadSessionRequest,
+                                responder: Responder<LoadSessionResponse>,
+                                _cx| {
+                        lock(&methods_for_load).push("session/load".into());
+                        responder.respond(LoadSessionResponse::new())
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |req: PromptRequest,
+                                responder: Responder<PromptResponse>,
+                                cx: ConnectionTo<Client>| {
+                        *lock(&prompt_sid) = Some(req.session_id.0.to_string());
+                        cx.send_notification(SessionNotification::new(
+                            req.session_id,
+                            SessionUpdate::AgentMessageChunk(ContentChunk::new(
+                                ContentBlock::Text(TextContent::new("continued")),
+                            )),
+                        ))?;
+                        responder.respond(PromptResponse::new(StopReason::EndTurn))
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .connect_to(agent_channel),
+        );
+
+        let mut opts = SpawnOptions::new("/tmp/work");
+        opts.args
+            .insert("resumeThreadId".into(), json!("agy-conv-42"));
+        let (session, mut events) = start_with_transport(client_channel, opts).expect("start");
+        assert_eq!(session.vendor_session_id().as_deref(), Some("agy-conv-42"));
+
+        session.send("follow up").await.expect("send");
+
+        let mut texts = Vec::new();
+        let mut saw_mode = false;
+        let mut saw_result = false;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while let Some(ev) = events.recv().await {
+                if ev.kind == EventKind::Status && ev.data["phase"] == "mode" {
+                    saw_mode = true;
+                }
+                if ev.kind == EventKind::AssistantText {
+                    if let Some(t) = ev.data["text"].as_str() {
+                        texts.push(t.to_owned());
+                    }
+                }
+                if ev.kind == EventKind::Status && ev.data["phase"] == "result" {
+                    saw_result = true;
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("resumed turn settled");
+
+        assert!(saw_mode, "expected mode snapshot from session/resume");
+        assert!(saw_result, "expected result status");
+        assert_eq!(texts, vec!["continued".to_string()]);
+        assert_eq!(
+            lock(&seen_methods).as_slice(),
+            &["session/resume:agy-conv-42".to_string()]
+        );
+        assert_eq!(lock(&seen_prompt_session).as_deref(), Some("agy-conv-42"));
+
+        session.stop().await.expect("stop");
+        let _ = agent.await;
+    }
+
+    /// When an agent advertises `loadSession` without `sessionCapabilities.resume`, CADRE falls
+    /// back to `session/load`, suppresses replayed transcript chunks during the load, keeps live
+    /// metadata updates (`available_commands_update`, `current_mode_update`), and delivers
+    /// subsequent live chunks after load completes.
+    #[tokio::test]
+    async fn falls_back_to_session_load_and_suppresses_history_replay() {
+        use agent_client_protocol::schema::v1::{
+            AgentCapabilities, AvailableCommand, AvailableCommandsUpdate, ContentChunk,
+            CurrentModeUpdate, InitializeResponse, LoadSessionResponse, PromptResponse,
+            SessionUpdate,
+        };
+        use agent_client_protocol::Channel;
+
+        let (client_channel, agent_channel) = Channel::duplex();
+        let agent = tokio::spawn(
+            Agent
+                .builder()
+                .on_receive_request(
+                    async move |_req: InitializeRequest,
+                                responder: Responder<InitializeResponse>,
+                                _cx| {
+                        let mut caps = AgentCapabilities::default();
+                        caps.load_session = true;
+                        let mut resp = InitializeResponse::new(ProtocolVersion::V1);
+                        resp.agent_capabilities = caps;
+                        responder.respond(resp)
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |req: LoadSessionRequest,
+                                responder: Responder<LoadSessionResponse>,
+                                cx: ConnectionTo<Client>| {
+                        // Replay historical messages plus live metadata before answering load.
+                        cx.send_notification(SessionNotification::new(
+                            req.session_id.clone(),
+                            SessionUpdate::AgentMessageChunk(ContentChunk::new(
+                                ContentBlock::Text(TextContent::new("old-history-reply")),
+                            )),
+                        ))?;
+                        cx.send_notification(SessionNotification::new(
+                            req.session_id.clone(),
+                            SessionUpdate::CurrentModeUpdate(CurrentModeUpdate::new("auto")),
+                        ))?;
+                        cx.send_notification(SessionNotification::new(
+                            req.session_id,
+                            SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(
+                                vec![AvailableCommand::new("compact", "Compact history")],
+                            )),
+                        ))?;
+                        // Omit `modes` from the response so the test proves CurrentModeUpdate
+                        // sent during load is preserved rather than discarded.
+                        responder.respond(LoadSessionResponse::new())
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |req: PromptRequest,
+                                responder: Responder<PromptResponse>,
+                                cx: ConnectionTo<Client>| {
+                        cx.send_notification(SessionNotification::new(
+                            req.session_id,
+                            SessionUpdate::AgentMessageChunk(ContentChunk::new(
+                                ContentBlock::Text(TextContent::new("live-new-reply")),
+                            )),
+                        ))?;
+                        responder.respond(PromptResponse::new(StopReason::EndTurn))
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .connect_to(agent_channel),
+        );
+
+        let mut opts = SpawnOptions::new("/tmp/work");
+        opts.args.insert("resume".into(), json!("legacy-conv-9"));
+        let (session, mut events) = start_with_transport(client_channel, opts).expect("start");
+        session.send("next turn").await.expect("send");
+
+        let mut texts = Vec::new();
+        let mut modes = Vec::new();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while let Some(ev) = events.recv().await {
+                if ev.kind == EventKind::Status && ev.data["phase"] == "mode" {
+                    if let Some(id) = ev.data["currentModeId"].as_str() {
+                        modes.push(id.to_owned());
+                    }
+                }
+                if ev.kind == EventKind::AssistantText {
+                    if let Some(t) = ev.data["text"].as_str() {
+                        texts.push(t.to_owned());
+                    }
+                }
+                if ev.kind == EventKind::Status && ev.data["phase"] == "result" {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("load + prompt settled");
+
+        assert_eq!(
+            texts,
+            vec!["live-new-reply".to_string()],
+            "historical replay must be suppressed while post-load turns pass through"
+        );
+        assert_eq!(
+            modes,
+            vec!["auto".to_string()],
+            "current_mode_update during load must be preserved"
+        );
+        let (cmds, _) = session.vendor_commands_snapshot();
+        assert!(
+            cmds.iter().any(|c| c.name == "compact"),
+            "available_commands_update during load must still be captured: {cmds:?}"
+        );
+
+        session.stop().await.expect("stop");
+        let _ = agent.await;
+    }
+
+    /// When an ACP agent advertises neither `session/resume` nor `session/load`, resuming emits
+    /// an explicit error and never falls back to `session/new` (which would silently lose history).
+    #[tokio::test]
+    async fn refuses_resume_instead_of_silently_starting_new_session_when_unsupported() {
+        use agent_client_protocol::schema::v1::{
+            AgentCapabilities, InitializeResponse, NewSessionResponse,
+        };
+        use agent_client_protocol::Channel;
+
+        let (client_channel, agent_channel) = Channel::duplex();
+        let called_new = Arc::new(AtomicBool::new(false));
+        let called_new_flag = Arc::clone(&called_new);
+
+        let agent = tokio::spawn(
+            Agent
+                .builder()
+                .on_receive_request(
+                    async move |_req: InitializeRequest,
+                                responder: Responder<InitializeResponse>,
+                                _cx| {
+                        let mut resp = InitializeResponse::new(ProtocolVersion::V1);
+                        resp.agent_capabilities = AgentCapabilities::default();
+                        responder.respond(resp)
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .on_receive_request(
+                    async move |_req: NewSessionRequest,
+                                responder: Responder<NewSessionResponse>,
+                                _cx| {
+                        called_new_flag.store(true, Ordering::Release);
+                        responder.respond(NewSessionResponse::new("should-not-happen"))
+                    },
+                    agent_client_protocol::on_receive_request!(),
+                )
+                .connect_to(agent_channel),
+        );
+
+        let mut opts = SpawnOptions::new("/tmp/work");
+        opts.args
+            .insert("resumeThreadId".into(), json!("conv-missing-cap"));
+        let (_session, mut events) = start_with_transport(client_channel, opts).expect("start");
+
+        let mut errors = Vec::new();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while let Some(ev) = events.recv().await {
+                if ev.kind == EventKind::Error {
+                    if let Some(msg) = ev.data["message"].as_str() {
+                        errors.push(msg.to_owned());
+                    }
+                }
+            }
+        })
+        .await
+        .expect("stream closed after refusal");
+
+        assert!(
+            !called_new.load(Ordering::Acquire),
+            "must not call session/new"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|m| m.contains("session/resume") && m.contains("session/load")),
+            "expected explicit capability refusal, got: {errors:?}"
+        );
+        let _ = agent.await;
     }
 }
