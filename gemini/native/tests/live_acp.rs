@@ -233,6 +233,76 @@ async fn live_handshake_and_session() {
     );
 }
 
+/// `session/new` -> `stop` -> `session/resume` against the real `agy acp`. No model turn runs.
+#[tokio::test]
+#[ignore = "spawns a real `agy acp`; uses the network without sending a prompt"]
+async fn live_resume_session() {
+    let path = require_gemini!();
+    eprintln!("driving {path} for resume");
+    let adapter = cadre_acp::GeminiAcpAdapter::new();
+    let opts = spawn_options();
+    let cwd = opts.cwd.clone();
+    let (session, mut events) = adapter.start(opts).await.expect("start");
+
+    let (seen, ended) = collect_until(&mut events, Duration::from_secs(90), |kind, data| {
+        kind == EventKind::Status && data.get("phase") == Some(&Value::String("mode".into()))
+    })
+    .await;
+    assert_eq!(
+        ended,
+        Ended::Matched,
+        "initial handshake failed:\n{}",
+        render(&seen)
+    );
+    let vendor_id = session
+        .vendor_session_id()
+        .expect("session/new returned an id");
+    session.stop().await.expect("stop initial session");
+    let _ = collect_until(&mut events, Duration::from_secs(30), |_, _| false).await;
+
+    let mut resume_opts = SpawnOptions::new(cwd);
+    resume_opts
+        .args
+        .insert("resumeThreadId".into(), Value::String(vendor_id.clone()));
+    let (resumed, mut resumed_events) = adapter.start(resume_opts).await.expect("resume start");
+    assert_eq!(
+        resumed.vendor_session_id().as_deref(),
+        Some(vendor_id.as_str())
+    );
+
+    let (resumed_seen, resumed_ended) = collect_until(
+        &mut resumed_events,
+        Duration::from_secs(90),
+        |kind, data| {
+            kind == EventKind::Status && data.get("phase") == Some(&Value::String("mode".into()))
+        },
+    )
+    .await;
+    assert_eq!(
+        resumed_ended,
+        Ended::Matched,
+        "resume handshake did not produce mode snapshot:\n{}",
+        render(&resumed_seen)
+    );
+    for (kind, data) in &resumed_seen {
+        assert_ne!(*kind, EventKind::Error, "resume reported error: {data}");
+    }
+    assert_eq!(
+        resumed.vendor_session_id().as_deref(),
+        Some(vendor_id.as_str())
+    );
+
+    resumed.stop().await.expect("stop resumed session");
+    let (tail, closed) =
+        collect_until(&mut resumed_events, Duration::from_secs(30), |_, _| false).await;
+    assert_eq!(
+        closed,
+        Ended::Closed,
+        "resumed event stream outlived stop:\n{}",
+        render(&tail)
+    );
+}
+
 /// Antigravity CLI 1.5.22 refuses `session/new` on a signed-out profile. If session creation
 /// succeeds, a prompt verifies the login diagnosis or a working authenticated turn.
 #[tokio::test]
