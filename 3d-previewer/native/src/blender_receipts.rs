@@ -1198,8 +1198,12 @@ mod tests {
         }
         fn changed_bytes(&self) -> Vec<u8> {
             let mut bytes = self.bytes.clone();
-            let index = bytes.windows(13).position(|w| w == b"kax-fixture").unwrap();
-            bytes[index] = b'C';
+            let needle = b"kax-fixture";
+            let index = bytes
+                .windows(needle.len())
+                .position(|w| w == needle)
+                .unwrap();
+            bytes[index] = b'K';
             validate(&bytes).unwrap();
             bytes
         }
