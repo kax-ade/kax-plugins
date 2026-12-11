@@ -1,9 +1,9 @@
 {
-  "id": "cadre.core",
+  "id": "kax.core",
   "name": "Core",
   "version": "0.3.2",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "The harness's own surfaces in one Summary section: the session's subagents and its plan.",
   "permissions": [
@@ -17,7 +17,7 @@
   "contributions": [
     {
       "kind": "panelSection",
-      "id": "cadre.core.summary",
+      "id": "kax.core.summary",
       "title": "Core",
       "panel": "summary",
       "sizeHint": "full",
@@ -25,7 +25,7 @@
         "min": "session",
         "max": "session"
       },
-      "entry": "frame/cadre.core.summary.html",
+      "entry": "frame/kax.core.summary.html",
       "icon": {
         "glyph": "interface",
         "tone": "violet"

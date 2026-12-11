@@ -7,7 +7,7 @@ import { defaultCell, handlers } from "./handlers.mjs";
 import { matchStruct, parseHeader } from "./schema.mjs";
 import { checkCell, parseCsv, readCsvTable, readJsonTable, validateTable, writeCsvTable, writeJsonTable } from "./table.mjs";
 
-// The row struct and enum of a real UE 5.7 project (CadreProbe's ProbeItemRow.h), and its CSV as the
+// The row struct and enum of a real UE 5.7 project (KaxProbe's ProbeItemRow.h), and its CSV as the
 // editor's importer read it.
 const HEADER = `#pragma once
 #include "Engine/DataTable.h"
@@ -21,7 +21,7 @@ enum class EProbeRarity : uint8
 };
 /** One item. */
 USTRUCT(BlueprintType)
-struct CADREPROBE_API FProbeItemRow : public FTableRowBase
+struct KAXPROBE_API FProbeItemRow : public FTableRowBase
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
@@ -166,7 +166,7 @@ test("reimport_table: refuses a file with problems, else starts the editor's rei
   const { run } = await call("table.reimport", { file: FILE });
   const meta = await runMeta(fx, run.id);
   assert.ok(meta.args.some((a) => /reimport\.py/.test(a)));
-  const input = JSON.parse(await readFile(meta.env.CADRE_UE_IN, "utf8"));
+  const input = JSON.parse(await readFile(meta.env.KAX_UE_IN, "utf8"));
   assert.match(input.file, /DT_Items\.csv$/);
   // The project's own plugins are its content too: the fixture's Tools plugin, mounted at /Tools.
   assert.deepEqual(Object.keys(input.mounts), ["Tools"]);

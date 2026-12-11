@@ -191,7 +191,7 @@ fn open(root: &Path, path: &str) -> Result<File> {
 }
 #[cfg(windows)]
 fn open(root: &Path, path: &str) -> Result<File> {
-    cadre_daemon_support::win_fs::open_regular_read(root, Path::new(path)).map_err(project::io)
+    kax_daemon_support::win_fs::open_regular_read(root, Path::new(path)).map_err(project::io)
 }
 #[cfg(not(any(unix, windows)))]
 fn open(root: &Path, path: &str) -> Result<File> {
@@ -595,7 +595,7 @@ mod tests {
         fs::write(outside.path().join("secret.txt"), "outside").unwrap();
         use std::os::windows::process::CommandExt as _;
         let linked = root.path().join("linked");
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .creation_flags(0x0800_0000)
             .args([
                 "/C",

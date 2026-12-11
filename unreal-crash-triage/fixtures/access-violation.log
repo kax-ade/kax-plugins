@@ -24,12 +24,12 @@
 [2026.10.19-21.30.17:753][  0]LogPython: registering <class 'ControlRigWorkflows.workflow_deformation_rig_preset.provider'>
 
 [2026.10.19-21.30.17:758][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... took 13.905 ms (total: 28.928 ms)
-[2026.10.19-21.30.17:758][  0]Cmd: Automation RunTests CadreProbeCrash.NullWrite
-[2026.10.19-21.30.17:758][  0]Automation: RunTests='CadreProbeCrash.NullWrite' Queued.
+[2026.10.19-21.30.17:758][  0]Cmd: Automation RunTests KaxProbeCrash.NullWrite
+[2026.10.19-21.30.17:758][  0]Automation: RunTests='KaxProbeCrash.NullWrite' Queued.
 [2026.10.19-21.30.17:990][  1]LogSourceControl: Uncontrolled asset discovery finished in 0.271167 seconds (Found 7584 uncontrolled assets)
 [2026.10.19-21.30.18:031][  1]LogEngineAutomationLatentCommand: FWaitForInteractiveFrameRate: FApp::CanEverRender() == false. Passing wait immediately.
 [2026.10.19-21.30.18:031][  1]LogAutomationCommandLine: Display: Ready to start automation
-[2026.10.19-21.30.18:063][  2]LogAssetRegistry: Display: Asset registry cache written as 66.8 MiB to D:/Projects/CadreProbe/Intermediate/CachedAssetRegistry_*.bin
+[2026.10.19-21.30.18:063][  2]LogAssetRegistry: Display: Asset registry cache written as 66.8 MiB to D:/Projects/KaxProbe/Intermediate/CachedAssetRegistry_*.bin
 [2026.10.19-21.30.18:175][ 16]LogEOSSDK: LogEOS: SDK Config Platform Update Request Successful, Time: 2.054365
 [2026.10.19-21.30.18:176][ 16]LogEOSSDK: LogEOSAnalytics: EOS SDK Analytics disabled for route [1].
 [2026.10.19-21.30.18:176][ 16]LogEOSSDK: LogEOS: Updating Product SDK Config, Time: 2.062743
@@ -44,16 +44,16 @@
 [2026.10.19-21.30.23:082][599]LogAutomationWorker: Set 4849 tests to BEA2AAD2417C2233BF67F09E37914E96
 [2026.10.19-21.30.23:082][599]LogAutomationController: Received RequestTestsReplyCompleteMessage from 09E352884F946E69ED40F99CFD20AACA
 [2026.10.19-21.30.23:084][599]LogAutomationController: 4849 tests available on 09E352884F946E69ED40F99CFD20AACA
-[2026.10.19-21.30.23:107][599]LogAutomationCommandLine: Display: Found 1 automation tests based on 'CadreProbeCrash.NullWrite'
-[2026.10.19-21.30.23:107][599]LogAutomationCommandLine: Display: 	CadreProbeCrash.NullWrite
+[2026.10.19-21.30.23:107][599]LogAutomationCommandLine: Display: Found 1 automation tests based on 'KaxProbeCrash.NullWrite'
+[2026.10.19-21.30.23:107][599]LogAutomationCommandLine: Display: 	KaxProbeCrash.NullWrite
 [2026.10.19-21.30.23:107][599]LogAutomationController: Sending StopTests to 09E352884F946E69ED40F99CFD20AACA
 [2026.10.19-21.30.23:111][599]LogAutomationController: Display: Loading results html template...
 [2026.10.19-21.30.23:112][599]LogAutomationController: Display: Successfully wrote html results file!
 [2026.10.19-21.30.23:112][599]LogAutomationController: Sending StartTestSession to 09E352884F946E69ED40F99CFD20AACA
-[2026.10.19-21.30.23:112][599]LogAutomationController: Display: Clearing D:/Projects/CadreProbe/Saved/Automation/Logs/ and D:/Projects/CadreProbe/Saved/Automation/Tmp/
+[2026.10.19-21.30.23:112][599]LogAutomationController: Display: Clearing D:/Projects/KaxProbe/Saved/Automation/Logs/ and D:/Projects/KaxProbe/Saved/Automation/Tmp/
 [2026.10.19-21.30.23:112][599]AutomationTestingLog: -----Test Run 3----
 [2026.10.19-21.30.23:112][599]LogAutomationController: Sending RunTest NullWrite to 09E352884F946E69ED40F99CFD20AACA
-[2026.10.19-21.30.23:112][600]LogAutomationController: Display: Test Started. Name={NullWrite} Path={CadreProbeCrash.NullWrite}
+[2026.10.19-21.30.23:112][600]LogAutomationController: Display: Test Started. Name={NullWrite} Path={KaxProbeCrash.NullWrite}
 [2026.10.19-21.30.23:113][600]LogAutomationWorker: Received StopTests from BEA2AAD2417C2233BF67F09E37914E96
 [2026.10.19-21.30.23:113][600]LogAutomationWorker: Received StartTestSession from BEA2AAD2417C2233BF67F09E37914E96
 [2026.10.19-21.30.23:114][600]LogAutomationWorker: Received RunTests NullWrite from BEA2AAD2417C2233BF67F09E37914E96

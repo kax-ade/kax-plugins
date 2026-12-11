@@ -1,7 +1,7 @@
-# Native Rust plugin workspace for `gear-cadre-plugins`.
+# Native Rust plugin workspace for `kax-plugins`.
 #
-# Checked out at `gear-cadre/plugins/` in both local development and CI, so SDK/IPC crates resolve
-# directly via `../crates/` against the matching `gear-cadre` commit.
+# Checked out at `kax/plugins/` in both local development and CI, so SDK/IPC crates resolve
+# directly via `../crates/` against the matching `kax` commit.
 [workspace]
 resolver = "2"
 members = [
@@ -34,11 +34,11 @@ publish = false
 [workspace.dependencies]
 async-trait = "0.1"
 base64 = "0.22"
-cadre-daemon-support = { path = "../crates/cadre-daemon-support" }
-cadre-plugin-ipc = { path = "../crates/cadre-plugin-ipc" }
-cadre-plugin-sdk = { path = "../crates/cadre-plugin-sdk" }
-cadre-process = { path = "../crates/cadre-process" }
-cadre-protocol = { path = "../crates/cadre-protocol" }
+kax-daemon-support = { path = "../crates/kax-daemon-support" }
+kax-plugin-ipc = { path = "../crates/kax-plugin-ipc" }
+kax-plugin-sdk = { path = "../crates/kax-plugin-sdk" }
+kax-process = { path = "../crates/kax-process" }
+kax-protocol = { path = "../crates/kax-protocol" }
 futures = "0.3"
 regex = "1"
 serde = { version = "1", features = ["derive"] }

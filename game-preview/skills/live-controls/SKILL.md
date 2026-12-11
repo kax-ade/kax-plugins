@@ -1,6 +1,6 @@
 ---
 name: live-controls
-description: Integrate Cadre cooperative pause, speed, seeded starts and typed tuning into a browser game's simulation when the user asks for Live controls.
+description: Integrate Kax cooperative pause, speed, seeded starts and typed tuning into a browser game's simulation when the user asks for Live controls.
 ---
 
 Use the original [runtime asset](assets/live-runtime.mjs) rather than implementing
@@ -11,9 +11,9 @@ replace their engine, reset saves, run install/build hooks or start a model task
 solely because this skill is available.
 
 `createLiveRuntime` returns a version-1 controls object. Assign it as
-`window.cadreGame.controls` while preserving the game's existing version-1
+`window.kaxGame.controls` while preserving the game's existing version-1
 `ready`, `state()` and `input(action)` methods. Import the module from the public
-export itself; no remote runtime or Cadre bearer address is needed.
+export itself; no remote runtime or Kax bearer address is needed.
 
 Wire simulation progression through `runtime.advance(requestAnimationFrameTime)`
 and a synchronous `onStep(seconds, context)` callback. Use `context.random` and

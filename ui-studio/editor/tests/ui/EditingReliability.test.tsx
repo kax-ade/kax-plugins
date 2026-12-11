@@ -11,7 +11,7 @@ import type { GodotScreenDesignV1, ProjectLayoutRecordV1, RenderedScene, RpcResu
 
 const projectId = '12345678-1234-1234-1234-123456789abc'
 const background = { id: 'background', name: 'Arena', kind: 'rectangle' as const, godotType: 'ColorRect' as const, parentId: null, childIds: [], x: 0, y: 0, width: 640, height: 360, rotation: 0, opacity: 1, zIndex: -100, visible: true, locked: true, contextOnly: true, anchors: defaultAnchors('full-rect'), confidence: 'manual' as const, provenance: 'Fixture.' }
-const design: GodotScreenDesignV1 = { schemaVersion: 1, pluginVersion: '0.6.0-cadre.2', id: 'design-test', projectId, name: 'Test screen', pageKind: 'blank', viewport: { width: 640, height: 360 }, safeArea: { left: 0, top: 0, right: 640, bottom: 360 }, baseFingerprint: [], notes: '', createdAt: '', updatedAt: '', elements: [background] }
+const design: GodotScreenDesignV1 = { schemaVersion: 1, pluginVersion: '0.6.0-kax.2', id: 'design-test', projectId, name: 'Test screen', pageKind: 'blank', viewport: { width: 640, height: 360 }, safeArea: { left: 0, top: 0, right: 640, bottom: 360 }, baseFingerprint: [], notes: '', createdAt: '', updatedAt: '', elements: [background] }
 const lint = { designId: design.id, checkedAt: '', issues: [], errorCount: 0, warningCount: 0, canExport: true }
 const screenRecord: ProjectLayoutRecordV1 = { document: { schemaVersion: 1, id: design.id, projectId, name: design.name, createdAt: '', updatedAt: '', revision: 1, payload: { kind: 'screen-design', design } }, version: { revision: 1, etag: 'one' } }
 const patch = createPatch({ projectId, scenePath: 'HUD.tscn', viewport: design.viewport, fingerprint: [] })

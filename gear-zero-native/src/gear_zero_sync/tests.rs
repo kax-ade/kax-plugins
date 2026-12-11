@@ -520,7 +520,7 @@ fn configured_output_exclusion_keeps_build_scripts_and_executable_modes() {
         .any(|f| f.path == "scripts/build/run.sh" && f.mode == "100755"));
 }
 
-/// A recovery interrupted before the `cadre.` rename journalled its source as an absolute path in
+/// A recovery interrupted before the `kax.` rename journalled its source as an absolute path in
 /// the old `gear-zero-sync/` state directory, which the rename then moved. Recovery after the
 /// upgrade must restore from the operation's snapshot where it is now, not fail on the stale path.
 #[test]

@@ -194,10 +194,10 @@ test("an unparseable URL is not evidence that two reports are the same PR", () =
 
 test("a row that gains a repository is relabelled, in the source's own casing", () => {
   const rows = reconcilePrs({
-    sessionPrs: [{ url: "https://github.com/AlayaGear/gear-cadre/pull/1053" }, { number: 1053, repository: "AlayaGear/gear-cadre" }],
+    sessionPrs: [{ url: "https://github.com/kax-ade/kax/pull/1053" }, { number: 1053, repository: "kax-ade/kax" }],
   });
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].label, "AlayaGear/gear-cadre#1053", "not lowercased, and not the URL");
+  assert.equal(rows[0].label, "kax-ade/kax#1053", "not lowercased, and not the URL");
 });
 
 test("forge contributions fold into the same rows as the session's own record", () => {

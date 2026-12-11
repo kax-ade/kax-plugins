@@ -1,22 +1,22 @@
-# `cadre-provider-codex` — the Codex app-server driver as a standalone native Rust provider plugin.
+# `kax-provider-codex` — the Codex app-server driver as a standalone native Rust provider plugin.
 [package]
-name = "cadre-provider-codex"
+name = "kax-provider-codex"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Native Rust agent-provider plugin for Codex (`cadre.codex` / `cadre-provider-codex`)."
+description = "Native Rust agent-provider plugin for Codex (`kax.codex` / `kax-provider-codex`)."
 
 [[bin]]
-name = "cadre-provider-codex"
-path = "src/bin/cadre-provider-codex.rs"
+name = "kax-provider-codex"
+path = "src/bin/kax-provider-codex.rs"
 
 [dependencies]
-cadre-adapter = { path = "../../../crates/cadre-adapter" }
-cadre-process = { path = "../../../crates/cadre-process" }
-cadre-protocol = { path = "../../../crates/cadre-protocol" }
-cadre-provider-ipc = { path = "../../../crates/cadre-provider-ipc" }
-cadre-provider-worker = { path = "../../../crates/cadre-provider-worker" }
+kax-adapter = { path = "../../../crates/kax-adapter" }
+kax-process = { path = "../../../crates/kax-process" }
+kax-protocol = { path = "../../../crates/kax-protocol" }
+kax-provider-ipc = { path = "../../../crates/kax-provider-ipc" }
+kax-provider-worker = { path = "../../../crates/kax-provider-worker" }
 async-trait = { workspace = true }
 futures = { workspace = true }
 serde = { workspace = true }

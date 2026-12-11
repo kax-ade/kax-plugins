@@ -4,7 +4,7 @@
  * # Why the connection is resolved here rather than inherited
  *
  * The daemon spawns a plugin service with `env_clear()` and a short allowlist that is an OS's
- * minimum (`crates/cadred/src/asset_studio/supervisor.rs`): `PATH`, `HOME`, `LANG` and a few
+ * minimum (`crates/kaxd/src/asset_studio/supervisor.rs`): `PATH`, `HOME`, `LANG` and a few
  * Windows variables. **`P4PORT`, `P4USER`, `P4CLIENT` and `P4PASSWD` are not on it**, and they are
  * not meant to be — the allowlist exists so a plugin cannot read the machine's provider secrets,
  * and widening it for one tool would widen it for every plugin. So a service that ran a bare `p4`

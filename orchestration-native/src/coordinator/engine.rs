@@ -152,7 +152,7 @@ impl Coordinator {
             title: request.title,
             revision: 0,
             phase: Phase::Preparing,
-            branch: format!("cadre/thread/{}", id.simple()),
+            branch: format!("kax/thread/{}", id.simple()),
             worktree: worktree.clone(),
             worktree_identity: None,
             git_dir: None,

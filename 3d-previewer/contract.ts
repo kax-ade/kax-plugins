@@ -18,8 +18,8 @@
  * one generic string on purpose, so a message meant for a person has to be an ordinary answer.
  */
 
-export const THREE_D_PREVIEWER_PLUGIN_ID = "cadre.3d-previewer";
-export const THREE_D_PREVIEWER_EDITOR_CONTRIBUTION = "cadre.3d-previewer.editor";
+export const THREE_D_PREVIEWER_PLUGIN_ID = "kax.3d-previewer";
+export const THREE_D_PREVIEWER_EDITOR_CONTRIBUTION = "kax.3d-previewer.editor";
 
 /** Scan the session's workspace for models. Answers a {@link ViewerList} or a refusal. */
 export const PBR_LIST = "pbr.list";
@@ -51,7 +51,7 @@ export const LIST_MAX_FILES = 300;
  */
 export const LIST_JSON_BUDGET_BYTES = 48 * 1024;
 /** Directories the scan never enters (compared case-insensitively), beside any whose name starts with a dot. */
-export const SCAN_SKIP_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git", "target", "dist", "build", ".cadre"]);
+export const SCAN_SKIP_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git", "target", "dist", "build", ".kax"]);
 
 /**
  * The largest file the host hands over. Equal to the bridge's own binary ceiling

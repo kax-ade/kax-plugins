@@ -1,21 +1,21 @@
-# `cadre-acp` — the Agent Client Protocol client adapter (ACP alignment design, Spec C).
+# `kax-acp` — the Agent Client Protocol client adapter (ACP alignment design, Spec C).
 #
-# A separate crate from `cadre-adapter` for one reason that is not tidiness: it brings the official
+# A separate crate from `kax-adapter` for one reason that is not tidiness: it brings the official
 # ACP SDK, and that SDK brings a *second async ecosystem* (`async-io`, `async-process`, `blocking`
-# — smol) plus `schemars`. `cadre-adapter` is on the daemon's hot path and is depended on by every
+# — smol) plus `schemars`. `kax-adapter` is on the daemon's hot path and is depended on by every
 # other adapter; making all of them pay for a dependency tree that only one driver uses would be
-# the same mistake `cadre-adapter`'s own manifest refuses `hyper` for.
+# the same mistake `kax-adapter`'s own manifest refuses `hyper` for.
 [package]
-name = "cadre-acp"
+name = "kax-acp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "CADRE's Agent Client Protocol client adapter and native provider worker (`cadre-provider-gemini`): drives an ACP agent (Antigravity CLI) over JSON-RPC on stdio."
+description = "KAX's Agent Client Protocol client adapter and native provider worker (`kax-provider-gemini`): drives an ACP agent (Antigravity CLI) over JSON-RPC on stdio."
 
 [[bin]]
-name = "cadre-provider-gemini"
-path = "src/bin/cadre-provider-gemini.rs"
+name = "kax-provider-gemini"
+path = "src/bin/kax-provider-gemini.rs"
 
 [dependencies]
 # The **official** SDK, Apache-2.0. Reimplementing the wire from `schema/v1/schema.json` was the
@@ -32,12 +32,12 @@ path = "src/bin/cadre-provider-gemini.rs"
 agent-client-protocol = "2"
 # `Vendor`, `EventKind`, and `binding::vendor_wire_name`. Restating any of them would fork the
 # artifact.
-cadre-protocol = { path = "../../../crates/cadre-protocol" }
+kax-protocol = { path = "../../../crates/kax-protocol" }
 # `AgentAdapter`/`AgentSession`, `NormalizedEvent`, `Events`, and `path_search` — the executable
 # resolution D3 requires this crate to *reuse* rather than re-implement.
-cadre-adapter = { path = "../../../crates/cadre-adapter" }
-cadre-provider-ipc = { path = "../../../crates/cadre-provider-ipc" }
-cadre-provider-worker = { path = "../../../crates/cadre-provider-worker" }
+kax-adapter = { path = "../../../crates/kax-adapter" }
+kax-provider-ipc = { path = "../../../crates/kax-provider-ipc" }
+kax-provider-worker = { path = "../../../crates/kax-provider-worker" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -46,7 +46,7 @@ futures = { workspace = true }
 uuid = { workspace = true }
 # The agent is spawned here rather than by the SDK's `AcpAgent`, so that it goes through the
 # workspace's one spawn path (#1532); see `src/process.rs`.
-cadre-process = { path = "../../../crates/cadre-process" }
+kax-process = { path = "../../../crates/kax-process" }
 
 [target.'cfg(unix)'.dependencies]
 # Killing the agent's process group, safely. Already in the tree: the SDK uses the same crate for

@@ -142,13 +142,13 @@ async fn standalone_and_gitlink_forks_keep_original_intact_until_explicit_landin
             landed.landing.unwrap().source
         );
         assert!(!p.root.join("game/.git").exists());
-        assert!(p.root.join("game/.git.cadre-backup").exists());
+        assert!(p.root.join("game/.git.kax-backup").exists());
         assert_eq!(
             git_cmd(
                 &p.root,
                 &[
                     "--git-dir",
-                    p.root.join("game/.git.cadre-backup").to_str().unwrap(),
+                    p.root.join("game/.git.kax-backup").to_str().unwrap(),
                     "rev-parse",
                     "HEAD"
                 ]
@@ -264,7 +264,7 @@ async fn every_landing_effect_boundary_holds_custody_without_replay() {
                 // Owner recovery is deliberately outside the product API. Restore the exact
                 // saved index, metadata and original bytes, then native verification settles it.
                 std::fs::rename(
-                    p.root.join("game/.git.cadre-backup"),
+                    p.root.join("game/.git.kax-backup"),
                     p.root.join("game/.git"),
                 )
                 .unwrap();
@@ -457,7 +457,7 @@ async fn recursive_initialized_submodule_metadata_is_retained_at_remapped_admini
         ),
         inner_head
     );
-    assert!(root.join("game/vendor/inner/.git.cadre-backup").is_file());
+    assert!(root.join("game/vendor/inner/.git.kax-backup").is_file());
 }
 
 #[tokio::test]
@@ -480,7 +480,7 @@ async fn revoked_late_owner_admission_never_converts_original_metadata() {
         .unwrap_err();
     assert!(error.contains("revoked"));
     assert!(p.root.join("game/.git").exists());
-    assert!(!p.root.join("game/.git.cadre-backup").exists());
+    assert!(!p.root.join("game/.git.kax-backup").exists());
     assert_eq!(git::head(&p.root).await.unwrap(), p.original);
     assert_eq!(
         p.authority.inspect(&p.root).await.unwrap().classification,
@@ -711,7 +711,7 @@ async fn concurrent_parent_staging_wins_the_real_index_lock_and_survives_convers
         "owner staged while conversion prepared"
     );
     assert!(p.root.join("game/.git").exists());
-    assert!(!p.root.join("game/.git.cadre-backup").exists());
+    assert!(!p.root.join("game/.git.kax-backup").exists());
     assert!(!p.root.join(".git/index.lock").exists());
     assert_eq!(git::head(&p.root).await.unwrap(), p.original);
 }
@@ -733,7 +733,7 @@ async fn existing_index_lock_and_late_backup_collision_are_preserved_without_ove
             .unwrap()
             .unwrap();
         let sentinel = if backup_collision {
-            p.root.join("game/.git.cadre-backup")
+            p.root.join("game/.git.kax-backup")
         } else {
             p.root.join(".git/index.lock")
         };
@@ -812,7 +812,7 @@ async fn nested_git_writer_locks_are_preserved_and_refuse_before_any_original_ef
             std::fs::read(p.root.join(".git/info/exclude")).unwrap(),
             exclude
         );
-        assert!(!p.root.join("game/.git.cadre-backup").exists());
+        assert!(!p.root.join("game/.git.kax-backup").exists());
         assert!(!p.root.join(".git/index.lock").exists());
         assert_eq!(
             p.authority.inspect(&p.root).await.unwrap().classification,
@@ -872,7 +872,7 @@ async fn child_commit_before_writer_custody_is_retained_and_refuses_conversion()
         child_index
     );
     assert_eq!(std::fs::read(p.root.join(".git/index")).unwrap(), index);
-    assert!(!p.root.join("game/.git.cadre-backup").exists());
+    assert!(!p.root.join("game/.git.kax-backup").exists());
     for path in nested_lock_paths(&p.snapshot, false) {
         assert!(!path.exists(), "{}", path.display());
     }
@@ -961,7 +961,7 @@ async fn packed_topic_branch_without_loose_parent_lands_with_original_history_re
             &p.root,
             &[
                 "--git-dir",
-                p.root.join("game/.git.cadre-backup").to_str().unwrap(),
+                p.root.join("game/.git.kax-backup").to_str().unwrap(),
                 "symbolic-ref",
                 "HEAD"
             ]
@@ -973,7 +973,7 @@ async fn packed_topic_branch_without_loose_parent_lands_with_original_history_re
             &p.root,
             &[
                 "--git-dir",
-                p.root.join("game/.git.cadre-backup").to_str().unwrap(),
+                p.root.join("game/.git.kax-backup").to_str().unwrap(),
                 "rev-parse",
                 "HEAD"
             ]
@@ -988,7 +988,7 @@ async fn tracked_backup_negations_refuse_original_review_and_candidate_landing_b
     let f = Fixture::new();
     let root = f.root.canonicalize().unwrap();
     child(&root, "game", true);
-    commit(&root, ".gitignore", "!.git.cadre-backup/\n");
+    commit(&root, ".gitignore", "!.git.kax-backup/\n");
     let authority = Authority::new(root.parent().unwrap().join("negation-authority"));
     let error = authority
         .review(&root, "owner", &|| Ok(()))
@@ -998,7 +998,7 @@ async fn tracked_backup_negations_refuse_original_review_and_candidate_landing_b
     assert!(root.join("game/.git").exists());
 
     let p = prepared(true).await;
-    commit(&p.thread.worktree, ".gitignore", "!.git.cadre-backup/\n");
+    commit(&p.thread.worktree, ".gitignore", "!.git.kax-backup/\n");
     let candidate = git::head(&p.thread.worktree).await.unwrap();
     let index = std::fs::read(p.root.join(".git/index")).unwrap();
     let exclude = std::fs::read(p.root.join(".git/info/exclude")).unwrap();
@@ -1015,7 +1015,7 @@ async fn tracked_backup_negations_refuse_original_review_and_candidate_landing_b
         exclude
     );
     assert!(p.root.join("game/.git").exists());
-    assert!(!p.root.join("game/.git.cadre-backup").exists());
+    assert!(!p.root.join("game/.git.kax-backup").exists());
 }
 
 #[tokio::test]
@@ -1046,7 +1046,7 @@ async fn real_child_staging_and_ref_updates_cannot_enter_while_conversion_holds_
                 vec!["add", "index.html"],
                 vec!["update-ref", "refs/heads/nested-main", alternate.as_str()],
             ] {
-                let output = cadre_process::command("git")
+                let output = kax_process::command("git")
                     .current_dir(&checkout)
                     .args(args)
                     .output()
@@ -1150,7 +1150,7 @@ async fn shared_nested_worktree_administration_is_refused_without_breaking_other
     assert_eq!(std::fs::read(sibling.join(".git")).unwrap(), metadata);
     assert_eq!(git::head(&sibling).await.unwrap(), head);
     assert!(root.join("game/.git").exists());
-    assert!(!root.join("game/.git.cadre-backup").exists());
+    assert!(!root.join("game/.git.kax-backup").exists());
 }
 
 #[tokio::test]
@@ -1225,7 +1225,7 @@ async fn split_indexes_refuse_review_consent_and_landing_without_rewriting_custo
         assert_eq!(std::fs::read(&shared).unwrap(), shared_bytes);
         assert_eq!(git::head(&p.root).await.unwrap(), p.original);
         assert!(p.root.join("game/.git").exists());
-        assert!(!p.root.join("game/.git.cadre-backup").exists());
+        assert!(!p.root.join("game/.git.kax-backup").exists());
     }
 }
 
@@ -1243,7 +1243,7 @@ async fn real_worktree_registration_started_before_custody_cannot_cross_namespac
     std::fs::write(&hook, format!("#!/bin/sh\nif test \"$1\" = prepared; then\n touch '{}'\n n=0\n while ! test -f '{}'; do\n  sleep .01\n  n=$((n + 1))\n  test \"$n\" -lt 2000 || exit 1\n done\nfi\n", started.display(), resume.display())).unwrap();
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o700)).unwrap();
     let sibling = p.root.parent().unwrap().join("late-registered-sibling");
-    let writer = cadre_process::command("git")
+    let writer = kax_process::command("git")
         .current_dir(&checkout)
         .args([
             "worktree",
@@ -1293,7 +1293,7 @@ async fn real_worktree_registration_started_before_custody_cannot_cross_namespac
                 String::from_utf8_lossy(&output.stderr)
             );
             let detached = checkout.parent().unwrap().join("late-detached-sibling");
-            let output = cadre_process::command("git")
+            let output = kax_process::command("git")
                 .current_dir(&checkout)
                 .args(["worktree", "add", "--detach", detached.to_str().unwrap()])
                 .output()
@@ -1323,7 +1323,7 @@ async fn real_worktree_registration_started_before_custody_cannot_cross_namespac
         .unwrap();
     assert!(observed.load(std::sync::atomic::Ordering::SeqCst));
     assert!(
-        !p.root.join("game/.git.cadre-backup/worktrees").exists(),
+        !p.root.join("game/.git.kax-backup/worktrees").exists(),
         "anchored gate cleanup follows relocated administration"
     );
     assert_eq!(

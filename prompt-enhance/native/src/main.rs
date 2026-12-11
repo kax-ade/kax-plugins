@@ -1,21 +1,21 @@
-//! Native Rust plugin worker for `cadre.prompt-enhance` (`provides: ["cadre.prompt-enhance"]`).
+//! Native Rust plugin worker for `kax.prompt-enhance` (`provides: ["kax.prompt-enhance"]`).
 //!
 //! Runs isolated, tool-free prompt rewriting (`enhance`), implementation planning (`plan`), and
-//! game idea exploration (`idea`) turns strictly over the kernel `cadre.inference` and
-//! `cadre.settings` Service Bus APIs.
+//! game idea exploration (`idea`) turns strictly over the kernel `kax.inference` and
+//! `kax.settings` Service Bus APIs.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
 };
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
-const PLUGIN_ID: &str = "cadre.prompt-enhance";
+const PLUGIN_ID: &str = "kax.prompt-enhance";
 const DRAFT_MAX_CHARS: usize = 20_000;
 const INSTRUCTION_MAX_CHARS: usize = 2_000;
 const MODEL_MAX_CHARS: usize = 200;
@@ -225,7 +225,7 @@ struct PromptEnhancePlugin {
 impl PromptEnhancePlugin {
     async fn read_settings(&self, ctx: &PluginContext) -> Result<Value, PluginError> {
         let resp = ctx
-            .call_service("cadre.settings", "read", json!({}))
+            .call_service("kax.settings", "read", json!({}))
             .await
             .map_err(|e| PluginError::new("SETTINGS_ERROR", e.to_string()))?;
         let raw = resp
@@ -317,7 +317,7 @@ impl PromptEnhancePlugin {
             "model": model,
             "customInstruction": custom_instruction,
         });
-        ctx.call_service("cadre.settings", "write", json!({ "settings": next }))
+        ctx.call_service("kax.settings", "write", json!({ "settings": next }))
             .await
             .map_err(|e| PluginError::new("SETTINGS_ERROR", e.to_string()))?;
         Ok(next)
@@ -430,9 +430,9 @@ impl PromptEnhancePlugin {
             "model": model,
             "prompt": prompt,
             "timeoutMs": ENHANCE_TIMEOUT_MS,
-            "scratchPrefix": "cadre-enhance-",
+            "scratchPrefix": "kax-enhance-",
         });
-        let call_fut = ctx.call_service("cadre.inference", "ephemeral.turn", inference_params);
+        let call_fut = ctx.call_service("kax.inference", "ephemeral.turn", inference_params);
         let turn_result = tokio::select! {
             _ = cancel_rx => {
                 remove_entry();
@@ -547,7 +547,7 @@ impl NativePlugin for PromptEnhancePlugin {
             other => {
                 return Err(PluginError::new(
                     "UNKNOWN_METHOD",
-                    format!("cadre.prompt-enhance has no method `{other}`"),
+                    format!("kax.prompt-enhance has no method `{other}`"),
                 ));
             }
         };
@@ -558,7 +558,7 @@ impl NativePlugin for PromptEnhancePlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(PromptEnhancePlugin::default()).await {
-        eprintln!("[cadre-plugin-prompt-enhance] fatal: {err}");
+        eprintln!("[kax-plugin-prompt-enhance] fatal: {err}");
         std::process::exit(1);
     }
 }

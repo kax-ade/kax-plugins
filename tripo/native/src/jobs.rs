@@ -452,7 +452,7 @@ impl Jobs {
         if job.status == "retrieving" {
             if url.is_none() && !job.original && job.export_operator.is_none() {
                 job.status = "export_uncertain".into();
-                job.error=Some("The cache-hit export download was interrupted without an export task identity. Explicitly choose the original model; Cadre will not silently substitute it or repeat export.".into());
+                job.error=Some("The cache-hit export download was interrupted without an export task identity. Explicitly choose the original model; Kax will not silently substitute it or repeat export.".into());
                 self.journal.update(&job)?;
                 return Ok(job.view());
             }

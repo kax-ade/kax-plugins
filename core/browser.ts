@@ -1,4 +1,4 @@
-import { CadreBridge, followHostTheme } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, followHostTheme } from "@kax/plugin-frame-runtime";
 import { CoreView } from "./view.js";
 import { REFRESH_ACTION } from "./native.js";
 import "./browser.css";
@@ -31,7 +31,7 @@ import "./browser.css";
  * can read a console from, so both end in the section's own failure line — and that line is view
  * *state*, so a later redraw (a locale push) does not wipe it.
  */
-const bridge = new CadreBridge({ label: "Core", callTimeoutMs: 20_000 });
+const bridge = new KaxBridge({ label: "Core", callTimeoutMs: 20_000 });
 let view: CoreView | undefined;
 let torn = false;
 

@@ -3,7 +3,7 @@ use read_fonts::{FontRef, TableProvider};
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-const FONT: &[u8] = include_bytes!("fixtures/CadreCjkTest-Regular.ttf");
+const FONT: &[u8] = include_bytes!("fixtures/KaxCjkTest-Regular.ttf");
 fn project(text: &str) -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("project.godot"), "config_version=5\n").unwrap();
@@ -183,7 +183,7 @@ fn packed_inventory_skips_hidden_and_gdignore_text_but_never_reads_links() {
     #[cfg(windows)]
     {
         let junction = linked.path().join("linked-dir");
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .args([
                 "/C",
                 "mklink",
@@ -335,10 +335,10 @@ fn cff_font_bytes_are_retained_with_explicit_unsupported_report() {
 }
 
 #[test]
-#[ignore = "requires CADRE_GODOT_FONT_TEST_ENGINE pointing to an official Godot editor"]
+#[ignore = "requires KAX_GODOT_FONT_TEST_ENGINE pointing to an official Godot editor"]
 fn official_godot_imports_and_shapes_subset_with_original_metrics() {
-    let engine = std::env::var_os("CADRE_GODOT_FONT_TEST_ENGINE")
-        .expect("set CADRE_GODOT_FONT_TEST_ENGINE to the official editor binary");
+    let engine = std::env::var_os("KAX_GODOT_FONT_TEST_ENGINE")
+        .expect("set KAX_GODOT_FONT_TEST_ENGINE to the official editor binary");
     let root = project(r#"var title = "掷骰子 サイコロ αβ ΟΣ 开始 龍 𠅤""#);
     let report = optimize(root.path(), &AtomicBool::new(false)).unwrap();
     assert!(report
@@ -391,7 +391,7 @@ func _initialize():
         vec!["--headless", "--editor", "--import", "--path"],
         vec!["--headless", "--path"],
     ] {
-        let mut cmd = cadre_process::command(&engine);
+        let mut cmd = kax_process::command(&engine);
         cmd.args(&args).arg(root.path());
         let runtime = args.len() == 2;
         if runtime {

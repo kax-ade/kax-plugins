@@ -7,8 +7,8 @@ use super::{
 use crate::asset_studio::{StudioAuthorizer, StudioError, StudioResult};
 use crate::build_runs::RunStore;
 use crate::coordinator::{self, Coordinator};
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{PluginCall, Role};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{PluginCall, Role};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use std::sync::{
 };
 use uuid::Uuid;
 
-pub const PLUGIN_ID: &str = "cadre.game-build";
+pub const PLUGIN_ID: &str = "kax.game-build";
 const METHODS: &[&str] = &[
     "run.list",
     "run.read",
@@ -251,7 +251,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.game-build.execution-editor" | "cadre.game-build.execution-service"
+                "kax.game-build.execution-editor" | "kax.game-build.execution-service"
             )
             || !METHODS.contains(&call.method.as_str())
         {
@@ -260,7 +260,7 @@ impl Router {
         if !matches!(
             call.method.as_str(),
             "run.list" | "run.read" | "run.report" | "proof.read" | "proof.frame" | "proof.play"
-        ) && call.contribution_id != "cadre.game-build.execution-editor"
+        ) && call.contribution_id != "kax.game-build.execution-editor"
         {
             return Err(failure("Open Run Game Build and accept this decision in the owner's interface. Model-facing service tools cannot accept settings, plans or execution controls."));
         }

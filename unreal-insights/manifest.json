@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-insights",
+  "id": "kax.unreal-insights",
   "name": "Unreal Insights",
   "version": "0.1.3",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Unreal Insights traces (.utrace) turned into what an agent can reason about for \"why is this level slow\": frame times and hitches, the hottest functions, and a regression delta between two traces. Analysis is UnrealInsights itself, headless; captures run the project with -trace.",
   "permissions": ["storage"],
@@ -24,7 +24,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-insights.service",
+      "id": "kax.unreal-insights.service",
       "name": "Unreal Insights",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",
@@ -171,7 +171,7 @@
           "method": "trace.capture",
           "access": "write",
           "title": "Capture a trace",
-          "description": "Run the project as a game (no window, no sound) on a map for a set number of seconds with Unreal Insights tracing on, writing Saved/Profiling/Cadre/<name>.utrace. Runs the project's game code, so the editor target must be built. Returns a run at once; poll analysis_status, then analyze_trace the file. consoleCommands run at startup, e.g. \"t.MaxFPS 60\".",
+          "description": "Run the project as a game (no window, no sound) on a map for a set number of seconds with Unreal Insights tracing on, writing Saved/Profiling/Kax/<name>.utrace. Runs the project's game code, so the editor target must be built. Returns a run at once; poll analysis_status, then analyze_trace the file. consoleCommands run at startup, e.g. \"t.MaxFPS 60\".",
           "inputSchema": {
             "type": "object",
             "properties": {

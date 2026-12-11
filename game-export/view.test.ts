@@ -57,7 +57,7 @@ test("slim selection reaches native review, reports actual savings and changing 
 
 test("transformed unslimmed files are never labelled unchanged and net runtime growth is disclosed", async () => {
   for (const slim of [false,true]) {
-    const f=mount(async()=>({ok:true,value:{review:{...review,slim,capturedBytes:10,rawBytes:25,included:[{path:"index.html",bytes:10,reason:"HTML with reviewed declarative touch controls"},{path:"cadre-touch-controls.js",bytes:15,reason:"Generated declarative keyboard-to-touch runtime"}]}}}));
+    const f=mount(async()=>({ok:true,value:{review:{...review,slim,capturedBytes:10,rawBytes:25,included:[{path:"index.html",bytes:10,reason:"HTML with reviewed declarative touch controls"},{path:"kax-touch-controls.js",bytes:15,reason:"Generated declarative keyboard-to-touch runtime"}]}}}));
     f.button("review").click();await tick();
     assert.ok(f.dom.window.document.querySelector('ul[aria-label="Included files"]'));
     assert.equal(f.dom.window.document.querySelector('ul[aria-label="Included unchanged"]'),null);

@@ -1,9 +1,9 @@
 {
-  "id": "cadre.gear-zero-help",
+  "id": "kax.gear-zero-help",
   "name": "Gear Zero Assistant",
   "version": "0.5.0",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "description": "Help creators develop games: edit locally, deliver source and private playable versions, and return the room.",
   "permissions": [
@@ -12,18 +12,18 @@
   ],
   "inject": [
     {
-      "service": "cadre.runtime",
+      "service": "kax.runtime",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.authz",
+      "service": "kax.authz",
       "version": "^1.0.0"
     }
   ],
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.gear-zero-help.editor",
+      "id": "kax.gear-zero-help.editor",
       "title": "Gear Zero Assistant",
       "entry": "frame/gear-zero-help.editor.html",
       "scope": {
@@ -33,7 +33,7 @@
     },
     {
       "kind": "editor",
-      "id": "cadre.gear-zero-help.delivery",
+      "id": "kax.gear-zero-help.delivery",
       "title": "Gear Zero Assistant \u00b7 Delivery",
       "entry": "frame/gear-zero-help.delivery.html",
       "scope": {
@@ -43,14 +43,14 @@
     },
     {
       "kind": "service",
-      "id": "cadre.gear-zero-help.service",
+      "id": "kax.gear-zero-help.service",
       "name": "Gear Zero Assistant Service",
       "scope": {
         "min": "machine",
         "max": "project"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-gear-zero-help",
+      "entry": "bin/kax-plugin-gear-zero-help",
       "methods": [
         { "name": "help.list", "access": "write" },
         { "name": "help.detail", "access": "write" },

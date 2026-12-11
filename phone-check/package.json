@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/phone-check-plugin",
+  "name": "@kax/phone-check-plugin",
   "version": "0.1.1",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "test:chrome": "node --experimental-strip-types --test runner.test.mjs"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*",
+    "@kax/plugin-frame-runtime": "workspace:*",
     "playwright-core": "1.63.0"
   },
   "devDependencies": {

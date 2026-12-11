@@ -957,7 +957,7 @@ test("unreadable exclusions show a lower bound without blocking source upload", 
 test("sync requires a daemon that builds Web before uploading", async t => {
   const { document, calls } = await setup(t, {}, 0, method => method === "status" ? { ok: true, value: { connected: true, sourcePush: true, server: "https://zero-staging.alayalab.ai" } } : undefined);
   assert.equal(document.querySelector("#upload").disabled, true);
-  assert.match(document.querySelector("#upload-hint").textContent, /Web 构建.*更新 Gear Cadre/);
+  assert.match(document.querySelector("#upload-hint").textContent, /Web 构建.*更新 Kax/);
   document.querySelector("#upload").click(); await tick();
   assert.equal(calls.some(c => c.method === "task.start"), false);
 });

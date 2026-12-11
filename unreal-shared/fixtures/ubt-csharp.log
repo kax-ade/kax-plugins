@@ -1,8 +1,8 @@
 Log file: C:\Users\dev\AppData\Local\UnrealBuildTool\Log.txt
-Creating makefile for CadreProbeEditor (no existing makefile)
-D:\Projects\CadreProbe\Source\CadreProbe\CadreProbe.Build.cs(11,44): error CS1002: ; expected
+Creating makefile for KaxProbeEditor (no existing makefile)
+D:\Projects\KaxProbe\Source\KaxProbe\KaxProbe.Build.cs(11,44): error CS1002: ; expected
 Unhandled 1 aggregate exceptions
-Unhandled exception: DirectoryNotFoundException: Could not find a part of the path 'D:\Projects\CadreProbe\Intermediate\Build\BuildRules\CadreProbeModuleRulesManifest.json'.
+Unhandled exception: DirectoryNotFoundException: Could not find a part of the path 'D:\Projects\KaxProbe\Intermediate\Build\BuildRules\KaxProbeModuleRulesManifest.json'.
    at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
    at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)
    at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)

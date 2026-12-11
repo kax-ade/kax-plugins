@@ -1,16 +1,16 @@
 {
-  "id": "cadre.codex",
+  "id": "kax.codex",
   "name": "Codex",
   "version": "1.0.1",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Run Codex chats on this machine, and read the sessions it starts in a terminal.",
   "permissions": [],
   "contributions": [
     {
       "kind": "agentProvider",
-      "id": "cadre.codex.provider",
+      "id": "kax.codex.provider",
       "version": "^1.0.0",
       "provider": {
         "providerId": "codex",
@@ -25,7 +25,7 @@
             "mode": "sdk",
             "enabled": true,
             "runtime": "native",
-            "entry": "bin/cadre-provider-codex"
+            "entry": "bin/kax-provider-codex"
           },
           {
             "id": "codex-tail",
@@ -35,7 +35,7 @@
         ],
         "executable": {
           "command": "codex",
-          "envVar": "CADRE_CODEX_PATH"
+          "envVar": "KAX_CODEX_PATH"
         },
         "installUrl": "https://github.com/openai/codex",
         "loginCommand": "codex login",

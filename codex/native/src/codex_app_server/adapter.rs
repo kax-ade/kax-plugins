@@ -1,11 +1,11 @@
 //! The `codex-app-server` adapter: the handshake, the turn, and the two approval reply dialects.
 
-use cadre_protocol::lifecycle::{InterruptOutcome, SteerOutcome, SUBAGENT_ID_KEY};
+use kax_protocol::lifecycle::{InterruptOutcome, SteerOutcome, SUBAGENT_ID_KEY};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
 use async_trait::async_trait;
-use cadre_protocol::generated::{EventKind, Vendor};
+use kax_protocol::generated::{EventKind, Vendor};
 use serde_json::{json, Value};
 
 use super::contract;
@@ -13,23 +13,23 @@ use super::mcp;
 use super::normalize::{
     normalize_app_server_notification, normalize_child_notification, notification_thread,
 };
-use cadre_adapter::availability::AdapterAvailability;
-use cadre_adapter::codex::executable::{
+use kax_adapter::availability::AdapterAvailability;
+use kax_adapter::codex::executable::{
     codex_app_server_env, codex_availability, resolve_codex_app_server_command,
     CodexAppServerCommand, CODEX_PATH_ENV,
 };
-// The generic half lives in `cadre_adapter::jsonrpc` since the Claude host needed it too; the Codex module
+// The generic half lives in `kax_adapter::jsonrpc` since the Claude host needed it too; the Codex module
 // re-exports these, so the path here names where the code actually is.
-use cadre_adapter::jsonrpc::{
+use kax_adapter::jsonrpc::{
     is_approval_method, ClientHandlers, JsonRpcClient, ScriptedTransport, Transport,
 };
-use cadre_adapter::path_search::{PathSearchDeps, Platform};
-use cadre_adapter::queue::{self, Events};
-use cadre_adapter::types::{
+use kax_adapter::path_search::{PathSearchDeps, Platform};
+use kax_adapter::queue::{self, Events};
+use kax_adapter::types::{
     AdapterCapabilities, AdapterError, AgentAdapter, AgentSession, ApprovalDecider, ApprovalScope,
     SpawnOptions,
 };
-use cadre_adapter::version::VersionProbe;
+use kax_adapter::version::VersionProbe;
 
 /// How a session's transport is created. Production spawns `codex app-server`.
 pub enum Connect {
@@ -56,8 +56,8 @@ pub struct CodexAppServerAdapter {
     /// The executable a scripted session should report on. `Connect::Spawn` learns it from the
     /// resolution instead, so production never has to be told.
     version_of: Option<String>,
-    /// Test seam. `None` uses the process-wide [`cadre_adapter::models::model_catalog`].
-    models: Option<Arc<cadre_adapter::models::ModelCatalog>>,
+    /// Test seam. `None` uses the process-wide [`kax_adapter::models::model_catalog`].
+    models: Option<Arc<kax_adapter::models::ModelCatalog>>,
 }
 
 impl Default for CodexAppServerAdapter {
@@ -99,29 +99,29 @@ impl CodexAppServerAdapter {
 
     /// Harvest models into `catalog` rather than into the process-wide one.
     #[must_use]
-    pub fn with_models(mut self, catalog: Arc<cadre_adapter::models::ModelCatalog>) -> Self {
+    pub fn with_models(mut self, catalog: Arc<kax_adapter::models::ModelCatalog>) -> Self {
         self.models = Some(catalog);
         self
     }
 
-    fn catalog(&self) -> Arc<cadre_adapter::models::ModelCatalog> {
+    fn catalog(&self) -> Arc<kax_adapter::models::ModelCatalog> {
         match &self.models {
             Some(catalog) => Arc::clone(catalog),
-            None => cadre_adapter::models::model_catalog(),
+            None => kax_adapter::models::model_catalog(),
         }
     }
 
     /// The one channel the version fact travels on. `await`ed inline at session start rather than
     /// spawned: the memo makes it free after the first session, and an event that races the first
     /// turn is an event a transcript reader finds in the wrong place.
-    async fn report_version(&self, sink: &cadre_adapter::queue::EventSink, executable: &str) {
+    async fn report_version(&self, sink: &kax_adapter::queue::EventSink, executable: &str) {
         let found = match &self.versions {
             Some(probe) => probe.of(executable).await,
-            None => cadre_adapter::version::version_probe().of(executable).await,
+            None => kax_adapter::version::version_probe().of(executable).await,
         };
         sink.emit(
             EventKind::Status,
-            cadre_adapter::version::VersionReport::new("codex", found, contract::RECORDED_AGAINST)
+            kax_adapter::version::VersionReport::new("codex", found, contract::RECORDED_AGAINST)
                 .status_event(),
         );
     }
@@ -162,8 +162,8 @@ impl AgentAdapter for CodexAppServerAdapter {
     }
 
     /// Whatever the last codex session on this machine learned from `model/list`. Never a probe —
-    /// see [`cadre_adapter::models`].
-    fn models(&self) -> Vec<cadre_protocol::generated::MachineModel> {
+    /// see [`kax_adapter::models`].
+    fn models(&self) -> Vec<kax_protocol::generated::MachineModel> {
         self.catalog().for_vendor(Vendor::Codex)
     }
 
@@ -173,7 +173,7 @@ impl AgentAdapter for CodexAppServerAdapter {
     /// `unwrap_or_default`, an RPC error broke the pagination loop and discarded the pages, and both
     /// then reached `ModelCatalog::record`, which drops an empty list on purpose. Three separate
     /// failures, one indistinguishable silence.
-    fn harvest(&self) -> Option<cadre_protocol::generated::MachineModelHarvest> {
+    fn harvest(&self) -> Option<kax_protocol::generated::MachineModelHarvest> {
         self.catalog().harvest_of(Vendor::Codex)
     }
 
@@ -182,12 +182,12 @@ impl AgentAdapter for CodexAppServerAdapter {
     /// The same harvest a session runs after its handshake ([`harvest_codex_models`]), without a
     /// thread: `initialize`, `initialized`, `model/list`, close. Measured at 0.13s against
     /// codex-cli 0.162.1, locally and with no credential, so the daemon can ask at start and on every
-    /// Refresh instead of waiting for the first session to — CADRE keeps no model table of its own.
+    /// Refresh instead of waiting for the first session to — KAX keeps no model table of its own.
     ///
     /// The stamp is taken **before** the spawn, for the reason the claude adapter gives: a list from
     /// an old build filed under a new build's identity would read as current for ever.
-    async fn refresh_models(&self) -> cadre_protocol::generated::ModelHarvestOutcome {
-        use cadre_protocol::generated::ModelHarvestOutcome;
+    async fn refresh_models(&self) -> kax_protocol::generated::ModelHarvestOutcome {
+        use kax_protocol::generated::ModelHarvestOutcome;
 
         let catalog = self.catalog();
         // Resolved and stamped **before** the spawn, by the same resolver `spawn_app_server` uses, so
@@ -196,7 +196,7 @@ impl AgentAdapter for CodexAppServerAdapter {
         let executable = match &self.connect {
             Connect::Scripted(_) => self.version_of.clone(),
             Connect::Spawn => self.version_of.clone().or_else(|| {
-                cadre_adapter::codex::executable::resolve_codex_app_server_command(
+                kax_adapter::codex::executable::resolve_codex_app_server_command(
                     &PathSearchDeps::host(),
                 )
                 .ok()
@@ -213,7 +213,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                     catalog.record_outcome(
                         Vendor::Codex,
                         ModelHarvestOutcome::VendorError,
-                        Some(format!("CADRE cannot start codex on this machine: {err}")),
+                        Some(format!("KAX cannot start codex on this machine: {err}")),
                     );
                     return ModelHarvestOutcome::VendorError;
                 }
@@ -230,7 +230,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                 .request(
                     "initialize",
                     json!({
-                        "clientInfo": { "name": "cadre", "title": null, "version": "0.0.0" },
+                        "clientInfo": { "name": "kax", "title": null, "version": "0.0.0" },
                         "capabilities": null,
                     }),
                 )
@@ -423,7 +423,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                                 ids
                             };
                             for request_id in withdrawn {
-                                notification_sink.push(cadre_adapter::types::NormalizedEvent::new(
+                                notification_sink.push(kax_adapter::types::NormalizedEvent::new(
                                     EventKind::PermissionWithdrawn,
                                     json!({
                                         "requestId": request_id,
@@ -524,7 +524,7 @@ impl AgentAdapter for CodexAppServerAdapter {
             on_server_request: Box::new(move |id, method, params| {
                 let mcp_tool = McpToolApproval::of(method, params);
                 if !is_approval_method(method) && mcp_tool.is_none() {
-                    // A server request CADRE does not serve. Left unanswered deliberately: the
+                    // A server request KAX does not serve. Left unanswered deliberately: the
                     // vendor's own timeout is the honest outcome for a question we cannot route,
                     // and inventing a refusal would deny a capability we simply have not modelled.
                     return;
@@ -553,7 +553,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                     }
                 }
                 if method == PERMISSIONS_APPROVAL && requested_profile(params).is_none() {
-                    // A sandbox escalation whose reply CADRE could only get wrong. `permissions` is
+                    // A sandbox escalation whose reply KAX could only get wrong. `permissions` is
                     // required in the params and is the only thing an allow can grant; without it
                     // the sole schema-valid reply grants nothing, which is a denial this method
                     // cannot express. Raising a prompt would show a human a question no answer of
@@ -562,7 +562,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                     request_sink.emit(
                         EventKind::Error,
                         json!({ "message": format!(
-                            "codex asked to widen its sandbox but named no permissions, so CADRE \
+                            "codex asked to widen its sandbox but named no permissions, so KAX \
                              has no reply that would mean allowing it — answer this one in the \
                              Codex TUI ({method})"
                         ) }),
@@ -592,7 +592,7 @@ impl AgentAdapter for CodexAppServerAdapter {
                 };
                 // A sub-agent's approval arrives on this connection too, and a person must still
                 // answer it here: it is raised like any other, and names the child so that the
-                // lifecycle knows whose question it is (`cadre_protocol::lifecycle`) and a panel
+                // lifecycle knows whose question it is (`kax_protocol::lifecycle`) and a panel
                 // can say which agent asked. The client never hides an approval for being tagged.
                 if let Some(thread) = params.get("threadId").and_then(Value::as_str) {
                     let foreign = thread_for_requests
@@ -696,12 +696,12 @@ impl AgentAdapter for CodexAppServerAdapter {
                     Ok(Ok(models)) => catalog.record(Vendor::Codex, &executable, stamp, models),
                     Ok(Err(reason)) => catalog.record_outcome(
                         Vendor::Codex,
-                        cadre_protocol::generated::ModelHarvestOutcome::VendorError,
+                        kax_protocol::generated::ModelHarvestOutcome::VendorError,
                         Some(reason),
                     ),
                     Err(_) => catalog.record_outcome(
                         Vendor::Codex,
-                        cadre_protocol::generated::ModelHarvestOutcome::TimedOut,
+                        kax_protocol::generated::ModelHarvestOutcome::TimedOut,
                         Some(format!(
                             "codex did not answer model/list within {}s",
                             MODEL_HARVEST_TIMEOUT.as_secs()
@@ -756,7 +756,7 @@ const MODEL_HARVEST_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 /// list. The `String` is for a person; the caller decides what outcome it maps to.
 async fn harvest_codex_models(
     client: &JsonRpcClient,
-) -> Result<Vec<cadre_protocol::generated::MachineModel>, String> {
+) -> Result<Vec<kax_protocol::generated::MachineModel>, String> {
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     let mut complete = false;
@@ -777,14 +777,14 @@ async fn harvest_codex_models(
             .request("model/list", params)
             .await
             .map_err(|e| format!("codex answered model/list with an error: {e}"))?;
-        out.extend(cadre_adapter::models::codex_models_from_list(&answer));
+        out.extend(kax_adapter::models::codex_models_from_list(&answer));
         // **The cap is on the aggregate, not on the page.** `codex_models_from_list` allows
         // `MAX_MODELS_PER_VENDOR` per call, so four pages of it would be four times the bound this
         // list is copied onto every `daemon.info` and every `uplink.hello` under. Truncating here is
         // a completion rather than a failure: what was read is the head of the vendor's own order,
         // which is the part a picker wants. (Raised by an independent review.)
-        if out.len() >= cadre_adapter::models::MAX_MODELS_PER_VENDOR {
-            out.truncate(cadre_adapter::models::MAX_MODELS_PER_VENDOR);
+        if out.len() >= kax_adapter::models::MAX_MODELS_PER_VENDOR {
+            out.truncate(kax_adapter::models::MAX_MODELS_PER_VENDOR);
             complete = true;
             break;
         }
@@ -817,7 +817,7 @@ const PERMISSIONS_APPROVAL: &str = "item/permissions/requestApproval";
 /// How Codex asks to run an MCP tool whose `approval_mode` is `prompt` -- see
 /// [`mcp::thread_config`], which sets that for every tool of the computer-use server that is not
 /// read-only. The same method carries an MCP server's own form questions, which are not approvals
-/// and stay unanswered, as every request CADRE does not model does.
+/// and stay unanswered, as every request KAX does not model does.
 const MCP_ELICITATION: &str = "mcpServer/elicitation/request";
 
 /// One `mcpServer/elicitation/request` that is Codex asking to run an MCP tool.
@@ -860,7 +860,7 @@ impl McpToolApproval {
         })
     }
 
-    /// The name the call carries everywhere else in CADRE; the server's alone when the tool is
+    /// The name the call carries everywhere else in KAX; the server's alone when the tool is
     /// unnamed, which is still asked about rather than left to hang.
     fn name(&self) -> String {
         match &self.tool {
@@ -908,7 +908,7 @@ struct PendingApproval {
     /// The method that asked. Kept because it decides which reply dialect to use.
     method: String,
     /// The request's own params. Kept because `PermissionsRequestApprovalResponse` requires a
-    /// `permissions` profile, and the only profile CADRE can honestly grant is the one that was
+    /// `permissions` profile, and the only profile KAX can honestly grant is the one that was
     /// asked for — `allow` is a bare boolean and says nothing about *which* permissions. Forwarding
     /// them to clients as the event's `input` is not enough: the decision arrives later, from
     /// another machine, with nothing but a `requestId`.
@@ -931,7 +931,7 @@ struct PendingInterrupt {
 // Restore a withheld terminal if Stop exits without settling it (RPC error/timeout/abort).
 struct InterruptGuard<'a> {
     turns: &'a tokio::sync::watch::Sender<TurnState>,
-    sink: &'a cadre_adapter::queue::EventSink,
+    sink: &'a kax_adapter::queue::EventSink,
     committed: bool,
 }
 impl Drop for InterruptGuard<'_> {
@@ -980,16 +980,16 @@ pub struct CodexAppServerSession {
     /// Shared with the notification handler, so an asked-for refresh folds its answer into the same
     /// roster the notifications fold into. Two rosters would be two answers to one question.
     roster: Arc<Mutex<mcp::McpRoster>>,
-    /// The names CADRE itself passed for this session, which is what stamps each row's `origin`.
+    /// The names KAX itself passed for this session, which is what stamps each row's `origin`.
     session_mcp: Arc<BTreeSet<String>>,
-    sink: cadre_adapter::queue::EventSink,
+    sink: kax_adapter::queue::EventSink,
     /// `turn/start`'s `effort`, from the internal `reasoningEffort` arg or a later
     /// [`AgentSession::set_effort`]. `None` — a session nobody chose a level for — sends the
     /// byte-identical request that shipped before, so the thread uses the user's own
     /// `model_reasoning_effort`. Prompt enhancement (#1001) sets it, because a one-shot rewrite must
     /// not inherit a `high` effort someone configured for real work.
     effort: Mutex<Option<Value>>,
-    /// No-approval mode as Codex runs it (#1417): what CADRE wants and what the thread was last
+    /// No-approval mode as Codex runs it (#1417): what KAX wants and what the thread was last
     /// given. Read and changed under `turn_operation`, so a switch and a `turn/start` never cross.
     policy: Mutex<super::policy::ThreadPolicy>,
     /// The working directory, for `config/read`: trust is per project.
@@ -1068,7 +1068,7 @@ fn on_mcp_startup(
     params: &Value,
     roster: &Arc<Mutex<mcp::McpRoster>>,
     session_mcp: &Arc<BTreeSet<String>>,
-    sink: &cadre_adapter::queue::EventSink,
+    sink: &kax_adapter::queue::EventSink,
     client: &Weak<JsonRpcClient>,
     thread_id: &Arc<Mutex<Option<String>>>,
 ) {
@@ -1149,7 +1149,7 @@ async fn harvest_roster(
     client: &JsonRpcClient,
     roster: &Arc<Mutex<mcp::McpRoster>>,
     session_mcp: &BTreeSet<String>,
-    sink: &cadre_adapter::queue::EventSink,
+    sink: &kax_adapter::queue::EventSink,
     thread_id: &Arc<Mutex<Option<String>>>,
     caller: Harvest,
 ) -> Result<(), String> {
@@ -1215,7 +1215,7 @@ impl CodexAppServerSession {
             .request(
                 "initialize",
                 json!({
-                    "clientInfo": { "name": "cadre", "title": null, "version": "0.0.0" },
+                    "clientInfo": { "name": "kax", "title": null, "version": "0.0.0" },
                     "capabilities": null,
                 }),
             )
@@ -1239,7 +1239,7 @@ impl CodexAppServerSession {
                 .request("skills/extraRoots/set", json!({ "extraRoots": [root] }))
                 .await
             {
-                eprintln!("[cadre] codex did not take the plugin skills for this session: {err}");
+                eprintln!("[kax] codex did not take the plugin skills for this session: {err}");
             }
         }
 
@@ -1249,7 +1249,7 @@ impl CodexAppServerSession {
           **No-approval mode is Codex's own (#1417):** `approvalPolicy: never` with the
           `danger-full-access` sandbox, so Codex raises no approval request at all — the equivalent
           of Claude's `bypassPermissions`. Before this, Codex ran `on-request` in every mode and
-          CADRE's gate auto-approved each request, escalations included, so the sandbox already
+          KAX's gate auto-approved each request, escalations included, so the sandbox already
           stopped nothing Codex asked to do; it only made each such command fail once first.
 
           **"Ask me" sends `on-request` with an explicit `workspace-write` sandbox (#1436)**, never
@@ -1375,7 +1375,7 @@ impl CodexAppServerSession {
             }
         }
         if metadata.len() > 1 {
-            self.sink.push(cadre_adapter::types::NormalizedEvent::new(
+            self.sink.push(kax_adapter::types::NormalizedEvent::new(
                 EventKind::Status,
                 Value::Object(metadata),
             ));
@@ -1491,13 +1491,13 @@ impl CodexAppServerSession {
             }
             Ok(Err(err)) => {
                 eprintln!(
-                    "[cadre] codex config/read failed ({err}); \"Ask me\" restores the read-only sandbox"
+                    "[kax] codex config/read failed ({err}); \"Ask me\" restores the read-only sandbox"
                 );
                 super::policy::read_only()
             }
             Err(_) => {
                 eprintln!(
-                    "[cadre] codex did not answer config/read; \"Ask me\" restores the read-only sandbox"
+                    "[kax] codex did not answer config/read; \"Ask me\" restores the read-only sandbox"
                 );
                 super::policy::read_only()
             }
@@ -1585,8 +1585,8 @@ impl CodexAppServerSession {
         .await
         {
             Ok(Ok(_)) => {}
-            Ok(Err(err)) => eprintln!("[cadre] codex subagent {child} stays archived: {err}"),
-            Err(_) => eprintln!("[cadre] codex subagent {child} may stay archived: no answer"),
+            Ok(Err(err)) => eprintln!("[kax] codex subagent {child} stays archived: {err}"),
+            Err(_) => eprintln!("[kax] codex subagent {child} may stay archived: no answer"),
         }
         Ok(())
     }
@@ -1686,7 +1686,7 @@ impl AgentSession for CodexAppServerSession {
         }
     }
 
-    async fn read_quota(&self) -> Result<cadre_protocol::generated::ProviderQuota, AdapterError> {
+    async fn read_quota(&self) -> Result<kax_protocol::generated::ProviderQuota, AdapterError> {
         let raw = tokio::time::timeout(
             std::time::Duration::from_secs(15),
             self.client.request("account/rateLimits/read", json!({})),
@@ -1694,7 +1694,7 @@ impl AgentSession for CodexAppServerSession {
         .await
         .map_err(|_| AdapterError::Other("Codex did not report quota within 15 s".into()))?
         .map_err(AdapterError::Other)?;
-        cadre_adapter::provider_quota::codex(&raw).map_err(AdapterError::Other)
+        kax_adapter::provider_quota::codex(&raw).map_err(AdapterError::Other)
     }
 
     /// Codex takes the level per turn (`turn/start`'s `effort`, which also holds for the turns
@@ -1715,7 +1715,7 @@ impl AgentSession for CodexAppServerSession {
     /// No-approval mode switched on a live session (#1417). Codex takes the change on the next
     /// `turn/start`, which is the only place it can be changed at all.
     ///
-    /// **On** always succeeds. A turn already running keeps asking, and CADRE's gate answers each
+    /// **On** always succeeds. A turn already running keeps asking, and KAX's gate answers each
     /// request for it exactly as before #1417 (filed `automatic`, so hidden by default); the next
     /// turn runs `never` + full access.
     ///
@@ -1921,7 +1921,7 @@ impl AgentSession for CodexAppServerSession {
         //
         // Both halves matter. A decision this session refuses must leave the request open: the
         // daemon rolls its own record back on an `Err` and re-opens the prompt
-        // (`crates/cadre-daemon/src/state.rs`'s `unrecord_decision`), so an entry consumed on a
+        // (`crates/kax-daemon/src/state.rs`'s `unrecord_decision`), so an entry consumed on a
         // refusal would leave a re-opened prompt with nothing behind it and the CLI blocked
         // forever. And releasing the lock between the read and the remove would let two callers
         // both claim one approval and answer the same JSON-RPC id twice — something the single
@@ -2184,7 +2184,7 @@ impl AgentSession for CodexAppServerSession {
 
     async fn interrupt(&self) -> Result<InterruptOutcome, AdapterError> {
         // The RPC acknowledgement only accepts the request. Wait for the vendor's terminal
-        // notification too; otherwise a hung tool still looks cancelled in Cadre (#646).
+        // notification too; otherwise a hung tool still looks cancelled in Kax (#646).
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
             let _operation = self.turn_operation.lock().await;
             let mut turns = self.turns.subscribe();
@@ -2304,12 +2304,12 @@ fn approval_reply(
         // the seven variants and fails to deserialize exactly the way a legacy value sent to an
         // `item/*` method does.
         //
-        // `rejection` is prompt content: the vendor shows it as why the command did not run. CADRE's
+        // `rejection` is prompt content: the vendor shows it as why the command did not run. KAX's
         // decision carries no free-text reason, so the honest string is the one fact we do have —
         // who refused it — worded as on the Claude path.
         json!({ "denied": { "rejection": format!(
-            "{} denied this tool call in CADRE",
-            cadre_adapter::pty::describe_decider(by)
+            "{} denied this tool call in KAX",
+            kax_adapter::pty::describe_decider(by)
         ) } })
     };
     Ok(json!({ "decision": decision }))
@@ -2318,10 +2318,10 @@ fn approval_reply(
 /// The `PermissionsRequestApprovalResponse` for one decision, or the reason there is none.
 ///
 /// This response is a **grant**, not a verdict: `permissions` is required, `scope` defaults to
-/// `"turn"`, and no `decision` field exists. Two consequences CADRE cannot design around.
+/// `"turn"`, and no `decision` field exists. Two consequences KAX cannot design around.
 ///
 /// **The allow is an echo, and that is a policy choice rather than a schema mandate.** The schema
-/// would accept a narrowed profile, but CADRE's `allow` is a bare boolean that says nothing about
+/// would accept a narrowed profile, but KAX's `allow` is a bare boolean that says nothing about
 /// *which* permissions, so granting exactly what was asked for is the only reading that invents no
 /// decision the approver never made. Said out loud here so it does not look like a considered
 /// subset.
@@ -2360,24 +2360,24 @@ fn permissions_grant(
     Ok(json!({
         "permissions": requested,
         // `once` -> `turn` is the closest the enum comes and is a **widening** on the natural
-        // reading of the name: CADRE's `once` is this one escalation, `turn` is the rest of the
+        // reading of the name: KAX's `once` is this one escalation, `turn` is the rest of the
         // turn. Omitting the field would land on the same value by default, so the widening is
         // unavoidable rather than chosen; it is spelled out so the next reader sees it.
         "scope": match scope {
             ApprovalScope::Session => "session",
             ApprovalScope::Once => "turn",
         },
-        // `strictAutoReview` omitted: CADRE has no vocabulary for it, and omitting leaves the
+        // `strictAutoReview` omitted: KAX has no vocabulary for it, and omitting leaves the
         // vendor's own behaviour rather than asserting a preference nobody expressed.
     }))
 }
 
-/// The `RequestPermissionProfile` an escalation asked for, if it carried one CADRE could grant.
+/// The `RequestPermissionProfile` an escalation asked for, if it carried one KAX could grant.
 ///
 /// Object-shaped is the whole check, and deliberately so. `GrantedPermissionProfile` is
 /// `type: object`, so a non-object echo is invalid whatever it contains; validating *inside* it
 /// would mean modelling a vendor union this module carries as `Value` on purpose (see
-/// [`super::protocol`]), and a profile CADRE neither reads nor rewrites is one the vendor is
+/// [`super::protocol`]), and a profile KAX neither reads nor rewrites is one the vendor is
 /// answering to itself.
 fn requested_profile(params: &Value) -> Option<&Value> {
     params
@@ -2385,29 +2385,29 @@ fn requested_profile(params: &Value) -> Option<&Value> {
         .filter(|profile| profile.is_object())
 }
 
-/// The `codex` this spawns is resolved rather than left to the OS (see [`cadre_adapter::codex`]): the
-/// `CADRE_CODEX_PATH` override exists precisely for machines where `codex` is not on `PATH`. A bare
+/// The `codex` this spawns is resolved rather than left to the OS (see [`kax_adapter::codex`]): the
+/// `KAX_CODEX_PATH` override exists precisely for machines where `codex` is not on `PATH`. A bare
 /// `codex` remains the last resort, so an install the OS can find and the walk cannot is spawned
 /// exactly as it is today.
 fn spawn_app_server(opts: &SpawnOptions) -> Result<(Arc<dyn Transport>, String), AdapterError> {
     let deps = PathSearchDeps::host();
     let resolved = resolve_codex_app_server_command(&deps).map_err(AdapterError::Unavailable)?;
     let inherited = if opts.isolated_provider_account {
-        cadre_adapter::provider_auth::without_auth(Vendor::Codex, std::env::vars().collect())
+        kax_adapter::provider_auth::without_auth(Vendor::Codex, std::env::vars().collect())
     } else {
         std::env::vars().collect()
     };
     let env = codex_app_server_env(&resolved.path_dirs, &inherited, Platform::host(), &opts.env);
 
     let cwd = (!opts.cwd.is_empty()).then(|| std::path::Path::new(&opts.cwd));
-    let mut policy = cadre_process::sandbox::Policy::for_cwd(cwd);
+    let mut policy = kax_process::sandbox::Policy::for_cwd(cwd);
     policy.forward_env = opts.env.keys().cloned().collect();
-    let mut command = cadre_process::sandbox::tokio_command(&resolved.command, policy)
-        .map_err(AdapterError::Io)?;
+    let mut command =
+        kax_process::sandbox::tokio_command(&resolved.command, policy).map_err(AdapterError::Io)?;
     #[cfg(windows)]
     {
         // CREATE_NO_WINDOW: a GUI-launched daemon flashes a console per spawn without it, and this
-        // one starts a long-lived child. See `cadre-vcs`'s git runner.
+        // one starts a long-lived child. See `kax-vcs`'s git runner.
         command.creation_flags(0x0800_0000);
     }
     if opts.isolated_provider_account {
@@ -2507,7 +2507,7 @@ fn codex_spawn_error(
 struct ChildTransport {
     outbound: tokio::sync::mpsc::UnboundedSender<Value>,
     inbound: tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Value>>,
-    lifetime: cadre_adapter::child_lifetime::ChildLifetime,
+    lifetime: kax_adapter::child_lifetime::ChildLifetime,
 }
 
 impl ChildTransport {
@@ -2551,7 +2551,7 @@ impl ChildTransport {
         Self {
             outbound: outbound_tx,
             inbound: tokio::sync::Mutex::new(inbound_rx),
-            lifetime: cadre_adapter::child_lifetime::ChildLifetime::new(child),
+            lifetime: kax_adapter::child_lifetime::ChildLifetime::new(child),
         }
     }
 }
@@ -3178,10 +3178,10 @@ mod tests {
         version_line: Result<String, String>,
     ) -> (Box<dyn AgentSession>, Events) {
         let transport = ScriptedTransport::new(None);
-        let probe = Arc::new(cadre_adapter::version::VersionProbe::scripted(
+        let probe = Arc::new(kax_adapter::version::VersionProbe::scripted(
             move |_| version_line.clone(),
             |_| {
-                Some(cadre_adapter::version::Stamp {
+                Some(kax_adapter::version::Stamp {
                     len: 1,
                     modified_ms: 0,
                 })
@@ -3354,10 +3354,7 @@ mod tests {
     }
 
     /// Drain events until one of `kind` arrives, or give up.
-    async fn next_of(
-        events: &mut Events,
-        kind: EventKind,
-    ) -> cadre_adapter::types::NormalizedEvent {
+    async fn next_of(events: &mut Events, kind: EventKind) -> kax_adapter::types::NormalizedEvent {
         loop {
             let event = tokio::time::timeout(std::time::Duration::from_secs(5), events.recv())
                 .await
@@ -3757,7 +3754,7 @@ mod tests {
     #[tokio::test]
     async fn the_model_list_answer_is_filed_under_the_executable() {
         let transport = ScriptedTransport::new(None);
-        let catalog = Arc::new(cadre_adapter::models::ModelCatalog::with_stamp(|_| None));
+        let catalog = Arc::new(kax_adapter::models::ModelCatalog::with_stamp(|_| None));
         let adapter = CodexAppServerAdapter::scripted(Arc::clone(&transport))
             .with_models(Arc::clone(&catalog));
         assert!(
@@ -3804,7 +3801,7 @@ mod tests {
     #[tokio::test]
     async fn a_refused_model_list_leaves_the_session_running_and_the_catalog_empty() {
         let transport = ScriptedTransport::new(None);
-        let catalog = Arc::new(cadre_adapter::models::ModelCatalog::with_stamp(|_| None));
+        let catalog = Arc::new(kax_adapter::models::ModelCatalog::with_stamp(|_| None));
         let adapter = CodexAppServerAdapter::scripted(Arc::clone(&transport))
             .with_models(Arc::clone(&catalog));
         let feeding = Arc::clone(&transport);
@@ -3835,7 +3832,7 @@ mod tests {
             .expect("the refusal must be reported");
         assert_eq!(
             harvest.outcome,
-            cadre_protocol::generated::ModelHarvestOutcome::VendorError
+            kax_protocol::generated::ModelHarvestOutcome::VendorError
         );
         assert!(
             harvest
@@ -3848,12 +3845,12 @@ mod tests {
     }
 
     /// **Refresh reads codex's list without a session**: `initialize`, `initialized`, `model/list`,
-    /// and no `thread/start` — so the daemon can ask at start and on every Refresh, and CADRE needs
+    /// and no `thread/start` — so the daemon can ask at start and on every Refresh, and KAX needs
     /// no model table of its own.
     #[tokio::test]
     async fn a_refresh_reads_the_model_list_without_starting_a_thread() {
         let transport = ScriptedTransport::new(None);
-        let catalog = Arc::new(cadre_adapter::models::ModelCatalog::with_stamp(|_| None));
+        let catalog = Arc::new(kax_adapter::models::ModelCatalog::with_stamp(|_| None));
         let adapter = CodexAppServerAdapter::scripted(Arc::clone(&transport))
             .with_models(Arc::clone(&catalog));
         let feeding = Arc::clone(&transport);
@@ -3878,7 +3875,7 @@ mod tests {
         let outcome = adapter.refresh_models().await;
         driver.await.unwrap();
 
-        assert_eq!(outcome, cadre_protocol::generated::ModelHarvestOutcome::Ok);
+        assert_eq!(outcome, kax_protocol::generated::ModelHarvestOutcome::Ok);
         let models = adapter.models();
         assert_eq!(
             models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
@@ -3908,13 +3905,13 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_refresh_that_gets_no_answer_times_out_and_says_so() {
         let transport = ScriptedTransport::new(None);
-        let catalog = Arc::new(cadre_adapter::models::ModelCatalog::with_stamp(|_| None));
+        let catalog = Arc::new(kax_adapter::models::ModelCatalog::with_stamp(|_| None));
         let adapter = CodexAppServerAdapter::scripted(Arc::clone(&transport))
             .with_models(Arc::clone(&catalog));
         let outcome = adapter.refresh_models().await;
         assert_eq!(
             outcome,
-            cadre_protocol::generated::ModelHarvestOutcome::TimedOut
+            kax_protocol::generated::ModelHarvestOutcome::TimedOut
         );
         assert!(
             transport.was_closed(),
@@ -3922,7 +3919,7 @@ mod tests {
         );
         assert_eq!(
             adapter.harvest().map(|h| h.outcome),
-            Some(cadre_protocol::generated::ModelHarvestOutcome::TimedOut)
+            Some(kax_protocol::generated::ModelHarvestOutcome::TimedOut)
         );
     }
 
@@ -3945,19 +3942,19 @@ mod tests {
     #[tokio::test]
     async fn a_half_read_pagination_records_nothing() {
         let transport = ScriptedTransport::new(None);
-        let catalog = Arc::new(cadre_adapter::models::ModelCatalog::with_stamp(|_| None));
+        let catalog = Arc::new(kax_adapter::models::ModelCatalog::with_stamp(|_| None));
         // A good list from an earlier session, which the partial answer must not erase.
         catalog.record(
             Vendor::Codex,
             "codex",
             None,
-            vec![cadre_protocol::generated::MachineModel {
+            vec![kax_protocol::generated::MachineModel {
                 vendor: Vendor::Codex,
                 id: "already-known".to_string(),
                 label: "Known".to_string(),
                 description: None,
-                source: cadre_protocol::generated::ModelSource::Vendor,
-                origin: Some(cadre_protocol::generated::ModelOrigin::Cli),
+                source: kax_protocol::generated::ModelSource::Vendor,
+                origin: Some(kax_protocol::generated::ModelOrigin::Cli),
                 efforts: None,
                 default_effort: None,
                 resolved_model: None,
@@ -4010,7 +4007,7 @@ mod tests {
             .expect("the failure must be reported");
         assert_eq!(
             harvest.outcome,
-            cadre_protocol::generated::ModelHarvestOutcome::VendorError
+            kax_protocol::generated::ModelHarvestOutcome::VendorError
         );
     }
 
@@ -4156,7 +4153,7 @@ mod tests {
         let mut opts = SpawnOptions::new("/repo");
         opts.auto_allowed_tools.insert(
             "cua".into(),
-            cadre_adapter::AutoAllow {
+            kax_adapter::AutoAllow {
                 tools: vec!["get_window_state".into()],
                 unless_args: vec!["screenshot_out_file".into()],
             },
@@ -4259,7 +4256,7 @@ mod tests {
     }
 
     /// An MCP server's own form question is not an approval and is left to Codex's timeout, as
-    /// every request CADRE does not model is.
+    /// every request KAX does not model is.
     #[tokio::test]
     async fn an_elicitation_that_is_not_a_tool_approval_raises_nothing() {
         let (transport, _session, mut events) = started(SpawnOptions::new("/repo"), "t-1").await;
@@ -4337,7 +4334,7 @@ mod tests {
             .collect();
         assert_eq!(
             replies[0]["result"]["decision"],
-            json!({ "denied": { "rejection": "a CADRE reviewer denied this tool call in CADRE" } })
+            json!({ "denied": { "rejection": "a KAX reviewer denied this tool call in KAX" } })
         );
         assert_eq!(replies[1]["result"]["decision"], json!("decline"));
     }
@@ -4402,7 +4399,7 @@ mod tests {
             .expect("a reply to a1");
         assert_eq!(
             reply["result"]["decision"],
-            json!({ "denied": { "rejection": "Ada (u-1) denied this tool call in CADRE" } })
+            json!({ "denied": { "rejection": "Ada (u-1) denied this tool call in KAX" } })
         );
     }
 
@@ -4442,7 +4439,7 @@ mod tests {
         assert_eq!(
             reply["result"]["permissions"],
             json!({ "fileSystem": { "write": ["/repo/out"] }, "network": { "enabled": true } }),
-            "CADRE's allow is a bare boolean, so echoing exactly what was asked for is the only \
+            "KAX's allow is a bare boolean, so echoing exactly what was asked for is the only \
              grant that invents nothing"
         );
         assert_eq!(reply["result"]["scope"], json!("turn"));
@@ -4589,7 +4586,7 @@ mod tests {
         // **The fence that ties `CONTRACT` to the code rather than to a comment.** `CONTRACT` is
         // hand-maintained by design (there is no type to derive it from — the replies are built as
         // `serde_json::Value`), and the schema gate only checks `CONTRACT` against the vendor. So
-        // without this, a change to *what CADRE writes* leaves a stale declaration that the gate
+        // without this, a change to *what KAX writes* leaves a stale declaration that the gate
         // then checks happily: the reply shapes here changed and the gate stayed green until a
         // human noticed. It runs `approval_reply` itself and holds `CONTRACT` to the output, both
         // ways round.
@@ -4641,7 +4638,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_server_request_cadre_does_not_serve_raises_no_prompt() {
+    async fn a_server_request_kax_does_not_serve_raises_no_prompt() {
         let (transport, _session, mut events) = started(SpawnOptions::new("/repo"), "t-1").await;
         transport
             .feed(json!({ "jsonrpc": "2.0", "id": "x", "method": "somethingElse", "params": {} }));
@@ -4733,7 +4730,7 @@ mod tests {
         }
         let (child, parent): (Vec<_>, Vec<_>) = seen
             .into_iter()
-            .partition(|e| cadre_protocol::lifecycle::is_subagent_event(&e.data));
+            .partition(|e| kax_protocol::lifecycle::is_subagent_event(&e.data));
 
         // The parent transcript: the spawn it made, its result, its own reply — no child command.
         let parent: Vec<(EventKind, Value)> = parent
@@ -4762,7 +4759,7 @@ mod tests {
         let (snapshots, child): (Vec<_>, Vec<_>) = child
             .into_iter()
             .partition(|e| e.kind == EventKind::Subagent);
-        let last: cadre_protocol::generated::SubagentData =
+        let last: kax_protocol::generated::SubagentData =
             serde_json::from_value(snapshots.last().expect("snapshots").data.clone()).unwrap();
         assert_eq!(last.subagent_id, "c-1");
         assert_eq!(last.tool_call_id.as_deref(), Some("call-1"));
@@ -4775,7 +4772,7 @@ mod tests {
         assert_eq!(last.summary.as_deref(), Some("seven files"));
         assert_eq!(
             last.status,
-            cadre_protocol::generated::SubagentStatus::Completed
+            kax_protocol::generated::SubagentStatus::Completed
         );
         assert_eq!(
             last.parent_subagent_id, None,
@@ -5109,7 +5106,7 @@ mod tests {
         let error = std::io::Error::from(std::io::ErrorKind::NotFound);
 
         let missing = std::env::temp_dir()
-            .join("cadre-no-such-directory-9f3a")
+            .join("kax-no-such-directory-9f3a")
             .join("nested");
         assert!(
             !missing.exists(),

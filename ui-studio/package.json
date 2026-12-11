@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/ui-studio-plugin",
+  "name": "@kax/ui-studio-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -15,8 +15,8 @@
     "test": "node --test service.test.mjs"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*",
-    "ui-studio": "file:vendor/ui-studio-0.6.0-cadre.10.tgz"
+    "@kax/plugin-frame-runtime": "workspace:*",
+    "ui-studio": "file:vendor/ui-studio-0.6.0-kax.10.tgz"
   },
   "peerDependencies": {
     "react": "^18.3.0",

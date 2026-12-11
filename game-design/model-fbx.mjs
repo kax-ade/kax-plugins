@@ -74,13 +74,13 @@ export class FbxModelStore extends ModelActionsStore {
   historyFbx(input) {
     const root = this.root(input.game ?? ''), manifest = this.manifest(root), path = sourcePath(input.path);
     let names;
-    try { names = readdirSync(this.path(root,'.cadre/fbx-imports',true)); }
+    try { names = readdirSync(this.path(root,'.kax/fbx-imports',true)); }
     catch (error) { if (error.code === 'ENOENT') return {gameId:manifest.manifest.id,imports:[],truncated:false}; throw error; }
     if (names.length > 128) fail('The FBX receipt directory exceeds 128 entries. Inspect retained files outside the viewer.');
     const matching = [];
     for (const name of names.sort()) {
       if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
-      const file = this.file(root,`.cadre/fbx-imports/${name}`,8192);
+      const file = this.file(root,`.kax/fbx-imports/${name}`,8192);
       if (!file.bytes || hash(file.bytes) !== name.slice(0,-5)) fail('A retained FBX receipt changed. Inspect it outside the viewer.');
       let receipt; try { receipt = JSON.parse(file.bytes); } catch { fail('Invalid retained FBX receipt.'); }
       if (receipt.version !== 1 || receipt.gameId !== manifest.manifest.id || receipt.sourcePath !== path) continue;
@@ -109,11 +109,11 @@ export class FbxModelStore extends ModelActionsStore {
       const path = `assets/imported/models/${version}.glb`, output = this.file(root,path,FBX_LIMIT);
       if (output.bytes && !output.bytes.equals(bytes)) fail('The immutable converted-model destination has conflicting bytes.');
       const receipt = {version:1,converter:FBX_CONVERTER,derivation:'unverified source association; browser-supplied GLB independently validated',gameId:input.expectedGameId,sourcePath:source.path,sourceVersion:source.version,resources:expected,path,outputVersion:version};
-      const receiptBytes = json(receipt), receiptPath = `.cadre/fbx-imports/${hash(receiptBytes)}.json`, retained = this.file(root,receiptPath,8192);
+      const receiptBytes = json(receipt), receiptPath = `.kax/fbx-imports/${hash(receiptBytes)}.json`, retained = this.file(root,receiptPath,8192);
       if (retained.bytes && !retained.bytes.equals(receiptBytes)) fail('The retained FBX import receipt has conflicting bytes. Inspect it before retrying.');
       if (!retained.bytes) {
         let count = 0;
-        try { count = readdirSync(this.path(root,'.cadre/fbx-imports',true)).length; }
+        try { count = readdirSync(this.path(root,'.kax/fbx-imports',true)).length; }
         catch (error) { if (error.code !== 'ENOENT') throw error; }
         if (count >= 128) fail('The FBX receipt directory reached its 128-entry limit. Inspect retained files outside the viewer.');
       }
@@ -122,7 +122,7 @@ export class FbxModelStore extends ModelActionsStore {
       this.check(root,manifest.file); this.check(root,source); for (const resource of resources) this.check(root,resource);
       this.ensureDirectory(root,'assets/imported/models');
       if (!output.bytes) this.replace(root,output,bytes);
-      this.ensureDirectory(root,'.cadre/fbx-imports');
+      this.ensureDirectory(root,'.kax/fbx-imports');
       if (!retained.bytes) this.replace(root,retained,receiptBytes);
       return {path,version,sourcePath:source.path,sourceVersion:source.version,receipt:receiptPath};
     });

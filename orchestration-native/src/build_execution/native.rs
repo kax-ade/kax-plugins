@@ -1,7 +1,7 @@
 use super::model::{Record, Result, Task};
 use crate::SessionHub as SessionManager;
-use cadre_fs::ReplyContext;
-use cadre_protocol::generated::{
+use kax_fs::ReplyContext;
+use kax_protocol::generated::{
     ClientCommand, DaemonEvent, EventKind, SessionInput, SessionSpawn, Viewer,
 };
 use std::collections::HashMap;
@@ -71,7 +71,7 @@ impl ManagerNative {
                         _=>{},
                     }
                 }
-                DaemonEvent::SessionLifecycle(e) if matches!(e.change,cadre_protocol::generated::SessionLifecycleChange::Ended|cadre_protocol::generated::SessionLifecycleChange::Error) => {
+                DaemonEvent::SessionLifecycle(e) if matches!(e.change,kax_protocol::generated::SessionLifecycleChange::Ended|kax_protocol::generated::SessionLifecycleChange::Error) => {
                     if let Some(state)=states.get_mut(&e.session_id) { *state=Activity::Ended; }
                 }
                 _=>{},
@@ -125,7 +125,7 @@ impl Native for ManagerNative {
                 .worktree,
         )?;
         let spawn: SessionSpawn=serde_json::from_value(serde_json::json!({"type":"session.spawn","machineId":record.machine_id,"vendor":record.request.vendor,"cwd":worktree_cwd,"requestId":task.id.to_string(),"args":args})).map_err(|e|e.to_string())?;
-        let native_ctx = cadre_daemon::ReplyContext {
+        let native_ctx = kax_daemon::ReplyContext {
             connection_id: ctx.connection_id().into(),
             identity: ctx.identity().map(|who| Viewer {
                 user_id: who.user_id.clone(),
@@ -145,7 +145,7 @@ impl Native for ManagerNative {
             self.manager.stop_checked(session).await?;
             return admission.map(|_| false);
         }
-        let input:SessionInput=serde_json::from_value(serde_json::json!({"type":"session.input","sessionId":session,"userId":record.owner,"text":prompt,"clientMsgId":task.id.to_string(),"pluginOrigin":{"pluginId":"cadre.game-build","contributionId":"cadre.game-build.execution-service","name":"Coordinated Game Build"}})).map_err(|e|e.to_string())?;
+        let input:SessionInput=serde_json::from_value(serde_json::json!({"type":"session.input","sessionId":session,"userId":record.owner,"text":prompt,"clientMsgId":task.id.to_string(),"pluginOrigin":{"pluginId":"kax.game-build","contributionId":"kax.game-build.execution-service","name":"Coordinated Game Build"}})).map_err(|e|e.to_string())?;
         let accepted = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let observed = accepted.clone();
         let expected = task.id.to_string();

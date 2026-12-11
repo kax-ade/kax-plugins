@@ -1,8 +1,8 @@
 # Gear Zero Sync
 
-独立的 macOS 本机插件，包 ID `gear-zero-sync`。入口只有两个操作：**上传到云端**与**下载到本地**。首页只连接账号，不读取或扫描本地项目。目录已删除时也能选择云端游戏；“选择其他本地目录”复用 Gear Cadre 的目录选择器，注册并打开所选目录的 Sync 面板。
+独立的 macOS 本机插件，包 ID `gear-zero-sync`。入口只有两个操作：**上传到云端**与**下载到本地**。首页只连接账号，不读取或扫描本地项目。目录已删除时也能选择云端游戏；“选择其他本地目录”复用 Kax 的目录选择器，注册并打开所选目录的 Sync 面板。
 
-已上传版本可在结果下方“上传自己的封面”：选择不超过 8 MiB 的静态 PNG、JPEG 或 WebP，预览后点击“保存封面”。只修改所显示的版本，不重新构建或上传源码，不改变公开状态；若该版本已经公开，其公开封面也会更新。失败保留当前选图，账号、环境、项目或版本改变时清除选图。云端封面发生冲突时，刷新结果并重新选图后再保存。需要云端 `customCoverUpload: 1` 能力与支持二进制传输的新版 Gear Cadre。
+已上传版本可在结果下方“上传自己的封面”：选择不超过 8 MiB 的静态 PNG、JPEG 或 WebP，预览后点击“保存封面”。只修改所显示的版本，不重新构建或上传源码，不改变公开状态；若该版本已经公开，其公开封面也会更新。失败保留当前选图，账号、环境、项目或版本改变时清除选图。云端封面发生冲突时，刷新结果并重新选图后再保存。需要云端 `customCoverUpload: 1` 能力与支持二进制传输的新版 Kax。
 
 上传必须先通过本机 Web 构建和本版实机截图；没有有效的 `index.html`、构建工具缺失、导出配置错误或构建失败时，停止在本地，不创建云端项目、不上传源码。构建和截图通过后，首次上传才创建私有项目，并同时提交源码、可试玩资源与 `reference: promo/screenshot.png`。需先确认源码清单，并登录支持 `sourcePush: true` 的服务。
 
@@ -62,11 +62,11 @@ macOS 构建后、上传前用临时 Chrome 打开 `?lang=en`，观察启动代�
 
 界面和契约在本包，两个包使用 `../gear-zero-shared/` 的编译期源码；每个浏览器入口构建成独立 HTML，安装后不依赖另一个包。daemon 内部共享同步、凭据和恢复引擎，分别检查插件身份、贡献入口、方法和启用状态，同一真实目录共用写入锁。
 
-`pnpm --filter @cadre/gear-zero-sync-plugin test`；daemon 的 `gear_zero_sync` 测试覆盖路径、排除规则、冲突、恢复与源码导入。Cadre 集成和 GUI 验收见 `docs/reviews/2026-09-10-zero-plugin-split.md`。普通源码同步与接单授权边界保持独立。
+`pnpm --filter @kax/gear-zero-sync-plugin test`；daemon 的 `gear_zero_sync` 测试覆盖路径、排除规则、冲突、恢复与源码导入。Kax 集成和 GUI 验收见 `docs/reviews/2026-09-10-zero-plugin-split.md`。普通源码同步与接单授权边界保持独立。
 
 ## 界面语言
 
-支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
+支持 English 和简体中文，打开面板时跟随 Kax 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
 
 Production uses `https://gearzero.ai`; Legacy production remains selectable at `https://zero.alayalab.ai`. Credentials are isolated by origin and are never copied automatically.
 

@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-test",
+  "id": "kax.unreal-test",
   "name": "Unreal Test",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Run an Unreal Engine project's automation tests headlessly with UnrealEditor-Cmd and read the results per test: pass or fail, with the failure's message, file and line.",
   "permissions": [
@@ -35,7 +35,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-test.service",
+      "id": "kax.unreal-test.service",
       "name": "Unreal Test",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",

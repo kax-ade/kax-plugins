@@ -10,7 +10,7 @@ use uuid::Uuid;
 #[cfg(all(test, any(unix, windows)))]
 mod tests;
 
-const BACKUP: &str = ".git.cadre-backup";
+const BACKUP: &str = ".git.kax-backup";
 const MAX_REPOSITORIES: usize = 16;
 const MAX_FILES: usize = 4096;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
@@ -52,7 +52,7 @@ impl MetadataIdentity {
         }
         #[cfg(windows)]
         {
-            let id = cadre_daemon_support::win_fs::physical_identity_raw(path).map_err(message)?;
+            let id = kax_daemon_support::win_fs::physical_identity_raw(path).map_err(message)?;
             if id.is_reparse_point {
                 return Err(
                     "Nested Git metadata must be a real file or directory, not a link.".into(),
@@ -64,9 +64,8 @@ impl MetadataIdentity {
                 }
                 let parent = path.parent().ok_or("Nested Git metadata has no parent.")?;
                 let name = path.file_name().ok_or("Nested Git metadata has no name.")?;
-                let bytes =
-                    cadre_daemon_support::win_fs::read_bounded(parent, Path::new(name), 4096)
-                        .map_err(message)?;
+                let bytes = kax_daemon_support::win_fs::read_bounded(parent, Path::new(name), 4096)
+                    .map_err(message)?;
                 Some(String::from_utf8(bytes).map_err(message)?)
             } else {
                 None
@@ -193,7 +192,7 @@ impl Drop for OriginalIndexLock {
         {
             if let Some(file) = self.file.take() {
                 if self.path.is_some() {
-                    cadre_daemon_support::win_fs::mark_delete_on_close(&file);
+                    kax_daemon_support::win_fs::mark_delete_on_close(&file);
                 }
                 drop(file);
                 return;
@@ -250,7 +249,7 @@ impl NestedGitLock {
         #[cfg(windows)]
         {
             path.file_name() == Some(self.name.as_os_str())
-                && cadre_daemon_support::win_fs::physical_identity(path).is_ok_and(|current| {
+                && kax_daemon_support::win_fs::physical_identity(path).is_ok_and(|current| {
                     !current.is_dir
                         && current.volume == self.volume
                         && current.file_id == self.file_id
@@ -295,12 +294,11 @@ impl NestedGitLock {
                 FILE_SHARE_READ, FILE_SHARE_WRITE,
             };
             let dir_id =
-                cadre_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
+                kax_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
             if !dir_id.is_dir || dir_id.is_reparse_point {
                 return Err("A nested Git lock parent is not a real directory.".into());
             }
-            let dir_final =
-                cadre_daemon_support::win_fs::final_path(&directory).map_err(message)?;
+            let dir_final = kax_daemon_support::win_fs::final_path(&directory).map_err(message)?;
             let target = dir_final.join(&name);
             let file = OpenOptions::new()
                 .write(true)
@@ -316,15 +314,13 @@ impl NestedGitLock {
                     )
                 })?;
             let id =
-                match (|| -> Result<(cadre_daemon_support::win_fs::PhysicalIdentity, PathBuf)> {
-                    cadre_daemon_support::win_fs::ensure_disk_file(&file).map_err(message)?;
-                    let id =
-                        cadre_daemon_support::win_fs::handle_identity(&file).map_err(message)?;
+                match (|| -> Result<(kax_daemon_support::win_fs::PhysicalIdentity, PathBuf)> {
+                    kax_daemon_support::win_fs::ensure_disk_file(&file).map_err(message)?;
+                    let id = kax_daemon_support::win_fs::handle_identity(&file).map_err(message)?;
                     if id.is_dir || id.is_reparse_point {
                         return Err("Nested Git lock must be a regular file.".into());
                     }
-                    let final_p =
-                        cadre_daemon_support::win_fs::final_path(&file).map_err(message)?;
+                    let final_p = kax_daemon_support::win_fs::final_path(&file).map_err(message)?;
                     if !final_p.starts_with(&dir_final) {
                         return Err("Nested Git lock escaped its administration directory.".into());
                     }
@@ -332,7 +328,7 @@ impl NestedGitLock {
                 })() {
                     Ok(v) => v,
                     Err(e) => {
-                        cadre_daemon_support::win_fs::mark_delete_on_close(&file);
+                        kax_daemon_support::win_fs::mark_delete_on_close(&file);
                         return Err(e);
                     }
                 };
@@ -358,7 +354,7 @@ impl Drop for NestedGitLock {
         let _ = rustix::fs::unlinkat(&self.directory, &self.name, rustix::fs::AtFlags::empty());
         #[cfg(windows)]
         let _ =
-            cadre_daemon_support::win_fs::delete_file_by_id(&self.path, self.volume, self.file_id);
+            kax_daemon_support::win_fs::delete_file_by_id(&self.path, self.volume, self.file_id);
     }
 }
 fn open_dir_nofollow(path: &Path) -> Result<File> {
@@ -377,7 +373,7 @@ fn open_dir_nofollow(path: &Path) -> Result<File> {
     let directory = options.open(path).map_err(message)?;
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
+        let id = kax_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
         if !id.is_dir || id.is_reparse_point {
             return Err("Nested Git directory must be a real non-reparse directory.".into());
         }
@@ -459,12 +455,12 @@ fn nested_lock_parent(
             .ok_or("The nested Git lock escaped recorded administration.")?;
         anchor.check()?;
         let mut directory = open_dir_nofollow(&anchor.canonical)?;
-        let id = cadre_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
+        let id = kax_daemon_support::win_fs::handle_identity(&directory).map_err(message)?;
         if id.volume != anchor.device || id.file_id != anchor.inode {
             return Err("Nested Git lock administration changed identity.".into());
         }
         let mut current_final =
-            cadre_daemon_support::win_fs::final_path(&directory).map_err(message)?;
+            kax_daemon_support::win_fs::final_path(&directory).map_err(message)?;
         for component in parent
             .strip_prefix(&anchor.canonical)
             .map_err(message)?
@@ -492,8 +488,7 @@ fn nested_lock_parent(
                 }
                 Err(error) => return Err(error),
             };
-            let next_final =
-                cadre_daemon_support::win_fs::final_path(&next_dir).map_err(message)?;
+            let next_final = kax_daemon_support::win_fs::final_path(&next_dir).map_err(message)?;
             if !next_final.starts_with(&current_final) {
                 return Err("Nested Git lock parent escaped recorded administration.".into());
             }
@@ -606,7 +601,7 @@ impl Locked {
                 .file
                 .file_name()
                 .ok_or("Missing nested adoption history filename.")?;
-            cadre_daemon_support::win_fs::write_atomic(
+            kax_daemon_support::win_fs::write_atomic(
                 &self.authority,
                 Path::new(name),
                 &bytes,
@@ -838,15 +833,15 @@ impl Authority {
             &snapshot.worktree,
             &[
                 "-c",
-                "user.name=Cadre",
+                "user.name=Kax",
                 "-c",
-                "user.email=cadre@localhost",
+                "user.email=kax@localhost",
                 "commit-tree",
                 tree.trim(),
                 "-p",
                 &snapshot.before,
                 "-m",
-                "cadre: version consented nested repository files",
+                "kax: version consented nested repository files",
             ],
         )
         .await?;
@@ -1038,7 +1033,7 @@ impl Authority {
         })();
         #[cfg(windows)]
         let publish_result: std::result::Result<(), std::io::Error> =
-            cadre_daemon_support::win_fs::write_atomic(
+            kax_daemon_support::win_fs::write_atomic(
                 &locked.authority,
                 Path::new(&index_filename),
                 &bytes,
@@ -1299,7 +1294,7 @@ impl Landing {
                 .file
                 .as_ref()
                 .ok_or("Missing original index lock.")?;
-            cadre_daemon_support::win_fs::rename_open_handle(lock_file, original_index, true)
+            kax_daemon_support::win_fs::rename_open_handle(lock_file, original_index, true)
                 .map_err(message)?;
             custody.path = None;
             drop(custody.file.take());
@@ -1365,7 +1360,7 @@ fn open_conversion_exclusion(_directory: &File) -> Result<File> {
     {
         use std::os::windows::fs::OpenOptionsExt as _;
         use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-        let dir_final = cadre_daemon_support::win_fs::final_path(_directory).map_err(message)?;
+        let dir_final = kax_daemon_support::win_fs::final_path(_directory).map_err(message)?;
         let target = dir_final.join("exclude");
         let file = OpenOptions::new()
             .append(true)
@@ -1373,9 +1368,9 @@ fn open_conversion_exclusion(_directory: &File) -> Result<File> {
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
             .open(&target)
             .map_err(message)?;
-        cadre_daemon_support::win_fs::ensure_disk_file(&file).map_err(message)?;
-        let id = cadre_daemon_support::win_fs::handle_identity(&file).map_err(message)?;
-        let file_final = cadre_daemon_support::win_fs::final_path(&file).map_err(message)?;
+        kax_daemon_support::win_fs::ensure_disk_file(&file).map_err(message)?;
+        let id = kax_daemon_support::win_fs::handle_identity(&file).map_err(message)?;
+        let file_final = kax_daemon_support::win_fs::final_path(&file).map_err(message)?;
         if id.is_dir || id.is_reparse_point || id.links != 1 || !file_final.starts_with(&dir_final)
         {
             return Err(
@@ -1403,7 +1398,7 @@ fn move_nested_git_backup(directory: &Path) -> Result<()> {
 
 #[cfg(windows)]
 fn move_nested_git_backup(directory: &Path) -> Result<()> {
-    cadre_daemon_support::win_fs::move_file(&directory.join(".git"), &directory.join(BACKUP), false)
+    kax_daemon_support::win_fs::move_file(&directory.join(".git"), &directory.join(BACKUP), false)
         .map_err(message)
 }
 

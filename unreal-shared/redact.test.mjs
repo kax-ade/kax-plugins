@@ -20,7 +20,7 @@ test("the identifiers a crash report or log carries are replaced, in every form 
 });
 
 test("the run tools never hand out an identifier a tool printed", async () => {
-  const workspace = await mkdtemp(join(tmpdir(), "cadre-unreal-redact-"));
+  const workspace = await mkdtemp(join(tmpdir(), "kax-unreal-redact-"));
   try {
     const started = await startRun(workspace, { kind: "build", label: "Crashy", projectId: "Game.uproject", cwd: workspace,
       command: process.execPath, args: ["-e", "console.log('LogWindows: Error: crashed'); console.log('LoginId: abcdef0123 EpicAccountId: 77aa'); process.exit(1)"] });

@@ -1,22 +1,22 @@
 [package]
-name = "cadre-plugin-asset-studio"
+name = "kax-plugin-asset-studio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "cadre-plugin-asset-studio"
+name = "kax-plugin-asset-studio"
 path = "src/main.rs"
 
 [dependencies]
 async-trait.workspace = true
 base64 = "0.22"
-cadre-adapter = { path = "../../../crates/cadre-adapter" }
-cadre-daemon-support.workspace = true
-cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../../studio-common", features = ["custody", "node-supervisor"] }
-cadre-process.workspace = true
+kax-adapter = { path = "../../../crates/kax-adapter" }
+kax-daemon-support.workspace = true
+kax-plugin-sdk.workspace = true
+kax-plugin-studio-common = { path = "../../studio-common", features = ["custody", "node-supervisor"] }
+kax-process.workspace = true
 png = "0.18"
 serde.workspace = true
 serde_json.workspace = true

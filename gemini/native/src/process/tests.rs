@@ -33,7 +33,7 @@ async fn until_the_agent_exits(agent: impl ConnectTo<Client>) -> agent_client_pr
 
 /// A fresh directory for one test's files.
 fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("cadre-acp-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("kax-acp-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
@@ -42,7 +42,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
 /// Whether `pid` is a live process. A zombie counts as dead: a killed orphan is reaped by whoever
 /// adopts it, which in a container may be a PID 1 that never gets round to it.
 fn running(pid: u32) -> bool {
-    let out = cadre_process::command("ps")
+    let out = kax_process::command("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
         .output()
         .expect("run ps");

@@ -1147,7 +1147,7 @@ pub async fn open(engine: &Path, document: &Path) -> StudioResult<()> {
         })?;
     let status = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        cadre_process::tokio_command("/usr/bin/open")
+        kax_process::tokio_command("/usr/bin/open")
             .args(["-n", "-a"])
             .arg(app)
             .arg("--args")
@@ -1168,7 +1168,7 @@ pub async fn open(engine: &Path, document: &Path) -> StudioResult<()> {
 }
 #[cfg(windows)]
 pub async fn open(engine: &Path, document: &Path) -> StudioResult<()> {
-    let mut cmd = cadre_process::tokio_command(engine);
+    let mut cmd = kax_process::tokio_command(engine);
     cmd.args([
         "--factory-startup",
         "--disable-autoexec",

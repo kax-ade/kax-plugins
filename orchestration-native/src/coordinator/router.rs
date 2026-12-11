@@ -2,8 +2,8 @@
 use super::*;
 use crate::asset_studio::{StudioAuthorizer, StudioError, StudioResult};
 use crate::build_runs::{self, Admission, Change, Limits, Outcome, Run, RunStore, SessionRole};
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{
     ClientCommand, PluginCall, Role, SessionInput, SessionSpawn, Viewer,
 };
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-pub const PLUGIN_ID: &str = "cadre.project-coordinator";
+pub const PLUGIN_ID: &str = "kax.project-coordinator";
 const METHODS: &[&str] = &[
     "thread.list",
     "thread.create",
@@ -155,7 +155,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.project-coordinator.editor" | "cadre.project-coordinator.service"
+                "kax.project-coordinator.editor" | "kax.project-coordinator.service"
             )
             || !METHODS.contains(&call.method.as_str())
         {
@@ -164,7 +164,7 @@ impl Router {
                 "Unknown coordinator operation.",
             ));
         }
-        let explicit_nested = call.contribution_id == "cadre.project-coordinator.editor";
+        let explicit_nested = call.contribution_id == "kax.project-coordinator.editor";
         if matches!(call.method.as_str(), "nested.accept" | "nested.reconcile") && !explicit_nested
         {
             return Err(StudioError::denied("owner-interface-required", "Open Project Coordinator and confirm this exact nested snapshot or recovery decision in the owner's interface. Model-facing tools cannot grant nested consent or reconcile landing."));
@@ -344,10 +344,10 @@ impl Router {
                         close_settled(&services,&root,&custody).await?;
                         return Err(format!("{}; worker {session} stopped before input; checkpoint revision {} retained.",e.message,checkpoint.revision));
                     }
-                    let input:SessionInput=serde_json::from_value(json!({"type":"session.input","sessionId":session,"userId":owner,"text":turn.prompt,"clientMsgId":turn.id.to_string(),"pluginOrigin":{"pluginId":PLUGIN_ID,"contributionId":"cadre.project-coordinator.service","name":"Project Coordinator"}})).map_err(message)?;
+                    let input:SessionInput=serde_json::from_value(json!({"type":"session.input","sessionId":session,"userId":owner,"text":turn.prompt,"clientMsgId":turn.id.to_string(),"pluginOrigin":{"pluginId":PLUGIN_ID,"contributionId":"kax.project-coordinator.service","name":"Project Coordinator"}})).map_err(message)?;
                     let accepted=Arc::new(AtomicBool::new(false)); let observed=accepted.clone(); let forward=native_ctx.reply.clone(); let mut input_ctx=native_ctx;
                     let expected=turn.id.to_string();
-                    input_ctx.reply=Arc::new(move |event| {if matches!(&event,cadre_protocol::generated::DaemonEvent::SessionInputAccepted(receipt) if receipt.client_msg_id==expected){observed.store(true,Ordering::SeqCst);}forward(event);});
+                    input_ctx.reply=Arc::new(move |event| {if matches!(&event,kax_protocol::generated::DaemonEvent::SessionInputAccepted(receipt) if receipt.client_msg_id==expected){observed.store(true,Ordering::SeqCst);}forward(event);});
                     self.0.manager.handle(ClientCommand::SessionInput(input),&input_ctx).await;
                     let submitted=accepted.load(Ordering::SeqCst);
                     let result=engine.input_outcome(&root,id,started.revision,submitted).await?;
@@ -405,8 +405,8 @@ impl Router {
         Ok(())
     }
 }
-fn native_context(ctx: Arc<dyn ReplyContext>) -> cadre_daemon::ReplyContext {
-    cadre_daemon::ReplyContext {
+fn native_context(ctx: Arc<dyn ReplyContext>) -> kax_daemon::ReplyContext {
+    kax_daemon::ReplyContext {
         connection_id: ctx.connection_id().into(),
         identity: ctx.identity().map(|who| Viewer {
             user_id: who.user_id.clone(),

@@ -116,11 +116,11 @@ pub fn write(root: &Path, relative: &Path, bytes: &[u8], replace: bool) -> Studi
 }
 #[cfg(windows)]
 pub fn read(root: &Path, relative: &Path, max: u64) -> StudioResult<Vec<u8>> {
-    cadre_daemon_support::win_fs::read_bounded(root, relative, max).map_err(io)
+    kax_daemon_support::win_fs::read_bounded(root, relative, max).map_err(io)
 }
 #[cfg(windows)]
 pub fn write(root: &Path, relative: &Path, bytes: &[u8], replace: bool) -> StudioResult<()> {
-    cadre_daemon_support::win_fs::write_atomic(root, relative, bytes, replace).map_err(io)
+    kax_daemon_support::win_fs::write_atomic(root, relative, bytes, replace).map_err(io)
 }
 #[cfg(not(any(unix, windows)))]
 pub fn read(_: &Path, _: &Path, _: u64) -> StudioResult<Vec<u8>> {
@@ -213,7 +213,7 @@ pub fn read_range(
     expected: u64,
     length: usize,
 ) -> StudioResult<Vec<u8>> {
-    cadre_daemon_support::win_fs::read_range(root, relative, offset, expected, MAX_IMAGE, length)
+    kax_daemon_support::win_fs::read_range(root, relative, offset, expected, MAX_IMAGE, length)
         .map_err(io)
 }
 #[cfg(not(any(unix, windows)))]
@@ -249,7 +249,7 @@ pub fn remove(root: &Path, relative: &Path, directory: bool) -> StudioResult<()>
 }
 #[cfg(windows)]
 pub fn remove(root: &Path, relative: &Path, directory: bool) -> StudioResult<()> {
-    cadre_daemon_support::win_fs::remove_checked(root, relative, directory).map_err(io)
+    kax_daemon_support::win_fs::remove_checked(root, relative, directory).map_err(io)
 }
 #[cfg(not(any(unix, windows)))]
 pub fn remove(_: &Path, _: &Path, _: bool) -> StudioResult<()> {

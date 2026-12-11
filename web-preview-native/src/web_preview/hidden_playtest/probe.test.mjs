@@ -9,8 +9,8 @@ test('WASM export/construction identity is counted once and bounded ledgers beco
  vm.runInContext('window=globalThis',context);
  vm.runInContext(`(${installProbe.toString()})()`,context);
  await context.WebAssembly.instantiate();
- assert.equal(context.__cadreHiddenRead().trackedWasmBytes,65536);
+ assert.equal(context.__kaxHiddenRead().trackedWasmBytes,65536);
  const retained=[];for(let i=0;i<4097;i++)retained.push(new context.WebAssembly.Memory());
- const read=context.__cadreHiddenRead();assert.equal(read.trackedWasmBytes,null);assert.equal(read.trackedAllocationLedgerTruncated,true);
+ const read=context.__kaxHiddenRead();assert.equal(read.trackedWasmBytes,null);assert.equal(read.trackedAllocationLedgerTruncated,true);
  assert.equal(retained.length,4097);
 });

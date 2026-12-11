@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CatalogueStore } from './catalogue.mjs';
 function fixture(t) {
- const root=mkdtempSync(join(tmpdir(),'cadre-catalogue-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const root=mkdtempSync(join(tmpdir(),'kax-catalogue-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
  mkdirSync(join(root,'data'));mkdirSync(join(root,'assets'));
- writeFileSync(join(root,'.cadre-game.json'),JSON.stringify({version:1,id:'garden',title:'Garden',engine:'web',notes:'NOTES.md',references:[],origin:{kind:'adopted'}}));
+ writeFileSync(join(root,'.kax-game.json'),JSON.stringify({version:1,id:'garden',title:'Garden',engine:'web',notes:'NOTES.md',references:[],origin:{kind:'adopted'}}));
  const things={version:1,custom:{keep:true},things:[{id:'hero',name:'Hero',group:'Characters',kind:'image',file:'assets/hero.png',custom:42},{id:'code',name:'Code tree',look:{kind:'code'},final:true},{id:'missing',name:'Missing sound',kind:'sound'}]};
  writeFileSync(join(root,'data/things.json'),JSON.stringify(things));writeFileSync(join(root,'assets/hero.png'),'image bytes');
  return {root,store:new CatalogueStore(root),things};
@@ -16,7 +16,7 @@ function all(store){return store.snapshot('');}
 function edit(store,snapshot,input){return store.edit({expectedGameId:'garden',expectedVersion:snapshot.sources[input.source].version,...input},true);}
 test('declared status is independent of file presence; code references do not assert runtime integration',t=>{
  const {root,store}=fixture(t);writeFileSync(join(root,'game.js'),'load("assets/hero.png");');
- const s=all(store);assert.equal(s.rows.find(r=>r.id==='hero').state,'made');assert.equal(s.rows.find(r=>r.id==='code').state,'placeholder');assert.equal(s.rows.find(r=>r.id==='code').final,true);assert.equal(s.rows.find(r=>r.id==='missing').state,'missing');assert.equal(s.files[0].usage,'used');assert.deepEqual(s.files[0].code,['game.js']);assert.equal(s.files[0].provenance,'untracked');assert.equal(existsSync(join(root,'.cadre')),false);
+ const s=all(store);assert.equal(s.rows.find(r=>r.id==='hero').state,'made');assert.equal(s.rows.find(r=>r.id==='code').state,'placeholder');assert.equal(s.rows.find(r=>r.id==='code').final,true);assert.equal(s.rows.find(r=>r.id==='missing').state,'missing');assert.equal(s.files[0].usage,'used');assert.deepEqual(s.files[0].code,['game.js']);assert.equal(s.files[0].provenance,'untracked');assert.equal(existsSync(join(root,'.kax')),false);
 });
 test('row edits preserve container/row/look/reference unknown fields and require whole-file CAS and identity',t=>{
  const {root,store}=fixture(t);const path=join(root,'data/things.json');const data=JSON.parse(readFileSync(path));data.things[0].look={file:'assets/hero.png',rig:{keep:true}};delete data.things[0].file;data.things[0].references=[{path:'references/hero.png',caption:'Keep caption',custom:true}];writeFileSync(path,JSON.stringify(data));
@@ -58,7 +58,7 @@ test('only imported files trash by fingerprint and restore refuses an occupied p
  assert.throws(()=>store.trash({expectedGameId:'garden',path:file.path,expectedVersion:'stale'},true),/changed/i);const trashed=store.trash({expectedGameId:'garden',path:file.path,expectedVersion:file.version},true);assert.equal(existsSync(join(root,file.path)),false);writeFileSync(join(root,file.path),'occupied');assert.throws(()=>store.restore({expectedGameId:'garden',id:trashed.id},true),/exist|occupied/i);assert.equal(readFileSync(join(root,file.path),'utf8'),'occupied');rmSync(join(root,file.path));store.restore({expectedGameId:'garden',id:trashed.id},true);assert.equal(readFileSync(join(root,file.path),'utf8'),'png');
 });
 test('snapshot pagination remains immutable, scoped and bounded',t=>{
- const {root,store}=fixture(t);const first=store.catalogue({});assert.ok(first.token);writeFileSync(join(root,'data/needs.json'),'[{"id":"late"}]');const page=store.page({token:first.token,offset:0});assert.deepEqual(page.rows,first.rows);assert.throws(()=>store.page({token:'missing',offset:0}),/snapshot|expired/i);const before=JSON.parse(readFileSync(join(root,'.cadre-game.json')));writeFileSync(join(root,'.cadre-game.json'),JSON.stringify({...before,id:'new-game'}));assert.throws(()=>store.page({token:first.token,offset:0}),/identity|snapshot/i);
+ const {root,store}=fixture(t);const first=store.catalogue({});assert.ok(first.token);writeFileSync(join(root,'data/needs.json'),'[{"id":"late"}]');const page=store.page({token:first.token,offset:0});assert.deepEqual(page.rows,first.rows);assert.throws(()=>store.page({token:'missing',offset:0}),/snapshot|expired/i);const before=JSON.parse(readFileSync(join(root,'.kax-game.json')));writeFileSync(join(root,'.kax-game.json'),JSON.stringify({...before,id:'new-game'}));assert.throws(()=>store.page({token:first.token,offset:0}),/identity|snapshot/i);
 });
 test('description entry presence differs from fallback text and empty explicit entries',t=>{
  const {root,store,things}=fixture(t);things.things[0].description='From the requirement';writeFileSync(join(root,'data/things.json'),JSON.stringify(things));let s=all(store);assert.equal(s.files[0].description,'From the requirement');assert.equal(s.files[0].assetDescriptionPresent,false);
@@ -78,16 +78,16 @@ test('make excludes only explicitly Final requirements; preparing revalidates so
 });
 test('staging admission, ordered receipt validation and retained unknown files fail closed',t=>{
  const {root,store}=fixture(t);const a=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true),b=store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true);assert.throws(()=>store.importBegin({expectedGameId:'garden',name:'c.png',size:1},true),/retained imports/i);
- const path=join(root,'.cadre/catalogue-imports',a.id,'receipt.json'),receipt=JSON.parse(readFileSync(path));receipt.parts=['part-000','part-000'];writeFileSync(path,JSON.stringify(receipt));assert.throws(()=>store.importFinish({expectedGameId:'garden',id:a.id},true),/invalid/i);
- writeFileSync(join(root,'.cadre/catalogue-imports',b.id,'unexpected'),'keep');assert.throws(()=>store.importBegin({expectedGameId:'garden',name:'c.png',size:1},true),/unexpected/i);assert.equal(readFileSync(join(root,'.cadre/catalogue-imports',b.id,'unexpected'),'utf8'),'keep');
+ const path=join(root,'.kax/catalogue-imports',a.id,'receipt.json'),receipt=JSON.parse(readFileSync(path));receipt.parts=['part-000','part-000'];writeFileSync(path,JSON.stringify(receipt));assert.throws(()=>store.importFinish({expectedGameId:'garden',id:a.id},true),/invalid/i);
+ writeFileSync(join(root,'.kax/catalogue-imports',b.id,'unexpected'),'keep');assert.throws(()=>store.importBegin({expectedGameId:'garden',name:'c.png',size:1},true),/unexpected/i);assert.equal(readFileSync(join(root,'.kax/catalogue-imports',b.id,'unexpected'),'utf8'),'keep');
 });
 test('import destination collision and tampered trash payload never overwrite content',t=>{
- const {root,store}=fixture(t);const publish=()=>{const u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);return u;};const a=publish(),file=store.importFinish({expectedGameId:'garden',id:a.id},true),b=publish();assert.throws(()=>store.importFinish({expectedGameId:'garden',id:b.id},true),/already exists/i);assert.equal(readFileSync(join(root,file.path),'utf8'),'x');const trashed=store.trash({expectedGameId:'garden',path:file.path,expectedVersion:file.version},true);writeFileSync(join(root,'.cadre/asset-trash',trashed.id,'payload'),'tampered');assert.throws(()=>store.restore({expectedGameId:'garden',id:trashed.id},true),/changed/i);assert.equal(existsSync(join(root,file.path)),false);
+ const {root,store}=fixture(t);const publish=()=>{const u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);return u;};const a=publish(),file=store.importFinish({expectedGameId:'garden',id:a.id},true),b=publish();assert.throws(()=>store.importFinish({expectedGameId:'garden',id:b.id},true),/already exists/i);assert.equal(readFileSync(join(root,file.path),'utf8'),'x');const trashed=store.trash({expectedGameId:'garden',path:file.path,expectedVersion:file.version},true);writeFileSync(join(root,'.kax/asset-trash',trashed.id,'payload'),'tampered');assert.throws(()=>store.restore({expectedGameId:'garden',id:trashed.id},true),/changed/i);assert.equal(existsSync(join(root,file.path)),false);
 });
 test('shared and requirement reference selections carry fingerprints and refuse changed sources',t=>{const {root,store,things}=fixture(t);mkdirSync(join(root,'references'));writeFileSync(join(root,'references/mood.png'),'reference');things.things[0].references=['references/mood.png'];writeFileSync(join(root,'data/things.json'),JSON.stringify(things));const page=store.catalogue({});assert.equal(page.references[0].path,'references/mood.png');const input={expectedGameId:'garden',token:page.token,keys:['reference:references/mood.png'],mode:'quote'};assert.match(store.request(input).text,/fingerprint/);writeFileSync(join(root,'references/mood.png'),'new');assert.throws(()=>store.request(input),/changed/i);});
-test('interrupted unrecorded parts and hardlinked chunks cannot be overwritten or published',t=>{const {root,store}=fixture(t);let u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true),dir=join(root,'.cadre/catalogue-imports',u.id);writeFileSync(join(dir,'part-000'),'preserve');assert.throws(()=>store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true),/unrecorded/i);assert.equal(readFileSync(join(dir,'part-000'),'utf8'),'preserve');u=store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);dir=join(root,'.cadre/catalogue-imports',u.id);linkSync(join(dir,'part-000'),join(root,'linked-part'));assert.throws(()=>store.importFinish({expectedGameId:'garden',id:u.id},true),/link/i);assert.equal(existsSync(join(root,'assets/imported')),false);});
+test('interrupted unrecorded parts and hardlinked chunks cannot be overwritten or published',t=>{const {root,store}=fixture(t);let u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true),dir=join(root,'.kax/catalogue-imports',u.id);writeFileSync(join(dir,'part-000'),'preserve');assert.throws(()=>store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true),/unrecorded/i);assert.equal(readFileSync(join(dir,'part-000'),'utf8'),'preserve');u=store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);dir=join(root,'.kax/catalogue-imports',u.id);linkSync(join(dir,'part-000'),join(root,'linked-part'));assert.throws(()=>store.importFinish({expectedGameId:'garden',id:u.id},true),/link/i);assert.equal(existsSync(join(root,'assets/imported')),false);});
 test('a requirement draft refuses a bound file that changed after the snapshot',t=>{const {root,store}=fixture(t);const page=store.catalogue({});assert.ok(page.rows[0].fileVersion);writeFileSync(join(root,'assets/hero.png'),'external update');assert.throws(()=>store.request({expectedGameId:'garden',token:page.token,keys:['thing:hero'],mode:'quote'}),/requirement file changed/i);});
-test('review: imports require full ordered chunks and persist accepted content fingerprints',t=>{const {root,store}=fixture(t);const small=store.importBegin({expectedGameId:'garden',name:'small.png',size:257},true);assert.throws(()=>store.importChunk({expectedGameId:'garden',id:small.id,offset:0,base64:'eA=='},true),/declared size/i);store.importDiscard({expectedGameId:'garden',id:small.id},true);const u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);writeFileSync(join(root,'.cadre/catalogue-imports',u.id,'part-000'),'y');assert.throws(()=>store.importFinish({expectedGameId:'garden',id:u.id},true),/accepted import part changed/i);store.importDiscard({expectedGameId:'garden',id:u.id},true);});
+test('review: imports require full ordered chunks and persist accepted content fingerprints',t=>{const {root,store}=fixture(t);const small=store.importBegin({expectedGameId:'garden',name:'small.png',size:257},true);assert.throws(()=>store.importChunk({expectedGameId:'garden',id:small.id,offset:0,base64:'eA=='},true),/declared size/i);store.importDiscard({expectedGameId:'garden',id:small.id},true);const u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eA=='},true);writeFileSync(join(root,'.kax/catalogue-imports',u.id,'part-000'),'y');assert.throws(()=>store.importFinish({expectedGameId:'garden',id:u.id},true),/accepted import part changed/i);store.importDiscard({expectedGameId:'garden',id:u.id},true);});
 test('review: dual equivalent file declarations update together',t=>{const {root,store,things}=fixture(t);things.things[0].look={file:'assets/hero.png',rig:7};writeFileSync(join(root,'data/things.json'),JSON.stringify(things));edit(store,all(store),{source:'things',id:'hero',patch:{file:'assets/new.png'}});const row=JSON.parse(readFileSync(join(root,'data/things.json'))).things[0];assert.equal(row.file,'assets/new.png');assert.deepEqual(row.look,{file:'assets/new.png',rig:7});});
 test('review: literal dot and parent-relative code and glTF resource references count',t=>{const {root,store}=fixture(t);mkdirSync(join(root,'src'));writeFileSync(join(root,'src/main.ts'),'import sprite from "../assets/hero.png"');assert.equal(all(store).files[0].usage,'used');rmSync(join(root,'src/main.ts'));writeFileSync(join(root,'game.js'),'load("./assets/hero.png")');assert.equal(all(store).files[0].usage,'used');rmSync(join(root,'game.js'));writeFileSync(join(root,'assets/scene.gltf'),' {"images":[{"uri":"hero.png"}]}');assert.equal(all(store).files.find(file=>file.path==='assets/hero.png').usage,'used');});
 test('review: requirement reference freshness applies beyond the reference shelf',t=>{const {root,store}=fixture(t);const rows=Array.from({length:5},(_,i)=>({id:'row'+i,references:Array.from({length:8},(_,j)=>'references/r'+(i*8+j)+'.png')}));writeFileSync(join(root,'data/needs.json'),JSON.stringify(rows));const page=store.catalogue({});assert.equal(page.references.length,32);mkdirSync(join(root,'references'));writeFileSync(join(root,'references/r39.png'),'new');assert.throws(()=>store.request({expectedGameId:'garden',token:page.token,keys:['need:row4'],mode:'quote'}),/requirement reference changed/i);});
@@ -97,14 +97,14 @@ test('clearing adopted Final or Placeholder declarations never invents a made st
 
 test('discard removes an interrupted unrecorded part without poisoning later imports',t=>{
  const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
- writeFileSync(join(root,'.cadre/catalogue-imports',u.id,'part-000'),'x');
+ writeFileSync(join(root,'.kax/catalogue-imports',u.id,'part-000'),'x');
  store.importDiscard({expectedGameId:'garden',id:u.id},true);
  assert.deepEqual(store.snapshot().imports,[]);
  assert.ok(store.importBegin({expectedGameId:'garden',name:'b.png',size:1},true).id);
 });
 test('discard preserves the receipt and unknown retained files when cleanup is refused',t=>{
  const {root,store}=fixture(t),u=store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true);
- const dir=join(root,'.cadre/catalogue-imports',u.id);writeFileSync(join(dir,'unexpected'),'keep');
+ const dir=join(root,'.kax/catalogue-imports',u.id);writeFileSync(join(dir,'unexpected'),'keep');
  assert.throws(()=>store.importDiscard({expectedGameId:'garden',id:u.id},true),/unexpected/i);
  assert.equal(existsSync(join(dir,'receipt.json')),true);assert.equal(readFileSync(join(dir,'unexpected'),'utf8'),'keep');
 });
@@ -171,12 +171,12 @@ test('requirement fingerprints stop at the shared count budget and report unavai
 test('trash refuses understated retained payload sizes before moving another file',t=>{
  const {root,store}=fixture(t);const publish=name=>{const u=store.importBegin({expectedGameId:'garden',name,size:3},true);store.importChunk({expectedGameId:'garden',id:u.id,offset:0,base64:'eHh4'},true);return store.importFinish({expectedGameId:'garden',id:u.id},true);};
  const a=publish('a.png'),trash=store.trash({expectedGameId:'garden',path:a.path,expectedVersion:a.version},true);
- const receiptPath=join(root,'.cadre/asset-trash',trash.id,'receipt.json'),receipt=JSON.parse(readFileSync(receiptPath));receipt.size=1;writeFileSync(receiptPath,JSON.stringify(receipt));
+ const receiptPath=join(root,'.kax/asset-trash',trash.id,'receipt.json'),receipt=JSON.parse(readFileSync(receiptPath));receipt.size=1;writeFileSync(receiptPath,JSON.stringify(receipt));
  const b=publish('b.png');assert.throws(()=>store.trash({expectedGameId:'garden',path:b.path,expectedVersion:b.version},true),/payload.*size|size.*payload/i);assert.equal(existsSync(join(root,b.path)),true);
 });
 test('empty receipt directories left after cleanup do not block future imports',t=>{
  const {root,store}=fixture(t);
- const createEmpty=i=>mkdirSync(join(root,'.cadre/catalogue-imports',`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`),{recursive:true});
+ const createEmpty=i=>mkdirSync(join(root,'.kax/catalogue-imports',`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`),{recursive:true});
  for(let i=0;i<65;i++)createEmpty(i);
  assert.ok(store.importBegin({expectedGameId:'garden',name:'a.png',size:1},true).id);
  for(let i=65;i<128;i++)createEmpty(i);
@@ -184,7 +184,7 @@ test('empty receipt directories left after cleanup do not block future imports',
 });
 test('a pending trash receipt with an unmoved original can be recovered through Restore',t=>{
  const {root,store}=fixture(t),path='assets/imported/pending.png';mkdirSync(join(root,'assets/imported'));writeFileSync(join(root,path),'x');
- const file=store.file(root,path),id='11111111-1111-1111-1111-111111111111',dir=join(root,'.cadre/asset-trash',id);mkdirSync(dir,{recursive:true});
+ const file=store.file(root,path),id='11111111-1111-1111-1111-111111111111',dir=join(root,'.kax/asset-trash',id);mkdirSync(dir,{recursive:true});
  writeFileSync(join(dir,'receipt.json'),JSON.stringify({version:1,id,gameId:'garden',path,size:1,fingerprint:file.version,pending:true}));
  assert.equal(store.snapshot().trash.length,1);assert.equal(store.restore({expectedGameId:'garden',id},true).restored,true);
  assert.equal(readFileSync(join(root,path),'utf8'),'x');assert.deepEqual(store.snapshot().trash,[]);
@@ -192,7 +192,7 @@ test('a pending trash receipt with an unmoved original can be recovered through 
 test('empty imported files are refused before creating a trash receipt',t=>{
  const {root,store}=fixture(t),path='assets/imported/empty.png';mkdirSync(join(root,'assets/imported'));writeFileSync(join(root,path),'');
  assert.throws(()=>store.trash({expectedGameId:'garden',path,expectedVersion:store.file(root,path).version},true),/empty/i);
- assert.equal(existsSync(join(root,'.cadre/asset-trash')),false);
+ assert.equal(existsSync(join(root,'.kax/asset-trash')),false);
 });
 test('source scanning stops file reads at its aggregate text budget',t=>{
  const {root,store}=fixture(t);mkdirSync(join(root,'src'));for(let i=0;i<40;i++)writeFileSync(join(root,'src',String(i).padStart(2,'0')+'.js'),'x'.repeat(128*1024));

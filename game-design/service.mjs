@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { serve } from './cadre-ipc.mjs';
+import { serve } from './kax-ipc.mjs';
 import { RuntimeBoardStore as DesignStore } from './runtime-board-store.mjs';
 import { RigStore } from './rig-store.mjs';
 import { FilmStore } from './film-store.mjs';

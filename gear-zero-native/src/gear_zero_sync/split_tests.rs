@@ -101,11 +101,11 @@ fn native_admission_checks_package_contribution_and_assistance_binding() {
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.editor".into(),
+        contribution_id: "kax.gear-zero-sync.editor".into(),
         instance_id: None,
         request_id: None,
         method: "help.claim".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: None,
@@ -114,12 +114,12 @@ fn native_admission_checks_package_contribution_and_assistance_binding() {
     };
     assert!(sync.authorize_method(&call).is_err());
     call.plugin_id = HELP_PLUGIN_ID.into();
-    call.contribution_id = "cadre.gear-zero-help.editor".into();
+    call.contribution_id = "kax.gear-zero-help.editor".into();
     assert!(help.authorize_method(&call).is_ok());
     assert!(sync.authorize_method(&call).is_err());
     call.method = "task.start".into();
     assert!(help.authorize_method(&call).is_err());
-    call.contribution_id = "cadre.gear-zero-help.delivery".into();
+    call.contribution_id = "kax.gear-zero-help.delivery".into();
     assert!(help.authorize_method(&call).is_ok());
     call.method = "games.list".into();
     assert!(help.authorize_method(&call).is_err());
@@ -138,17 +138,17 @@ fn native_admission_checks_package_contribution_and_assistance_binding() {
 #[test]
 fn github_is_enabled_once_wherever_git_was_and_a_later_disable_holds() {
     let dir = tempfile::tempdir().unwrap();
-    crate::paths::set_plugin_enabled(dir.path(), "cadre.git-panel", true).unwrap();
+    crate::paths::set_plugin_enabled(dir.path(), "kax.git-panel", true).unwrap();
     crate::paths::migrate_forge_split(dir.path()).unwrap();
-    assert!(crate::paths::read_enabled_plugins(dir.path()).contains("cadre.github"));
-    crate::paths::set_plugin_enabled(dir.path(), "cadre.github", false).unwrap();
+    assert!(crate::paths::read_enabled_plugins(dir.path()).contains("kax.github"));
+    crate::paths::set_plugin_enabled(dir.path(), "kax.github", false).unwrap();
     crate::paths::migrate_forge_split(dir.path()).unwrap();
-    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("cadre.github"));
+    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("kax.github"));
     let fresh = tempfile::tempdir().unwrap();
     crate::paths::migrate_forge_split(fresh.path()).unwrap();
-    crate::paths::set_plugin_enabled(fresh.path(), "cadre.git-panel", true).unwrap();
+    crate::paths::set_plugin_enabled(fresh.path(), "kax.git-panel", true).unwrap();
     crate::paths::migrate_forge_split(fresh.path()).unwrap();
-    assert!(!crate::paths::read_enabled_plugins(fresh.path()).contains("cadre.github"));
+    assert!(!crate::paths::read_enabled_plugins(fresh.path()).contains("kax.github"));
 }
 
 #[test]
@@ -158,28 +158,28 @@ fn git_is_enabled_once_everywhere_with_github_only_where_git_was_off() {
     crate::paths::migrate_forge_split(fresh.path()).unwrap();
     crate::paths::migrate_git_default(fresh.path()).unwrap();
     let enabled = crate::paths::read_enabled_plugins(fresh.path());
-    assert!(enabled.contains("cadre.git-panel"), "{enabled:?}");
-    assert!(enabled.contains("cadre.github"), "{enabled:?}");
+    assert!(enabled.contains("kax.git-panel"), "{enabled:?}");
+    assert!(enabled.contains("kax.github"), "{enabled:?}");
     // A later disable holds across the next start.
-    crate::paths::set_plugin_enabled(fresh.path(), "cadre.git-panel", false).unwrap();
+    crate::paths::set_plugin_enabled(fresh.path(), "kax.git-panel", false).unwrap();
     crate::paths::migrate_git_default(fresh.path()).unwrap();
-    assert!(!crate::paths::read_enabled_plugins(fresh.path()).contains("cadre.git-panel"));
+    assert!(!crate::paths::read_enabled_plugins(fresh.path()).contains("kax.git-panel"));
     // A machine that already had Git on and turned GitHub off keeps GitHub off.
     let had_git = tempfile::tempdir().unwrap();
-    crate::paths::set_plugin_enabled(had_git.path(), "cadre.git-panel", true).unwrap();
+    crate::paths::set_plugin_enabled(had_git.path(), "kax.git-panel", true).unwrap();
     crate::paths::migrate_forge_split(had_git.path()).unwrap();
-    crate::paths::set_plugin_enabled(had_git.path(), "cadre.github", false).unwrap();
+    crate::paths::set_plugin_enabled(had_git.path(), "kax.github", false).unwrap();
     crate::paths::migrate_git_default(had_git.path()).unwrap();
     let enabled = crate::paths::read_enabled_plugins(had_git.path());
-    assert!(enabled.contains("cadre.git-panel"), "{enabled:?}");
-    assert!(!enabled.contains("cadre.github"), "{enabled:?}");
+    assert!(enabled.contains("kax.git-panel"), "{enabled:?}");
+    assert!(!enabled.contains("kax.github"), "{enabled:?}");
 }
 
 #[test]
 fn git_default_leaves_a_plugin_awaiting_a_permission_answer_off() {
     for (pending_id, git_on, github_on) in [
-        ("cadre.git-panel", false, false),
-        ("cadre.github", true, false),
+        ("kax.git-panel", false, false),
+        ("kax.github", true, false),
     ] {
         let dir = tempfile::tempdir().unwrap();
         crate::paths::migrate_forge_split(dir.path()).unwrap();
@@ -192,19 +192,19 @@ fn git_default_leaves_a_plugin_awaiting_a_permission_answer_off() {
         crate::paths::migrate_git_default(dir.path()).unwrap();
         let enabled = crate::paths::read_enabled_plugins(dir.path());
         assert_eq!(
-            enabled.contains("cadre.git-panel"),
+            enabled.contains("kax.git-panel"),
             git_on,
             "{pending_id}: {enabled:?}"
         );
         assert_eq!(
-            enabled.contains("cadre.github"),
+            enabled.contains("kax.github"),
             github_on,
             "{pending_id}: {enabled:?}"
         );
         // Stamped all the same: the answer, when it comes, is the person's.
-        crate::paths::set_plugin_enabled(dir.path(), "cadre.git-panel", false).unwrap();
+        crate::paths::set_plugin_enabled(dir.path(), "kax.git-panel", false).unwrap();
         crate::paths::migrate_git_default(dir.path()).unwrap();
-        assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("cadre.git-panel"));
+        assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("kax.git-panel"));
     }
 }
 
@@ -213,15 +213,15 @@ fn core_default_is_enabled_once_on_fresh_and_existing_machines() {
     for existing in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         if existing {
-            crate::paths::set_plugin_enabled(dir.path(), "cadre.asset-studio", true).unwrap();
+            crate::paths::set_plugin_enabled(dir.path(), "kax.asset-studio", true).unwrap();
         }
         crate::paths::migrate_core_default(dir.path()).unwrap();
         let enabled = crate::paths::read_enabled_plugins(dir.path());
-        assert!(enabled.contains("cadre.core"));
-        assert_eq!(enabled.contains("cadre.asset-studio"), existing);
-        crate::paths::set_plugin_enabled(dir.path(), "cadre.core", false).unwrap();
+        assert!(enabled.contains("kax.core"));
+        assert_eq!(enabled.contains("kax.asset-studio"), existing);
+        crate::paths::set_plugin_enabled(dir.path(), "kax.core", false).unwrap();
         crate::paths::migrate_core_default(dir.path()).unwrap();
-        assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("cadre.core"));
+        assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("kax.core"));
     }
 }
 
@@ -233,10 +233,10 @@ fn core_default_does_not_answer_pending_permissions() {
         version: "9.9.9".into(),
         permissions: vec!["network".into()],
     };
-    crate::paths::mark_awaiting_permission_answer(dir.path(), "cadre.core", question).unwrap();
+    crate::paths::mark_awaiting_permission_answer(dir.path(), "kax.core", question).unwrap();
     crate::paths::migrate_core_default(dir.path()).unwrap();
-    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("cadre.core"));
-    crate::paths::set_plugin_enabled(dir.path(), "cadre.core", false).unwrap();
+    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("kax.core"));
+    crate::paths::set_plugin_enabled(dir.path(), "kax.core", false).unwrap();
     crate::paths::migrate_core_default(dir.path()).unwrap();
-    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("cadre.core"));
+    assert!(!crate::paths::read_enabled_plugins(dir.path()).contains("kax.core"));
 }

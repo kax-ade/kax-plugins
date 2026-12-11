@@ -92,13 +92,13 @@ impl Drop for Process {
 #[cfg(windows)]
 struct Process {
     child: tokio::process::Child,
-    job: cadre_daemon_support::win_job::JobObject,
+    job: kax_daemon_support::win_job::JobObject,
     terminated: bool,
 }
 #[cfg(windows)]
 impl Process {
     fn new(child: tokio::process::Child) -> Result<Self> {
-        let job = cadre_daemon_support::win_job::JobObject::new()
+        let job = kax_daemon_support::win_job::JobObject::new()
             .map_err(|e| format!("Check process job creation failed: {e}"))?;
         let pid = child.id().ok_or("Check process has no owned pid.")?;
         let raw = child
@@ -149,7 +149,7 @@ async fn zombie_group(group: rustix::process::Pid) -> Result<bool> {
     // Retaining our unreaped group leader prevents PGID reuse. Inspect all members,
     // including pipe-less descendants, before reaping it and releasing custody.
     // Darwin and procps both support this explicit all-process field format.
-    let mut command = cadre_process::tokio_command("/bin/ps");
+    let mut command = kax_process::tokio_command("/bin/ps");
     command
         .args(["-A", "-o", "pid=,pgid=,stat="])
         .stdin(Stdio::null())
@@ -257,7 +257,7 @@ pub async fn run(
         return Err("Commit tracked integration edits before checking them.".into());
     }
     let before_bytes = tracked_fingerprint(root, admission_started, ceiling, &cancel).await?;
-    let mut command = cadre_process::tokio_command(&check.program);
+    let mut command = kax_process::tokio_command(&check.program);
     command
         .args(&check.args)
         .current_dir(crate::coordinator::strip_verbatim_path(root))
@@ -272,7 +272,7 @@ pub async fn run(
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(windows)]
-    command.creation_flags(cadre_daemon_support::win_job::SUSPENDED_NO_WINDOW_FLAGS);
+    command.creation_flags(kax_daemon_support::win_job::SUSPENDED_NO_WINDOW_FLAGS);
     if cancel.load(Ordering::SeqCst) || admission_started.elapsed() >= ceiling {
         return Err(STOPPED.into());
     }

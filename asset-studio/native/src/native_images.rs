@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine;
-use cadre_adapter::jsonrpc::{ClientHandlers, JsonRpcClient, Transport};
+use kax_adapter::jsonrpc::{ClientHandlers, JsonRpcClient, Transport};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -234,7 +234,7 @@ impl NativeImages {
                 id: id.clone(),
                 prompt: prompt.clone(),
                 status: "running".into(),
-                created_at: cadre_daemon_support::timestamps::now_ms(),
+                created_at: kax_daemon_support::timestamps::now_ms(),
                 error: None,
                 code: None,
                 result: None,
@@ -518,7 +518,7 @@ impl Wire {
             })
     }
     async fn handshake(&mut self) -> StudioResult<Value> {
-        self.request("initialize",json!({"clientInfo":{"name":"cadre-native-images","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
+        self.request("initialize",json!({"clientInfo":{"name":"kax-native-images","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
         self.client.notify("initialized", json!({}));
         let account = self
             .request("account/read", json!({"refreshToken":false}))

@@ -1,6 +1,6 @@
-import type { GameManifestV1 as IdeaGameManifest } from "@cadre/game-ideas-plugin/model";
+import type { GameManifestV1 as IdeaGameManifest } from "@kax/game-ideas-plugin/model";
 export { starterFiles } from "./starters.js";
-export const PLUGIN_ID = "cadre.game-library", EDITOR_ID = `${PLUGIN_ID}.editor`;
+export const PLUGIN_ID = "kax.game-library", EDITOR_ID = `${PLUGIN_ID}.editor`;
 export const MAX_GAMES = 200, MAX_COVER_BYTES = 512 * 1024;
 export type Engine = "godot" | "web";
 export type Dimension = "2d" | "3d";
@@ -39,7 +39,7 @@ function relativePath(raw: unknown): boolean { return typeof raw === "string" &&
 export function parseManifest(raw: string): GameManifestV1 {
   if (new TextEncoder().encode(raw).byteLength > 128 * 1024) throw new Error("The game manifest is too large.");
   let value: Record<string, unknown>;
-  try { value = record(JSON.parse(raw)); } catch { throw new Error("This folder has an invalid .cadre-game.json. Its files were retained."); }
+  try { value = record(JSON.parse(raw)); } catch { throw new Error("This folder has an invalid .kax-game.json. Its files were retained."); }
   const origin = record(value.origin);
   if (value.version !== 1 || typeof value.id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.id) || !relativePath(value.notes)
     || !Array.isArray(value.references) || value.references.length > 100 || value.references.some(raw => {

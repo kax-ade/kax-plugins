@@ -2,14 +2,14 @@
 //!
 //! # Two lookups, and they are deliberately different in kind
 //!
-//! **The script** ships with CADRE, so this module looks for it the way `cadred`'s
-//! `plugins/packages.rs` looks for `plugins/`: an explicit `CADRE_CLAUDE_HOST` wins, then the
+//! **The script** ships with KAX, so this module looks for it the way `kaxd`'s
+//! `plugins/packages.rs` looks for `plugins/`: an explicit `KAX_CLAUDE_HOST` wins, then the
 //! resources beside the running executable, then the checkout. A daemon started from a terminal
 //! and one started by the desktop app have different working directories and different neighbours,
 //! and both must find the same file.
 //!
-//! **The checkout and the cwd are taken only when they are a CADRE source tree** — a directory
-//! with `pnpm-workspace.yaml` and `crates/cadre-adapter/Cargo.toml` ([`is_cadre_checkout`]), the
+//! **The checkout and the cwd are taken only when they are a KAX source tree** — a directory
+//! with `pnpm-workspace.yaml` and `crates/kax-adapter/Cargo.toml` ([`is_kax_checkout`]), the
 //! same idea as the `frame-runtime/` marker `plugins/packages.rs` requires. Both candidates are
 //! derived, not chosen: three levels above an installed executable is `/Applications` or
 //! `C:\Users`, and the cwd is whatever directory the daemon was started in. Without the marker, any
@@ -21,23 +21,23 @@
 //! The two candidates beside the executable (`../Resources` and its own directory) are not gated:
 //! they are where an installed bundle puts the script.
 //!
-//! **Node** does not ship — that is the owner's decision, and `cadred::node_runtime` is the store
+//! **Node** does not ship — that is the owner's decision, and `kaxd::node_runtime` is the store
 //! that resolves, probes and can download one. This module provides only the *fallback* used when
 //! no store is attached (a unit test, a registry built without a daemon), which is a `PATH` walk
-//! with the `CADRE_PLUGIN_NODE` override honoured. The daemon injects the real resolver; see
-//! `cadred::adapters::create_adapter_registry_with`.
+//! with the `KAX_PLUGIN_NODE` override honoured. The daemon injects the real resolver; see
+//! `kaxd::adapters::create_adapter_registry_with`.
 
 use std::path::{Path, PathBuf};
 
-use cadre_adapter::path_search::{find_executable_on_path, PathSearchDeps, SpawnVia};
+use kax_adapter::path_search::{find_executable_on_path, PathSearchDeps, SpawnVia};
 
 /// An explicit answer, and it is not second-guessed. The desktop app sets this to the host it
-/// installed, the way it sets `CADRE_PLUGIN_ROOT` for the plugin bundles.
-pub const HOST_ENV: &str = "CADRE_CLAUDE_HOST";
+/// installed, the way it sets `KAX_PLUGIN_ROOT` for the plugin bundles.
+pub const HOST_ENV: &str = "KAX_CLAUDE_HOST";
 
 /// The Node override the plugin supervisor already honours, reused so a developer configures Node
 /// once for the whole repository rather than once per subsystem.
-pub const NODE_ENV: &str = "CADRE_PLUGIN_NODE";
+pub const NODE_ENV: &str = "KAX_PLUGIN_NODE";
 
 /// The script's own name. An explicit answer may name the **host's own directory** — which is what
 /// the desktop shell passes, `<resources>/claude-host` — and neither of the two root-relative paths
@@ -58,7 +58,7 @@ const RELATIVE: &str = "packages/claude-host/src/host.mjs";
 /// must not: the bundle is one self-contained file, not a package tree.
 ///
 /// **This was a real defect, caught by an independent review.** The first cut used the source-tree
-/// path for every candidate, so `discover` could not find the layout CADRE's own bundler writes and
+/// path for every candidate, so `discover` could not find the layout KAX's own bundler writes and
 /// tests asserted a shape no bundler produced. The test passed because it wrote the file at the
 /// path the code looked for; the real bundle would have been missed, and the failure would have
 /// surfaced as "the host script was not found" on an installed app.
@@ -95,9 +95,9 @@ pub fn discover(explicit: Option<&Path>, exe: &Path, cwd: &Path) -> Option<PathB
         roots.push((bin.join("../Resources"), BUNDLED_RELATIVE));
         roots.push((bin.to_path_buf(), BUNDLED_RELATIVE));
         // Native provider plugin package layouts:
-        // - `<pkg>/bin/cadre-provider-claude` with `<pkg>/claude-host/host.mjs` (only when the
+        // - `<pkg>/bin/kax-provider-claude` with `<pkg>/claude-host/host.mjs` (only when the
         //   executable lives in a `bin/` directory beside `manifest.json`)
-        // - `<resources>/plugin-bundles/<pkg>/bin/cadre-provider-claude` with
+        // - `<resources>/plugin-bundles/<pkg>/bin/kax-provider-claude` with
         //   `<resources>/claude-host/host.mjs` (only when nested under `plugin-bundles/`)
         if bin.file_name().and_then(|s| s.to_str()) == Some("bin") {
             if let Some(pkg) = bin.parent() {
@@ -113,14 +113,14 @@ pub fn discover(explicit: Option<&Path>, exe: &Path, cwd: &Path) -> Option<PathB
                 }
             }
         }
-        // `crates/target/<profile>/cadre-provider-claude` → the checkout root, when it is one.
+        // `crates/target/<profile>/kax-provider-claude` → the checkout root, when it is one.
         if let Some(up) = bin.parent().and_then(Path::parent).and_then(Path::parent) {
-            if is_cadre_checkout(up) {
+            if is_kax_checkout(up) {
                 roots.push((up.to_path_buf(), RELATIVE));
             }
         }
     }
-    if is_cadre_checkout(cwd) {
+    if is_kax_checkout(cwd) {
         roots.push((cwd.to_path_buf(), RELATIVE));
     }
     for (root, relative) in roots {
@@ -132,17 +132,17 @@ pub fn discover(explicit: Option<&Path>, exe: &Path, cwd: &Path) -> Option<PathB
     None
 }
 
-/// Whether `root` is a CADRE source checkout: `pnpm-workspace.yaml` and
-/// `crates/cadre-adapter/Cargo.toml` are both files under it.
+/// Whether `root` is a KAX source checkout: `pnpm-workspace.yaml` and
+/// `crates/kax-adapter/Cargo.toml` are both files under it.
 ///
 /// Gates the two *derived* roots in [`discover`]; see the module header for why, and for what it
 /// does not protect against.
 #[must_use]
-pub fn is_cadre_checkout(root: &Path) -> bool {
+pub fn is_kax_checkout(root: &Path) -> bool {
     root.join("pnpm-workspace.yaml").is_file()
         && root
             .join("crates")
-            .join("cadre-adapter")
+            .join("kax-adapter")
             .join("Cargo.toml")
             .is_file()
 }
@@ -158,7 +158,7 @@ pub fn discover_host() -> Option<PathBuf> {
     )
 }
 
-/// The fallback Node resolver: `CADRE_PLUGIN_NODE`, else a `PATH` walk.
+/// The fallback Node resolver: `KAX_PLUGIN_NODE`, else a `PATH` walk.
 ///
 /// **A refusal names what to do**, because "no Node" is a new requirement of this driver and the
 /// person meeting it is looking at a Claude session that will not start. The daemon replaces this
@@ -181,7 +181,7 @@ pub fn fallback_node_resolver() -> super::NodeResolver {
             .map(PathBuf::from)
             .ok_or_else(|| {
                 "no Node.js was found on PATH. The Claude host needs one; install Node 22 or \
-                 newer, or point CADRE at one in Settings."
+                 newer, or point KAX at one in Settings."
                     .to_string()
             })
     })
@@ -198,7 +198,7 @@ mod tests {
 
     fn mark_checkout(root: &Path) {
         write(&root.join("pnpm-workspace.yaml"));
-        write(&root.join("crates/cadre-adapter/Cargo.toml"));
+        write(&root.join("crates/kax-adapter/Cargo.toml"));
     }
 
     /// **The security direction.** A stray `host.mjs` under the directory three levels above an
@@ -208,7 +208,7 @@ mod tests {
     fn an_unmarked_checkout_or_cwd_is_not_searched() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let apps = tmp.path().join("Applications");
-        let exe = apps.join("CADRE.app/Contents/MacOS/cadre");
+        let exe = apps.join("KAX.app/Contents/MacOS/kax");
         write(&exe);
         write(&apps.join(RELATIVE));
         let cwd = tmp.path().join("home");
@@ -224,7 +224,7 @@ mod tests {
         let checkout = tmp.path().join("checkout");
         mark_checkout(&checkout);
         write(&checkout.join(RELATIVE));
-        let exe = checkout.join("crates/target/debug/cadre");
+        let exe = checkout.join("crates/target/debug/kax");
         write(&exe);
         let elsewhere = tmp.path().join("elsewhere");
         std::fs::create_dir_all(&elsewhere).expect("mkdir");
@@ -234,7 +234,7 @@ mod tests {
             Some(checkout.join(RELATIVE))
         );
 
-        let far_exe = tmp.path().join("other/bin/cadre");
+        let far_exe = tmp.path().join("other/bin/kax");
         write(&far_exe);
         assert_eq!(
             discover(None, &far_exe, &checkout),
@@ -248,9 +248,9 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = tmp.path();
         write(&root.join("pnpm-workspace.yaml"));
-        assert!(!is_cadre_checkout(root));
-        write(&root.join("crates/cadre-adapter/Cargo.toml"));
-        assert!(is_cadre_checkout(root));
+        assert!(!is_kax_checkout(root));
+        write(&root.join("crates/kax-adapter/Cargo.toml"));
+        assert!(is_kax_checkout(root));
     }
 
     /// The bundle locations beside the executable are not gated: an installed app has no
@@ -264,11 +264,11 @@ mod tests {
     #[test]
     fn a_bundled_script_beside_the_executable_is_found_without_a_marker() {
         let tmp = tempfile::tempdir().expect("tempdir");
-        let exe = tmp.path().join("CADRE.app/Contents/MacOS/cadre");
+        let exe = tmp.path().join("KAX.app/Contents/MacOS/kax");
         write(&exe);
         let bundled = tmp
             .path()
-            .join("CADRE.app/Contents/MacOS/../Resources")
+            .join("KAX.app/Contents/MacOS/../Resources")
             .join(BUNDLED_RELATIVE);
         write(&bundled);
         let elsewhere = tmp.path().join("elsewhere");
@@ -284,12 +284,12 @@ mod tests {
     #[test]
     fn a_checkout_shaped_tree_under_resources_is_not_run() {
         let tmp = tempfile::tempdir().expect("tempdir");
-        let exe = tmp.path().join("CADRE.app/Contents/MacOS/cadre");
+        let exe = tmp.path().join("KAX.app/Contents/MacOS/kax");
         write(&exe);
         // The layout the first cut looked for, and the one a bundled app never has.
         write(
             &tmp.path()
-                .join("CADRE.app/Contents/MacOS/../Resources")
+                .join("KAX.app/Contents/MacOS/../Resources")
                 .join(RELATIVE),
         );
         let elsewhere = tmp.path().join("elsewhere");
@@ -303,11 +303,11 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let script = tmp.path().join("host.mjs");
         write(&script);
-        let exe = tmp.path().join("bin/cadre");
+        let exe = tmp.path().join("bin/kax");
         assert_eq!(discover(Some(&script), &exe, tmp.path()), Some(script));
     }
 
-    /// **An explicit `CADRE_CLAUDE_HOST` naming the host's own directory.**
+    /// **An explicit `KAX_CLAUDE_HOST` naming the host's own directory.**
     ///
     /// This is the form the desktop shell actually passes — `<resources>/claude-host` — and the one
     /// the first version of this function could not resolve, because it tried only root-relative
@@ -324,7 +324,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("mkdir");
         let script = dir.join("host.mjs");
         write(&script);
-        let exe = tmp.path().join("bin/cadre");
+        let exe = tmp.path().join("bin/kax");
         assert_eq!(discover(Some(&dir), &exe, tmp.path()), Some(script));
     }
 
@@ -333,10 +333,10 @@ mod tests {
     fn an_explicit_checkout_root_resolves_to_the_package_source() {
         let tmp = tempfile::tempdir().expect("tempdir");
         write(&tmp.path().join("pnpm-workspace.yaml"));
-        write(&tmp.path().join("crates/cadre-adapter/Cargo.toml"));
+        write(&tmp.path().join("crates/kax-adapter/Cargo.toml"));
         let script = tmp.path().join(RELATIVE);
         write(&script);
-        let exe = tmp.path().join("bin/cadre");
+        let exe = tmp.path().join("bin/kax");
         assert_eq!(discover(Some(tmp.path()), &exe, tmp.path()), Some(script));
     }
 }

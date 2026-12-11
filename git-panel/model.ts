@@ -136,7 +136,7 @@ interface Identity {
   readonly host?: string;
   /** Lowercased, for comparison only. */
   readonly repo: string;
-  /** As the source spelt it, for display — `AlayaGear/gear-cadre`, not `alayagear/gear-cadre`. */
+  /** As the source spelt it, for display — `kax-ade/kax`, not `kax-ade/kax` lowercased. */
   readonly display: string;
   readonly number: number;
 }

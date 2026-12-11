@@ -1,6 +1,6 @@
 /**
  * The Core section as a **native panel document**: data only, drawn by the host with the same
- * components as the built-in Subagents and Goals sections, the way `cadre.git-panel` draws Git.
+ * components as the built-in Subagents and Goals sections, the way `kax.git-panel` draws Git.
  *
  * The host owns the layout, fonts, theme, folds and overflow; this owns what is said. Titles and
  * counts are the host's own `summary.subagents.*` and `summary.plan.*` strings, so the plugin and
@@ -8,7 +8,7 @@
  * the data API needs are `summary.core.*`.
  */
 
-import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@cadre/plugin-frame-runtime";
+import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@kax/plugin-frame-runtime";
 import { groupOf, orderRows, type PlanEntry, type SubagentRow } from "./contract.js";
 import type { CoreData } from "./model.js";
 

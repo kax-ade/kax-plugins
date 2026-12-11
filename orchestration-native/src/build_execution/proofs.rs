@@ -7,8 +7,8 @@ use super::{
     router::{Router, Services},
 };
 use crate::providers::ProvidersStore;
-use cadre_fs::ReplyContext;
-use cadre_protocol::generated::{PluginCall, Vendor};
+use kax_fs::ReplyContext;
+use kax_protocol::generated::{PluginCall, Vendor};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -96,7 +96,7 @@ pub struct HiddenReceipt {
     pub error: Option<String>,
 }
 
-/// Read-only reader for hidden playtest receipts written by `cadre.phone-check`.
+/// Read-only reader for hidden playtest receipts written by `kax.phone-check`.
 #[derive(Clone)]
 pub struct HiddenReceiptStore {
     root: PathBuf,
@@ -187,7 +187,7 @@ impl HiddenReceiptStore {
         Ok(bytes)
     }
 
-    /// Re-hash the retained frozen playable artifact directory and return its `cadre-static-preview-v1`
+    /// Re-hash the retained frozen playable artifact directory and return its `kax-static-preview-v1`
     /// revision digest, failing if the directory or entry is missing or tampered with.
     pub fn hidden_playable_revision(&self, receipt: &HiddenReceipt) -> Result<String> {
         let _guard = self.lock()?;
@@ -210,7 +210,7 @@ impl HiddenReceiptStore {
             return Err("Frozen playable entry is unavailable.".into());
         }
         let mut hash = Sha256::new();
-        hash.update(b"cadre-static-preview-v1\0");
+        hash.update(b"kax-static-preview-v1\0");
         hash.update((receipt.source.entry.len() as u64).to_le_bytes());
         hash.update(receipt.source.entry.as_bytes());
         for (name, (bytes, digest)) in &assets {
@@ -266,10 +266,9 @@ fn private_dir(path: &Path) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.to_string()),
         }
-        let dir = cadre_daemon_support::win_fs::open_dir_handle(path).map_err(|e| e.to_string())?;
-        let final_path =
-            cadre_daemon_support::win_fs::final_path(&dir).map_err(|e| e.to_string())?;
-        cadre_daemon_support::owner_only::apply_owner_only_acl(&final_path)?;
+        let dir = kax_daemon_support::win_fs::open_dir_handle(path).map_err(|e| e.to_string())?;
+        let final_path = kax_daemon_support::win_fs::final_path(&dir).map_err(|e| e.to_string())?;
+        kax_daemon_support::owner_only::apply_owner_only_acl(&final_path)?;
     }
     Ok(())
 }
@@ -302,9 +301,9 @@ fn private_open(path: &Path, create: bool) -> Result<File> {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or("Invalid native private file name.")?;
-        let file = cadre_daemon_support::win_fs::open_private_file(parent, name, create)
+        let file = kax_daemon_support::win_fs::open_private_file(parent, name, create)
             .map_err(|e| e.to_string())?;
-        let id = cadre_daemon_support::win_fs::handle_identity(&file).map_err(|e| e.to_string())?;
+        let id = kax_daemon_support::win_fs::handle_identity(&file).map_err(|e| e.to_string())?;
         if id.is_dir || id.is_reparse_point || id.links != 1 {
             return Err("Invalid native private file.".into());
         }
@@ -410,7 +409,7 @@ pub(super) struct Proofs {
 impl Proofs {
     pub fn new(
         store: Store,
-        registry: Arc<cadre_daemon::AdapterRegistry>,
+        registry: Arc<kax_daemon::AdapterRegistry>,
         providers: Arc<ProvidersStore>,
     ) -> Self {
         Self {
@@ -542,7 +541,7 @@ impl Router {
     pub fn with_proofs(
         mut self,
         store: Store,
-        registry: Arc<cadre_daemon::AdapterRegistry>,
+        registry: Arc<kax_daemon::AdapterRegistry>,
         providers: Arc<ProvidersStore>,
     ) -> Self {
         Arc::get_mut(&mut self.0)
@@ -804,7 +803,7 @@ impl Router {
                 services.store.save(&record, Some(revision))
             })();
             if let Err(error) = saved {
-                eprintln!("cadred: native judge completion not published: {error}");
+                eprintln!("kaxd: native judge completion not published: {error}");
             }
             proofs.jobs.lock().unwrap().remove(&judge_id);
         });

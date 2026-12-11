@@ -1,13 +1,13 @@
 //! Lightweight IPC v1 supervisor for hybrid native plugins that delegate secondary methods to a
-//! bundled `service/service.mjs` Node worker inside `CADRE_PLUGIN_PACKAGE_DIR`.
+//! bundled `service/service.mjs` Node worker inside `KAX_PLUGIN_PACKAGE_DIR`.
 
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use cadre_plugin_ipc::{read_frame, write_frame, Frame, ServiceRequest, ServiceResponse};
-use cadre_plugin_sdk::PluginContext;
+use kax_plugin_ipc::{read_frame, write_frame, Frame, ServiceRequest, ServiceResponse};
+use kax_plugin_sdk::PluginContext;
 use serde_json::{json, Value};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::Mutex;
@@ -16,15 +16,15 @@ use crate::{filtered_service_env, StudioError, StudioResult};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Locate the bundled Node helper script `<CADRE_PLUGIN_PACKAGE_DIR>/service/<rel_path>`.
+/// Locate the bundled Node helper script `<KAX_PLUGIN_PACKAGE_DIR>/service/<rel_path>`.
 pub fn package_service_entry(rel_path: &str) -> StudioResult<(PathBuf, PathBuf)> {
-    let pkg_dir = std::env::var_os("CADRE_PLUGIN_PACKAGE_DIR")
+    let pkg_dir = std::env::var_os("KAX_PLUGIN_PACKAGE_DIR")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| {
             StudioError::new(
                 "SERVICE_MISSING",
-                "CADRE_PLUGIN_PACKAGE_DIR is not set for this plugin worker.",
+                "KAX_PLUGIN_PACKAGE_DIR is not set for this plugin worker.",
             )
         })?;
     let service_dir = pkg_dir.join("service");
@@ -38,13 +38,13 @@ pub fn package_service_entry(rel_path: &str) -> StudioResult<(PathBuf, PathBuf)>
     Ok((service_dir, entry))
 }
 
-/// Ask the kernel `cadre.runtime` service for the resolved managed Node executable path.
+/// Ask the kernel `kax.runtime` service for the resolved managed Node executable path.
 pub async fn resolve_node_executable(ctx: &PluginContext) -> StudioResult<PathBuf> {
-    if let Some(over) = std::env::var_os("CADRE_PLUGIN_NODE").filter(|v| !v.is_empty()) {
+    if let Some(over) = std::env::var_os("KAX_PLUGIN_NODE").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(over));
     }
     let reply = ctx
-        .call_service("cadre.runtime", "node.resolve", json!({}))
+        .call_service("kax.runtime", "node.resolve", json!({}))
         .await
         .map_err(|err| StudioError::new("NODE_UNAVAILABLE", err.to_string()))?;
     let path = reply
@@ -135,7 +135,7 @@ impl NodeServiceSupervisor {
         if guard.is_none() {
             let node = resolve_node_executable(ctx).await?;
             let (service_dir, entry) = package_service_entry(&self.entry_rel)?;
-            let mut cmd = cadre_process::tokio_command(&node);
+            let mut cmd = kax_process::tokio_command(&node);
             cmd.arg(&entry)
                 .current_dir(&service_dir)
                 .env_clear()

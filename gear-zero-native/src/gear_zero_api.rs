@@ -1,6 +1,6 @@
 //! Gear Zero desktop HTTP, credentials and device authorization. No project state.
 use crate::asset_studio::StudioError;
-use cadre_archive::{HttpRequest, HttpTransport};
+use kax_archive::{HttpRequest, HttpTransport};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 type Result<T> = std::result::Result<T, StudioError>;
@@ -176,7 +176,7 @@ impl Client {
             self.http.send(request).await
         }
         .map_err(|error| {
-            if source && matches!(error, cadre_archive::ArchiveError::Timeout) {
+            if source && matches!(error, kax_archive::ArchiveError::Timeout) {
                 return fail(
                     "SOURCE_TIMEOUT",
                     &format!(
@@ -185,10 +185,10 @@ impl Client {
                     ),
                 );
             }
-            if asset_file && matches!(error, cadre_archive::ArchiveError::ResponseTooLarge) {
+            if asset_file && matches!(error, kax_archive::ArchiveError::ResponseTooLarge) {
                 return fail("TOO_LARGE", "资产超过 32 MiB 下载上限。");
             }
-            if asset_file && matches!(error, cadre_archive::ArchiveError::Timeout) {
+            if asset_file && matches!(error, kax_archive::ArchiveError::Timeout) {
                 return fail(
                     "DOWNLOAD_TIMEOUT",
                     "资产下载超过 180 秒，请检查网络后重试。",
@@ -291,7 +291,7 @@ impl Client {
                 server,
                 "POST",
                 "/devices",
-                Some(json!({"name":"Gear Cadre on Mac", "challenge":digest(verifier.as_bytes())})),
+                Some(json!({"name":"Kax on Mac", "challenge":digest(verifier.as_bytes())})),
                 false,
             )
             .await?;
@@ -308,7 +308,7 @@ impl Client {
                     .to_string(),
             ),
         )?;
-        let mut browser = cadre_process::command("/usr/bin/open")
+        let mut browser = kax_process::command("/usr/bin/open")
             .arg(format!("{server}/desktop/connect"))
             .spawn()
             .map_err(io)?;

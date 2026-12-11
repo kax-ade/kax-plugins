@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-project",
+  "id": "kax.unreal-project",
   "name": "Unreal Project",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "An Unreal Engine project's ground truth for agents and people: its targets, modules and their dependencies, plugins and config, read from .uproject, Build.cs, .uplugin and .ini files and checked against the engine it builds with. No editor required.",
   "permissions": [
@@ -30,7 +30,7 @@
   "contributions": [
     {
       "kind": "panelSection",
-      "id": "cadre.unreal-project.summary",
+      "id": "kax.unreal-project.summary",
       "title": "Unreal Project",
       "panel": "summary",
       "sizeHint": "compact",
@@ -40,7 +40,7 @@
     },
     {
       "kind": "service",
-      "id": "cadre.unreal-project.service",
+      "id": "kax.unreal-project.service",
       "name": "Unreal Project",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",

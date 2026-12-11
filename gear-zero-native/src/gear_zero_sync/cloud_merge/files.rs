@@ -33,7 +33,7 @@ fn put(root: &Path, path: &str, bytes: &[u8], mode: &str) -> Result<()> {
 }
 
 async fn text_merge(base: &Path, local: &Path, cloud: &Path) -> Result<Option<(Vec<u8>, bool)>> {
-    let mut command = cadre_process::tokio_command("git");
+    let mut command = kax_process::tokio_command("git");
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     for (key, _) in std::env::vars().filter(|(key, _)| key.starts_with("GIT_")) {
@@ -235,8 +235,7 @@ pub(super) async fn merge(
                 && local_file.path.rsplit_once('/').map(|(p, _)| p)
                     == chosen.path.rsplit_once('/').map(|(p, _)| p)
             {
-                let temporary =
-                    merged.join(format!(".cadre-case-{}", uuid::Uuid::new_v4().simple()));
+                let temporary = merged.join(format!(".kax-case-{}", uuid::Uuid::new_v4().simple()));
                 std::fs::rename(merged.join(&local_file.path), &temporary).map_err(project::io)?;
                 std::fs::rename(temporary, merged.join(&chosen.path)).map_err(project::io)?;
             }

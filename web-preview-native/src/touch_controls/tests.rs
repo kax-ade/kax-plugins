@@ -13,7 +13,7 @@ fn declarative_keys_localized_words_and_external_script_are_bounded() {
     .unwrap();
     let html = String::from_utf8(patch.html).unwrap();
     let script = String::from_utf8(patch.script).unwrap();
-    assert!(html.contains("src=\"../cadre-touch-controls.js\" data-cadre-touch-controls defer"));
+    assert!(html.contains("src=\"../kax-touch-controls.js\" data-kax-touch-controls defer"));
     assert!(html.starts_with("<!doctype html>"));
     assert!(script.contains(r#""labels":["Jump","jump-zh","Jump-ja"]"#));
     assert!(script.contains(r#"["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"]"#));
@@ -71,13 +71,13 @@ fn html_scan_ignores_comments_raw_text_and_quoted_delimiters() {
     let html=br#"<!doctype html><html><body><!-- </body> --><script>const text='</body>';</script><textarea></body></textarea><div title='</body>'>game</div></body></html>"#;
     let patched = prepare(VALID, None, html, "index.html", None).unwrap();
     let text = String::from_utf8(patched.html).unwrap();
-    assert!(text.contains("</div><script src=\"cadre-touch-controls.js\" data-cadre-touch-controls defer></script></body>"));
+    assert!(text.contains("</div><script src=\"kax-touch-controls.js\" data-kax-touch-controls defer></script></body>"));
     for html in [
         "<body><!-- unclosed </body>",
         "<body><script>unclosed </body>",
         "<body><base href='https://example.test'></body>",
         "<body><template></body></template></body>",
-        "<body><script data-cadre-touch-controls>evil()</script></body>",
+        "<body><script data-kax-touch-controls>evil()</script></body>",
         "<body><div title='></body>",
         "<body>missing end",
     ] {

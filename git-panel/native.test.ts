@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { gitPanelDocument } from "./native.ts";
 import { JSDOM } from "jsdom";
 import { GitPanelView } from "./view.ts";
-import { PluginPanelDocument } from "@cadre/protocol/plugin-panel";
+import { PluginPanelDocument } from "@kax/protocol/plugin-panel";
 
 const commit = (sha: string) => ({ sha, shortSha: sha.slice(0, 7), subject: `Commit ${sha}`, author: "test" });
 
@@ -56,7 +56,7 @@ test("large change lists and long paths stay within schema and envelope bounds",
 test("a branchless first summary renders and file actions remain bound across refresh", async () => {
   const dom = new JSDOM("<body></body>");
   let path = `${"deep/".repeat(70)}index.ts`;
-  const published: import("@cadre/protocol/plugin-panel").PluginPanelDocumentMsg[] = [];
+  const published: import("@kax/protocol/plugin-panel").PluginPanelDocumentMsg[] = [];
   const view = new GitPanelView(dom.window.document.body, { async call(method) {
     if (method.endsWith("vcs.summary")) return { repo: { changes: [{ path, status: "modified" }] } };
     if (method.endsWith("vcs.remote")) return { prs: [] };

@@ -199,7 +199,7 @@ pub(crate) async fn preserve(root: &Path, thread: Uuid, label: &str, commit: &st
         root,
         &[
             "update-ref",
-            &format!("refs/cadre/threads/{}/{label}", thread.simple()),
+            &format!("refs/kax/threads/{}/{label}", thread.simple()),
             commit,
         ],
     )
@@ -252,7 +252,7 @@ pub(crate) async fn no_nested(root: &Path) -> Result<()> {
             if seen > 100_000 {
                 return Err("Nested-repository inspection reached its file bound.".into());
             }
-            if item.file_name() == ".git.cadre-backup" {
+            if item.file_name() == ".git.kax-backup" {
                 // Retained original administration is deliberately excluded from the parent
                 // tree. It is not an active/invisible nested checkout.
                 continue;
@@ -435,7 +435,7 @@ impl Drop for IndexCustody {
 }
 
 fn git_command() -> tokio::process::Command {
-    let mut command = cadre_process::tokio_command("git");
+    let mut command = kax_process::tokio_command("git");
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     for (name, _) in std::env::vars_os() {

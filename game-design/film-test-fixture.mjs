@@ -2,7 +2,7 @@
 import {mkdirSync,writeFileSync}from'node:fs';import{join}from'node:path';
 export function writeFilmGame(root){
  mkdirSync(join(root,'data'),{recursive:true});mkdirSync(join(root,'public'),{recursive:true});
- writeFileSync(join(root,'.cadre-game.json'),JSON.stringify({version:1,id:'film-game',title:'Clockwork robot',engine:'web',notes:'NOTES.md',references:[]}));writeFileSync(join(root,'NOTES.md'),'# Clockwork robot\nProcedural CC0 capture fixture.\n');
+ writeFileSync(join(root,'.kax-game.json'),JSON.stringify({version:1,id:'film-game',title:'Clockwork robot',engine:'web',notes:'NOTES.md',references:[]}));writeFileSync(join(root,'NOTES.md'),'# Clockwork robot\nProcedural CC0 capture fixture.\n');
  writeFileSync(join(root,'data/things.json'),JSON.stringify({robot:{name:'Clockwork robot',look:{code:'makeRobot'},moves:{Wave:{start:'wave',values:'wave',box:{left:.2,top:.1,width:.6,height:.8}},Walk:'walk',Missing:'not-declared'}}}));
  writeFileSync(join(root,'data/values.json'),' { "wave": { "height": {"value":1,"min":0.2,"max":2,"name":"Arm height"} }, "keep": "original bytes" } \n');
  writeFileSync(join(root,'public/index.html'),`<!doctype html><html><meta charset="utf-8"><title>Clockwork robot</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#132820}canvas{width:100%;height:100%;display:block}</style><canvas width="1280" height="720"></canvas><script>

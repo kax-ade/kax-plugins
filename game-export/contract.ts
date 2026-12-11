@@ -1,5 +1,5 @@
-export const PLUGIN_ID = "cadre.game-export";
-export const EDITOR_ID = "cadre.game-export.editor";
+export const PLUGIN_ID = "kax.game-export";
+export const EDITOR_ID = "kax.game-export.editor";
 export type Entry = { path: string; bytes: number | null; reason: string };
 export type Optimization = { path: string; beforeBytes: number; afterBytes: number; reason: string };
 export type Review = { id: string; directory: string; included: Entry[]; excluded: Entry[]; rawBytes: number; zipBytes: number; sha256: string; slim?: boolean; capturedBytes?: number; optimizations?: Optimization[]; warnings?: string[] };

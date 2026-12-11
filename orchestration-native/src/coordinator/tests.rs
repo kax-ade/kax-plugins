@@ -40,9 +40,9 @@ impl Fixture {
 pub(super) fn git_cmd(root: &Path, args: &[&str]) -> String {
     let args: Vec<String> = args
         .iter()
-        .map(|arg| cadre_fs::paths::strip_verbatim(arg))
+        .map(|arg| kax_fs::paths::strip_verbatim(arg))
         .collect();
-    let result = cadre_process::command("git")
+    let result = kax_process::command("git")
         .args([
             "-c",
             "core.hooksPath=/dev/null",
@@ -167,7 +167,7 @@ async fn independent_threads_preserve_before_after_and_landed_work_after_delete(
             &f.root,
             &[
                 "rev-parse",
-                &format!("refs/cadre/threads/{}/landed", t.id.simple())
+                &format!("refs/kax/threads/{}/landed", t.id.simple())
             ]
         ),
         after
@@ -646,7 +646,7 @@ async fn failed_preservation_leaves_a_durable_checkpoint_uncertainty_marker() {
     let f = Fixture::new();
     let t = f.create().await;
     let lock = f.root.join(format!(
-        ".git/refs/cadre/threads/{}/turn/1/after.lock",
+        ".git/refs/kax/threads/{}/turn/1/after.lock",
         t.id.simple()
     ));
     std::fs::write(&lock, "held").unwrap();

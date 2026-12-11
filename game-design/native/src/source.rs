@@ -50,7 +50,7 @@ fn excluded(name: &str) -> bool {
     matches!(
         name.as_str(),
         ".git"
-            | ".cadre"
+            | ".kax"
             | ".gear-zero"
             | "node_modules"
             | "target"
@@ -97,7 +97,7 @@ fn read_regular_no_follow(path: &Path, limit: u64, limit_err: &str) -> Result<Ve
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| error("Invalid game file name."))?;
-        cadre_daemon_support::win_fs::open_private_file(parent, name, false).map_err(io)?
+        kax_daemon_support::win_fs::open_private_file(parent, name, false).map_err(io)?
     };
     #[cfg(not(windows))]
     let file = {
@@ -243,7 +243,7 @@ fn moves(row: &Value) -> Result<Vec<Value>> {
 }
 pub(super) fn list(workspace: &str, p: &Value, owner: bool) -> Result<Value> {
     let root = contained(Path::new(workspace), p["game"].as_str().unwrap_or(""))?;
-    let (manifest, _) = json(&root, ".cadre-game.json", false)?;
+    let (manifest, _) = json(&root, ".kax-game.json", false)?;
     let (_, rows) = things(&root)?;
     let mut result = vec![];
     for (id, row) in rows {
@@ -356,7 +356,7 @@ pub(super) fn inspect(workspace: &str, p: &Value) -> Result<Source> {
     let game = p["game"].as_str().unwrap_or("");
     relative(game, true)?;
     let root = contained(Path::new(workspace), game)?;
-    let (manifest, manifest_version) = json(&root, ".cadre-game.json", false)?;
+    let (manifest, manifest_version) = json(&root, ".kax-game.json", false)?;
     if manifest["version"] != 1 || manifest["id"] != p["expectedGameId"] {
         return Err(error("The game identity changed. Reload explicitly."));
     }

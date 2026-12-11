@@ -114,7 +114,7 @@ impl Capture {
             authorize(fs_ops::entry_ref(&source))?;
         }
         let temporary = tempfile::Builder::new()
-            .prefix("cadre-web-preview-")
+            .prefix("kax-web-preview-")
             .tempdir()?;
         let root = fs_ops::open_dir_nofollow(temporary.path())?;
         let mut builder = Builder {
@@ -142,7 +142,7 @@ impl Capture {
         }
         let mut hash = Sha256::new();
         // Length-prefix names and fields to make the content identity unambiguous.
-        hash.update(b"cadre-static-preview-v1\0");
+        hash.update(b"kax-static-preview-v1\0");
         hash.update((entry.len() as u64).to_le_bytes());
         hash.update(entry.as_bytes());
         for (name, asset) in &builder.assets {
@@ -177,7 +177,7 @@ impl Capture {
     /// Copy the already frozen generated slots; never re-read mutable source.
     pub(crate) fn duplicate(&self) -> io::Result<Self> {
         let directory = tempfile::Builder::new()
-            .prefix("cadre-web-frozen-")
+            .prefix("kax-web-frozen-")
             .tempdir()?;
         let root = fs_ops::open_dir_nofollow(directory.path())?;
         for asset in self.assets.values() {
@@ -276,11 +276,10 @@ pub(crate) fn confined_entry_check(
 pub(crate) fn confined_entry_check(
     root: &File,
 ) -> io::Result<impl for<'fd> Fn(EntryRef<'fd>) -> io::Result<()> + '_> {
-    let path = cadre_daemon_support::win_fs::final_path(root)?;
+    let path = kax_daemon_support::win_fs::final_path(root)?;
     Ok(move |entry: EntryRef<'_>| {
-        let entry_path = cadre_daemon_support::win_fs::final_path(entry)?;
-        if cadre_daemon_support::win_fs::final_path(root)? != path || !entry_path.starts_with(&path)
-        {
+        let entry_path = kax_daemon_support::win_fs::final_path(entry)?;
+        if kax_daemon_support::win_fs::final_path(root)? != path || !entry_path.starts_with(&path) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "preview entry left its pinned source",
@@ -550,7 +549,7 @@ mod win_tests {
         // Adding an NTFS directory junction inside dist must be refused by Capture::create.
         use std::os::windows::process::CommandExt as _;
         let junction = dist.join("linked");
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .creation_flags(0x0800_0000)
             .args([
                 "/C",

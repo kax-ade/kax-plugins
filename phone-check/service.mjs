@@ -1,5 +1,5 @@
 import { chromium } from "playwright-core";
-import { serve } from "./cadre-ipc.mjs";
+import { serve } from "./kax-ipc.mjs";
 import { createHandlers } from "./handlers.mjs";
 import { measure } from "./runner.mjs";
 const handlers = createHandlers({ chromium, measure });

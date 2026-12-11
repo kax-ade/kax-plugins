@@ -155,7 +155,7 @@ export function retargetWorldClips(target, source, clips, mapping, rootMotionSca
       const localMove = turnVector(inverseTurn(parentTurn), moved).map(value => value/(targetParent === undefined ? 1 : targetRest[targetParent].scale));
       positions.push(...(doc.nodes[checked.targetRoot].translation ?? [0, 0, 0]).map((value, i) => value+localMove[i]));
     }
-    const input = append(clip.times, 'SCALAR'), animation = { name: clip.name, channels: [], samplers: [], extras: { cadreRetarget: { version: 1, fps: 30, rootMotionScale } } };
+    const input = append(clip.times, 'SCALAR'), animation = { name: clip.name, channels: [], samplers: [], extras: { kaxRetarget: { version: 1, fps: 30, rootMotionScale } } };
     function track(node, path, values, type) {
       animation.channels.push({ sampler: animation.samplers.length, target: { node, path } });
       animation.samplers.push({ input, output: append(values, type), interpolation: 'LINEAR' });

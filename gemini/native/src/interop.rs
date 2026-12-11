@@ -1,4 +1,4 @@
-//! `initialize`: what CADRE offers, what it accepts, and what it refuses — plus the
+//! `initialize`: what KAX offers, what it accepts, and what it refuses — plus the
 //! interoperability matrix D5 asks for.
 //!
 //! # Why this is a module and not a comment
@@ -22,42 +22,42 @@
 //! never learns what else we would have accepted. One echo means agreement; anything else means
 //! the agent could not meet us and is telling us what it can do instead.
 //!
-//! # CADRE's policy
+//! # KAX's policy
 //!
-//! | Agent's reply | CADRE | Why |
+//! | Agent's reply | KAX | Why |
 //! |---|---|---|
 //! | `1` | proceed | the version we asked for; the only agreement there is |
 //! | `0` | refuse, naming the version | v0 is documented by the protocol itself as "a pre-release version that shouldn't be used in production… should likely be treated as unsupported". Speaking it would mean modelling a schema nobody supports |
-//! | `2` or higher | refuse, naming the version | the reply means *the agent does not support v1*. CADRE cannot speak v2 — D5 keeps `unstable_protocol_v2` off, because v2 is an alpha whose shapes may still move — so continuing would send v1 messages to a peer that said it cannot read them |
+//! | `2` or higher | refuse, naming the version | the reply means *the agent does not support v1*. KAX cannot speak v2 — D5 keeps `unstable_protocol_v2` off, because v2 is an alpha whose shapes may still move — so continuing would send v1 messages to a peer that said it cannot read them |
 //!
 //! **Refusing is not the same as failing.** Each refusal names the version on both sides and says
 //! which of the two has to move, because the two directions have different fixes: an agent that is
-//! too old is upgraded, and an agent that is too new needs a CADRE that has adopted its version.
+//! too old is upgraded, and an agent that is too new needs a KAX that has adopted its version.
 //! An "initialize failed" with no numbers in it sends the reader to reinstall something at random.
 //!
 //! # The interoperability matrix (D5)
 //!
 //! Beyond the version itself, three other axes decide whether a peer works. Each row states what
-//! CADRE does and, where the honest answer is "we have not seen one", says so.
+//! KAX does and, where the honest answer is "we have not seen one", says so.
 //!
-//! | Peer trait | CADRE's behaviour | Verified? |
+//! | Peer trait | KAX's behaviour | Verified? |
 //! |---|---|---|
-//! | Speaks v1 exactly | drives it | **live** — `gemini --acp` 0.55.1 answered `protocolVersion: 1`, and `crates/cadre-acp/tests/live_acp.rs` drives the handshake and `session/new` end to end |
+//! | Speaks v1 exactly | drives it | **live** — `gemini --acp` 0.55.1 answered `protocolVersion: 1`, and `crates/kax-acp/tests/live_acp.rs` drives the handshake and `session/new` end to end |
 //! | Speaks v0 only | refused at `initialize`, named | tested (pure function) |
 //! | Speaks v2 only | refused at `initialize`, named | tested (pure function) |
-//! | Advertises capabilities CADRE does not model (MCP, provider config, …) | **ignored, never refused.** A capability is the agent saying what it *can* do; nothing obliges a client to use it. Refusing would make every future agent capability a breaking change, which is the opposite of what capabilities are for | tested; and live — the measured reply carries `promptCapabilities` and `mcpCapabilities: {http, sse}`, neither of which CADRE models, and the session proceeded |
-//! | Advertises `sessionCapabilities.resume` / `loadSession` | **used on resume.** When resuming a conversation, CADRE prefers `session/resume` (no transcript replay) and falls back to `session/load` (suppressing replayed `session/update` notifications while keeping `available_commands_update`). See [`select_resume_method`] | tested (duplex mock agent) and live against `agy acp` |
-//! | Advertises `authMethods` | **kept, never acted on.** CADRE does not call `authenticate` — see [`crate::failure`] for the three reasons — and uses the list to say *how* the agent can be authenticated when a call fails for want of credentials | tested; and live — the diagnosis printed all four of Gemini's methods, and the live test asserts the list and one of its ids |
+//! | Advertises capabilities KAX does not model (MCP, provider config, …) | **ignored, never refused.** A capability is the agent saying what it *can* do; nothing obliges a client to use it. Refusing would make every future agent capability a breaking change, which is the opposite of what capabilities are for | tested; and live — the measured reply carries `promptCapabilities` and `mcpCapabilities: {http, sse}`, neither of which KAX models, and the session proceeded |
+//! | Advertises `sessionCapabilities.resume` / `loadSession` | **used on resume.** When resuming a conversation, KAX prefers `session/resume` (no transcript replay) and falls back to `session/load` (suppressing replayed `session/update` notifications while keeping `available_commands_update`). See [`select_resume_method`] | tested (duplex mock agent) and live against `agy acp` |
+//! | Advertises `authMethods` | **kept, never acted on.** KAX does not call `authenticate` — see [`crate::failure`] for the three reasons — and uses the list to say *how* the agent can be authenticated when a call fails for want of credentials | tested; and live — the diagnosis printed all four of Gemini's methods, and the live test asserts the list and one of its ids |
 //! | Returns `modes` from `session/new` | recorded as the session's approval posture; **not chosen from**. See `crate::normalize::mode_snapshot` | tested; and live — the four Gemini offers reach the log |
 //! | Returns a field the **SDK** does not model (Gemini's `models`) | invisible: serde drops it before this crate is reached. `set_model` therefore refuses, naming ACP rather than the session | tested (the refusal); the drop is a property of `agent-client-protocol` 2.0.0 |
 //! | Sends a `sessionUpdate` kind this build does not know | **dropped, session continues.** The SDK's dispatch loop ignores a notification no handler claims, which is a documented baseline guarantee of the transport ("peers that use optional protocol-level or vendor extensions interoperate with components that do not support them") rather than something this crate implements | inherited from the SDK; not re-tested here |
 //! | Calls `fs/*` on us | refused, per [`AcpPolicy`] | tested |
 //! | Calls `terminal/*` on us | refused, per [`AcpPolicy`] | tested |
-//! | Sends `_meta` we do not understand | ignored. §3b of the design forbids any CADRE behaviour depending on `_meta` in either direction | by construction — nothing reads it |
+//! | Sends `_meta` we do not understand | ignored. §3b of the design forbids any KAX behaviour depending on `_meta` in either direction | by construction — nothing reads it |
 //!
-//! # What CADRE advertises as a client, and why each answer is a refusal
+//! # What KAX advertises as a client, and why each answer is a refusal
 //!
-//! See [`AcpPolicy`]. The short version: CADRE serves **no** `fs/*` and **no** `terminal/*`, and
+//! See [`AcpPolicy`]. The short version: KAX serves **no** `fs/*` and **no** `terminal/*`, and
 //! it says so in `clientCapabilities` rather than declaring them and failing later.
 
 use agent_client_protocol::schema::v1::{
@@ -65,7 +65,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::schema::ProtocolVersion;
 
-/// The version CADRE speaks. **v1, deliberately** (D5) — `unstable_protocol_v2` stays off.
+/// The version KAX speaks. **v1, deliberately** (D5) — `unstable_protocol_v2` stays off.
 pub const SPOKEN: ProtocolVersion = ProtocolVersion::V1;
 
 /// Why an agent's `initialize` reply was refused, with both versions in hand so the caller can
@@ -86,24 +86,24 @@ impl VersionRefusal {
         let ours = SPOKEN.as_u16();
         match self {
             Self::TooOld { agent } => format!(
-                "this agent speaks Agent Client Protocol v{agent} and CADRE speaks v{ours}. v0 is \
-                 a pre-release the protocol itself marks as not for production, so CADRE will not \
+                "this agent speaks Agent Client Protocol v{agent} and KAX speaks v{ours}. v0 is \
+                 a pre-release the protocol itself marks as not for production, so KAX will not \
                  talk to it. Upgrade the agent."
             ),
             Self::TooNew { agent } => format!(
                 "this agent answered with Agent Client Protocol v{agent}, which under v1's own \
-                 rule means it cannot speak the v{ours} CADRE asked for. CADRE has not adopted \
+                 rule means it cannot speak the v{ours} KAX asked for. KAX has not adopted \
                  v{agent} yet, so nothing on this machine will help — use an agent build that \
-                 still speaks v{ours}, or a CADRE that speaks v{agent}."
+                 still speaks v{ours}, or a KAX that speaks v{agent}."
             ),
         }
     }
 }
 
-/// Decide whether the agent's reply is one CADRE can proceed on.
+/// Decide whether the agent's reply is one KAX can proceed on.
 ///
 /// Reads **only** the version. Capabilities are deliberately not consulted here: an agent that
-/// advertises more than CADRE models is an ordinary, working agent, and one that advertises less
+/// advertises more than KAX models is an ordinary, working agent, and one that advertises less
 /// is refused (if at all) at the point of use, where the refusal can name the thing being asked
 /// for. Folding both into one verdict would make an unused capability fatal.
 ///
@@ -119,15 +119,15 @@ pub fn accept_initialize(response: &InitializeResponse) -> Result<(), VersionRef
     }
 }
 
-/// How CADRE re-enters an existing ACP conversation, chosen from the agent's `initialize`
+/// How KAX re-enters an existing ACP conversation, chosen from the agent's `initialize`
 /// capabilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResumeMethod {
     /// `session/resume` — preferred because it attaches to the existing session without replaying
-    /// historical `session/update` notifications that CADRE already holds.
+    /// historical `session/update` notifications that KAX already holds.
     SessionResume,
     /// `session/load` — fallback for agents that advertise `loadSession` without
-    /// `sessionCapabilities.resume`; CADRE suppresses replayed history notifications while the load
+    /// `sessionCapabilities.resume`; KAX suppresses replayed history notifications while the load
     /// request is in flight.
     SessionLoad,
 }
@@ -145,21 +145,21 @@ pub fn select_resume_method(agent: &AgentCapabilities) -> Option<ResumeMethod> {
     }
 }
 
-/// What CADRE serves an ACP agent, and what it refuses.
+/// What KAX serves an ACP agent, and what it refuses.
 ///
 /// Every field below is a **refusal**, and the design's own phrasing is the test: "Refusing is
 /// respectable; pretending is not." A client capability is a promise to answer a method the agent
-/// may then call at any point in a turn, so declaring one CADRE cannot honour converts a clean
+/// may then call at any point in a turn, so declaring one KAX cannot honour converts a clean
 /// "unsupported" into a mid-turn error the agent has to recover from.
 pub struct AcpPolicy;
 
 impl AcpPolicy {
     /// **`fs/read_text_file` and `fs/write_text_file`: not served.**
     ///
-    /// Not because they are hard — CADRE has a whole `fs.*` surface — but because they are the
+    /// Not because they are hard — KAX has a whole `fs.*` surface — but because they are the
     /// *wrong* file system. ACP's `fs/*` exists so an editor can hand the agent its **unsaved
     /// buffers**: the whole value is that the agent sees the text on the user's screen rather
-    /// than the text on disk. CADRE is a daemon; it has no buffers, and its answer would be
+    /// than the text on disk. KAX is a daemon; it has no buffers, and its answer would be
     /// `std::fs::read_to_string` — which is what the agent's own file tools already do, from the
     /// same working directory, without a round trip.
     ///
@@ -168,20 +168,19 @@ impl AcpPolicy {
     /// tree that bypasses the tool-call approval flow entirely — an agent could avoid every
     /// `session/request_permission` by writing through the client instead. That one is not a
     /// judgement call at all.
-    pub const FS: &'static str =
-        "CADRE serves no fs/* methods: it has no editor buffers to offer, \
+    pub const FS: &'static str = "KAX serves no fs/* methods: it has no editor buffers to offer, \
                                   and a client-side write would bypass the approval flow";
 
     /// **`terminal/*`: not served.**
     ///
-    /// CADRE *does* own terminals (design §7.2) and the temptation is real. It is refused because
+    /// KAX *does* own terminals (design §7.2) and the temptation is real. It is refused because
     /// the two models disagree about who the terminal belongs to. ACP's `terminal/*` is a
-    /// **private** terminal the agent creates, writes to, and reads the exit status of; CADRE's is
+    /// **private** terminal the agent creates, writes to, and reads the exit status of; KAX's is
     /// a **shared, human-visible** channel with a turn lease on it, gated by invariant I4 (one
     /// writer per mode) and by the write-intent rules that decide which human may type.
     ///
     /// Serving `terminal/create` would mint a terminal with no holder, whose bytes are the agent's
-    /// alone — and CADRE would then have to decide whether to show it to viewers (leaking output
+    /// alone — and KAX would then have to decide whether to show it to viewers (leaking output
     /// that never went through an approval) or hide it (a terminal nobody can see, which is not a
     /// terminal). D9 gating `pty` out of Preview settles the timing besides: the machinery this
     /// would be built on is the machinery Preview does not ship.
@@ -190,10 +189,10 @@ impl AcpPolicy {
     /// back to its own command execution, which arrives as an ordinary tool call and therefore
     /// *through* the approval flow. That is a better place for it to be.
     pub const TERMINAL: &'static str =
-        "CADRE serves no terminal/* methods: an ACP terminal is the agent's private channel, and \
-         CADRE's terminals are shared, leased and gated";
+        "KAX serves no terminal/* methods: an ACP terminal is the agent's private channel, and \
+         KAX's terminals are shared, leased and gated";
 
-    /// The capabilities CADRE declares to the agent — all of them false, and each one honestly.
+    /// The capabilities KAX declares to the agent — all of them false, and each one honestly.
     #[must_use]
     pub fn client_capabilities() -> ClientCapabilities {
         // Built from the type's own default rather than by naming fields, so a capability added to
@@ -202,7 +201,7 @@ impl AcpPolicy {
         ClientCapabilities::default()
     }
 
-    /// Does this agent advertise something CADRE would refuse to use? Purely informational — the
+    /// Does this agent advertise something KAX would refuse to use? Purely informational — the
     /// answer never blocks a session.
     #[must_use]
     pub fn unused_capabilities(_agent: &AgentCapabilities) -> Vec<&'static str> {
@@ -261,10 +260,10 @@ mod tests {
         );
     }
 
-    /// **Capabilities never block a session.** An agent advertising more than CADRE models is an
+    /// **Capabilities never block a session.** An agent advertising more than KAX models is an
     /// ordinary working agent; refusing it would make every future capability a breaking change.
     #[test]
-    fn an_agent_that_advertises_more_than_cadre_models_is_still_accepted() {
+    fn an_agent_that_advertises_more_than_kax_models_is_still_accepted() {
         let mut response = reply(1);
         // Built by mutation rather than a struct expression: `AgentCapabilities` is
         // `#[non_exhaustive]`, which is the SDK saying a future v1 capability may appear without a
@@ -312,11 +311,11 @@ mod tests {
         assert!(AcpPolicy::unused_capabilities(&AgentCapabilities::default()).is_empty());
     }
 
-    /// What CADRE promises the agent, asserted rather than described: a declared capability is a
+    /// What KAX promises the agent, asserted rather than described: a declared capability is a
     /// method the agent may call mid-turn, so declaring one we cannot honour trades a clean
     /// refusal for a turn that fails halfway.
     #[test]
-    fn cadre_declares_no_client_capability_it_cannot_honour() {
+    fn kax_declares_no_client_capability_it_cannot_honour() {
         let declared = AcpPolicy::client_capabilities();
         assert!(
             !declared.terminal,

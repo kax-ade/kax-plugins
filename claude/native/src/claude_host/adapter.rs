@@ -2,12 +2,12 @@
 //!
 //! # Two injected resolvers, and why neither is derived here
 //!
-//! - **Node** ([`NodeResolver`]): `cadred` owns `node_runtime.rs` — three-source resolution, a
-//!   digest-verified install, a liveness probe, all tested. `cadre-adapter` cannot reach it
-//!   (dependency direction: `cadred` depends on this crate), so it is injected, exactly as
+//! - **Node** ([`NodeResolver`]): `kaxd` owns `node_runtime.rs` — three-source resolution, a
+//!   digest-verified install, a liveness probe, all tested. `kax-adapter` cannot reach it
+//!   (dependency direction: `kaxd` depends on this crate), so it is injected, exactly as
 //!   `asset_studio::supervisor::NodeLauncher` takes its resolver.
 //! - **`claude`** ([`ClaudeHostAdapter::with_executable`]): `crate::claude::executable` owns the
-//!   search, `CADRE_CLAUDE_PATH` and the npm-shim refusal. This module calls it rather than
+//!   search, `KAX_CLAUDE_PATH` and the npm-shim refusal. This module calls it rather than
 //!   restating it, because a second answer to "which claude" is the defect that killed the packaged
 //!   engine once.
 //!
@@ -21,18 +21,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_protocol::generated::{EventKind, Vendor};
+use kax_protocol::generated::{EventKind, Vendor};
 use serde_json::json;
 
 use crate::claude::executable::resolve_claude_executable;
-use cadre_adapter::availability::{AdapterAvailability, AvailabilityProbe};
-use cadre_adapter::jsonrpc::{ClientHandlers, JsonRpcClient, Transport};
-use cadre_adapter::path_search::PathSearchDeps;
-use cadre_adapter::queue;
-use cadre_adapter::types::{
+use kax_adapter::availability::{AdapterAvailability, AvailabilityProbe};
+use kax_adapter::jsonrpc::{ClientHandlers, JsonRpcClient, Transport};
+use kax_adapter::path_search::PathSearchDeps;
+use kax_adapter::queue;
+use kax_adapter::types::{
     AdapterCapabilities, AdapterError, AgentAdapter, AgentSession, SpawnOptions,
 };
-use cadre_adapter::version::VersionProbe;
+use kax_adapter::version::VersionProbe;
 
 use super::session::ClaudeHostSession;
 
@@ -61,7 +61,7 @@ pub struct ClaudeHostAdapter {
     version_of: Option<Arc<VersionProbe>>,
     /// Where a harvest files its list. `None` reads the process-wide catalog, which is what a
     /// registry built without one wants — the same arrangement `ClaudeAdapter` uses.
-    models: Option<Arc<cadre_adapter::models::ModelCatalog>>,
+    models: Option<Arc<kax_adapter::models::ModelCatalog>>,
     /// The process-wide availability probe, so a roster read does not walk `PATH` per call.
     probe: std::sync::OnceLock<&'static AvailabilityProbe>,
 }
@@ -93,16 +93,16 @@ impl ClaudeHostAdapter {
     ///
     /// `ClaudeAdapter::catalog`'s arrangement, and for its reason — a test that files into the
     /// process-wide catalog cannot run beside another one, so the seam exists.
-    fn catalog(&self) -> Arc<cadre_adapter::models::ModelCatalog> {
+    fn catalog(&self) -> Arc<kax_adapter::models::ModelCatalog> {
         match &self.models {
             Some(catalog) => Arc::clone(catalog),
-            None => cadre_adapter::models::model_catalog(),
+            None => kax_adapter::models::model_catalog(),
         }
     }
 
     /// File harvests here rather than in the process-wide catalog.
     #[must_use]
-    pub fn with_models(mut self, catalog: Arc<cadre_adapter::models::ModelCatalog>) -> Self {
+    pub fn with_models(mut self, catalog: Arc<kax_adapter::models::ModelCatalog>) -> Self {
         self.models = Some(catalog);
         self
     }
@@ -148,7 +148,7 @@ impl ClaudeHostAdapter {
         let node = (self.node)().map_err(AdapterError::Unavailable)?;
         let policy = self.sandbox_policy(opts);
         let mut command =
-            cadre_process::sandbox::tokio_command(&node, policy).map_err(AdapterError::Io)?;
+            kax_process::sandbox::tokio_command(&node, policy).map_err(AdapterError::Io)?;
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         /*
@@ -166,7 +166,7 @@ impl ClaudeHostAdapter {
         if opts.isolated_provider_account {
             command
                 .env_clear()
-                .envs(cadre_adapter::provider_auth::without_auth(
+                .envs(kax_adapter::provider_auth::without_auth(
                     Vendor::Claude,
                     std::env::vars().collect(),
                 ));
@@ -190,9 +190,9 @@ impl ClaudeHostAdapter {
             .map_err(AdapterError::Io)
     }
 
-    fn sandbox_policy(&self, opts: &SpawnOptions) -> cadre_process::sandbox::Policy {
+    fn sandbox_policy(&self, opts: &SpawnOptions) -> kax_process::sandbox::Policy {
         let cwd = (!opts.cwd.is_empty()).then(|| std::path::Path::new(&opts.cwd));
-        let mut policy = cadre_process::sandbox::Policy::for_cwd(cwd);
+        let mut policy = kax_process::sandbox::Policy::for_cwd(cwd);
         policy.forward_env = opts.env.keys().cloned().collect();
         // The packaged host is self-contained and may live in the denied private state tree.
         policy.allow_read.push(self.host_script.clone());
@@ -204,7 +204,7 @@ impl ClaudeHostAdapter {
     /// The harvest's whole procedure. It does **not** go through [`AgentAdapter::start`]: that
     /// returns a `Box<dyn AgentSession>`, and the handshake result would then have to be read back
     /// out through the trait, which has no method for it. Spawning here keeps the value where it is
-    /// produced — the deleted `cadre-claude-sdk` did the same, waiting for the `initialize` response and
+    /// produced — the deleted `kax-claude-sdk` did the same, waiting for the `initialize` response and
     /// dropping the session around it.
     ///
     /// Bounded by [`START_TIMEOUT`], the same as a real spawn: a harvest that hung would hold a
@@ -291,11 +291,11 @@ impl AgentAdapter for ClaudeHostAdapter {
     }
 
     /// Whatever the last claude session on this machine learned. Never a probe — see
-    /// [`cadre_adapter::models`].
+    /// [`kax_adapter::models`].
     ///
     /// The same catalog the old driver read, and for its reason: this is answered on every roster
     /// read, so it must not walk `PATH` or start a process.
-    fn models(&self) -> Vec<cadre_protocol::generated::MachineModel> {
+    fn models(&self) -> Vec<kax_protocol::generated::MachineModel> {
         self.catalog().for_vendor(Vendor::Claude)
     }
 
@@ -304,7 +304,7 @@ impl AgentAdapter for ClaudeHostAdapter {
     /// Without this, "the harvest has not run" and "the harvest ran and failed" are one observation
     /// and a client can only say *"nothing harvested yet"* — true on a fresh daemon, a lie on one
     /// whose vendor refused an hour ago.
-    fn harvest(&self) -> Option<cadre_protocol::generated::MachineModelHarvest> {
+    fn harvest(&self) -> Option<kax_protocol::generated::MachineModelHarvest> {
         self.catalog().harvest_of(Vendor::Claude)
     }
 
@@ -312,7 +312,7 @@ impl AgentAdapter for ClaudeHostAdapter {
     ///
     /// **A `start` with the session discarded**, which is what makes this cheap: the host returns
     /// the handshake's own result on `start`, so this spawns a host, reads `init` off the reply, and
-    /// kills it. No second code path through the SDK and no new protocol — the deleted `cadre-claude-sdk` did
+    /// kills it. No second code path through the SDK and no new protocol — the deleted `kax-claude-sdk` did
     /// the same thing, waiting for the `initialize` response and dropping the session.
     ///
     /// It deliberately does **not** go through [`AgentAdapter::start`]: that returns a
@@ -323,13 +323,13 @@ impl AgentAdapter for ClaudeHostAdapter {
     /// The stamp is taken **before** the spawn, `claude` having been observed to upgrade itself in
     /// place: a list from the old build filed under the new build's identity reads as current for
     /// ever.
-    async fn refresh_models(&self) -> cadre_protocol::generated::ModelHarvestOutcome {
-        use cadre_protocol::generated::ModelHarvestOutcome;
+    async fn refresh_models(&self) -> kax_protocol::generated::ModelHarvestOutcome {
+        use kax_protocol::generated::ModelHarvestOutcome;
 
         let executable = match self.resolved_executable() {
             Ok(path) => path,
             Err(err) => {
-                let detail = format!("CADRE cannot find claude on this machine: {err}");
+                let detail = format!("KAX cannot find claude on this machine: {err}");
                 self.catalog().record_outcome(
                     Vendor::Claude,
                     ModelHarvestOutcome::VendorError,
@@ -356,11 +356,11 @@ impl AgentAdapter for ClaudeHostAdapter {
             }
         };
 
-        let list = cadre_adapter::models::claude_models_from_initialize(&init);
+        let list = kax_adapter::models::claude_models_from_initialize(&init);
         if list.is_empty() {
             /*
               `Empty`, not a failure: the handshake answered and named no models. That is a real
-              answer from a build whose list has moved somewhere CADRE does not read, and calling it
+              answer from a build whose list has moved somewhere KAX does not read, and calling it
               a vendor error would send a reader looking for a broken binary.
             */
             self.catalog().record_outcome(
@@ -384,7 +384,7 @@ impl AgentAdapter for ClaudeHostAdapter {
     async fn start(
         &self,
         opts: SpawnOptions,
-    ) -> Result<(Box<dyn AgentSession>, cadre_adapter::queue::Events), AdapterError> {
+    ) -> Result<(Box<dyn AgentSession>, kax_adapter::queue::Events), AdapterError> {
         /*
           **`cliArgs` is mapped before anything else is resolved or spawned**, because a request
           whose argv cannot be expressed as the SDK's `extraArgs` is wrong on every machine. The
@@ -467,7 +467,7 @@ impl AgentAdapter for ClaudeHostAdapter {
             .launched_in(launch_permission_mode(&opts), init.get("permissionMode"));
 
         if let Some(init) = init.get("init") {
-            let list = cadre_adapter::models::claude_models_from_initialize(init);
+            let list = kax_adapter::models::claude_models_from_initialize(init);
             if !list.is_empty() {
                 let stamp = self.catalog().stamp_of(&executable);
                 self.catalog()
@@ -479,22 +479,18 @@ impl AgentAdapter for ClaudeHostAdapter {
         // value in the event and the session runs either way.
         let found = match &self.version_of {
             Some(probe) => probe.of(&executable).await,
-            None => {
-                cadre_adapter::version::version_probe()
-                    .of(&executable)
-                    .await
-            }
+            None => kax_adapter::version::version_probe().of(&executable).await,
         };
         sink.emit(
             EventKind::Status,
-            cadre_adapter::version::VersionReport::new("claude", found, CLAUDE_EVALUATED_AGAINST)
+            kax_adapter::version::VersionReport::new("claude", found, CLAUDE_EVALUATED_AGAINST)
                 .status_event(),
         );
 
         /*
           Said before the first turn, like the resolved-mode report: a flag that lets the CLI
           approve tool calls itself is the owner's to pass, but a session carrying one must not
-          look like a session whose every tool call CADRE gated (#893).
+          look like a session whose every tool call KAX gated (#893).
         */
         if let Some(message) = super::cli_args::self_approving_cli_args_message(&opts.args) {
             sink.emit(EventKind::Error, json!({ "message": message }));
@@ -505,7 +501,7 @@ impl AgentAdapter for ClaudeHostAdapter {
 }
 
 /// The vendor mode to launch in: the one the daemon named (`plan`), else the CLI's own bypass for
-/// CADRE's no-approval mode (#1417), else none — the CLI's default, with CADRE's gate asking.
+/// KAX's no-approval mode (#1417), else none — the CLI's default, with KAX's gate asking.
 fn launch_permission_mode(opts: &SpawnOptions) -> Option<&str> {
     opts.permission_mode
         .as_deref()
@@ -561,7 +557,7 @@ fn start_frame(
         },
         /*
           The server whose calls the daemon gates itself (`SpawnOptions::daemon_tool_server`): the
-          host allows its tools without asking, so a person is asked once, by CADRE, rather than
+          host allows its tools without asking, so a person is asked once, by KAX, rather than
           twice. Absent for every session the daemon gave no such server.
         */
         "daemonToolServer": opts.daemon_tool_server,
@@ -579,7 +575,7 @@ fn start_frame(
         "resume": opts.arg_str("resume"),
         "forkSession": fork_requested(opts),
         /*
-          **CADRE's own id for a fresh conversation (#1476)**, which the CLI then files the
+          **KAX's own id for a fresh conversation (#1476)**, which the CLI then files the
           transcript under. Dropped in the port to the SDK host, so every chat's transcript got an id
           the daemon never learned: nothing linked the chat to it, discovery listed it a second time
           and history and a provider switch found no transcript. The host passes it only where the
@@ -616,7 +612,7 @@ const CLAUDE_EVALUATED_AGAINST: &str = "claude 2.1.x";
 ///
 /// Extracted from `claude_options`' inline merge rather than restated, because the two rules it
 /// encodes were each measured: the session's entry wins a name **whole** (which is where
-/// `--mcp-config` was found to sit against the CLI's files), and the ambient half is read by CADRE
+/// `--mcp-config` was found to sit against the CLI's files), and the ambient half is read by KAX
 /// rather than by the CLI, since `settingSources: []` stops the CLI reading the very settings files
 /// that would carry it.
 fn merge_mcp(opts: &SpawnOptions) -> serde_json::Map<String, serde_json::Value> {
@@ -629,7 +625,7 @@ fn merge_mcp(opts: &SpawnOptions) -> serde_json::Map<String, serde_json::Value> 
     let ambient = {
         let mut child_env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
         if opts.isolated_provider_account {
-            child_env = cadre_adapter::provider_auth::without_auth(Vendor::Claude, child_env);
+            child_env = kax_adapter::provider_auth::without_auth(Vendor::Claude, child_env);
         }
         child_env.extend(opts.env.iter().map(|(k, v)| (k.clone(), v.clone())));
         let home = ambient_mcp::ClaudeHome::from_env(&child_env);
@@ -664,7 +660,7 @@ fn merge_mcp(opts: &SpawnOptions) -> serde_json::Map<String, serde_json::Value> 
 /// The host child, as a [`Transport`].
 ///
 /// **Not** the Codex one: that speaks newline-delimited JSON, and this speaks
-/// `cadre_plugin_ipc`'s length-prefixed frames — the same framing `cadred` already uses to
+/// `kax_plugin_ipc`'s length-prefixed frames — the same framing `kaxd` already uses to
 /// supervise a plugin Node service. That is the only reason this type exists rather than a reuse
 /// of `codex_app_server::adapter::ChildTransport`.
 struct HostTransport {
@@ -673,7 +669,7 @@ struct HostTransport {
     /// Shared with the two pump tasks, which is why it is an `Arc`: they record why they stopped
     /// and this reads it back for `Transport::failure`.
     failure: Arc<std::sync::Mutex<Option<String>>>,
-    lifetime: cadre_adapter::child_lifetime::ChildLifetime,
+    lifetime: kax_adapter::child_lifetime::ChildLifetime,
     /// The stdout reader, aborted by `close`. Ending the inbound stream must not depend on the
     /// killed host's pipe reaching EOF: a descendant that inherited it would keep the reader - and
     /// with it the JSON-RPC handlers and the session's event stream - alive, and a daemon stopping
@@ -702,7 +698,7 @@ impl HostTransport {
 
         let write_failure = std::sync::Arc::clone(&failure);
         tokio::spawn(async move {
-            use cadre_plugin_ipc::{write_frame, Frame};
+            use kax_plugin_ipc::{write_frame, Frame};
             let mut stdin = stdin;
             while let Some(message) = outbound_rx.recv().await {
                 let frame = match Frame::encode(&message, Vec::new()) {
@@ -739,7 +735,7 @@ impl HostTransport {
         let reader = tokio::spawn(async move {
             let mut stdout = stdout;
             loop {
-                match cadre_plugin_ipc::read_frame(&mut stdout).await {
+                match kax_plugin_ipc::read_frame(&mut stdout).await {
                     Ok(Some(frame)) => match frame.decode::<serde_json::Value>() {
                         Ok(value) => {
                             if inbound_tx.send(value).is_err() {
@@ -774,7 +770,7 @@ impl HostTransport {
             outbound,
             inbound: tokio::sync::Mutex::new(inbound_rx),
             failure,
-            lifetime: cadre_adapter::child_lifetime::ChildLifetime::new(child),
+            lifetime: kax_adapter::child_lifetime::ChildLifetime::new(child),
             reader: std::sync::Mutex::new(Some(reader)),
         })
     }
@@ -823,14 +819,14 @@ type Handlers = ClientHandlers;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cadre_protocol::generated::McpServerConfigStdio;
+    use kax_protocol::generated::McpServerConfigStdio;
 
     fn opts_with_mcp(names: &[&str]) -> SpawnOptions {
         let mut opts = SpawnOptions::new(".");
         for name in names {
             opts.mcp_servers.insert(
                 (*name).to_string(),
-                cadre_protocol::generated::McpServerConfig::Stdio(McpServerConfigStdio {
+                kax_protocol::generated::McpServerConfig::Stdio(McpServerConfigStdio {
                     args: None,
                     command: "node".to_string(),
                     env: None,
@@ -895,13 +891,13 @@ mod tests {
         let mut opts = SpawnOptions::new(".");
         let plain = start_frame(&opts, "claude", serde_json::Map::new(), None);
         assert_eq!(plain["daemonToolServer"], serde_json::Value::Null);
-        opts.daemon_tool_server = Some("cadre".into());
+        opts.daemon_tool_server = Some("kax".into());
         let gated = start_frame(&opts, "claude", serde_json::Map::new(), None);
-        assert_eq!(gated["daemonToolServer"], "cadre");
+        assert_eq!(gated["daemonToolServer"], "kax");
     }
 
     /// **No-approval mode launches the CLI in its own bypass (#1417)**, so it never asks. Before,
-    /// the frame carried no mode and CADRE's gate approved each request, two chat rows per tool call.
+    /// the frame carried no mode and KAX's gate approved each request, two chat rows per tool call.
     #[test]
     fn no_approval_mode_reaches_the_start_frame_as_bypass_permissions() {
         let mut opts = SpawnOptions::new(".");
@@ -925,7 +921,7 @@ mod tests {
         assert_eq!(plain["autoAllowedTools"], serde_json::json!({}));
         opts.auto_allowed_tools.insert(
             "cua".into(),
-            cadre_adapter::AutoAllow {
+            kax_adapter::AutoAllow {
                 tools: vec!["list_apps".into()],
                 unless_args: vec!["prompt".into()],
             },
@@ -1087,22 +1083,22 @@ mod tests {
 
     #[test]
     fn a_managed_host_script_is_readable_without_granting_its_state_directory() {
-        const CHILD: &str = "CADRE_MANAGED_HOST_TEST_CHILD";
+        const CHILD: &str = "KAX_MANAGED_HOST_TEST_CHILD";
         const CHECKED: &str = "managed host policy assertions completed";
         let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
         if std::env::var_os(CHILD).is_none() {
             let fixture = tempfile::tempdir().unwrap();
             let home = fixture.path().join("home");
-            std::fs::create_dir_all(home.join(".cadre")).unwrap();
+            std::fs::create_dir_all(home.join(".kax")).unwrap();
             // Exercise canonicalization without changing the test runner's shared environment.
-            let output = cadre_process::command(std::env::current_exe().expect("test binary"))
+            let output = kax_process::command(std::env::current_exe().expect("test binary"))
                 .args([
                     "--exact",
                     "claude_host::adapter::tests::a_managed_host_script_is_readable_without_granting_its_state_directory",
                     "--nocapture",
                 ])
                 .env(home_var, home.join("..").join("home"))
-                .env_remove("CADRE_CONFIG_DIR")
+                .env_remove("KAX_CONFIG_DIR")
                 .env(CHILD, "1")
                 .output()
                 .expect("managed host policy test subprocess");
@@ -1115,7 +1111,7 @@ mod tests {
             return;
         }
         let home = std::env::var_os(home_var).unwrap();
-        let state = PathBuf::from(home).join(".cadre");
+        let state = PathBuf::from(home).join(".kax");
         let host = state.join("managed/claude-host/host.mjs");
         let adapter = ClaudeHostAdapter::new(&host, Arc::new(|| Err("unused".into())));
         let policy = adapter.sandbox_policy(&SpawnOptions::new("."));
@@ -1130,9 +1126,9 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn isolated_account_spawn_removes_inherited_auth_before_the_node_host() {
-        const CHILD: &str = "CADRE_ACCOUNT_ENV_TEST_CHILD";
+        const CHILD: &str = "KAX_ACCOUNT_ENV_TEST_CHILD";
         if std::env::var_os(CHILD).is_none() {
-            let output = cadre_process::command(std::env::current_exe().expect("test binary"))
+            let output = kax_process::command(std::env::current_exe().expect("test binary"))
                 .args(["--exact", "claude_host::adapter::tests::isolated_account_spawn_removes_inherited_auth_before_the_node_host", "--nocapture"])
                 .env_clear().env(CHILD, "1").env("PATH", "/usr/bin:/bin")
                 .env("ANTHROPIC_API_KEY", "synthetic-ambient-key")
@@ -1185,7 +1181,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn close_ends_the_stream_even_when_a_descendant_holds_stdout() {
-        let child = cadre_process::tokio_command("sh")
+        let child = kax_process::tokio_command("sh")
             .args(["-c", "sleep 30 & exec sleep 30"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -1209,7 +1205,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_failed_write_to_the_host_is_recorded() {
-        let child = cadre_process::tokio_command("sh")
+        let child = kax_process::tokio_command("sh")
             .args(["-c", "exec 0<&-; sleep 10"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -1230,7 +1226,7 @@ mod tests {
     }
 
     /// A caller with no servers still gets whatever the CLI has for this directory — those are not
-    /// CADRE's to discard, and `settingSources: []` is exactly why CADRE reads them itself.
+    /// KAX's to discard, and `settingSources: []` is exactly why KAX reads them itself.
     #[test]
     fn an_empty_session_still_merges_the_ambient_layer() {
         // Whatever this machine has: the merge must not panic, and must not invent a name.

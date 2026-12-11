@@ -1,12 +1,12 @@
 //! Reserved native host routes. No frame/model method can forward these names.
 use super::*;
 use crate::{gear_zero_allowance as allowance, gear_zero_input as input};
-use cadre_daemon::input_provenance::InputBinding;
-use cadre_protocol::generated::{SessionInput, Viewer};
-pub(super) const STATUS: &str = "cadre-plugin-bridge.gearZero.message.status";
-pub(super) const QUOTE: &str = "cadre-plugin-bridge.gearZero.message.quote";
-pub(super) const CONFIRM: &str = "cadre-plugin-bridge.gearZero.message.confirm";
-pub(super) const REVOKE: &str = "cadre-plugin-bridge.gearZero.message.revoke";
+use kax_daemon::input_provenance::InputBinding;
+use kax_protocol::generated::{SessionInput, Viewer};
+pub(super) const STATUS: &str = "kax-plugin-bridge.gearZero.message.status";
+pub(super) const QUOTE: &str = "kax-plugin-bridge.gearZero.message.quote";
+pub(super) const CONFIRM: &str = "kax-plugin-bridge.gearZero.message.confirm";
+pub(super) const REVOKE: &str = "kax-plugin-bridge.gearZero.message.revoke";
 pub(super) fn is_host(method: &str) -> bool {
     matches!(method, STATUS | QUOTE | CONFIRM | REVOKE)
 }
@@ -38,7 +38,7 @@ impl Router {
     ) -> Result<Value> {
         if !is_host(&call.method)
             || call.plugin_id != PLUGIN_ID
-            || call.contribution_id != "cadre.gear-zero-assets.editor"
+            || call.contribution_id != "kax.gear-zero-assets.editor"
             || ctx.agent_session().is_some()
             || is_relay_connection(ctx.connection_id())
             || !cfg!(any(target_os = "macos", windows))
@@ -296,7 +296,7 @@ impl Router {
                 },
             );
             return Ok(
-                json!({"token":token,"sessionId":session,"project":cadre_fs::paths::strip_verbatim(root),"machineId":call.context.machine_id,"text":text,"words":words,"limit":limit,"spent":view.spent,"held":view.held,"remaining":limit.saturating_sub(view.spent+view.held),"coins":wallet["coins"],"accountId":account_id,"accountName":account["name"],"server":server,"kind":if spoken{"spoken"}else{"send"}}),
+                json!({"token":token,"sessionId":session,"project":kax_fs::paths::strip_verbatim(root),"machineId":call.context.machine_id,"text":text,"words":words,"limit":limit,"spent":view.spent,"held":view.held,"remaining":limit.saturating_sub(view.spent+view.held),"coins":wallet["coins"],"accountId":account_id,"accountName":account["name"],"server":server,"kind":if spoken{"spoken"}else{"send"}}),
             );
         }
         let review = self
@@ -394,7 +394,7 @@ impl Router {
                         "The native session changed before submission.",
                     ));
                 }
-                let native = cadre_daemon::ReplyContext {
+                let native = kax_daemon::ReplyContext {
                     connection_id: ctx.connection_id().into(),
                     identity: Some(Viewer {
                         user_id: who.user_id.clone(),

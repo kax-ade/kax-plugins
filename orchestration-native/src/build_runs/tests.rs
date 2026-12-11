@@ -566,8 +566,8 @@ fn failed_publication_retains_the_previous_document_and_no_usable_new_reservatio
 #[test]
 #[ignore = "subprocess entry point for cross-process custody test"]
 fn reservation_process_child() {
-    let authority = std::env::var_os("CADRE_BUILD_CUSTODY_TEST_AUTHORITY").unwrap();
-    let project = std::env::var_os("CADRE_BUILD_CUSTODY_TEST_PROJECT").unwrap();
+    let authority = std::env::var_os("KAX_BUILD_CUSTODY_TEST_AUTHORITY").unwrap();
+    let project = std::env::var_os("KAX_BUILD_CUSTODY_TEST_PROJECT").unwrap();
     let store = RunStore::open_for_test(authority, Uuid::new_v4()).unwrap();
     match store.reserve(admission(Path::new(&project))) {
         Ok(_) => println!("CUSTODY_WON"),
@@ -581,7 +581,7 @@ fn separate_native_processes_contend_on_the_same_authority_without_double_admiss
     use std::process::Stdio;
     let (dir, store, request) = fixture();
     let spawn = || {
-        cadre_process::command(std::env::current_exe().unwrap())
+        kax_process::command(std::env::current_exe().unwrap())
             .args([
                 "build_runs::tests::reservation_process_child",
                 "--exact",
@@ -589,10 +589,10 @@ fn separate_native_processes_contend_on_the_same_authority_without_double_admiss
                 "--nocapture",
             ])
             .env(
-                "CADRE_BUILD_CUSTODY_TEST_AUTHORITY",
+                "KAX_BUILD_CUSTODY_TEST_AUTHORITY",
                 dir.path().join("custody"),
             )
-            .env("CADRE_BUILD_CUSTODY_TEST_PROJECT", &request.project_root)
+            .env("KAX_BUILD_CUSTODY_TEST_PROJECT", &request.project_root)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()

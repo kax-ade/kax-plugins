@@ -1,11 +1,11 @@
 //! `codex-app-server/normalize.ts` — one app-server `ServerNotification` to normalized events. Pure.
 
-use cadre_protocol::generated::EventKind;
-use cadre_protocol::lifecycle::SUBAGENT_ID_KEY;
+use kax_protocol::generated::EventKind;
+use kax_protocol::lifecycle::SUBAGENT_ID_KEY;
 use serde_json::{json, Value};
 
-use cadre_adapter::plan::{camel_case_status, plan_entries};
-use cadre_adapter::types::NormalizedEvent;
+use kax_adapter::plan::{camel_case_status, plan_entries};
+use kax_adapter::types::NormalizedEvent;
 
 #[must_use]
 pub fn normalize_app_server_notification(method: &str, params: &Value) -> Vec<NormalizedEvent> {
@@ -36,7 +36,7 @@ pub fn normalize_app_server_notification(method: &str, params: &Value) -> Vec<No
         }
         "item/started" => item_started(params.get("item")),
         "item/completed" => item_completed(params.get("item")),
-        // The agent's checklist. Codex has emitted this all along and CADRE dropped it, so a Codex
+        // The agent's checklist. Codex has emitted this all along and KAX dropped it, so a Codex
         // session showed no plan at all while Claude and every ACP agent showed one — the gap was
         // in this match, not on the wire.
         "turn/plan/updated" => turn_plan_updated(params),
@@ -90,7 +90,7 @@ fn token_usage(params: &Value) -> Vec<NormalizedEvent> {
 /// status}`, beside an optional `explanation`. Read off the shipped binary rather than assumed —
 /// `struct PlanItemArg with 2 elements`, `struct TurnPlanUpdatedNotification with 4 elements`.
 ///
-/// Every rule about *how* a checklist maps lives in [`cadre_adapter::plan`], shared with the `TodoWrite`
+/// Every rule about *how* a checklist maps lives in [`kax_adapter::plan`], shared with the `TodoWrite`
 /// path — the two feed one event kind, and two nearly-identical mappings is how they come to
 /// disagree, which an independent review caught them already doing.
 ///
@@ -135,7 +135,7 @@ pub fn notification_thread<'a>(method: &str, params: &'a Value) -> Option<&'a st
 /// before this they were normalized as the parent's own: the child's commands and messages
 /// appeared in the parent's transcript as if the parent had run them (#1033). Every event from a
 /// child now carries [`SUBAGENT_ID_KEY`], which keeps it out of the parent's transcript and out of
-/// the parent's lifecycle (`cadre_protocol::lifecycle`), and names the child for a panel that
+/// the parent's lifecycle (`kax_protocol::lifecycle`), and names the child for a panel that
 /// shows it.
 ///
 /// The child's `thread/started` becomes `status { phase: "subagent_started" }` with what the
@@ -463,7 +463,7 @@ fn item_completed(item: Option<&Value>) -> Vec<NormalizedEvent> {
         // A reasoning **summary**, as the same `thinking` status the Claude normalizer and the
         // rollout mirror produce, so the client folds it into the thinking block and shows its
         // latest line in the tool group's header (#1029). This driver used to drop reasoning items
-        // entirely, so a Codex session CADRE launched showed no thinking at all while a mirrored
+        // entirely, so a Codex session KAX launched showed no thinking at all while a mirrored
         // one did.
         //
         // `summary` only, never `content`: `content` is the raw reasoning text, which Codex itself
@@ -633,7 +633,7 @@ mod tests {
         }
     }
 
-    /// The app-server's own `apply_patch` used to be dropped whole, so a Codex session CADRE
+    /// The app-server's own `apply_patch` used to be dropped whole, so a Codex session KAX
     /// spawned had no record of which files it edited. It is now a call and a result.
     #[test]
     fn a_file_change_item_is_a_tool_call_with_its_changes_and_a_result_with_its_status() {
@@ -983,7 +983,7 @@ mod tests {
     ///
     /// Emitting the readable two would not lose the third: a `plan` is a replacement, so it would
     /// publish a two-step plan and a reader would show the agent as having dropped a step it is still
-    /// working on. `cadre_adapter::plan` owns the rule; this asserts the Codex path reaches it.
+    /// working on. `kax_adapter::plan` owns the rule; this asserts the Codex path reaches it.
     #[test]
     fn one_unreadable_step_rejects_the_whole_plan_rather_than_shortening_it() {
         let events = normalize_app_server_notification(

@@ -1,13 +1,13 @@
-//! Native Rust plugin worker for `cadre.godot-play`.
+//! Native Rust plugin worker for `kax.godot-play`.
 //!
 //! Owns Godot 4 engine discovery, project/scene/values inspection, and supervised live game runs
-//! on macOS, Linux, and Windows. Publishes `cadre.activity` events for keep-awake coordination and
+//! on macOS, Linux, and Windows. Publishes `kax.activity` events for keep-awake coordination and
 //! cancels tab runs on `connection.closed`.
 
 pub mod codec;
 pub mod runtime;
-pub use cadre_plugin_studio_common::godot_discovery;
-pub use cadre_plugin_studio_common::godot_projects as projects;
+pub use kax_plugin_studio_common::godot_discovery;
+pub use kax_plugin_studio_common::godot_projects as projects;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,19 +18,19 @@ use std::sync::{
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-use cadre_plugin_studio_common::{require_local_owner, StudioError, StudioResult};
-use cadre_protocol::generated::PluginContextRef;
+use kax_plugin_studio_common::{require_local_owner, StudioError, StudioResult};
+use kax_protocol::generated::PluginContextRef;
 use serde_json::{json, Value};
 
 use runtime::Run;
 
-const PLUGIN_ID: &str = "cadre.godot-play";
-const SERVICE_ID: &str = "cadre.godot-play.service";
-const PROVIDES_ID: &str = "cadre.godot-play";
+const PLUGIN_ID: &str = "kax.godot-play";
+const SERVICE_ID: &str = "kax.godot-play.service";
+const PROVIDES_ID: &str = "kax.godot-play";
 
 const METHODS: &[&str] = &[
     "status",
@@ -126,7 +126,7 @@ impl GodotPlayPlugin {
             .unwrap()
             .values()
             .any(|r| !r.finished());
-        let _ = ctx.emit_event("cadre.activity", json!({ "active": active }));
+        let _ = ctx.emit_event("kax.activity", json!({ "active": active }));
     }
 
     fn start_sweeper(&self, ctx: PluginContext) {
@@ -149,7 +149,7 @@ impl GodotPlayPlugin {
                         runs.retain(|_, run| !run.forgettable());
                         runs.values().any(|r| !r.finished())
                     };
-                    let _ = ctx.emit_event("cadre.activity", json!({ "active": active }));
+                    let _ = ctx.emit_event("kax.activity", json!({ "active": active }));
                 }
             });
         });
@@ -430,7 +430,7 @@ fn internal() -> StudioError {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(GodotPlayPlugin::new()).await {
-        eprintln!("[cadre-plugin-godot-play] fatal: {err}");
+        eprintln!("[kax-plugin-godot-play] fatal: {err}");
         std::process::exit(1);
     }
 }

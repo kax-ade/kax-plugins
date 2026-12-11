@@ -253,7 +253,7 @@ impl Router {
                 let mut forwarded = call.clone();
                 forwarded.context.session_id = None;
                 forwarded.context.workspace_path = Some(root.clone());
-                forwarded.contribution_id = "cadre.gear-zero-help.delivery".into();
+                forwarded.contribution_id = "kax.gear-zero-help.delivery".into();
                 forwarded.method = if call.method == "help.recover" {
                     "recover"
                 } else if call.method == "help.resume" {

@@ -51,9 +51,9 @@ test("run_audit: the Python commandlet, the script, parameters in the run's inpu
   assert.ok(args.includes("-run=pythonscript"));
   assert.ok(args.some((a) => a.startsWith("-script=") && a.endsWith("audit.py")));
   assert.ok(args.includes("-nullrhi") && args.includes("-EnablePlugins=PythonScriptPlugin"));
-  assert.match(meta.env.CADRE_UE_IN, /input\.json$/);
-  assert.match(meta.env.CADRE_UE_OUT, /output\.json$/);
-  const input = JSON.parse(await readFile(meta.env.CADRE_UE_IN, "utf8"));
+  assert.match(meta.env.KAX_UE_IN, /input\.json$/);
+  assert.match(meta.env.KAX_UE_OUT, /output\.json$/);
+  const input = JSON.parse(await readFile(meta.env.KAX_UE_IN, "utf8"));
   assert.deepEqual({ root: input.root, max: input.maxTextureSize, cook: input.alwaysCook }, { root: "/Game/Art", max: 2048, cook: ["/Game/Data"] });
   await settle(run.id);
 });

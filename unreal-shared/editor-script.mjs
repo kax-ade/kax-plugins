@@ -9,7 +9,7 @@
  *     -unattended -nopause -nullrhi -nosplash -NoSound -stdout
  *
  * (the Python commandlet: no window, no Slate, about five seconds to start on UE 5.7), with
- * `CADRE_UE_IN` naming a JSON file of the script's parameters and `CADRE_UE_OUT` the file it writes
+ * `KAX_UE_IN` naming a JSON file of the script's parameters and `KAX_UE_OUT` the file it writes
  * its answer to -- both inside the run's own directory. Slate-needing work (importing, editing
  * levels) does not run in the commandlet; nothing here does that.
  *
@@ -23,7 +23,7 @@
  * with IncrediBuild installed but not working, the editor hands its shaders to XGE and waits for
  * them forever (seen on UE 5.7).
  *
- * A script prints `CADRE_PROGRESS <done>/<total> <what>` lines for a status line, which the diagnostics
+ * A script prints `KAX_PROGRESS <done>/<total> <what>` lines for a status line, which the diagnostics
  * parser ignores; `readScriptOutput` reads the answer once the run has finished.
  */
 import { readFile, writeFile } from "node:fs/promises";
@@ -52,10 +52,10 @@ export async function startEditorScript(workspace, { project, engine, kind, labe
             "-unattended", "-nopause", "-RenderOffScreen", "-noxgeshadercompile", "-nosplash", "-NoSound", "-stdout", "-FullStdOutLogOutput"]
           : [project.file, "-run=pythonscript", `-script=${script}`, "-EnablePlugins=PythonScriptPlugin",
             "-unattended", "-nopause", "-nullrhi", "-nosplash", "-NoSound", "-stdout", "-FullStdOutLogOutput"]),
-        env: { CADRE_UE_IN: join(runPath, "input.json"), CADRE_UE_OUT: join(runPath, "output.json"), CADRE_UE_DONE: join(runPath, "done") },
+        env: { KAX_UE_IN: join(runPath, "input.json"), KAX_UE_OUT: join(runPath, "output.json"), KAX_UE_DONE: join(runPath, "done") },
       };
     },
-    env: toolEnvironment({ CADRE_UE_RUN: "1" }),
+    env: toolEnvironment({ KAX_UE_RUN: "1" }),
     details: { engineRoot: engine.root, engineVersion: engine.version, script: script.split(/[\\/]/).pop(), mode, ...(details ?? {}) },
   });
 }

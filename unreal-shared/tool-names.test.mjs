@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The agent sees each tool as `<plugin>__<name>` (`crates/cadred/src/agent_tools/mod.rs`), and the
+// The agent sees each tool as `<plugin>__<name>` (`crates/kaxd/src/agent_tools/mod.rs`), and the
 // Unreal tools point at one another by those names in their answers, hints, skill and prompts: "poll
 // unreal_build__build_status". A name that does not exist sends an agent looking for a tool it cannot
 // call -- which a live session found once ("test_results"). So every mention is checked against the
@@ -16,7 +16,7 @@ function declaredTools() {
   const names = new Set();
   for (const dir of PACKAGES) {
     const manifest = JSON.parse(readFileSync(join(PLUGINS, dir, "manifest.json"), "utf8"));
-    const part = manifest.id.replace(/^cadre\./, "").replace(/[.-]/g, "_");
+    const part = manifest.id.replace(/^kax\./, "").replace(/[.-]/g, "_");
     for (const c of manifest.contributions) for (const t of c.tools ?? []) names.add(`${part}__${t.name}`);
   }
   return names;

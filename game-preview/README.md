@@ -7,11 +7,11 @@ install scripts, build commands or development servers are started.
 
 The native host owns the game WebView and authenticated address. The controls
 frame receives public status only. The game has separate temporary storage, no
-Cadre commands or OS permissions, and cannot open another window or navigate
+Kax commands or OS permissions, and cannot open another window or navigate
 away from its frozen entry. Hidden tabs/documents stop their game; Play captures
 again. Brief host-menu occlusion hides the native surface.
 
-The optional original `window.cadreGame` v1 contract reports `ready` (a boolean)
+The optional original `window.kaxGame` v1 contract reports `ready` (a boolean)
 and `state()` (bounded JSON). Optional `input(action)` accepts batches of up to
 32 validated key, normalized pointer, or reset actions. A game-only PNG snapshot
 uses the native WebKit view, with a 2048-pixel axis and 4 MiB file limit. Observations are labelled untrusted game output;
@@ -27,7 +27,7 @@ determinism, scores or game state. Tapes are scoped to the current run and are
 dropped on Stop, Reload, tab hide or disposal. Unsupported or oversized tapes
 are refused without retry.
 
-Cadre core must include the matching native player/service support. Browser,
+Kax core must include the matching native player/service support. Browser,
 remote and unsupported desktop connections show an unavailable state. Hidden automated playtests and trusted build/Vite execution
 are being added separately; no passing playtest is fabricated here.
 

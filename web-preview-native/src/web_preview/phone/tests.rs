@@ -23,7 +23,7 @@ fn location(link: &PhoneLink) -> (SocketAddr, String, String) {
     (
         address,
         url.path().into(),
-        url.path().strip_suffix("__cadre_phone/").unwrap().into(),
+        url.path().strip_suffix("__kax_phone/").unwrap().into(),
     )
 }
 async fn request(address: SocketAddr, request: &str) -> Vec<u8> {
@@ -224,21 +224,21 @@ async fn owner_preview_expiry_closes_phone_listener_without_phone_traffic_renewa
 
 /// Explicit browser integration: provide Node and the checked-in proof script.
 #[tokio::test]
-#[ignore = "requires installed Chrome; run with CADRE_PHONE_BROWSER_SCRIPT and CADRE_PHONE_BROWSER_NODE"]
+#[ignore = "requires installed Chrome; run with KAX_PHONE_BROWSER_SCRIPT and KAX_PHONE_BROWSER_NODE"]
 async fn real_browser_phone_wrapper_reports_and_stops_on_loopback() {
     let (_, capture) = capture();
     let mut link = PhoneLink::bind(capture, Ipv4Addr::LOCALHOST, LIFETIME)
         .await
         .unwrap();
     let url = link.url.clone();
-    let script = std::env::var("CADRE_PHONE_BROWSER_SCRIPT").expect("proof script required");
-    let node = std::env::var("CADRE_PHONE_BROWSER_NODE").expect("Node executable required");
-    let artifacts = std::env::var("CADRE_PHONE_BROWSER_ARTIFACTS")
-        .unwrap_or_else(|_| "/tmp/cadre-phone-browser-proof".into());
+    let script = std::env::var("KAX_PHONE_BROWSER_SCRIPT").expect("proof script required");
+    let node = std::env::var("KAX_PHONE_BROWSER_NODE").expect("Node executable required");
+    let artifacts = std::env::var("KAX_PHONE_BROWSER_ARTIFACTS")
+        .unwrap_or_else(|_| "/tmp/kax-phone-browser-proof".into());
     let output = tokio::time::timeout(
         Duration::from_secs(45),
         tokio::task::spawn_blocking(move || {
-            cadre_process::command(node)
+            kax_process::command(node)
                 .args([script, url, artifacts])
                 .output()
                 .unwrap()

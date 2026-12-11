@@ -272,7 +272,7 @@ impl Locked {
                 .file
                 .file_name()
                 .ok_or("Missing coordinator state filename.")?;
-            cadre_daemon_support::win_fs::write_atomic(
+            kax_daemon_support::win_fs::write_atomic(
                 &self.authority,
                 Path::new(name),
                 &bytes,
@@ -320,7 +320,7 @@ pub(super) fn private_dir_canonical(path: &Path) -> Result<PathBuf> {
     private(&dir, true)?;
     #[cfg(windows)]
     {
-        cadre_daemon_support::win_fs::final_path(&dir).map_err(message)
+        kax_daemon_support::win_fs::final_path(&dir).map_err(message)
     }
     #[cfg(not(windows))]
     {
@@ -337,12 +337,12 @@ pub(super) fn private(file: &File, directory: bool) -> Result<()> {
     }
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::handle_identity(file).map_err(message)?;
+        let id = kax_daemon_support::win_fs::handle_identity(file).map_err(message)?;
         if id.is_reparse_point {
             return Err("Coordinator state must not use reparse points.".into());
         }
         if !directory {
-            cadre_daemon_support::win_fs::ensure_disk_file(file).map_err(message)?;
+            kax_daemon_support::win_fs::ensure_disk_file(file).map_err(message)?;
             if id.is_dir || id.links != 1 {
                 return Err(
                     "Coordinator state must be a regular private file without links.".into(),

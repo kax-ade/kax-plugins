@@ -7,7 +7,7 @@ function clock({coarse=true,studio=false,hidden=false,path='/index.html',origin=
   let next=0,at=0;const queue=new Map(),listeners=[],styles=[];
   const media={matches:coarse};
   const win={matchMedia:()=>media,requestAnimationFrame:callback=>{queue.set(++next,callback);return next;},cancelAnimationFrame:id=>queue.delete(id)};
-  if(studio)win.__studio={};if(hidden)win.__cadreHiddenRead=()=>({});
+  if(studio)win.__studio={};if(hidden)win.__kaxHiddenRead=()=>({});
   const native=win.requestAnimationFrame;
   const location={hostname:new URL(origin).hostname,pathname:path,origin};
   const document={addEventListener:(...args)=>listeners.push(args),createElement:()=>({}),head:{append:value=>styles.push(value)}};
@@ -34,7 +34,7 @@ test('same native timestamp cohorts agree, cancellations survive skipped frames,
   c.media.matches=false;a.length=0;c.run(60,1000/120);assert.equal(a.length,60);
   c.win.cancelAnimationFrame(idA);c.win.cancelAnimationFrame(idB);assert.equal(c.queue.size,0);
 });
-for(const options of [{studio:true},{hidden:true},{origin:'https://cadre-hidden-playtest.invalid'},{origin:'http://127.0.0.1:7878',path:'/0123456789abcdef0123456789abcdef/index.html'}])test(`native clocks stand down: ${JSON.stringify(options)}`,()=>{
+for(const options of [{studio:true},{hidden:true},{origin:'https://kax-hidden-playtest.invalid'},{origin:'http://127.0.0.1:7878',path:'/0123456789abcdef0123456789abcdef/index.html'}])test(`native clocks stand down: ${JSON.stringify(options)}`,()=>{
   const c=clock(options);assert.equal(c.win.requestAnimationFrame,c.native);assert.equal(c.styles.length,0);assert.equal(c.listeners.length,0);
 });
 

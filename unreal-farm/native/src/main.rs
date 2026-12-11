@@ -1,19 +1,19 @@
-//! Native Rust plugin for `cadre.unreal-farm`.
+//! Native Rust plugin for `kax.unreal-farm`.
 //!
-//! Forwards Unreal Engine build/cook/package calls to another machine's `cadre.unreal-build`
-//! service exclusively through the kernel `cadre.peer` service on the Service Bus.
+//! Forwards Unreal Engine build/cook/package calls to another machine's `kax.unreal-build`
+//! service exclusively through the kernel `kax.peer` service on the Service Bus.
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
     SdkError,
 };
 use serde_json::{json, Value};
 
-const PLUGIN_ID: &str = "cadre.unreal-farm";
-const SERVICE_ID: &str = "cadre.unreal-farm.service";
-const PEER_PLUGIN: &str = "cadre.unreal-build";
-const PEER_CONTRIBUTION: &str = "cadre.unreal-build.service";
+const PLUGIN_ID: &str = "kax.unreal-farm";
+const SERVICE_ID: &str = "kax.unreal-farm.service";
+const PEER_PLUGIN: &str = "kax.unreal-build";
+const PEER_CONTRIBUTION: &str = "kax.unreal-build.service";
 
 const METHODS: &[(&str, bool)] = &[
     ("machines", false),
@@ -162,7 +162,7 @@ impl NativePlugin for UnrealFarmPlugin {
         let local_machine_id = match ctx.machine_id() {
             Some(id) => id,
             None => ctx
-                .call_service("cadre.peer", "machine_id", json!({}))
+                .call_service("kax.peer", "machine_id", json!({}))
                 .await
                 .ok()
                 .and_then(|r| r.value["machineId"].as_str().map(str::to_owned))
@@ -171,7 +171,7 @@ impl NativePlugin for UnrealFarmPlugin {
 
         if method == "machines" {
             let reply = ctx
-                .call_service("cadre.peer", "machines", json!({}))
+                .call_service("kax.peer", "machines", json!({}))
                 .await
                 .map_err(map_host_err)?;
             return Ok(CallResponse::json(json!({
@@ -222,7 +222,7 @@ impl NativePlugin for UnrealFarmPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(UnrealFarmPlugin).await {
-        eprintln!("cadre-plugin-unreal-farm exited with error: {err}");
+        eprintln!("kax-plugin-unreal-farm exited with error: {err}");
         std::process::exit(1);
     }
 }

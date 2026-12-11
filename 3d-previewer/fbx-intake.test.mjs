@@ -23,7 +23,7 @@ test('selecting FBX reads retained receipts only; conversion previews before an 
   assert.equal(f.previews.length,1); assert.equal(f.calls.some(call => call.method === 'model.fbx.import'),false);
   f.button('Import separate GLB').click(); await settle();
   const imported = f.calls.find(call => call.method === 'model.fbx.import');
-  assert.equal(imported.bytes.length,24); assert.deepEqual(imported.params,{path:'assets/person.fbx',expectedGameId:'game',expectedSourceVersion:version,expectedResources:[],converterVersion:'cadre-three-0.185.1-v1',size:24});
+  assert.equal(imported.bytes.length,24); assert.deepEqual(imported.params,{path:'assets/person.fbx',expectedGameId:'game',expectedSourceVersion:version,expectedResources:[],converterVersion:'kax-three-0.185.1-v1',size:24});
   assert.deepEqual(f.shown,[]); f.button('Open imported GLB for offline actions').click(); await settle(); assert.deepEqual(f.shown,[path]);
 });
 test('changing selection cancels conversion and ignores its late bytes',async t => {

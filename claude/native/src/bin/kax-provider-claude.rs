@@ -1,20 +1,20 @@
-//! Native Rust agent-provider plugin worker executable for Claude (`cadre.claude`).
+//! Native Rust agent-provider plugin worker executable for Claude (`kax.claude`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_adapter::availability::AdapterAvailability;
-use cadre_adapter::types::{
+use kax_adapter::availability::AdapterAvailability;
+use kax_adapter::types::{
     AdapterCapabilities, AdapterError, AgentAdapter, AgentSession, SpawnOptions,
 };
-use cadre_adapter::Events;
-use cadre_protocol::generated::{SessionMode, Vendor};
-use cadre_provider_claude::claude_host::{
+use kax_adapter::Events;
+use kax_protocol::generated::{SessionMode, Vendor};
+use kax_provider_claude::claude_host::{
     discover_host, fallback_node_resolver, ClaudeHostAdapter, NodeResolver, CLAUDE_SPAWN, HOST_ENV,
 };
-use cadre_provider_ipc::protocol::{Capability, Peer, WorkerCapabilities};
-use cadre_provider_worker::{run_worker, WorkerDriverConfig};
+use kax_provider_ipc::protocol::{Capability, Peer, WorkerCapabilities};
+use kax_provider_worker::{run_worker, WorkerDriverConfig};
 
 /// Returned when `packages/claude-host` (`host.mjs`) cannot be located on disk: still reports the
 /// resolved `claude` executable path while explaining honestly why a session cannot start.
@@ -24,7 +24,7 @@ struct MissingClaudeHostAdapter;
 fn missing_claude_host_reason() -> String {
     format!(
         "the Claude host script was not found (claude-host/host.mjs), so Claude cannot start. \
-         Reinstall Gear Cadre from an official installer, which ships it, or set {HOST_ENV} to \
+         Reinstall Kax from an official installer, which ships it, or set {HOST_ENV} to \
          the script's path and restart the engine"
     )
 }
@@ -53,7 +53,7 @@ impl AgentAdapter for MissingClaudeHostAdapter {
     }
 
     fn executable(&self) -> Option<Result<String, String>> {
-        Some(cadre_adapter::claude::claude_availability(CLAUDE_SPAWN).resolved())
+        Some(kax_adapter::claude::claude_availability(CLAUDE_SPAWN).resolved())
     }
 
     async fn start(
@@ -78,7 +78,7 @@ fn node_resolver(node_executable: Option<String>) -> NodeResolver {
 async fn main() -> std::io::Result<()> {
     let config = WorkerDriverConfig {
         worker: Peer {
-            name: "cadre-provider-claude".into(),
+            name: "kax-provider-claude".into(),
             version: env!("CARGO_PKG_VERSION").into(),
         },
         capabilities: WorkerCapabilities {

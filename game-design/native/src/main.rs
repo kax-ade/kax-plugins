@@ -1,24 +1,24 @@
-//! Hybrid native Rust plugin worker for `cadre.game-design`.
+//! Hybrid native Rust plugin worker for `kax.game-design`.
 //!
 //! Handles `film.*` (Web move filming with supervised Chrome + Node film worker) natively in Rust
 //! and forwards all other Game Design methods to the bundled `service/service.mjs` helper over IPC
-//! v1, resolving Node through the kernel `cadre.runtime` service.
+//! v1, resolving Node through the kernel `kax.runtime` service.
 
 pub mod move_films;
 
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
 };
-use cadre_plugin_studio_common::godot_discovery;
-use cadre_plugin_studio_common::node_supervisor::{resolve_node_executable, NodeServiceSupervisor};
-use cadre_plugin_studio_common::state_dir;
+use kax_plugin_studio_common::godot_discovery;
+use kax_plugin_studio_common::node_supervisor::{resolve_node_executable, NodeServiceSupervisor};
+use kax_plugin_studio_common::state_dir;
 use serde_json::Value;
 
-const PLUGIN_ID: &str = "cadre.game-design";
-const SERVICE_ID: &str = "cadre.game-design.service";
+const PLUGIN_ID: &str = "kax.game-design";
+const SERVICE_ID: &str = "kax.game-design.service";
 
 struct GameDesignPlugin {
     move_films: move_films::Manager,
@@ -27,7 +27,7 @@ struct GameDesignPlugin {
 
 impl GameDesignPlugin {
     fn new() -> Self {
-        let daemon_state = std::env::var_os("CADRE_DAEMON_STATE_DIR")
+        let daemon_state = std::env::var_os("KAX_DAEMON_STATE_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(state_dir);
@@ -115,7 +115,7 @@ impl Drop for GameDesignPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(GameDesignPlugin::new()).await {
-        eprintln!("cadre-plugin-game-design exited with error: {err}");
+        eprintln!("kax-plugin-game-design exited with error: {err}");
         std::process::exit(1);
     }
 }

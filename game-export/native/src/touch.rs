@@ -157,7 +157,7 @@ mod tests {
         let mut file = archive.file;
         file.seek(SeekFrom::Start(0)).unwrap();
         file.read_to_end(&mut bytes).unwrap();
-        assert_eq!(expected, cadre_plugin_studio_common::sha256_hex(&bytes));
+        assert_eq!(expected, kax_plugin_studio_common::sha256_hex(&bytes));
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         assert_eq!(zip.len(), 3);
         let mut actual = String::new();
@@ -165,7 +165,7 @@ mod tests {
             .unwrap()
             .read_to_string(&mut actual)
             .unwrap();
-        assert!(actual.contains("data-cadre-touch-controls"));
+        assert!(actual.contains("data-kax-touch-controls"));
         let mut total = 0;
         for i in 0..zip.len() {
             let mut f = zip.by_index(i).unwrap();
@@ -197,7 +197,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         for layout in [r#"{"buttons":[{"key":"MetaLeft"}]}"#, r#"{"stick":"wasd"}"#] {
             fs::write(root.path().join(touch::LAYOUT), layout).unwrap();
-            fs::write(root.path().join("CADRE-TOUCH-CONTROLS.JS"), "project").unwrap();
+            fs::write(root.path().join("KAX-TOUCH-CONTROLS.JS"), "project").unwrap();
             assert!(apply(
                 Archive::create(
                     &crate::capture::open_directory(root.path()).unwrap(),

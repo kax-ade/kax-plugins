@@ -1,9 +1,9 @@
-//! v1 `SessionUpdate` → CADRE's normalized event log.
+//! v1 `SessionUpdate` → KAX's normalized event log.
 //!
-//! # This is the inverse of `cadre_protocol::acp::project`, and it is deliberately *not* that
+//! # This is the inverse of `kax_protocol::acp::project`, and it is deliberately *not* that
 //! function run backwards
 //!
-//! The projection exists to prove D7's alignment: it takes CADRE's vocabulary and shows that the
+//! The projection exists to prove D7's alignment: it takes KAX's vocabulary and shows that the
 //! agent-activity subset lands on ACP v1 without loss it has not written down. This goes the other
 //! way — an ACP agent's own updates into the log — and the two are different jobs even though they
 //! name the same eight event kinds.
@@ -17,23 +17,23 @@
 //!
 //! **The mode events are the one stated exception, and it is asserted too.** A
 //! `current_mode_update` and [`mode_snapshot`] both write an `EventKind::Status`, which
-//! `cadre_protocol::acp::domain` **excludes** from the projection — so they do not round trip, by
+//! `kax_protocol::acp::domain` **excludes** from the projection — so they do not round trip, by
 //! that module's decision rather than by an oversight here. The alternative was leaving them
 //! dropped, and what they carry is the session's approval posture; see [`mode_snapshot`].
 //!
 //! # What is dropped, and why each is a decision
 //!
-//! | v1 update | CADRE | Loss |
+//! | v1 update | KAX | Loss |
 //! |---|---|---|
-//! | `agent_message_chunk` | `assistant_text` | non-text content blocks (image, audio, resource) are rendered as their JSON, because CADRE's `assistant_text` is a string |
+//! | `agent_message_chunk` | `assistant_text` | non-text content blocks (image, audio, resource) are rendered as their JSON, because KAX's `assistant_text` is a string |
 //! | `agent_thought_chunk` | `agent_thought_chunk` | same |
-//! | `user_message_chunk` | `user_message` | same. Note the *provenance* difference: an ACP `user_message_chunk` is the agent echoing what it was given, which is not the same thing as a human typing — CADRE's own `user_message` carries a `userId` that this cannot supply, so it is omitted rather than invented |
+//! | `user_message_chunk` | `user_message` | same. Note the *provenance* difference: an ACP `user_message_chunk` is the agent echoing what it was given, which is not the same thing as a human typing — KAX's own `user_message` carries a `userId` that this cannot supply, so it is omitted rather than invented |
 //! | `tool_call` | `tool_call` | nothing structural; `title` and `kind` survive |
-//! | `tool_call_update` | `tool_result` when it reports a terminal status, `tool_call` otherwise | an *intermediate* update (still `in_progress`, new content) has no CADRE kind of its own, so it re-states the call rather than fabricating a result |
-//! | `plan` | `plan` | nothing — this is the kind CADRE adopted *from* v1 |
+//! | `tool_call_update` | `tool_result` when it reports a terminal status, `tool_call` otherwise | an *intermediate* update (still `in_progress`, new content) has no KAX kind of its own, so it re-states the call rather than fabricating a result |
+//! | `plan` | `plan` | nothing — this is the kind KAX adopted *from* v1 |
 //! | `usage_update` | `usage_update` | nothing — likewise |
 //! | `current_mode_update` | `status`, `phase: mode` | the mode's *name* and *description*, which only the `session/new` snapshot carries. **Reversed from the first version of this module**, which dropped it: see [`mode_snapshot`] for why a mode is not an aside |
-//! | `available_commands_update`, `config_option_update`, `session_info_update` | **nothing** | CADRE models no slash-command list and no agent-side config. Dropping is honest; inventing a `status` event for each would fill the log with entries no renderer knows what to do with |
+//! | `available_commands_update`, `config_option_update`, `session_info_update` | **nothing** | KAX models no slash-command list and no agent-side config. Dropping is honest; inventing a `status` event for each would fill the log with entries no renderer knows what to do with |
 //!
 //! An update kind this build does not know never reaches here at all: the SDK's dispatch loop
 //! ignores a notification no handler claims, which is its documented baseline guarantee for
@@ -43,15 +43,15 @@ use agent_client_protocol::schema::v1::{
     AvailableCommandInput, ContentBlock, ContentChunk, SessionModeState, SessionUpdate,
     ToolCallStatus, ToolCallUpdate,
 };
-use cadre_adapter::NormalizedEvent;
-use cadre_protocol::generated::{EventKind, SlashCommand, SlashCommandSource};
+use kax_adapter::NormalizedEvent;
+use kax_protocol::generated::{EventKind, SlashCommand, SlashCommandSource};
 use serde_json::{json, Value};
 
 /// One ACP update as zero or one normalized events.
 ///
 /// `None` is a *modelled* drop — see the table in this module's header — not a failure. Nothing
 /// here can fail: a `SessionUpdate` has already been decoded by the SDK against the v1 schema, so
-/// the shapes are guaranteed by the type and the only question is what CADRE has a home for.
+/// the shapes are guaranteed by the type and the only question is what KAX has a home for.
 #[must_use]
 pub fn normalize(update: &SessionUpdate) -> Option<NormalizedEvent> {
     match update {
@@ -64,7 +64,7 @@ pub fn normalize(update: &SessionUpdate) -> Option<NormalizedEvent> {
             json!({ "text": text(chunk) }),
         )),
         SessionUpdate::UserMessageChunk(chunk) => {
-            // No `userId`. CADRE's `user_message` carries who typed it, and an agent echoing its
+            // No `userId`. KAX's `user_message` carries who typed it, and an agent echoing its
             // own input knows nothing about that; a synthesised one would attribute a turn to a
             // person. The field is optional on the wire precisely so this case can leave it out.
             Some(NormalizedEvent::new(
@@ -75,9 +75,9 @@ pub fn normalize(update: &SessionUpdate) -> Option<NormalizedEvent> {
         SessionUpdate::ToolCall(call) => {
             let mut payload = serde_json::Map::new();
             payload.insert("toolCallId".into(), json!(call.tool_call_id.0.as_ref()));
-            // `name` is required by CADRE's `tool_call` and *absent* from v1's, which requires a
+            // `name` is required by KAX's `tool_call` and *absent* from v1's, which requires a
             // `title` instead. The title stands in, which is the mirror image of the loss
-            // `cadre_protocol::acp::project` records going the other way.
+            // `kax_protocol::acp::project` records going the other way.
             payload.insert("name".into(), json!(call.title));
             payload.insert("title".into(), json!(call.title));
             // `kind` and `status` are **required** on v1's `ToolCall` (both have defaults), so
@@ -134,8 +134,8 @@ pub fn normalize(update: &SessionUpdate) -> Option<NormalizedEvent> {
             ))
         }
         /*
-          Everything CADRE does not model **as an event**. Listed by name rather than caught with
-          `_` so that a v1 update kind gaining a CADRE home has to be answered here — except that
+          Everything KAX does not model **as an event**. Listed by name rather than caught with
+          `_` so that a v1 update kind gaining a KAX home has to be answered here — except that
           the enum is `#[non_exhaustive]`, so a `_` arm is *required* by the compiler and stands
           only for "a variant this build of the SDK does not know", never for one it does.
 
@@ -189,7 +189,7 @@ pub fn available_commands(
                     .map(str::to_string),
                 _ => None,
             },
-            // A vendor command is never refused by CADRE: it is text, and what the agent does with
+            // A vendor command is never refused by KAX: it is text, and what the agent does with
             // text is the agent's business.
             refusal: None,
             plugin: None,
@@ -206,7 +206,7 @@ pub fn available_commands(
 /// offers are `default` ("Prompts for approval"), `autoEdit` ("Auto-approves edit tools"), `yolo`
 /// ("Auto-approves all tools") and `plan` ("Read-only mode").
 ///
-/// That list is **the session's approval posture**, which is the one thing about an agent CADRE's
+/// That list is **the session's approval posture**, which is the one thing about an agent KAX's
 /// whole permission model depends on: in `yolo` the agent approves its own tool calls and no
 /// `session/request_permission` ever arrives, so the human sees an obedient session and no
 /// approvals rather than a session that stopped asking. Recording which mode it started in is the
@@ -214,14 +214,14 @@ pub fn available_commands(
 ///
 /// # What this deliberately does **not** do
 ///
-/// It does not *choose* a mode. `session/set_mode` exists in v1 and CADRE does not send it: the
+/// It does not *choose* a mode. `session/set_mode` exists in v1 and KAX does not send it: the
 /// mode decides whether a human is asked before a tool runs, so switching it is a permission
-/// decision, and CADRE's permission decisions belong to the daemon's policy and the people in the
+/// decision, and KAX's permission decisions belong to the daemon's policy and the people in the
 /// session — not to an adapter picking on their behalf at startup. Wiring it needs an operation on
-/// [`cadre_adapter::contract::AgentOperation`], which is that contract's to add.
+/// [`kax_adapter::contract::AgentOperation`], which is that contract's to add.
 ///
-/// It is an `EventKind::Status` rather than a kind of its own because CADRE models no agent-side
-/// mode (`cadre_protocol::acp::domain` says so where it excludes `status` from the projection),
+/// It is an `EventKind::Status` rather than a kind of its own because KAX models no agent-side
+/// mode (`kax_protocol::acp::domain` says so where it excludes `status` from the projection),
 /// and inventing one here would be a protocol change smuggled in through an adapter.
 #[must_use]
 pub fn mode_snapshot(modes: &SessionModeState) -> NormalizedEvent {
@@ -286,10 +286,10 @@ fn tool_call_update(update: &ToolCallUpdate) -> NormalizedEvent {
     NormalizedEvent::new(EventKind::ToolResult, Value::Object(payload))
 }
 
-/// v1 tool-call content as the single string CADRE's `tool_result.output` holds.
+/// v1 tool-call content as the single string KAX's `tool_result.output` holds.
 ///
 /// A lossy flattening, and named as one: v1's content is a list of text blocks, diffs and
-/// terminal references, and CADRE's `output` is a string. Non-text entries are serialised rather
+/// terminal references, and KAX's `output` is a string. Non-text entries are serialised rather
 /// than dropped — a diff rendered as JSON is ugly and recoverable; a diff that vanished is not.
 fn render_content(update: &ToolCallUpdate) -> String {
     update
@@ -312,7 +312,7 @@ fn render_content(update: &ToolCallUpdate) -> String {
 
 /// The text of a content chunk, with a non-text block rendered as its own JSON.
 ///
-/// CADRE's `assistant_text.text` is a string, so an image or an embedded resource has no faithful
+/// KAX's `assistant_text.text` is a string, so an image or an embedded resource has no faithful
 /// home. Rendering it keeps the fact that *something* arrived, which is the difference between a
 /// turn that looks empty and a turn that looks short.
 fn text(chunk: &ContentChunk) -> String {
@@ -324,7 +324,7 @@ fn text(chunk: &ContentChunk) -> String {
 
 /// A schema enum's wire spelling, from serde rather than a second hand-written table.
 ///
-/// `Value::Null` for an absent one, which is what CADRE's optional fields read as absent.
+/// `Value::Null` for an absent one, which is what KAX's optional fields read as absent.
 fn wire<T: serde::Serialize>(value: &Option<T>) -> Value {
     value
         .as_ref()
@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_call_carries_the_title_as_the_name_cadre_requires() {
+    fn a_tool_call_carries_the_title_as_the_name_kax_requires() {
         let mut call = ToolCall::new(ToolCallId::new("t-1"), "Read package.json");
         call.kind = ToolKind::Read;
         call.raw_input = Some(json!({ "path": "package.json" }));
@@ -416,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_survives_whole_because_cadre_adopted_this_kind_from_v1() {
+    fn a_plan_survives_whole_because_kax_adopted_this_kind_from_v1() {
         let plan = Plan::new(vec![PlanEntry::new(
             "write the test",
             PlanEntryPriority::High,
@@ -438,7 +438,7 @@ mod tests {
     }
 
     /// **The fixed-point check.** These payloads are read by the same renderers and projected
-    /// outward by `cadre_protocol::acp::project`, so a shape that normalizes but does not project
+    /// outward by `kax_protocol::acp::project`, so a shape that normalizes but does not project
     /// is a shape that reaches an external ACP peer as nothing at all. Two hand-written mappings
     /// stay in step only if something asserts the round trip.
     #[test]
@@ -466,7 +466,7 @@ mod tests {
         for update in &updates {
             let event = normalize(update).expect("this module claims to model it");
             assert!(
-                cadre_protocol::acp::project(1, event.kind, &event.data).is_some(),
+                kax_protocol::acp::project(1, event.kind, &event.data).is_some(),
                 "{:?} normalized to a payload the projection cannot read back: {:?}",
                 update,
                 event.data
@@ -474,10 +474,10 @@ mod tests {
         }
     }
 
-    /// The v1 updates CADRE models nowhere. Dropped, and the drop is asserted so that
+    /// The v1 updates KAX models nowhere. Dropped, and the drop is asserted so that
     /// "we chose not to" cannot be confused with "we forgot".
     #[test]
-    fn updates_cadre_models_nowhere_are_dropped_rather_than_disguised() {
+    fn updates_kax_models_nowhere_are_dropped_rather_than_disguised() {
         use agent_client_protocol::schema::v1::AvailableCommandsUpdate;
         assert!(normalize(&SessionUpdate::AvailableCommandsUpdate(
             AvailableCommandsUpdate::new(vec![])
@@ -534,7 +534,7 @@ mod tests {
         );
     }
 
-    /// A `status` does **not** project back out to ACP — `cadre_protocol::acp::domain` excludes
+    /// A `status` does **not** project back out to ACP — `kax_protocol::acp::domain` excludes
     /// the kind — so the fixed-point claim above does not extend to these two. Asserted rather
     /// than left to the reader, because a silent exception to a stated invariant is how the
     /// invariant stops being true.
@@ -548,7 +548,7 @@ mod tests {
             .unwrap(),
         ] {
             assert_eq!(event.kind, EventKind::Status);
-            assert!(cadre_protocol::acp::project(1, event.kind, &event.data).is_none());
+            assert!(kax_protocol::acp::project(1, event.kind, &event.data).is_none());
         }
     }
 
@@ -572,7 +572,7 @@ mod tests {
             commands[0].description.as_deref(),
             Some("Compact the context")
         );
-        // Nothing CADRE refuses: a vendor command is text, and what the agent does with text is
+        // Nothing KAX refuses: a vendor command is text, and what the agent does with text is
         // the agent's business.
         assert_eq!(commands[0].refusal, None);
     }

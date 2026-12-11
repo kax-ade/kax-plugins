@@ -1,5 +1,5 @@
 /**
- * The service as the daemon drives it: a child on the `cadre-plugin-ipc` stdio frame, with a
+ * The service as the daemon drives it: a child on the `kax-plugin-ipc` stdio frame, with a
  * scripted `p4` (`test-fixtures/fake-p4.mjs`) standing in for a depot.
  *
  * What only this level can catch: the request shape (`workspace`, `can_write` and `secret` on the
@@ -122,7 +122,7 @@ const call = (op, options = {}) => service.call(op, { config: config(), sessionI
 before(async () => {
   if (windows) return;
   await chmod(FAKE_P4, 0o755);
-  workspace = await mkdtemp(join(tmpdir(), "cadre-perforce-service-"));
+  workspace = await mkdtemp(join(tmpdir(), "kax-perforce-service-"));
   await mkdir(join(workspace, "Content"));
   await writeFile(join(workspace, ".fake-p4.json"), JSON.stringify(SCRIPT));
   service = startService();
@@ -134,7 +134,7 @@ const script = (overrides) => writeFile(join(workspace, ".fake-p4.json"), JSON.s
 beforeEach(async () => {
   if (windows) return;
   await rm(join(workspace, ".fake-p4.log"), { force: true });
-  await rm(join(workspace, ".cadre"), { recursive: true, force: true });
+  await rm(join(workspace, ".kax"), { recursive: true, force: true });
   await script({});
 });
 
@@ -186,7 +186,7 @@ live("two chats in one checkout keep two bindings", async () => {
   assert.equal(a.boundChange.files, 1);
   assert.equal(b.boundChange.change, "4793");
   assert.equal(b.boundChange.files, 0);
-  const stored = JSON.parse(await readFile(join(workspace, ".cadre", "perforce", "bindings.json"), "utf8"));
+  const stored = JSON.parse(await readFile(join(workspace, ".kax", "perforce", "bindings.json"), "utf8"));
   assert.deepEqual(Object.keys(stored.bindings).sort(), ["chat-a", "chat-b"]);
   assert.equal(stored.bindings["chat-a"].client, "dev_client", "a binding records the client it was made against");
   assert.equal(stored.bindings["chat-a"].server, "p4.test:1666");
@@ -247,7 +247,7 @@ live("open records the file as this chat's, and the panel's files show it locked
   const opened = await call("open", { params: { path: "Content/AS_Walk.uasset" } });
   assert.equal(opened.change, "4792");
   assert.equal(opened.exclusive, true);
-  const stored = JSON.parse(await readFile(join(workspace, ".cadre", "perforce", "bindings.json"), "utf8"));
+  const stored = JSON.parse(await readFile(join(workspace, ".kax", "perforce", "bindings.json"), "utf8"));
   assert.deepEqual(stored.bindings["chat-a"].opened, [WALK]);
   // Review finding 15: rows read through `describe` lost the lock mark.
   const change = await call("changelist", { params: { change: "4792" } });
@@ -281,7 +281,7 @@ live("open does not claim a file another chat in this workspace already has open
   const refused = await call("open", { sessionId: "chat-b", params: { path: "Content/AS_Walk.uasset" } });
   assert.equal(refused.error?.code, "OPENED_ELSEWHERE");
   assert.ok(!(await log()).some((entry) => entry.key.startsWith("edit")), "no p4 edit ran");
-  const stored = JSON.parse(await readFile(join(workspace, ".cadre", "perforce", "bindings.json"), "utf8"));
+  const stored = JSON.parse(await readFile(join(workspace, ".kax", "perforce", "bindings.json"), "utf8"));
   assert.equal(stored.bindings["chat-b"].opened, undefined, "nothing was claimed");
 });
 
@@ -297,13 +297,13 @@ live("opening a file this chat already opened answers as it stands", async () =>
 live("files recorded on another connection are no licence to revert", async () => {
   // Second review, finding 2: revert read the raw entry, so a list recorded against another client
   // (or an expired one) still authorised a revert here.
-  await mkdir(join(workspace, ".cadre", "perforce"), { recursive: true });
-  await writeFile(join(workspace, ".cadre", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4792", client: "old_client", server: "p4.test:1666", boundAt: Date.now(), opened: [WALK] } } }));
+  await mkdir(join(workspace, ".kax", "perforce"), { recursive: true });
+  await writeFile(join(workspace, ".kax", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4792", client: "old_client", server: "p4.test:1666", boundAt: Date.now(), opened: [WALK] } } }));
   const refused = await call("revert", { params: { path: "Content/AS_Walk.uasset", change: "4792" } });
   assert.equal(refused.error?.code, "NOT_OPENED_HERE");
   // And rebinding here does not carry that list over.
   await call("bind", { params: { change: "4792" } });
-  const stored = JSON.parse(await readFile(join(workspace, ".cadre", "perforce", "bindings.json"), "utf8"));
+  const stored = JSON.parse(await readFile(join(workspace, ".kax", "perforce", "bindings.json"), "utf8"));
   assert.equal(stored.bindings["chat-a"].opened, undefined);
   assert.ok(!(await log()).some((entry) => entry.key.startsWith("revert")), "p4 revert never ran");
 });
@@ -315,14 +315,14 @@ live("revert of the chat's own file is confined to its changelist with -c", asyn
   const done = await call("revert", { params: { path: "Content/AS_Walk.uasset" } });
   assert.equal(done.reverted, true);
   assert.ok((await log()).some((entry) => entry.key === `revert -c 4792 ${WALK}`));
-  const stored = JSON.parse(await readFile(join(workspace, ".cadre", "perforce", "bindings.json"), "utf8"));
+  const stored = JSON.parse(await readFile(join(workspace, ".kax", "perforce", "bindings.json"), "utf8"));
   assert.equal(stored.bindings["chat-a"].opened, undefined, "and the chat forgets it");
 });
 
 live("a binding made against another client is not this chat's binding any more", async () => {
   // Review finding 5: repointing `.p4config` kept the old number, which means other work there.
-  await mkdir(join(workspace, ".cadre", "perforce"), { recursive: true });
-  await writeFile(join(workspace, ".cadre", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4792", client: "old_client", server: "p4.test:1666", boundAt: Date.now() } } }));
+  await mkdir(join(workspace, ".kax", "perforce"), { recursive: true });
+  await writeFile(join(workspace, ".kax", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4792", client: "old_client", server: "p4.test:1666", boundAt: Date.now() } } }));
   const status = await call("status");
   assert.equal(status.boundChange, undefined);
   const change = await call("changelist");
@@ -330,8 +330,8 @@ live("a binding made against another client is not this chat's binding any more"
 });
 
 live("a bound changelist that was submitted is drawn stale, not as a broken workspace", async () => {
-  await mkdir(join(workspace, ".cadre", "perforce"), { recursive: true });
-  await writeFile(join(workspace, ".cadre", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4700", client: "dev_client", server: "p4.test:1666", boundAt: Date.now() } } }));
+  await mkdir(join(workspace, ".kax", "perforce"), { recursive: true });
+  await writeFile(join(workspace, ".kax", "perforce", "bindings.json"), JSON.stringify({ version: 1, bindings: { "chat-a": { change: "4700", client: "dev_client", server: "p4.test:1666", boundAt: Date.now() } } }));
   const status = await call("status");
   assert.equal(status.connected, true);
   assert.equal(status.boundChange.stale, true);
@@ -339,11 +339,11 @@ live("a bound changelist that was submitted is drawn stale, not as a broken work
 
 live("a symlinked store is refused rather than followed out of the workspace", async () => {
   // Review finding 3 (storage): a depot can carry a link, and writing through it leaves the folder.
-  const outside = await mkdtemp(join(tmpdir(), "cadre-perforce-outside-"));
-  await symlink(outside, join(workspace, ".cadre"));
+  const outside = await mkdtemp(join(tmpdir(), "kax-perforce-outside-"));
+  await symlink(outside, join(workspace, ".kax"));
   const refused = await call("bind", { params: { change: "4792" } });
   assert.equal(refused.error?.code, "INVALID_STORAGE");
-  await rm(join(workspace, ".cadre"), { force: true });
+  await rm(join(workspace, ".kax"), { force: true });
   await rm(outside, { recursive: true, force: true });
 });
 
@@ -391,7 +391,7 @@ live("a read-only caller is refused every write before p4 is asked to change any
 });
 
 live("a directory with no client is an answer, not an error", async () => {
-  const unknown = await mkdtemp(join(tmpdir(), "cadre-perforce-noclient-"));
+  const unknown = await mkdtemp(join(tmpdir(), "kax-perforce-noclient-"));
   await writeFile(join(unknown, ".fake-p4.json"), JSON.stringify({ info: [{ ...INFO[0], clientName: "*unknown*" }] }));
   const status = await call("status", { workspace: unknown, config: { p4Path: FAKE_P4 } });
   assert.equal(status.connected, false);
@@ -401,7 +401,7 @@ live("a directory with no client is an answer, not an error", async () => {
 
 live("a client spec the server refuses is a failure, not a connected workspace", async () => {
   // Review finding 12.
-  const refused = await mkdtemp(join(tmpdir(), "cadre-perforce-nospec-"));
+  const refused = await mkdtemp(join(tmpdir(), "kax-perforce-nospec-"));
   await writeFile(join(refused, ".fake-p4.json"), JSON.stringify({ info: INFO, "client -o dev_client": '{"data":"You don\'t have permission for this operation.\\n","generic":5,"severity":3}\n' }));
   const status = await call("status", { workspace: refused });
   assert.equal(status.connected, false);
@@ -422,7 +422,7 @@ live("a missing p4 executable is reported as such", async () => {
 });
 
 /*
- * `cadre.vcsStatusProvider@1` (owner, 2026-10-21): the daemon's file badges come from this plugin.
+ * `kax.vcsStatusProvider@1` (owner, 2026-10-21): the daemon's file badges come from this plugin.
  * Opened files (any changelist), files changed on disk without `p4 edit` (`p4 status`), and files
  * waiting on a resolve -- which win over both.
  */
@@ -463,7 +463,7 @@ live("fileStatus reports opened, reconcile and resolve files relative to the wor
 });
 
 live("fileStatus says a folder that is not a Perforce client is not its to answer", async () => {
-  const unknown = await mkdtemp(join(tmpdir(), "cadre-perforce-nostatus-"));
+  const unknown = await mkdtemp(join(tmpdir(), "kax-perforce-nostatus-"));
   await writeFile(join(unknown, ".fake-p4.json"), JSON.stringify({ info: [{ ...INFO[0], clientName: "*unknown*" }] }));
   const answer = await call("fileStatus", { workspace: unknown, config: { p4Path: FAKE_P4 } });
   assert.deepEqual(answer, { applies: false });

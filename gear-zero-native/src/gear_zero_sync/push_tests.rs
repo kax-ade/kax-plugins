@@ -1,5 +1,5 @@
 use super::*;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 
 const SERVER: &str = "http://127.0.0.1:8082";
 const HEAD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -314,8 +314,8 @@ pub(super) fn fixture(temp: &Path) -> (Router, Arc<Cloud>, PathBuf, PathBuf, Sta
     });
     let auth = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new().build(),
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new().build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
     );
@@ -901,13 +901,13 @@ async fn first_source_push_confirms_rules_preserves_git_index_and_ignored_files(
     let (router, cloud, root, dir, mut state) = fixture(temp.path());
     std::fs::write(root.join(".gitignore"), "ignored.bin\n").unwrap();
     std::fs::write(root.join("ignored.bin"), "keep local bytes").unwrap();
-    assert!(cadre_process::command("git")
+    assert!(kax_process::command("git")
         .args(["init", "-q"])
         .current_dir(&root)
         .status()
         .unwrap()
         .success());
-    assert!(cadre_process::command("git")
+    assert!(kax_process::command("git")
         .args(["add", "index.html"])
         .current_dir(&root)
         .status()

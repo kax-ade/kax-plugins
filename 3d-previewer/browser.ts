@@ -2,16 +2,16 @@ import { ModelActions } from "./model-actions.js";
 import { SpotEvidenceView } from "../game-preview/evidence.js";
 import "../game-preview/evidence.css";
 /**
- * CADRE's sandboxed frame around the upstream `pbr-render/client` renderer.
+ * KAX's sandboxed frame around the upstream `pbr-render/client` renderer.
  *
  * The upstream client is appended to this frame at build time and exposes its existing
  * `renderFence` entry through `window.__ModuleLoader__`. Its three.js bundle is appended beside it.
  * Models, sibling textures and HDR environments cannot be fetched by an opaque `srcdoc` origin, so
  * this adapter intercepts only the synthetic URLs it mints and answers them with bytes transferred
- * over CADRE's MessagePort bridge. Everything else is refused.
+ * over KAX's MessagePort bridge. Everything else is refused.
  */
 import { SceneBrowser } from "./scene-browser.js";
-import { CadreBridge, randomId } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, randomId } from "@kax/plugin-frame-runtime";
 import {
   MAX_MODEL_RESOURCES,
   MAX_MODEL_TOTAL_BYTES,
@@ -176,7 +176,7 @@ export class Viewer {
   private evidenceAvailable = false;
   private readonly sceneBrowser: SceneBrowser;
   private readonly modelActions: ModelActions;
-  private readonly bridge = new CadreBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
+  private readonly bridge = new KaxBridge({ label: "3d-previewer", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly root: HTMLDivElement;
   private readonly list: HTMLUListElement;
   private readonly note: HTMLDivElement;
@@ -359,7 +359,7 @@ export class Viewer {
         if (unsupported.length > 0) throw new Error(`${this.strings.unsupported}: ${unsupported.join(", ")}`);
         const uris = collectGltfExternalUris(document);
         if (uris.length > MAX_MODEL_RESOURCES) throw new Error(`this model references too many files (${uris.length})`);
-        for (const uri of uris) resources.set(new URL(uri, `https://cadre.invalid${modelPath}`).pathname, uri);
+        for (const uri of uris) resources.set(new URL(uri, `https://kax.invalid${modelPath}`).pathname, uri);
       }
       const model = { token, file, modelPath, modelBytes, resources, cache: new Map(), totalBytes: modelBytes.byteLength };
       if (!await this.renderModel(model, () => !this.disposed && ticket === this.loadCounter)) return false;
@@ -463,7 +463,7 @@ export class Viewer {
 
   private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const raw = input instanceof Request ? input.url : String(input);
-    const url = new URL(raw, raw.startsWith("/") ? "https://cadre.invalid" : location.href);
+    const url = new URL(raw, raw.startsWith("/") ? "https://kax.invalid" : location.href);
     if (url.protocol === "blob:" || url.protocol === "data:") return this.nativeFetch(input, init);
     const env = /^\/plugins\/pbr-render\/assets\/env\/(studio|sunset|outdoor|sunrise|night)\.hdr$/.exec(url.pathname)?.[1] as PbrEnvironment | undefined;
     if (env) {
@@ -522,7 +522,7 @@ export class Viewer {
   }
 }
 
-/** Mount the upstream PBR viewer and its CADRE byte bridge. */
+/** Mount the upstream PBR viewer and its KAX byte bridge. */
 export function mountThreeDPreviewer(root: HTMLElement): () => void {
   const viewer = new Viewer(root);
   void viewer.start();

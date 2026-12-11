@@ -33,7 +33,7 @@ const moduleRules = (name, body = "") => `using UnrealBuildTool;\npublic class $
  * call carries, pointing `enginePath` at the fake engine.
  */
 export async function makeFixture({ editorBuilt = false } = {}) {
-  const root = await mkdtemp(join(tmpdir(), "cadre-unreal-"));
+  const root = await mkdtemp(join(tmpdir(), "kax-unreal-"));
   const workspace = join(root, "ws");
   const engineRoot = join(root, "FakeEngine");
   const project = join(workspace, "Game");
@@ -90,5 +90,5 @@ export function request(fixture, op, params = {}, { canWrite = true } = {}) {
 
 /** A run's `meta.json`: the command line the plugin built. */
 export async function runMeta(fixture, runId) {
-  return JSON.parse(await readFile(join(fixture.workspace, ".cadre", "unreal", "runs", runId, "meta.json"), "utf8"));
+  return JSON.parse(await readFile(join(fixture.workspace, ".kax", "unreal", "runs", runId, "meta.json"), "utf8"));
 }

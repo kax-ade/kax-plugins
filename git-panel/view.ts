@@ -23,7 +23,7 @@
  * so each section draws its own state, and the panel as a whole renders with whatever answered.
  */
 
-import type { CadreBridge } from "@cadre/plugin-frame-runtime";
+import type { KaxBridge } from "@kax/plugin-frame-runtime";
 import { gitPanelDocument, type NativeGitState } from "./native.js";
 import { sessionPrEvidence } from "./history.js";
 import { ghSilentWithSessionPrs, reconcilePrs, type GitAnswers } from "./model.js";
@@ -48,13 +48,13 @@ type Read = { readonly ok: true; readonly value: unknown } | { readonly ok: fals
  * # The contract: the value resolves bare, a refusal rejects
  *
  * `bridge.call` resolves the reader's own value — no `{ok, value}` envelope, which no host path
- * produces — and **rejects** on a refusal (`cadre-plugin-bridge.error`) or a timeout. So the
+ * produces — and **rejects** on a refusal (`kax-plugin-bridge.error`) or a timeout. So the
  * `catch` is not a safety net around a decoding step: it is the *only* signal that a read failed,
  * and a resolved `undefined` is "the host answered with nothing", not "the read was refused". An
  * earlier version tested a resolved `envelope?.ok === true` here, which is `false` for every reply
  * the host sends — so every read was drawn as a failure (#1116).
  */
-async function read(bridge: Pick<CadreBridge, "call">, method: string, params: unknown): Promise<Read> {
+async function read(bridge: Pick<KaxBridge, "call">, method: string, params: unknown): Promise<Read> {
   try {
     return { ok: true, value: await bridge.call(method, params) };
   } catch {
@@ -96,7 +96,7 @@ export const MAX_EVENT_PAGES = 5;
  */
 export class GitPanelView {
   readonly root: HTMLElement;
-  private readonly bridge: Pick<CadreBridge, "call"> & Partial<Pick<CadreBridge, "extensions">>;
+  private readonly bridge: Pick<KaxBridge, "call"> & Partial<Pick<KaxBridge, "extensions">>;
   private readonly sessionId: string | undefined;
   private disposed = false;
   private loading = false;
@@ -107,9 +107,9 @@ export class GitPanelView {
 
   constructor(
     host: HTMLElement,
-    bridge: Pick<CadreBridge, "call"> & Partial<Pick<CadreBridge, "extensions">>,
+    bridge: Pick<KaxBridge, "call"> & Partial<Pick<KaxBridge, "extensions">>,
     sessionId: string | undefined,
-    private publish?: CadreBridge["renderPanel"],
+    private publish?: KaxBridge["renderPanel"],
   ) {
     this.bridge = bridge;
     this.sessionId = sessionId;
@@ -188,7 +188,7 @@ export class GitPanelView {
   private async reviewContributions(): Promise<{ contributions: ReviewContribution[]; brokered: boolean; failed: boolean }> {
     if (this.bridge.extensions === undefined) return { contributions: [], brokered: false, failed: false };
     try {
-      const outcomes = await this.bridge.extensions("cadre.git-panel.reviewRequests");
+      const outcomes = await this.bridge.extensions("kax.git-panel.reviewRequests");
       const contributions: ReviewContribution[] = [];
       let failed = false;
       for (const outcome of outcomes) {

@@ -155,7 +155,7 @@ pub(super) async fn capture(
     })?;
     // Both absolute, for the reason `NodeLauncher::located` makes them so: the child starts in
     // `cwd`, and node resolves a relative script against *that* -- so a relative
-    // `CADRE_PLUGIN_ROOT`, meaningful from where the daemon was started, would name a file the
+    // `KAX_PLUGIN_ROOT`, meaningful from where the daemon was started, would name a file the
     // child cannot see.
     let script = std::path::absolute(&service.script).map_err(io)?;
     let service_dir = std::path::absolute(&service.cwd).map_err(io)?;
@@ -180,7 +180,7 @@ pub(super) async fn capture(
     if profile.exists() {
         std::fs::remove_dir_all(&profile).map_err(io)?;
     }
-    let mut browser_command = cadre_process::tokio_command(chrome);
+    let mut browser_command = kax_process::tokio_command(chrome);
     browser_command
         .args([
             "--headless=new",
@@ -214,7 +214,7 @@ pub(super) async fn capture(
             }
         }
     }).await.map_err(|_| fail("SCREENSHOT_CHROME", "Chrome 启动超时；请重试截图。"))??;
-    let mut command = cadre_process::tokio_command(node.path);
+    let mut command = kax_process::tokio_command(node.path);
     command
         .arg(&script)
         .arg(op.join("playable"))
@@ -294,7 +294,7 @@ async fn command(
     let error_path = root.join(".gear-zero/build.stderr.log");
     let log = std::fs::File::create(&log_path).map_err(io)?;
     let error_log = std::fs::File::create(&error_path).map_err(io)?;
-    let mut cmd = cadre_process::tokio_command(exe);
+    let mut cmd = kax_process::tokio_command(exe);
     cmd.current_dir(root)
         .args(args)
         .kill_on_drop(true)
@@ -738,7 +738,7 @@ mod packaging_smoke {
         let work = dir.path().join("build-work");
         std::fs::create_dir_all(&source).unwrap();
         std::fs::create_dir_all(&work).unwrap();
-        let font = include_bytes!("godot_fonts/fixtures/CadreCjkTest-Regular.ttf");
+        let font = include_bytes!("godot_fonts/fixtures/KaxCjkTest-Regular.ttf");
         for root in [&source, &work] {
             std::fs::write(root.join("project.godot"), "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n").unwrap();
             std::fs::write(
@@ -1121,7 +1121,7 @@ esac
         .await
         .unwrap();
         let live = || {
-            let output = cadre_process::command("ps")
+            let output = kax_process::command("ps")
                 .args(["-axo", "command"])
                 .output()
                 .unwrap();
@@ -1159,7 +1159,7 @@ esac
         std::fs::write(root.join("export_presets.cfg"), "[preset.0]\nname=\"Web\"\nplatform=\"Web\"\nexport_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"\"\n[preset.0.options]\nvariant/thread_support=false\n").unwrap();
         // Keep the source-side .import metadata but drop generated caches, as
         // happens when Sync freezes a source-only snapshot into build-work.
-        let imported = cadre_process::tokio_command("/Applications/Godot.app/Contents/MacOS/Godot")
+        let imported = kax_process::tokio_command("/Applications/Godot.app/Contents/MacOS/Godot")
             .args(["--headless", "--path", ".", "--import"])
             .current_dir(&root)
             .output()
@@ -1605,7 +1605,7 @@ impl Router {
             )?);
             state.head = state.cloud_head.clone();
             state.build = build;
-            // Each assistance download opens as its own Cadre project, even
+            // Each assistance download opens as its own Kax project, even
             // when its chosen parent belongs to another Git repository.
             if state.action == "download"
                 && state
@@ -1614,7 +1614,7 @@ impl Router {
                     .is_some_and(|b| b["helpRequestId"].is_string())
                 && !root.join(".git").exists()
             {
-                let output = cadre_process::command("git")
+                let output = kax_process::command("git")
                     .args(["init", "--initial-branch=main"])
                     .arg(root)
                     .output()
@@ -2148,7 +2148,7 @@ async fn resolve_godot_engine(
         let Ok(path) = path.canonicalize() else {
             continue;
         };
-        let mut cmd = cadre_process::tokio_command(&path);
+        let mut cmd = kax_process::tokio_command(&path);
         cmd.args(["--headless", "--version"]).kill_on_drop(true);
         if let Ok(Ok(output)) = tokio::time::timeout(Duration::from_secs(5), cmd.output()).await {
             let version = String::from_utf8_lossy(&output.stdout).trim().to_owned();

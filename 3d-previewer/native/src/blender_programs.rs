@@ -102,7 +102,7 @@ pub fn identity(path: &Path) -> StudioResult<String> {
     }
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::physical_identity(path)
+        let id = kax_daemon_support::win_fs::physical_identity(path)
             .map_err(|_| error("Blender executable changed or is not a regular file."))?;
         if id.is_dir {
             return Err(error(
@@ -230,13 +230,12 @@ impl Programs {
         });
         for (path, source) in locations {
             #[cfg(windows)]
-            if cadre_daemon_support::win_fs::physical_identity(path).is_err() {
+            if kax_daemon_support::win_fs::physical_identity(path).is_err() {
                 continue;
             }
             if let Ok(canonical) = path.canonicalize() {
-                let display = PathBuf::from(cadre_fs::paths::strip_verbatim(
-                    &canonical.to_string_lossy(),
-                ));
+                let display =
+                    PathBuf::from(kax_fs::paths::strip_verbatim(&canonical.to_string_lossy()));
                 if canonical.is_file()
                     && super::is_blender_executable_name(&canonical)
                     && seen.insert(display.clone())
@@ -255,7 +254,7 @@ impl Programs {
         let path = executable
             .to_str()
             .ok_or_else(|| error("Use a UTF-8 Blender path."))?;
-        let display = cadre_fs::paths::strip_verbatim(path);
+        let display = kax_fs::paths::strip_verbatim(path);
         if !executable.is_absolute()
             || display.len() >= 4096
             || !super::is_blender_executable_name(executable)
@@ -493,7 +492,7 @@ mod windows_tests {
                 "Blender 5.2.1 LTS",
             )
             .unwrap();
-        let expected_display = cadre_fs::paths::strip_verbatim(&engine.to_string_lossy());
+        let expected_display = kax_fs::paths::strip_verbatim(&engine.to_string_lossy());
         assert_eq!(selected["selected"]["executable"], json!(expected_display));
         assert_eq!(selected["selected"]["changed"], json!(false));
 

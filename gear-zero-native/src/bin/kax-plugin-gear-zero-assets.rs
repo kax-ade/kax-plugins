@@ -1,52 +1,46 @@
-//! Native Rust plugin worker for `cadre.project-coordinator`.
+//! Native Rust plugin worker for `kax.gear-zero-assets`.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_plugin_orchestration::asset_studio::StudioAuthorizer;
-use cadre_plugin_orchestration::coordinator::router::Router;
-use cadre_plugin_orchestration::plugins::ServicePlugin;
-use cadre_plugin_orchestration::{ipc_shim, BusSessionClient, SessionHub};
-use cadre_plugin_sdk::{
+use kax_plugin_gear_zero::asset_studio::StudioAuthorizer;
+use kax_plugin_gear_zero::build_execution::router::Router as FundingRouter;
+use kax_plugin_gear_zero::gear_zero_assets::Router as AssetsRouter;
+use kax_plugin_gear_zero::gear_zero_sync::Router as SyncRouter;
+use kax_plugin_gear_zero::plugins::ServicePlugin;
+use kax_plugin_gear_zero::{default_state_dir, ipc_shim, BusClient};
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
 
-const PLUGIN_ID: &str = "cadre.project-coordinator";
-const DEFAULT_CONTRIBUTION: &str = "cadre.project-coordinator.service";
+const PLUGIN_ID: &str = "kax.gear-zero-assets";
+const DEFAULT_CONTRIBUTION: &str = "kax.gear-zero-assets.service";
 
-fn config_dir() -> PathBuf {
-    std::env::var_os("CADRE_CONFIG_DIR")
-        .or_else(|| std::env::var_os("CADRE_DAEMON_STATE_DIR"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("cadre-config"))
+struct GearZeroAssetsPlugin {
+    bus: Arc<BusClient>,
+    router: AssetsRouter,
 }
 
-struct CoordinatorPlugin {
-    bus: Arc<BusSessionClient>,
-    router: Router,
-}
-
-impl CoordinatorPlugin {
+impl GearZeroAssetsPlugin {
     fn new() -> Self {
-        let bus = Arc::new(BusSessionClient::new());
-        let router = Router::new(
-            StudioAuthorizer::bus(Arc::clone(&bus)),
-            SessionHub::bus(Arc::clone(&bus)),
-            config_dir(),
-        );
+        let bus = Arc::new(BusClient::new());
+        let sync = SyncRouter::new(StudioAuthorizer::bus(Arc::clone(&bus)), default_state_dir());
+        let router = sync
+            .assets_router()
+            .with_tripo_bus(Arc::clone(&bus))
+            .with_builds(FundingRouter::bus(Arc::clone(&bus)));
         router.set_enabled(true);
         Self { bus, router }
     }
 }
 
 #[async_trait]
-impl NativePlugin for CoordinatorPlugin {
+impl NativePlugin for GearZeroAssetsPlugin {
     fn info(&self) -> PluginManifestInfo {
         PluginManifestInfo {
             plugin_id: PLUGIN_ID.to_owned(),
-            plugin_version: "0.2.0".to_owned(),
+            plugin_version: "0.6.0".to_owned(),
             services: vec![PLUGIN_ID.to_owned()],
             hooks: Vec::new(),
         }
@@ -58,7 +52,6 @@ impl NativePlugin for CoordinatorPlugin {
         req: CallRequest,
     ) -> Result<CallResponse, PluginError> {
         self.bus.bind(ctx);
-        self.bus.refresh_summaries().await;
         let (call, reply_ctx) =
             ipc_shim::from_request_with_ctx(PLUGIN_ID, DEFAULT_CONTRIBUTION, ctx, &req);
         let reply_ctx = Arc::new(reply_ctx);
@@ -66,7 +59,7 @@ impl NativePlugin for CoordinatorPlugin {
         self.router
             .handle_authorized(
                 call,
-                Arc::clone(&reply_ctx) as Arc<dyn cadre_fs::ReplyContext>,
+                Arc::clone(&reply_ctx) as Arc<dyn kax_fs::ReplyContext>,
                 generation,
             )
             .await;
@@ -91,16 +84,14 @@ impl NativePlugin for CoordinatorPlugin {
                     self.router.on_disconnect(&id);
                 }
             }
-            return;
         }
-        self.bus.deliver_bus_event(&event.topic, &event.payload);
     }
 }
 
 #[tokio::main]
 async fn main() {
-    if let Err(err) = serve(CoordinatorPlugin::new()).await {
-        eprintln!("[cadre-plugin-project-coordinator] fatal: {err}");
+    if let Err(err) = serve(GearZeroAssetsPlugin::new()).await {
+        eprintln!("[kax-plugin-gear-zero-assets] fatal: {err}");
         std::process::exit(1);
     }
 }

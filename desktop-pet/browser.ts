@@ -1,6 +1,6 @@
 /**
  * The frame half of the Desktop Pet plugin: a sprite-sheet character that mirrors what the person
- * is doing in CADRE, with the active session's mood available for messages and fallback scenes.
+ * is doing in KAX, with the active session's mood available for messages and fallback scenes.
  *
  * The document runs in a `sandbox="allow-scripts"` iframe with an opaque origin and can fetch
  * nothing, so the sheet is inlined by the build (`assetsInlineLimit`) and the stylesheet is a
@@ -14,7 +14,7 @@ import {
   type PetActivity, type PetExtent, type PetMood, type PetMove, type PetState, type Pose,
 } from "./contract.js";
 import sheetUrl from "./sprites.webp";
-import { CadreBridge } from "@cadre/plugin-frame-runtime";
+import { KaxBridge } from "@kax/plugin-frame-runtime";
 
 /** 264x256 source cells shown at 165x160 CSS px -- integers on both axes, so the art stays crisp. */
 const SCALE = 0.625;
@@ -40,7 +40,7 @@ const MOOD_SCENES: Record<PetMood, Scene> = {
   error: { poses: [POSE.cry, POSE.sulk, POSE.angry], dwell: [6000, 12000], motion: "still" },
   sleeping: { poses: [POSE.bedSleep, POSE.armchairNap], dwell: [30000, 60000], motion: "breathe" },
 };
-/** The primary scenes: the pet follows the person using CADRE, even when the agent is busy in the background. */
+/** The primary scenes: the pet follows the person using KAX, even when the agent is busy in the background. */
 const ACTIVITY_SCENES: Record<PetActivity, Scene> = {
   idle: { poses: [POSE.bedSleep, POSE.armchairNap], dwell: [30000, 60000], motion: "breathe" },
   typing: { poses: [POSE.laptop, POSE.laptop, POSE.laptop, POSE.run, POSE.wobble], dwell: [4000, 9000], motion: "type" },
@@ -89,7 +89,7 @@ function pick<T>(items: readonly T[], not?: T): T {
 class Pet {
   // The shared frame runtime: it accepts the app-level identity this widget is mounted with (no
   // machine, no session -- the pet follows the active chat through `pet.state`).
-  private readonly bridge = new CadreBridge({ label: "Desktop Pet", callTimeoutMs: CALL_TIMEOUT_MS });
+  private readonly bridge = new KaxBridge({ label: "Desktop Pet", callTimeoutMs: CALL_TIMEOUT_MS });
   private readonly widget: HTMLDivElement;
   private readonly bubble: HTMLDivElement;
   private readonly stage: HTMLDivElement;

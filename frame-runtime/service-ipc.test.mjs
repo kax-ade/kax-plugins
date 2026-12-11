@@ -65,7 +65,7 @@ test("a Proxy of handlers is consulted per op, so a service can keep one dispatc
   assert.deepEqual(frames(Buffer.concat(chunks))[0].head, { id: 1, ok: { value: { saw: "anything" } } });
 });
 
-test("an oversize frame exits with status 2 and the bounds match cadre-plugin-ipc", () => {
+test("an oversize frame exits with status 2 and the bounds match kax-plugin-ipc", () => {
   assert.equal(MAX_JSON, 8 * 1024 * 1024);
   assert.equal(MAX_BLOB, 24 * 1024 * 1024);
   const stdin = new PassThrough(); const stdout = new PassThrough(); const chunks = [];

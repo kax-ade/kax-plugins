@@ -2,7 +2,7 @@
 
 Run an Unreal Engine project's automation tests headlessly and read the result per test: pass or
 fail, with the failure's message, file and line. With Unreal Project and Unreal Build it closes the
-loop that makes an agent useful on Unreal (gear-cadre-plugins#15): change, build, test, read the
+loop that makes an agent useful on Unreal (kax-plugins#15): change, build, test, read the
 real failure.
 
 ```

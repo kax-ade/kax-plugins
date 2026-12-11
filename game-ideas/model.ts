@@ -1,6 +1,6 @@
 /** Original game-design workflow; no game files or vendor credentials belong to the frame. */
-export const PLUGIN_ID = "cadre.game-ideas";
-export const EDITOR_ID = "cadre.game-ideas.editor";
+export const PLUGIN_ID = "kax.game-ideas";
+export const EDITOR_ID = "kax.game-ideas.editor";
 export const FIELD_LABELS = {
   concept: "Concept", playerGoal: "Player goal", coreLoop: "Core loop", controls: "Controls",
   challenge: "Challenge", progression: "Progression", artStyle: "Art style", firstPlayable: "First playable",
@@ -138,7 +138,7 @@ export function applySuggestion(idea: Idea, messageId: string): Idea {
 export type GameManifestV1 = {
   version: 1; id: string; title: string; engine: Idea["engine"]; notes: "NOTES.md";
   references: { id: string; path: string; caption: string }[];
-  origin: { kind: "idea"; ideaId: string; archive: ".cadre-idea.json" };
+  origin: { kind: "idea"; ideaId: string; archive: ".kax-idea.json" };
 };
 export function handoverFiles(idea: Idea, gameId: string): Record<string, string> {
   if (!complete(idea) || !checkCurrent(idea)) throw new Error("Complete the brief and run a current seven-point design check first.");
@@ -147,13 +147,13 @@ export function handoverFiles(idea: Idea, gameId: string): Record<string, string
   const notes = `# ${idea.title}\n\nEngine: ${idea.engine === "godot" ? "Godot 4" : "Web"}\n\n${sections}\n## References\n\n${selected.map(ref => `- references/${referenceName(ref)} — ${ref.caption || ref.name}`).join("\n") || "None selected."}\n\n## Design check\n\n${idea.check!.points.map(point => `- ${CHECK_LABELS[point.key]} [${point.status}]: ${point.note}`).join("\n")}\n\nTop risk: ${idea.check!.topRisk}\n`;
   const manifest: GameManifestV1 = { version: 1, id: identifier(gameId), title: idea.title, engine: idea.engine, notes: "NOTES.md",
     references: selected.map(ref => ({ id: ref.id, path: `references/${referenceName(ref)}`, caption: ref.caption })),
-    origin: { kind: "idea", ideaId: idea.id, archive: ".cadre-idea.json" } };
-  const shared = { "NOTES.md": notes, ".cadre-game.json": JSON.stringify(manifest, null, 2), ".cadre-idea.json": JSON.stringify({ version: 1, idea, selectedReferences: selected.map(ref => ({ id: ref.id, path: `references/${referenceName(ref)}` })) }, null, 2),
+    origin: { kind: "idea", ideaId: idea.id, archive: ".kax-idea.json" } };
+  const shared = { "NOTES.md": notes, ".kax-game.json": JSON.stringify(manifest, null, 2), ".kax-idea.json": JSON.stringify({ version: 1, idea, selectedReferences: selected.map(ref => ({ id: ref.id, path: `references/${referenceName(ref)}` })) }, null, 2),
     ".gitignore": idea.engine === "godot" ? ".godot/\n" : "node_modules/\ndist/\n" };
   return idea.engine === "godot" ? { ...shared,
     "project.godot": `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(idea.title)}\nrun/main_scene="res://main.tscn"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n`,
     "main.tscn": '[gd_scene format=3]\n\n[node name="Game" type="Node2D"]\n\n[node name="Welcome" type="Label" parent="."]\ntext = "Your game design is ready. Send the prepared chat to start building."\n',
-  } : { ...shared, "index.html": '<!doctype html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Game design ready</title>\n<h1>Your game design is ready</h1>\n<p>Send the prepared chat in Cadre to start building.</p>\n' };
+  } : { ...shared, "index.html": '<!doctype html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Game design ready</title>\n<h1>Your game design is ready</h1>\n<p>Send the prepared chat in Kax to start building.</p>\n' };
 }
 export function referenceName(ref: Reference): string {
   const extension: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -161,5 +161,5 @@ export function referenceName(ref: Reference): string {
   return `${identifier(ref.id)}.${extension[ref.mime]}`;
 }
 export function handoverPrompt(idea: Idea): string {
-  return `Build the game described in NOTES.md using ${idea.engine === "godot" ? "Godot 4" : "Web (HTML/CSS/JavaScript)"}. Keep the chosen engine and art direction. Read .cadre-idea.json for the complete idea conversation and the seven-point design check. Read the selected images in references/ as visual references, not as approved in-game assets. Address the top risk and make the first playable before broadening scope. Follow this chat's normal tool approvals.\n\n${idea.brief.firstPlayable}`;
+  return `Build the game described in NOTES.md using ${idea.engine === "godot" ? "Godot 4" : "Web (HTML/CSS/JavaScript)"}. Keep the chosen engine and art direction. Read .kax-idea.json for the complete idea conversation and the seven-point design check. Read the selected images in references/ as visual references, not as approved in-game assets. Address the top risk and make the first playable before broadening scope. Follow this chat's normal tool approvals.\n\n${idea.brief.firstPlayable}`;
 }

@@ -4,7 +4,7 @@
  * # Why the types are declared here rather than imported
  *
  * A frame is a standalone document served from a plugin package; it imports the bridge runtime and
- * nothing else. Importing `@cadre/protocol` would pull the whole Zod barrel into a sandboxed iframe
+ * nothing else. Importing `@kax/protocol` would pull the whole Zod barrel into a sandboxed iframe
  * to describe four objects, and — more to the point — it would let this frame read a shape the
  * *host* has not agreed to send. What a plugin may rely on is the data family's contract, and the
  * fields below are that contract's subset this panel uses.
@@ -38,12 +38,12 @@
  * that had succeeded. The frame was shipped reading nothing (#1116).
  *
  * The contract the host actually implements, asserted across the real `MessageChannel` by
- * gear-cadre's `workbench/pluginDataSeam.test.ts`:
+ * kax's `workbench/pluginDataSeam.test.ts`:
  *
  * - **A call resolves to the reader's value**, with no wrapper, no `ok` and no `value` field. The
  *   wire frame is a `type`-discriminated `PluginBridgeCallResult`, and the runtime resolves its
  *   `result` directly (`frame-runtime/index.ts`).
- * - **A refusal rejects.** It is a `cadre-plugin-bridge.error`, which the runtime rejects the
+ * - **A refusal rejects.** It is a `kax-plugin-bridge.error`, which the runtime rejects the
  *   promise with, so a frame tells "answered" from "refused" by whether its `await` threw — never by
  *   inspecting a resolved object. There is no status field to choose.
  *
@@ -215,7 +215,7 @@ export interface RemoteInfo {
 
 /** One `pr` event's payload, as the daemon forwards it from the session's transcript. */
 /**
- * One contribution to `cadre.git-panel.reviewRequests`, as the host's broker reports it.
+ * One contribution to `kax.git-panel.reviewRequests`, as the host's broker reports it.
  *
  * The point is a **collection**: the owner merges the rows itself, so a contribution is data.
  * `applies` says whether this forge matches the checkout's origin at all -- false is the ordinary

@@ -1,17 +1,17 @@
 [package]
-name = "cadre-plugin-unreal-farm"
+name = "kax-plugin-unreal-farm"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Native Rust plugin for `cadre.unreal-farm` driving remote Unreal Build services via `cadre.peer`."
+description = "Native Rust plugin for `kax.unreal-farm` driving remote Unreal Build services via `kax.peer`."
 
 [[bin]]
-name = "cadre-plugin-unreal-farm"
+name = "kax-plugin-unreal-farm"
 path = "src/main.rs"
 
 [dependencies]
 async-trait = { workspace = true }
-cadre-plugin-sdk = { workspace = true }
+kax-plugin-sdk = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

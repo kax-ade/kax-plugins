@@ -8,8 +8,8 @@ use crate::{
     build_runs::{self, Change, Outcome},
     coordinator::{git, LandingAdmission},
 };
-use cadre_fs::{requester_of, FsRequester, ReplyContext};
-use cadre_protocol::generated::Role;
+use kax_fs::{requester_of, FsRequester, ReplyContext};
+use kax_protocol::generated::Role;
 use std::{
     path::Path,
     sync::{atomic::Ordering, Arc},

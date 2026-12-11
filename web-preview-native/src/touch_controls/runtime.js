@@ -1,9 +1,9 @@
 /* global layout */
 // layout is serialized by the bounded native parser before this runtime is embedded.
 // Host-owned, self-contained keyboard-to-touch adapter. Runs with the game's page privileges.
-if (window.cadreTouch || !document.body) return;
+if (window.kaxTouch || !document.body) return;
 const host = document.createElement('div');
-host.setAttribute('data-cadre-touch-pad', '');
+host.setAttribute('data-kax-touch-pad', '');
 const shadow = host.attachShadow({mode: 'open'});
 const style = document.createElement('style');
 style.textContent = `:host{all:initial;position:fixed;inset:0;z-index:2147483646;pointer-events:none;font:600 16px system-ui;color:white}button{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;border:2px solid #ffffffa0;background:#15263bba;color:white;box-shadow:0 2px 8px #0006}button:active{background:#42658bcc}.buttons{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:max(18px,env(safe-area-inset-right));display:grid;grid-template-columns:repeat(3,minmax(48px,64px));gap:10px}button.action{border-radius:50%;min-width:48px;min-height:56px;max-width:64px;overflow:hidden;overflow-wrap:anywhere;font:inherit}.stick{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:max(22px,env(safe-area-inset-left));width:116px;height:116px;border-radius:50%;font-size:24px}.knob{display:block;pointer-events:none}button[hidden]{display:none}`;
@@ -106,7 +106,7 @@ for(const event of ['pointerup','pointercancel','lostpointercapture']) document.
 window.addEventListener('blur',releaseAll); window.addEventListener('pagehide',releaseAll); window.addEventListener('resize',releaseAll);
 document.addEventListener('visibilitychange',sync); media.addEventListener('change',sync);
 window.addEventListener('storage',updateLabels);
-window.cadreTouch=Object.freeze({show(id,visible=true){
+window.kaxTouch=Object.freeze({show(id,visible=true){
   if(typeof id!=='string'||typeof visible!=='boolean'||!elements.has(id)) return false;
   if(visible)hidden.delete(id);else {hidden.add(id);for(const [finger,f] of fingers)if(f.id===id)end(finger);}
   elements.get(id).hidden=!visible; return true;

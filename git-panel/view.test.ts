@@ -20,7 +20,7 @@ import { GitPanelView, READ_METHODS, safeHttpUrl, sourceText } from "./view.ts";
  * expected. That is why the suite passed while the panel drew nothing: a fake fed the plugin's own
  * invented shape proves only that the plugin is self-consistent. This one resolves the **bare
  * value**, exactly as `frame-runtime/index.ts` does, and **throws** for a refusal, exactly as it
- * does for a `cadre-plugin-bridge.error` — so a read that would fail against the host fails here.
+ * does for a `kax-plugin-bridge.error` — so a read that would fail against the host fails here.
  */
 function fakeBridge(answers: Partial<Record<string, unknown | Error>>) {
   const calls: { method: string; params: unknown }[] = [];
@@ -61,8 +61,8 @@ const summary = {
   requestId: "r-1",
   sessionId: "s-1",
   repo: {
-    repoName: "gear-cadre",
-    root: "/repo/gear-cadre",
+    repoName: "kax",
+    root: "/repo/kax",
     branch: "feat/git",
     isWorktree: false,
     ahead: 2,
@@ -513,11 +513,11 @@ test("a host that brokers the review point is asked instead of vcs.remote, and a
   const url = "https://gitlab.com/g/p/-/merge_requests/7";
   const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[1]]: remote(), [READ_METHODS[2]]: page([]) }), {
     extensions: async (point: string) => {
-      assert.equal(point, "cadre.git-panel.reviewRequests");
+      assert.equal(point, "kax.git-panel.reviewRequests");
       return [
-        { pluginId: "cadre.gitlab", pluginName: "GitLab", extensionId: "cadre.gitlab.reviews", status: "ready" as const,
+        { pluginId: "kax.gitlab", pluginName: "GitLab", extensionId: "kax.gitlab.reviews", status: "ready" as const,
           value: { applies: true, forge: "gitlab", requests: [{ number: 7, title: "Add MR", url, project: "g/p", instance: "gitlab.com", provenance: { observedOnRemote: true } }] } },
-        { pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const, value: { applies: false, forge: "github" } },
+        { pluginId: "kax.github", pluginName: "GitHub", extensionId: "kax.github.reviews", status: "ready" as const, value: { applies: false, forge: "github" } },
       ];
     },
   });
@@ -540,7 +540,7 @@ test("a host that cannot broker falls back to vcs.remote", async () => {
 test("a forge contribution that spells absent fields as null draws without a failure note", async () => {
   const url = "https://github.com/o/r/pull/3";
   const bridge = Object.assign(fakeBridge({ [READ_METHODS[0]]: summary, [READ_METHODS[2]]: page([]) }), {
-    extensions: async () => [{ pluginId: "cadre.github", pluginName: "GitHub", extensionId: "cadre.github.reviews", status: "ready" as const,
+    extensions: async () => [{ pluginId: "kax.github", pluginName: "GitHub", extensionId: "kax.github.reviews", status: "ready" as const,
       value: { applies: true, forge: "github", unavailable: null, issues: { issues: null, referencedNumbers: null, unavailable: null },
         requests: [{ number: 3, title: "Three", url, project: "o/r", instance: "github.com", provenance: { observedOnRemote: true } }] } }],
   });

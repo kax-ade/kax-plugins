@@ -1,7 +1,7 @@
 /**
  * The row structs and enums a project declares, read from its C++ headers as text.
  *
- * This is **not** a UHT reimplementation (gear-cadre-plugins#15 rules that out): it reads the one
+ * This is **not** a UHT reimplementation (kax-plugins#15 rules that out): it reads the one
  * regular shape a DataTable row has --
  *
  *   USTRUCT(BlueprintType) struct GAME_API FItemRow : public FTableRowBase { UPROPERTY(...) Type Name = Default; ... };

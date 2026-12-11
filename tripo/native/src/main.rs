@@ -1,4 +1,4 @@
-//! Native Rust plugin worker for `cadre.tripo` (`provides: ["cadre.tripo.coin-gate@1"]`).
+//! Native Rust plugin worker for `kax.tripo` (`provides: ["kax.tripo.coin-gate@1"]`).
 
 pub mod operations;
 pub mod tripo;
@@ -8,21 +8,21 @@ pub mod gear_zero_operations {
 }
 
 pub mod http {
-    pub use cadre_plugin_studio_common::http::{DaemonHttpTransport, DownloadLimits};
+    pub use kax_plugin_studio_common::http::{DaemonHttpTransport, DownloadLimits};
 }
 
 pub mod node_runtime {
-    pub use cadre_plugin_studio_common::{lower_hex, sha256_hex};
+    pub use kax_plugin_studio_common::{lower_hex, sha256_hex};
 }
 
 pub mod toolbox_custody {
-    pub use cadre_plugin_studio_common::toolbox_custody::check;
+    pub use kax_plugin_studio_common::toolbox_custody::check;
 }
 
 pub mod asset_studio {
-    use cadre_fs::{FsAccess, FsRequester};
-    pub use cadre_plugin_studio_common::{StudioError, StudioResult};
-    use cadre_protocol::generated::Role;
+    use kax_fs::{FsAccess, FsRequester};
+    pub use kax_plugin_studio_common::{StudioError, StudioResult};
+    use kax_protocol::generated::Role;
 
     #[derive(Clone, Debug)]
     pub struct Workspace {
@@ -94,18 +94,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_fs::{CallerIdentity, ReplyContext};
-use cadre_plugin_sdk::{
+use kax_fs::{CallerIdentity, ReplyContext};
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-use cadre_plugin_studio_common::{require_local_owner, state_dir};
-use cadre_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
+use kax_plugin_studio_common::{require_local_owner, state_dir};
+use kax_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
 use serde_json::Value;
 
-const PLUGIN_ID: &str = "cadre.tripo";
-const SERVICE_ID: &str = "cadre.tripo.service";
-const PROVIDES_ID: &str = "cadre.tripo.coin-gate";
+const PLUGIN_ID: &str = "kax.tripo";
+const SERVICE_ID: &str = "kax.tripo.service";
+const PROVIDES_ID: &str = "kax.tripo.coin-gate";
 
 struct IpcReplyContext {
     connection_id: String,
@@ -137,7 +137,7 @@ struct TripoPlugin {
 
 impl TripoPlugin {
     fn new() -> Self {
-        let daemon_state = std::env::var_os("CADRE_DAEMON_STATE_DIR")
+        let daemon_state = std::env::var_os("KAX_DAEMON_STATE_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(state_dir);
@@ -181,7 +181,7 @@ fn build_context_and_call(req: &CallRequest) -> (PluginCall, IpcReplyContext) {
         r#type: PluginCall::TYPE.to_owned(),
         request_id: None,
         context: PluginContextRef {
-            machine_id: std::env::var("CADRE_MACHINE_ID").unwrap_or_else(|_| "local".into()),
+            machine_id: std::env::var("KAX_MACHINE_ID").unwrap_or_else(|_| "local".into()),
             session_id: req.caller.session_id.clone(),
             workspace_path: (!req.workspace.is_empty()).then(|| req.workspace.clone()),
         },
@@ -198,7 +198,7 @@ fn authorize_coin_gate_call(
     req: &CallRequest,
 ) -> Result<(PluginCall, IpcReplyContext), PluginError> {
     if let Some(caller_plugin) = req.caller_plugin.as_deref() {
-        if caller_plugin != "cadre.gear-zero-assets"
+        if caller_plugin != "kax.gear-zero-assets"
             || req.caller.is_relay
             || req.caller.role.as_deref() != Some("owner")
             || !req.can_write
@@ -322,7 +322,7 @@ impl NativePlugin for TripoPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(TripoPlugin::new()).await {
-        eprintln!("cadre-plugin-tripo exited with error: {err}");
+        eprintln!("kax-plugin-tripo exited with error: {err}");
         std::process::exit(1);
     }
 }
@@ -352,14 +352,14 @@ mod ipc_tests {
         req.caller.session_id = Some("chat-1".into());
         req.caller.connection_id = Some("local-1".into());
         req.caller.instance_id = Some("pane-1".into());
-        req.caller.contribution_id = Some("cadre.gear-zero-assets.editor".into());
+        req.caller.contribution_id = Some("kax.gear-zero-assets.editor".into());
         req.caller.role = Some("owner".into());
         req
     }
 
     #[test]
     fn coin_gate_accepts_gear_zero_sibling_with_contribution_id_and_account_id() {
-        let req = sample_req(Some("cadre.gear-zero-assets"));
+        let req = sample_req(Some("kax.gear-zero-assets"));
         let (call, _ctx) = authorize_coin_gate_call(&req).expect("sibling authorized");
         assert_eq!(call.context.session_id.as_deref(), Some("chat-1"));
         let (server, zero_account, _) = extract_coin_gate_args(&req).expect("args extracted");
@@ -369,21 +369,21 @@ mod ipc_tests {
 
     #[test]
     fn coin_gate_refuses_relay_non_owner_or_other_sibling_plugin() {
-        let mut relay = sample_req(Some("cadre.gear-zero-assets"));
+        let mut relay = sample_req(Some("kax.gear-zero-assets"));
         relay.caller.is_relay = true;
         assert_eq!(
             authorize_coin_gate_call(&relay).err().unwrap().code,
             "DENIED:local-only"
         );
 
-        let mut observer = sample_req(Some("cadre.gear-zero-assets"));
+        let mut observer = sample_req(Some("kax.gear-zero-assets"));
         observer.caller.role = Some("observer".into());
         assert_eq!(
             authorize_coin_gate_call(&observer).err().unwrap().code,
             "DENIED:local-only"
         );
 
-        let other = sample_req(Some("cadre.game-design"));
+        let other = sample_req(Some("kax.game-design"));
         assert_eq!(
             authorize_coin_gate_call(&other).err().unwrap().code,
             "DENIED:local-only"

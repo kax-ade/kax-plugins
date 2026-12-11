@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { snapshot } from "./snapshot.mjs";
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), "cadre-phone-"));
+  const root = await mkdtemp(join(tmpdir(), "kax-phone-"));
   await mkdir(join(root, "dist"));
   await writeFile(join(root, "dist/index.html"), "<canvas></canvas>");
   t.after(() => rm(root, { recursive: true, force: true }));

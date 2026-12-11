@@ -91,7 +91,7 @@ pub(crate) fn scope(server: &str, account: &str, asset: &str) -> String {
 fn verify_real_intent_dir(directory: &Path) -> Result<()> {
     #[cfg(windows)]
     {
-        match cadre_daemon_support::win_fs::physical_identity(directory) {
+        match kax_daemon_support::win_fs::physical_identity(directory) {
             Ok(id) if id.is_dir => Ok(()),
             _ => Err(fail(
                 "PURCHASE_STORAGE",
@@ -186,7 +186,7 @@ pub(crate) fn reserve(root: &Path, scope: &str, intent: &Value) -> Result<()> {
     flush.map_err(|_| fail("PURCHASE_STORAGE", "Purchase intent could not be flushed. No purchase was submitted; inspect its state before retrying."))
 }
 pub(crate) fn uncertain() -> StudioError {
-    fail("PURCHASE_UNCERTAIN", "A purchase was already submitted or interrupted. Refresh ownership or check Gear Zero; Cadre will not submit it again. No local refund is assumed.")
+    fail("PURCHASE_UNCERTAIN", "A purchase was already submitted or interrupted. Refresh ownership or check Gear Zero; Kax will not submit it again. No local refund is assumed.")
 }
 
 #[cfg(test)]

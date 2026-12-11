@@ -1,4 +1,4 @@
-# Git (`cadre.git-panel`)
+# Git (`kax.git-panel`)
 
 A session's git context, as a section of its **Summary** panel: the branch it is on, how far it is
 ahead of or behind its upstream, how much is uncommitted, and the pull requests it has.
@@ -19,7 +19,7 @@ Three calls over the bridge, each with the session the host bound the frame to:
 
 Each call resolves to the **reader's value, bare** — there is no `{ok, value}` envelope, and a
 refusal arrives as a rejected promise rather than as a status field. That is the contract
-gear-cadre's `workbench/pluginDataSeam.test.ts` pins across a real `MessageChannel`; a frame that
+kax's `workbench/pluginDataSeam.test.ts` pins across a real `MessageChannel`; a frame that
 unwraps an envelope reads nothing at all, which is what `#1116` was.
 
 `vcs.summary` answers with the daemon's `VcsSummaryResult`, so the repository is **nested under
@@ -62,14 +62,14 @@ string the built-in panel draws.
 
 ## Native panels and links
 
-The plugin publishes a typed document with `CadreBridge.renderPanel`. CADRE renders its
+The plugin publishes a typed document with `KaxBridge.renderPanel`. KAX renders its
 groups, sections, rows, icons, disclosures, and overflow using the task panel's own components.
 The sandboxed frame supplies data and handles refresh/review action IDs; it is hidden once the
 host accepts a native document. The legacy DOM view remains a fallback for older hosts.
 
 PR and issue rows declare an `action: { url }`. The host opens a validated HTTP(S) URL only
 on the reader's click. Commits and changed files declare action IDs, which the controller
-forwards to `cadre-plugin-bridge.open` to open the session's existing Review tab. No sandbox
+forwards to `kax-plugin-bridge.open` to open the session's existing Review tab. No sandbox
 permission is widened. See the host's `docs/plugin-panel-api.md` for the public API.
 
 The URL is checked before it is made clickable: a session's own record is validated by the protocol,
@@ -126,7 +126,7 @@ with the branch summary directly below the header. There are no inset or tabbed 
 ## The host's theme
 
 The frame is an opaque origin: it cannot read the host document's CSS, so the palette arrives over
-the bridge, as the tokens the `init` carries and as a `cadre-plugin-bridge.tokens` push on every
+the bridge, as the tokens the `init` carries and as a `kax-plugin-bridge.tokens` push on every
 change. `browser.ts` calls the runtime's `followHostTheme(bridge)` once `connect` resolves, which
 applies them to the frame's root and keeps them current — and every colour rule in `browser.css` is
 a token reference with a light fallback, so a frame that never called it would draw the *fallbacks*
@@ -139,14 +139,14 @@ on `#1103`'s migration checklist rather than implied away.
 
 ## Building
 
-The frame's source document lives in gear-cadre, not here — `packages/client/git-panel.html`, which
+The frame's source document lives in kax, not here — `packages/client/git-panel.html`, which
 loads `src/plugins/gitPanelFrame.ts`, registered in `packages/client/plugin-frames.json`. That is
-gear-cadre's build owning the package format, as it does for every plugin in this repository. So a
-change to *which document is built* is a gear-cadre change; a change to *what the panel does* is a
+kax's build owning the package format, as it does for every plugin in this repository. So a
+change to *which document is built* is a kax change; a change to *what the panel does* is a
 change here.
 
 ```sh
-pnpm --filter @cadre/git-panel-plugin test     # model + jsdom view tests
+pnpm --filter @kax/git-panel-plugin test     # model + jsdom view tests
 node packages/client/scripts/build-plugin-packages.mjs
-cadre plugin pack ./plugins/git-panel/dist     # the daemon's own manifest validation
+kax plugin pack ./plugins/git-panel/dist     # the daemon's own manifest validation
 ```

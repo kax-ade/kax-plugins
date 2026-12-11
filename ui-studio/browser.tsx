@@ -2,17 +2,17 @@
  * The iframe half of the UI Studio plugin: loads the upstream `ui-studio` client
  * bundle unchanged and gives it the small DSH client runtime it expects -- a module loader, React,
  * a `connection.rpc.call`, a session scope with a conversation -- with every remote call mapped
- * onto CADRE's MessagePort bridge.
+ * onto KAX's MessagePort bridge.
  *
  * The upstream client registers three DSH slots. Only `conversation.view` is mounted here: it is
- * the session-scoped editor, and a CADRE plugin tab is bound to exactly one session. The sidebar
+ * the session-scoped editor, and a KAX plugin tab is bound to exactly one session. The sidebar
  * button and the workspace-picking overlay are DSH shell furniture with no equivalent in this frame.
  */
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as JsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
-import { CadreBridge, installDialogs } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, installDialogs } from "@kax/plugin-frame-runtime";
 import {
   UI_STUDIO_HOST_SEND_AGENT,
   UI_STUDIO_INLINE_PARAMS_BYTES,
@@ -51,7 +51,7 @@ const REGISTER_TIMEOUT_MS = 10_000;
  * which a single-file build would hoist to run before anything here did. The dialogs the patched
  * client awaits (`scripts/plugin-frame-upstream.mjs`) are installed in the same breath.
  */
-(window as unknown as { __cadreDialogs: unknown }).__cadreDialogs = installDialogs();
+(window as unknown as { __kaxDialogs: unknown }).__kaxDialogs = installDialogs();
 const registered = new Promise<UpstreamClient>((resolve) => {
   (window as unknown as { __ModuleLoader__: unknown }).__ModuleLoader__ = {
     load({ factory }: { factory(require: (id: string) => unknown): UpstreamClient }) {
@@ -89,7 +89,7 @@ function toRpcResult(envelope: unknown): RpcResult {
  * service calls anyway. The upstream aborts thumbnail loads on every project switch, so this is what
  * keeps a stale switch from blocking the view.
  */
-async function rpc(bridge: CadreBridge, endpoint: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<RpcResult> {
+async function rpc(bridge: KaxBridge, endpoint: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<RpcResult> {
   const cancelled = () => failure("cancelled", "The request was cancelled.", "REQUEST_CANCELLED");
   if (signal?.aborted) return cancelled();
   try {
@@ -112,12 +112,12 @@ async function rpc(bridge: CadreBridge, endpoint: string, payload: Record<string
     if (bytes instanceof ArrayBuffer) return toRpcResult(JSON.parse(new TextDecoder().decode(bytes)));
     return toRpcResult(raced.result);
   } catch (error) {
-    return failure("internal", error instanceof Error ? error.message : String(error), "CADRE_BRIDGE");
+    return failure("internal", error instanceof Error ? error.message : String(error), "KAX_BRIDGE");
   }
 }
 
 export async function mountUiStudio(element: HTMLElement): Promise<() => void> {
-  const bridge = new CadreBridge({ label: "UI Studio" });
+  const bridge = new KaxBridge({ label: "UI Studio" });
   await bridge.connect();
   const client = await Promise.race([
     registered,
@@ -174,7 +174,7 @@ export async function mountUiStudio(element: HTMLElement): Promise<() => void> {
   root.render(React.createElement(view.Component, {
     ...props,
     sessionId: bridge.viewId,
-    // DSH injects the composer's state here; a CADRE tab has no composer of its own, and the only
+    // DSH injects the composer's state here; a KAX tab has no composer of its own, and the only
     // thing the view does with it is refuse to overwrite a non-empty draft.
     useInput: (selector: (state: { draft: string; imageIds: string[] }) => unknown) => selector({ draft: "", imageIds: [] }),
   }));

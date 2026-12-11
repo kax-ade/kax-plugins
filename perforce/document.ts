@@ -19,7 +19,7 @@
  * class of mistake the git panel's `#1116` made at the other end of the bridge.
  */
 
-import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@cadre/plugin-frame-runtime";
+import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@kax/plugin-frame-runtime";
 import type { PerforceChange, PerforceChangeRow, PerforceFile, PerforceStatus } from "./contract.js";
 
 type Text = PluginPanelRow["text"];

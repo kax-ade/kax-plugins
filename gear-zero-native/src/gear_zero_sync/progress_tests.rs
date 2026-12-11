@@ -1,5 +1,5 @@
 use super::*;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 use std::collections::VecDeque;
 use tokio::time::{Duration, Instant};
 
@@ -271,9 +271,9 @@ fn fixture(root: &Path, replies: Vec<(u16, Value)>) -> (Router, State, Arc<Cloud
     let granted = root.to_string_lossy().into_owned();
     let auth = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
-                .projects(move || vec![cadre_fs::RootSource::new("fixture", granted.clone())])
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
+                .projects(move || vec![kax_fs::RootSource::new("fixture", granted.clone())])
                 .build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
@@ -318,7 +318,7 @@ async fn project_inspection_reports_upload_blockers_and_start_rechecks_after_del
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     for help in [false, true] {
         let temp = tempfile::tempdir().unwrap();
@@ -351,15 +351,15 @@ async fn project_inspection_reports_upload_blockers_and_start_rechecks_after_del
             r#type: PluginCall::TYPE.into(),
             plugin_id: router.0.plugin_id.into(),
             contribution_id: if help {
-                "cadre.gear-zero-help.delivery"
+                "kax.gear-zero-help.delivery"
             } else {
-                "cadre.gear-zero-sync.editor"
+                "kax.gear-zero-sync.editor"
             }
             .into(),
             instance_id: None,
             request_id: None,
             method: "project.configure".into(),
-            context: cadre_protocol::generated::PluginContextRef {
+            context: kax_protocol::generated::PluginContextRef {
                 machine_id: "local".into(),
                 session_id: None,
                 workspace_path: Some(workspace.to_string_lossy().into()),
@@ -486,7 +486,7 @@ async fn assistance_machine_scope_and_completion_check_the_account_and_uploaded_
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -508,11 +508,11 @@ async fn assistance_machine_scope_and_completion_check_the_account_and_uploaded_
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: HELP_PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-help.editor".into(),
+        contribution_id: "kax.gear-zero-help.editor".into(),
         instance_id: None,
         request_id: None,
         method: "help.list".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: None,
@@ -732,7 +732,7 @@ async fn resume_preserves_the_operations_protocol_after_a_server_upgrade() {
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -770,11 +770,11 @@ async fn resume_preserves_the_operations_protocol_after_a_server_upgrade() {
         let call = PluginCall {
             r#type: PluginCall::TYPE.into(),
             plugin_id: PLUGIN_ID.into(),
-            contribution_id: "cadre.gear-zero-sync.editor".into(),
+            contribution_id: "kax.gear-zero-sync.editor".into(),
             instance_id: None,
             request_id: None,
             method: "task.start".into(),
-            context: cadre_protocol::generated::PluginContextRef {
+            context: kax_protocol::generated::PluginContextRef {
                 machine_id: "local".into(),
                 session_id: None,
                 workspace_path: Some(workspace.to_string_lossy().into_owned()),
@@ -808,7 +808,7 @@ async fn frozen_uploads_keep_config_while_unfrozen_terminal_tasks_allow_changes(
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
@@ -836,11 +836,11 @@ async fn frozen_uploads_keep_config_while_unfrozen_terminal_tasks_allow_changes(
     let call = |method: &str| PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.editor".into(),
+        contribution_id: "kax.gear-zero-sync.editor".into(),
         instance_id: None,
         request_id: None,
         method: method.into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: Some(workspace.to_string_lossy().into_owned()),
@@ -1245,7 +1245,7 @@ async fn source_settings_survive_inspection_and_push_requires_server_capability(
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -1263,11 +1263,11 @@ async fn source_settings_survive_inspection_and_push_requires_server_capability(
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.editor".into(),
+        contribution_id: "kax.gear-zero-sync.editor".into(),
         instance_id: None,
         request_id: None,
         method: "project.configure".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: Some(root.to_string_lossy().into()),
@@ -1397,7 +1397,7 @@ async fn empty_download_capability_and_cloud_name_settings_are_personal_only() {
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     for help in [false, true] {
         let temp = tempfile::tempdir().unwrap();
@@ -1429,15 +1429,15 @@ async fn empty_download_capability_and_cloud_name_settings_are_personal_only() {
             r#type: PluginCall::TYPE.into(),
             plugin_id: router.0.plugin_id.into(),
             contribution_id: if help {
-                "cadre.gear-zero-help.delivery"
+                "kax.gear-zero-help.delivery"
             } else {
-                "cadre.gear-zero-sync.editor"
+                "kax.gear-zero-sync.editor"
             }
             .into(),
             instance_id: None,
             request_id: None,
             method: "status".into(),
-            context: cadre_protocol::generated::PluginContextRef {
+            context: kax_protocol::generated::PluginContextRef {
                 machine_id: "local".into(),
                 session_id: None,
                 workspace_path: Some(workspace.to_string_lossy().into()),
@@ -1932,7 +1932,7 @@ async fn custom_cover_upload_preserves_full_payload_and_checks_account() {
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let (router, state, cloud) = fixture(
@@ -1953,11 +1953,11 @@ async fn custom_cover_upload_preserves_full_payload_and_checks_account() {
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: router.0.plugin_id.into(),
-        contribution_id: "cadre.gear-zero-sync.editor".into(),
+        contribution_id: "kax.gear-zero-sync.editor".into(),
         instance_id: None,
         request_id: None,
         method: "cover.upload".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: Some(temp.path().to_string_lossy().into()),
@@ -2033,7 +2033,7 @@ async fn custom_cover_upload_preserves_full_payload_and_checks_account() {
         "GAME_ID"
     );
     call.plugin_id = HELP_PLUGIN_ID.into();
-    call.contribution_id = "cadre.gear-zero-help.delivery".into();
+    call.contribution_id = "kax.gear-zero-help.delivery".into();
     assert!(router.help_router().authorize_method(&call).is_err());
     assert_eq!(
         cloud.calls.lock().unwrap().len(),

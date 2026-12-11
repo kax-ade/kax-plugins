@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-datatable",
+  "id": "kax.unreal-datatable",
   "name": "Unreal DataTable",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Edit an Unreal Engine project's DataTable sources -- CSV and JSON -- as a grid typed by the C++ row struct they fill, with every cell checked the way the importer reads it, and push an edited file into its DataTable asset with the editor's own reimport.",
   "permissions": [
@@ -26,14 +26,14 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.unreal-datatable.editor",
+      "id": "kax.unreal-datatable.editor",
       "title": "DataTable",
       "entry": "frame/unreal-datatable.editor.html",
       "scope": { "min": "project", "max": "session" }
     },
     {
       "kind": "service",
-      "id": "cadre.unreal-datatable.service",
+      "id": "kax.unreal-datatable.service",
       "name": "Unreal DataTable",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",

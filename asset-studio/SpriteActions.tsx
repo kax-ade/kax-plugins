@@ -1,14 +1,14 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- Plugin sources are outside the client tsconfig include roots; include the inline-worker module declaration.
 /// <reference path="./sprite-worker-vite.d.ts" />
 import * as React from 'react';
-import type { CadreBridge, Dialogs } from '@cadre/plugin-frame-runtime';
+import type { KaxBridge, Dialogs } from '@kax/plugin-frame-runtime';
 import { call, put } from './transport.js';
 import SpriteWorker from './sprite-worker.mjs?worker&inline';
 import { packSheet, type SpriteFrame } from './sprite-pixels.mjs';
 import { decodeGrid, decodeVideo, spriteDocument, sheetPNG } from './sprite-media.mjs';
 export type SpriteCandidate = { id: string; bytes: Uint8Array; name: string; columns: number; rows: number; count: number; fps: number };
 type Targets = {game:string;gameId:string;title:string;version:string|null;things:{id:string;name:string;final:boolean}[]};
-export function SpriteActions({ bridge, dialogs, writable, candidate, onClose, onEdit }: {bridge:CadreBridge;dialogs:Dialogs;writable:boolean;candidate?:SpriteCandidate;onClose:()=>void;onEdit:(data:Uint8Array,name:string)=>Promise<void>}) {
+export function SpriteActions({ bridge, dialogs, writable, candidate, onClose, onEdit }: {bridge:KaxBridge;dialogs:Dialogs;writable:boolean;candidate?:SpriteCandidate;onClose:()=>void;onEdit:(data:Uint8Array,name:string)=>Promise<void>}) {
  const [file,setFile]=React.useState<Blob>(),[kind,setKind]=React.useState('grid'),[raw,setRaw]=React.useState<SpriteFrame[]>(),[name,setName]=React.useState('');
  const [columns,setColumns]=React.useState(candidate?.columns??3),[rows,setRows]=React.useState(candidate?.rows??2),[count,setCount]=React.useState(candidate?.count??6),[fps,setFps]=React.useState(candidate?.fps??8),[loop,setLoop]=React.useState(true);
  const [start,setStart]=React.useState(0),[end,setEnd]=React.useState(1),[background,setBackground]=React.useState(''),[colour,setColour]=React.useState('#ffffff'),[tolerance,setTolerance]=React.useState(24),[edge,setEdge]=React.useState(0),[floor,setFloor]=React.useState(0),[size,setSize]=React.useState(128),[align,setAlign]=React.useState<'motion'|'ground'>('motion'),[drop,setDrop]=React.useState(false);

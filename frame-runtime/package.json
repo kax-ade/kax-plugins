@@ -1,9 +1,9 @@
 {
-  "name": "@cadre/plugin-frame-runtime",
+  "name": "@kax/plugin-frame-runtime",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "What every sandboxed plugin frame needs from CADRE: the MessagePort bridge to the host, and the frame's own prompt/confirm dialogs.",
+  "description": "What every sandboxed plugin frame needs from KAX: the MessagePort bridge to the host, and the frame's own prompt/confirm dialogs.",
   "exports": {
     ".": "./index.ts",
     "./service-ipc": "./service-ipc.mjs"
@@ -12,6 +12,6 @@
     "test": "node --experimental-strip-types --test service-ipc.test.mjs bridge.test.mjs"
   },
   "dependencies": {
-    "@cadre/protocol": "workspace:*"
+    "@kax/protocol": "workspace:*"
   }
 }

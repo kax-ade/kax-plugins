@@ -3,9 +3,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cadre_adapter::codex::executable::{codex_app_server_env, resolve_codex_app_server_command};
-use cadre_adapter::jsonrpc::Transport;
-use cadre_adapter::path_search::{PathSearchDeps, Platform};
+use kax_adapter::codex::executable::{codex_app_server_env, resolve_codex_app_server_command};
+use kax_adapter::jsonrpc::Transport;
+use kax_adapter::path_search::{PathSearchDeps, Platform};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, watch};
@@ -22,7 +22,7 @@ impl ImageLauncher for NativeLauncher {
     fn codex_home(&self) -> std::path::PathBuf {
         std::env::var_os("CODEX_HOME")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| cadre_daemon_support::home::home_dir().join(".codex"))
+            .unwrap_or_else(|| kax_daemon_support::home::home_dir().join(".codex"))
     }
     fn launch(&self, cwd: &Path) -> StudioResult<Arc<dyn Transport>> {
         let resolved = resolve_codex_app_server_command(&PathSearchDeps::host())
@@ -34,13 +34,13 @@ impl ImageLauncher for NativeLauncher {
             Platform::host(),
             &Default::default(),
         );
-        let mut command = cadre_process::tokio_command(resolved.command);
+        let mut command = kax_process::tokio_command(resolved.command);
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         if let Some(env) = env {
             command.env_clear().envs(env);
         }
-        // This route never receives a Cadre provider profile or API-key fallback. The actual
+        // This route never receives a Kax provider profile or API-key fallback. The actual
         // account/read response is checked as well, before a thread or turn is created.
         for name in [
             "OPENAI_API_KEY",

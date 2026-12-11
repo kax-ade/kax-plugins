@@ -1,7 +1,7 @@
 /**
  * The workspace fence every Unreal plugin reads through.
  *
- * `data:files` is declared but not served (`PluginPermission` in `@cadre/protocol`), so a plugin
+ * `data:files` is declared but not served (`PluginPermission` in `@kax/protocol`), so a plugin
  * that reads the project does it here, in its own service, against the workspace the daemon handed
  * over -- and nothing a caller names may resolve outside it. That is checked on the **real** path:
  * a symlink or junction inside the workspace that points out of it is refused, which a check on the
@@ -123,7 +123,7 @@ export function toWorkspaceRelative(root, absolute) {
  */
 export const SKIP_DIRS = new Set([
   "binaries", "intermediate", "saved", "deriveddatacache", ".git", ".svn", ".vs", ".idea", ".vscode",
-  "node_modules", ".cadre", "build", "dist", "target", "__pycache__",
+  "node_modules", ".kax", "build", "dist", "target", "__pycache__",
 ]);
 
 /**

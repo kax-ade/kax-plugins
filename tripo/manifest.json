@@ -1,9 +1,9 @@
 {
-  "id": "cadre.tripo",
+  "id": "kax.tripo",
   "name": "Tripo Membership",
   "version": "0.2.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Make and edit Tripo models with your own Tripo Studio credits. Email-code sign-in, explicit public/private review and retained once-only jobs; separate from Gear Zero coins.",
   "permissions": [
@@ -13,7 +13,7 @@
   ],
   "provides": [
     {
-      "service": "cadre.tripo.coin-gate",
+      "service": "kax.tripo.coin-gate",
       "version": "1.0.0"
     }
   ],
@@ -24,7 +24,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.tripo.editor",
+      "id": "kax.tripo.editor",
       "title": "Tripo Membership",
       "entry": "frame/tripo.editor.html",
       "scope": {
@@ -34,10 +34,10 @@
     },
     {
       "kind": "service",
-      "id": "cadre.tripo.service",
+      "id": "kax.tripo.service",
       "name": "Tripo Membership Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-tripo",
+      "entry": "bin/kax-plugin-tripo",
       "scope": {
         "min": "session",
         "max": "session"
@@ -47,16 +47,16 @@
         { "name": "jobs.list", "access": "read" },
         { "name": "jobs.get", "access": "read" },
         { "name": "jobs.read", "access": "read" },
-        { "name": "cadre-plugin-bridge.tripo.auth.start", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.auth.start", "access": "write" },
         { "name": "auth.finish", "access": "write" },
         { "name": "auth.logout", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.review", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.authorize", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.adopt.review", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.adopt.confirm", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.cancel", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.coin.review", "access": "write" },
-        { "name": "cadre-plugin-bridge.tripo.coin.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.review", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.authorize", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.adopt.review", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.adopt.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.cancel", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.coin.review", "access": "write" },
+        { "name": "kax-plugin-bridge.tripo.coin.confirm", "access": "write" },
         { "name": "generation.submit", "access": "write" },
         { "name": "jobs.refresh", "access": "write" },
         { "name": "coin.gate.check", "access": "write" }

@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/unreal-live-plugin",
+  "name": "@kax/unreal-live-plugin",
   "version": "0.1.2",
   "private": true,
   "type": "module",
@@ -7,5 +7,5 @@
   "scripts": {
     "test": "node --test --test-force-exit remote.test.mjs handlers.test.mjs"
   },
-  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "remote.mjs", "editor/cadre_live.py", "README.md"]
+  "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "remote.mjs", "editor/kax_live.py", "README.md"]
 }

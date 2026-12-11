@@ -2,7 +2,7 @@
 //! Manager callbacks take only `fence`; disk and ledger work runs in the ordered worker.
 #![allow(dead_code)] // exercised by gear_zero_input_runtime_tests pending live daemon wiring
 use crate::{asset_studio::StudioError, gear_zero_allowance as allowance, gear_zero_api::digest};
-use cadre_daemon::input_provenance::{InputBinding, InputDelivery, InputObserver};
+use kax_daemon::input_provenance::{InputBinding, InputDelivery, InputObserver};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,

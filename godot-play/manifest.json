@@ -1,11 +1,11 @@
 {
-  "id": "cadre.godot-play",
+  "id": "kax.godot-play",
   "name": "Godot Play",
   "version": "0.4.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
-  "description": "Run and play a local Godot 4 game inside Cadre. Select a project or scene, restart quickly, and inspect the game's output.",
+  "description": "Run and play a local Godot 4 game inside Kax. Select a project or scene, restart quickly, and inspect the game's output.",
   "permissions": [
     "storage"
   ],
@@ -14,10 +14,10 @@
     "tone": "rose"
   },
   "provides": [
-    { "service": "cadre.godot-play", "version": "1.0.0" }
+    { "service": "kax.godot-play", "version": "1.0.0" }
   ],
   "inject": [
-    { "service": "cadre.settings", "version": "^1.0.0", "optional": true }
+    { "service": "kax.settings", "version": "^1.0.0", "optional": true }
   ],
   "skills": [
     { "name": "gameplay-brief" }
@@ -25,7 +25,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.godot-play.editor",
+      "id": "kax.godot-play.editor",
       "title": "Godot Play",
       "entry": "frame/godot-play.editor.html",
       "scope": {
@@ -36,14 +36,14 @@
     },
     {
       "kind": "service",
-      "id": "cadre.godot-play.service",
+      "id": "kax.godot-play.service",
       "name": "Godot Play Service",
       "scope": {
         "min": "project",
         "max": "session"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-godot-play",
+      "entry": "bin/kax-plugin-godot-play",
       "methods": [
         { "name": "status", "access": "read" },
         { "name": "project.list", "access": "read" },

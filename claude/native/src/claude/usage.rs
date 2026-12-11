@@ -13,10 +13,10 @@
 //! So a reading is emitted once per turn, on its `result`, when both are known. Nothing is invented:
 //! a turn with no readable window yields no event rather than a `size` of zero.
 
-use cadre_protocol::generated::EventKind;
+use kax_protocol::generated::EventKind;
 use serde_json::{json, Value};
 
-use cadre_adapter::types::NormalizedEvent;
+use kax_adapter::types::NormalizedEvent;
 
 /// What the tracker remembers between frames.
 #[derive(Debug, Default)]

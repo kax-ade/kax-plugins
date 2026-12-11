@@ -43,7 +43,7 @@ export const READ_METHODS = [
  */
 export const PLAN_READING_RETRY_MS = 1500;
 
-/** The minimal bridge this model needs: one method call, exactly as `CadreBridge` exposes it. */
+/** The minimal bridge this model needs: one method call, exactly as `KaxBridge` exposes it. */
 export interface Callable {
   call(method: string, params?: unknown): Promise<unknown>;
 }
@@ -65,7 +65,7 @@ export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: 
  * status. The first two are reachable. The third is not, and it is worth being exact about why,
  * because "dynamic loops are refused" is a *smaller* limitation than the one that actually holds:
  *
- * - A `loop` event is **CADRE-authored**. It is minted by the daemon's own state
+ * - A `loop` event is **KAX-authored**. It is minted by the daemon's own state
  *   (`state.publish_loop`) and put on the session's in-memory numbered stream. Nothing writes it to
  *   the vendor's transcript file.
  * - `plugin.data.sessions.events` forwards to `session.history`, which reads **the vendor's
@@ -74,7 +74,7 @@ export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: 
  *   read-only — `PLUGIN_DATA_EFFECTS` has no write in it.
  *
  * So a loop is unreachable for *every* source, not only for the self-paced mode the alpha refuses
- * (`crates/cadre-daemon/src/automation_ops.rs`, #752). Drawing a loop section would mean drawing it
+ * (`crates/kax-daemon/src/automation_ops.rs`, #752). Drawing a loop section would mean drawing it
  * empty on every session, which is the capability-this-build-does-not-have that this plugin exists
  * to avoid claiming. The section is therefore **absent**, and this constant is what a reader finds
  * instead of a silently missing feature.

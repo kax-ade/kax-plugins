@@ -1,4 +1,4 @@
-//! Per-file Git status (`cadre.vcsStatusProvider@1` `fileStatus`), native Rust port of
+//! Per-file Git status (`kax.vcsStatusProvider@1` `fileStatus`), native Rust port of
 //! `plugins/git-panel/status.mjs`.
 
 use std::time::Duration;
@@ -89,7 +89,7 @@ pub fn relative_to(files: Vec<FileStatusRow>, prefix: &str) -> Vec<FileStatusRow
 }
 
 async fn run_git(root: &str, args: &[&str]) -> Result<String, String> {
-    let mut cmd = cadre_process::tokio_command("git");
+    let mut cmd = kax_process::tokio_command("git");
     cmd.arg("-C").arg(root).args(args);
     cmd.kill_on_drop(true);
     let output = tokio::time::timeout(TIMEOUT, cmd.output())

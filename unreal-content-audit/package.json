@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/unreal-content-audit-plugin",
+  "name": "@kax/unreal-content-audit-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",

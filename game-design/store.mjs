@@ -7,7 +7,7 @@ import { chapters, replaceChapter, SUGGESTED_CHAPTERS } from './notes.mjs';
 import { imageInfo, MAX_UPLOAD, MAX_IMAGE } from './images.mjs';
 import { object, parseJSON } from './json.mjs';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const MANIFEST='.cadre-game.json', LOCK='.cadre-design.lock', UPLOADS='references/cadre-design';
+const MANIFEST='.kax-game.json', LOCK='.kax-design.lock', UPLOADS='references/kax-design';
 const decoder=new TextDecoder('utf-8',{fatal:true});
 const json=value=>`${JSON.stringify(value,null,2)}\n`;
 function fail(message){throw new Error(message);}
@@ -65,7 +65,7 @@ export class DesignStore {
   }
   utf8(root,path,max){const file=this.file(root,path,max);if(file.bytes)file.text=decoder.decode(file.bytes);return file;}
   manifest(root){
-    const file=this.utf8(root,MANIFEST,128*1024);if(!file.bytes)fail('This folder has no .cadre-game.json. Add or adopt a game in Game Library first.');
+    const file=this.utf8(root,MANIFEST,128*1024);if(!file.bytes)fail('This folder has no .kax-game.json. Add or adopt a game in Game Library first.');
     const manifest=parseJSON(file.text);
     if(!object(manifest)||manifest.version!==1||typeof manifest.id!=='string'||!manifest.id||typeof manifest.title!=='string'||typeof manifest.engine!=='string'||typeof manifest.notes!=='string'||!Array.isArray(manifest.references))fail('This game manifest is invalid or unsupported. No files were changed.');
     relative(manifest.notes);if(basename(manifest.notes)!=='NOTES.md')fail('The game notes must be a relative NOTES.md file; project instructions are not editable here.');
@@ -95,9 +95,9 @@ export class DesignStore {
   }
   replace(root,before,bytes,beforeCommit=()=>{}){
     if(before.stat?.nlink>1)fail('Hardlinked write targets are not supported.');
-    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:(before.path.startsWith('assets/imported/')||before.path.startsWith('references/imported/')||/^\.cadre\/toolbox\/results\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(before.path))?4*1024*1024:512*1024;
+    const limit=before.path===MANIFEST?128*1024:before.path==='data/values.json'?256*1024:before.path.startsWith(UPLOADS+'/')?MAX_UPLOAD:(before.path.startsWith('assets/imported/')||before.path.startsWith('references/imported/')||/^\.kax\/toolbox\/results\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(before.path))?4*1024*1024:512*1024;
     if(bytes.length>limit)fail('The saved file exceeds its size limit.');
-    const path=this.path(root,before.path),temp=join(dirname(path),`.cadre-design-${randomUUID()}.tmp`);let fd;
+    const path=this.path(root,before.path),temp=join(dirname(path),`.kax-design-${randomUUID()}.tmp`);let fd;
     try{
       fd=openSync(temp,C.O_WRONLY|C.O_CREAT|C.O_EXCL|(C.O_NOFOLLOW??0),before.stat?(before.stat.mode&0o777):0o600);writeFileSync(fd,bytes);fsyncSync(fd);closeSync(fd);fd=undefined;
       this.check(root,before);

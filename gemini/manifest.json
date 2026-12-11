@@ -1,16 +1,16 @@
 {
-  "id": "cadre.gemini",
+  "id": "kax.gemini",
   "name": "Antigravity",
   "version": "1.0.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Run Antigravity CLI chats on this machine. Experimental.",
   "permissions": [],
   "contributions": [
     {
       "kind": "agentProvider",
-      "id": "cadre.gemini.provider",
+      "id": "kax.gemini.provider",
       "version": "^1.0.0",
       "provider": {
         "providerId": "gemini",
@@ -25,7 +25,7 @@
             "mode": "acp",
             "enabled": true,
             "runtime": "native",
-            "entry": "bin/cadre-provider-gemini"
+            "entry": "bin/kax-provider-gemini"
           },
           {
             "id": "gemini-tail",
@@ -35,7 +35,7 @@
         ],
         "executable": {
           "command": "agy",
-          "envVar": "CADRE_GEMINI_PATH"
+          "envVar": "KAX_GEMINI_PATH"
         },
         "installUrl": "https://antigravity.google/docs/getting-started",
         "loginCommand": "agy",

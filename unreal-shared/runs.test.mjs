@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { cancelRun, isActive, listRuns, readLog, readRun, runsDir, startRun, tailLog } from "./runs.mjs";
 
 let workspace;
-before(async () => { workspace = await mkdtemp(join(tmpdir(), "cadre-unreal-runs-")); });
+before(async () => { workspace = await mkdtemp(join(tmpdir(), "kax-unreal-runs-")); });
 // Windows refuses to remove a directory a process that is still exiting has open; retried.
 after(async () => { await rm(workspace, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); });
 
@@ -40,7 +40,7 @@ test("a run starts at once, finishes on its own, and keeps its exit code and out
   assert.equal(log.more, false);
   assert.equal(log.cursor, done.logBytes);
   // The workspace is told not to commit any of it.
-  assert.equal((await readFile(join(workspace, ".cadre", "unreal", ".gitignore"), "utf8")).trim().split("\n").at(-1), "*");
+  assert.equal((await readFile(join(workspace, ".kax", "unreal", ".gitignore"), "utf8")).trim().split("\n").at(-1), "*");
 });
 
 test("a log is paged from a cursor on line boundaries, and tail gives the last lines", async () => {
@@ -74,14 +74,14 @@ test("an exclusive key refuses a second live run and names the first", async () 
 test("cancel stops the tool and everything it started, and the run reads as cancelled", async () => {
   // The tool starts a grandchild that writes a file after two seconds; cancelling must stop both.
   const marker = join(workspace, "grandchild-ran");
-  const grandchild = "setTimeout(() => require('fs').writeFileSync(process.env.CADRE_TEST_MARKER, 'x'), 2500)";
+  const grandchild = "setTimeout(() => require('fs').writeFileSync(process.env.KAX_TEST_MARKER, 'x'), 2500)";
   // `detached` on Windows only, because there libuv puts a Node process's ordinary children in a job
   // object that dies with it -- a grandchild spawned that way is stopped by killing the tool alone, so
   // the test would pass without a tree kill. UBT's own children (cl.exe, UBA workers) are not Node's.
   // Elsewhere `detached` is `setsid`: the grandchild would leave the tool's process group on purpose,
   // which no group kill can follow, and an ordinary child is what a real tool starts.
   const script = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore', detached: process.platform === 'win32' }).unref(); console.log('spawned'); setTimeout(() => {}, 30000)`;
-  const started = await startRun(workspace, { kind: "cook", label: "Long cook", env: { CADRE_TEST_MARKER: marker }, ...node(script) });
+  const started = await startRun(workspace, { kind: "cook", label: "Long cook", env: { KAX_TEST_MARKER: marker }, ...node(script) });
   const dir = await runsDir(workspace);
   for (let i = 0; i < 50 && !(await readLog(dir, started.id, 0)).text.includes("spawned"); i += 1) await new Promise((r) => setTimeout(r, 100));
   assert.equal((await readRun(dir, started.id)).state, "running");
@@ -348,15 +348,15 @@ test("sleep protection reports only fresh bounded native states and warns on an 
 });
 
 test("a configured native helper that cannot start rejects without a fallback or replay", async () => {
-  const previous = process.env.CADRE_PLUGIN_JOB_HELPER;
-  process.env.CADRE_PLUGIN_JOB_HELPER = join(workspace, "missing-cadre-helper");
+  const previous = process.env.KAX_PLUGIN_JOB_HELPER;
+  process.env.KAX_PLUGIN_JOB_HELPER = join(workspace, "missing-kax-helper");
   const marker = join(workspace, "no-fallback-marker");
   try {
     await assert.rejects(startRun(workspace, { kind: "build", label: "Missing helper", exclusive: "helper-failure", ...node(`require('fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected')`) }), /ENOENT/);
     assert.equal(existsSync(marker), false);
   } finally {
-    if (previous === undefined) delete process.env.CADRE_PLUGIN_JOB_HELPER;
-    else process.env.CADRE_PLUGIN_JOB_HELPER = previous;
+    if (previous === undefined) delete process.env.KAX_PLUGIN_JOB_HELPER;
+    else process.env.KAX_PLUGIN_JOB_HELPER = previous;
   }
   // The failed launch gives up its exclusive lock; a later explicit request can proceed.
   const next = await startRun(workspace, { kind: "build", label: "Explicit retry", exclusive: "helper-failure", ...node("") });

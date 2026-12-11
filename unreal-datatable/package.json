@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/unreal-datatable-plugin",
+  "name": "@kax/unreal-datatable-plugin",
   "version": "0.1.2",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
   },
   "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "schema.mjs", "table.mjs", "editor/reimport.py", "browser.ts", "view.ts", "table.css", "README.md"],
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

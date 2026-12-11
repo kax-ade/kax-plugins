@@ -44,7 +44,7 @@ impl Router {
                 | "open.room"
         );
         let allowed = match (self.0.plugin_id, call.contribution_id.as_str()) {
-            (PLUGIN_ID, "cadre.gear-zero-sync.editor" | "cadre.gear-zero-sync.service") => {
+            (PLUGIN_ID, "kax.gear-zero-sync.editor" | "kax.gear-zero-sync.service") => {
                 common
                     || project
                     || matches!(
@@ -57,15 +57,13 @@ impl Router {
                             | "merge.undo"
                     )
             }
-            (PLUGIN_ID, "cadre.gear-zero-sync.arcade") => matches!(
+            (PLUGIN_ID, "kax.gear-zero-sync.arcade") => matches!(
                 method,
                 "arcade.inspect" | "arcade.prepare" | "arcade.commit"
             ),
-            (HELP_PLUGIN_ID, "cadre.gear-zero-help.editor") => {
-                common || method.starts_with("help.")
-            }
-            (HELP_PLUGIN_ID, "cadre.gear-zero-help.delivery") => common || project,
-            (HELP_PLUGIN_ID, "cadre.gear-zero-help.service") => {
+            (HELP_PLUGIN_ID, "kax.gear-zero-help.editor") => common || method.starts_with("help."),
+            (HELP_PLUGIN_ID, "kax.gear-zero-help.delivery") => common || project,
+            (HELP_PLUGIN_ID, "kax.gear-zero-help.service") => {
                 common || project || method.starts_with("help.")
             }
             _ => false,

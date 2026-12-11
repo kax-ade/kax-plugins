@@ -64,7 +64,7 @@ pub fn safe(path: &str) -> Result<()> {
                     | ".."
                     | ".git"
                     | ".godot"
-                    | ".cadre"
+                    | ".kax"
                     | ".gear-zero"
                     | "node_modules"
                     | ".ssh"
@@ -160,7 +160,7 @@ fn generated(path: &str, build: &Build) -> bool {
             part.to_lowercase().as_str(),
             ".git"
                 | ".godot"
-                | ".cadre"
+                | ".kax"
                 | ".gear-zero"
                 | "node_modules"
                 | "target"
@@ -461,7 +461,7 @@ pub fn copy_snapshot(root: &Path, destination: &Path, files: &[File]) -> Result<
 // (`overwrite_scoped`); `ignore_tests.rs` still exercises the merge path.
 #[cfg(test)]
 fn git(root: &Path, args: &[&str]) -> Result<std::process::Output> {
-    let mut cmd = cadre_process::command("git");
+    let mut cmd = kax_process::command("git");
     for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("GIT_")) {
         cmd.env_remove(k);
     }
@@ -1232,7 +1232,7 @@ pub fn recover(root: &Path, before_root: &Path, dir: &Path) -> Result<()> {
                 restored = step.desired.clone();
                 // A step's source is either a backup inside the project or this operation's own
                 // snapshot, `before_root/<path>`. The snapshot one is re-derived rather than read:
-                // the journal holds it as an absolute path, and the `cadre.` id rename moves the
+                // the journal holds it as an absolute path, and the `kax.` id rename moves the
                 // whole state directory it pointed into.
                 source = if step.source.starts_with(root) {
                     step.source.clone()

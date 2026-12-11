@@ -29,7 +29,7 @@ export async function workspacePath(workspace, name, missing = false, internal =
 }
 async function directory(workspace, suffix) {
   const root = await realpath(workspace); let current = root;
-  for (const part of ['.cadre', 'asset-studio', ...suffix]) {
+  for (const part of ['.kax', 'asset-studio', ...suffix]) {
     current = resolve(current, part); await mkdir(current).catch(error => { if (error.code !== 'EEXIST') throw error; });
     const canonical = await realpath(current);
     if (!inside(root, canonical) || !(await stat(canonical)).isDirectory()) fail('INVALID_STORAGE', 'Studio storage escapes the workspace.');
@@ -131,7 +131,7 @@ async function atomic(path, bytes) {
 }
 export async function documentHistory(workspace, name) {
   // Browsing does not create a project, directory or history record.
-  const path = `.cadre/asset-studio/documents/${hash(name)}/index.json`;
+  const path = `.kax/asset-studio/documents/${hash(name)}/index.json`;
   try { return JSON.parse(await readFile(await workspacePath(workspace, path, false, true), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return { path: name, revisions: [] }; throw error; }
 }
@@ -160,12 +160,12 @@ export async function documentFacts(workspace, params) {
   const history = await documentHistory(workspace, params.path);
   if (!history.revisions.some(revision => revision.id === params.revisionId)) fail('NOT_FOUND', 'This document revision does not exist.');
   const extension = params.preview ? 'png' : 'aseprite';
-  const name = `.cadre/asset-studio/documents/${hash(params.path)}/${params.revisionId}.${extension}`;
+  const name = `.kax/asset-studio/documents/${hash(params.path)}/${params.revisionId}.${extension}`;
   const path = await workspacePath(workspace, name, false, true), info = await stat(path);
   return { target: { kind: 'document', path: name }, filename: `${basename(params.path)}.${extension}`, mime: params.preview ? 'image/png' : 'application/octet-stream', byteLength: info.size };
 }
 export async function documentDownload(workspace, target) {
-  if (!/^\.cadre\/asset-studio\/documents\/[a-f0-9]{64}\/[a-f0-9-]{36}\.(aseprite|png)$/.test(target.path)) fail('INVALID_PATH', 'Invalid document revision.');
+  if (!/^\.kax\/asset-studio\/documents\/[a-f0-9]{64}\/[a-f0-9-]{36}\.(aseprite|png)$/.test(target.path)) fail('INVALID_PATH', 'Invalid document revision.');
   return workspacePath(workspace, target.path, false, true);
 }
 export async function saveResource(workspace, params, validateImage) {
@@ -188,7 +188,7 @@ export async function saveResource(workspace, params, validateImage) {
       // This is the revision's rendered content, not a claim that the source has been written.
       // Persist metadata first: an index failure must leave the original source untouched.
       revision.renderedFingerprint = hash(staged.bytes);
-      const indexPath = await workspacePath(workspace, `.cadre/asset-studio/documents/${hash(params.documentPath ?? params.path)}/index.json`, false, true);
+      const indexPath = await workspacePath(workspace, `.kax/asset-studio/documents/${hash(params.documentPath ?? params.path)}/index.json`, false, true);
       await atomic(indexPath, JSON.stringify(history));
       if (existing && hash(await boundedRead(target)) !== params.expectedFingerprint) fail('CONFLICT', 'The source changed while saving. Your draft is preserved.');
       if (existing) await rename(temporary, target); else await link(temporary, target); // create-only: never clobber a new external file
@@ -216,7 +216,7 @@ export async function cleanupStaged(workspace) {
   if (now - (sweptAt.get(root) ?? 0) < 300000) return;
   sweptAt.set(root, now);
   let dir;
-  try { dir = await workspacePath(root, '.cadre/asset-studio/.import-tmp', false, true); }
+  try { dir = await workspacePath(root, '.kax/asset-studio/.import-tmp', false, true); }
   catch (error) { if (error.code === 'ENOENT') return; throw error; }
   for (const entry of (await readdir(dir, { withFileTypes: true })).slice(0, 1000)) {
     if (!entry.isFile() || !/^[a-f0-9-]{32,36}(\.part[0-4])?$/.test(entry.name)) continue;

@@ -19,7 +19,7 @@ fn capture(root: &tempfile::TempDir) -> io::Result<Archive> {
 
 #[cfg(windows)]
 fn create_junction(link: &Path, target: &Path) {
-    let status = cadre_process::command("cmd")
+    let status = kax_process::command("cmd")
         .args([
             "/C",
             "mklink",

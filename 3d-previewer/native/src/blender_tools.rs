@@ -1,5 +1,5 @@
 //! Fixed Blender jobs: private static GLB snapshots, bounded processes and durable private receipts.
-use cadre_plugin_studio_common::{StudioError, StudioResult};
+use kax_plugin_studio_common::{StudioError, StudioResult};
 use serde_json::{json, Value};
 #[cfg(unix)]
 use std::io::Read;
@@ -53,7 +53,7 @@ fn io(e: impl std::fmt::Display) -> StudioError {
     error(e.to_string())
 }
 pub fn hash(bytes: &[u8]) -> String {
-    cadre_plugin_studio_common::sha256_hex(bytes)
+    kax_plugin_studio_common::sha256_hex(bytes)
 }
 
 #[path = "blender_receipts.rs"]
@@ -114,7 +114,7 @@ pub fn executable(params: &Value) -> StudioResult<PathBuf> {
     }
     #[cfg(windows)]
     {
-        let raw_id = cadre_daemon_support::win_fs::physical_identity(path).map_err(|_| {
+        let raw_id = kax_daemon_support::win_fs::physical_identity(path).map_err(|_| {
             error("Blender was not found. Install Blender 4.2–5.x from blender.org, then enter its executable path.")
         })?;
         if raw_id.is_dir {
@@ -126,7 +126,7 @@ pub fn executable(params: &Value) -> StudioResult<PathBuf> {
     })?;
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::physical_identity(&canonical).map_err(io)?;
+        let id = kax_daemon_support::win_fs::physical_identity(&canonical).map_err(io)?;
         if id.is_dir {
             return Err(error("The selected Blender is not a regular executable."));
         }
@@ -392,7 +392,7 @@ pub fn snapshot(root: &Path, relative: &str) -> StudioResult<Vec<u8>> {
     if parts.iter().any(|c| !matches!(c, Component::Normal(_))) {
         return Err(error("Invalid model path."));
     }
-    let bytes = cadre_daemon_support::win_fs::read_bounded(root, Path::new(relative), LIMIT as u64)
+    let bytes = kax_daemon_support::win_fs::read_bounded(root, Path::new(relative), LIMIT as u64)
         .map_err(io)?;
     validate(&bytes)?;
     Ok(bytes)
@@ -421,7 +421,7 @@ pub(super) async fn process(
     check: &(dyn Fn() -> StudioResult<()> + Send + Sync),
 ) -> StudioResult<Vec<u8>> {
     check()?;
-    let mut command = cadre_process::tokio_command(engine);
+    let mut command = kax_process::tokio_command(engine);
     command
         .args(args)
         .current_dir(job)
@@ -580,7 +580,7 @@ pub async fn run(
         }
         #[cfg(windows)]
         {
-            cadre_daemon_support::win_fs::read_bounded(scratch, Path::new(name), limit).map_err(io)
+            kax_daemon_support::win_fs::read_bounded(scratch, Path::new(name), limit).map_err(io)
         }
     }
     let output = bounded(scratch, "output.glb", LIMIT as u64)?;
@@ -836,7 +836,7 @@ mod windows_tests {
         assert!(snapshot(root.path(), "../escape.glb").is_err());
         assert!(snapshot(root.path(), "assets\\crate.glb").is_err());
         let junction = root.path().join("assets").join("linked");
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .args([
                 "/C",
                 "mklink",

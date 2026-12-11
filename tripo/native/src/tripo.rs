@@ -15,10 +15,10 @@ mod vault;
 use crate::asset_studio::{StudioAuthorizer, StudioError};
 use auth::Account;
 use base64::Engine;
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{PluginCall, Role};
 use client::identifier;
 use journal::{Job, Scope, Spec};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{PluginCall, Role};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -31,13 +31,13 @@ use std::{
 };
 type Error = StudioError;
 type Result<T> = std::result::Result<T, Error>;
-pub const PLUGIN_ID: &str = "cadre.tripo";
-const REVIEW: &str = "cadre-plugin-bridge.tripo.review";
-const AUTHORIZE: &str = "cadre-plugin-bridge.tripo.authorize";
-const AUTH_START: &str = "cadre-plugin-bridge.tripo.auth.start";
-const ADOPT_REVIEW: &str = "cadre-plugin-bridge.tripo.adopt.review";
-const ADOPT: &str = "cadre-plugin-bridge.tripo.adopt.confirm";
-const CANCEL: &str = "cadre-plugin-bridge.tripo.cancel";
+pub const PLUGIN_ID: &str = "kax.tripo";
+const REVIEW: &str = "kax-plugin-bridge.tripo.review";
+const AUTHORIZE: &str = "kax-plugin-bridge.tripo.authorize";
+const AUTH_START: &str = "kax-plugin-bridge.tripo.auth.start";
+const ADOPT_REVIEW: &str = "kax-plugin-bridge.tripo.adopt.review";
+const ADOPT: &str = "kax-plugin-bridge.tripo.adopt.confirm";
+const CANCEL: &str = "kax-plugin-bridge.tripo.cancel";
 fn fail(code: &str, message: &str) -> Error {
     StudioError::recoverable(code, message)
 }
@@ -372,7 +372,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.tripo.editor" | "cadre.tripo.service"
+                "kax.tripo.editor" | "kax.tripo.service"
             )
         {
             return Err(fail("UNKNOWN_METHOD", "Unknown Tripo contribution."));
@@ -901,9 +901,9 @@ impl Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
-    use cadre_fs::CallerIdentity;
-    use cadre_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginContextRef};
+    use kax_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+    use kax_fs::CallerIdentity;
+    use kax_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginContextRef};
     use std::sync::atomic::AtomicUsize;
 
     #[derive(Default)]
@@ -1107,7 +1107,7 @@ mod tests {
                     workspace_path: Some(ctx.identity.user_id.clone()),
                 },
                 plugin_id: PLUGIN_ID.to_owned(),
-                contribution_id: "cadre.tripo.editor".to_owned(),
+                contribution_id: "kax.tripo.editor".to_owned(),
                 instance_id: Some("pane-1".into()),
                 method: method.to_owned(),
                 params: Some(params),
@@ -1244,7 +1244,7 @@ mod tests {
                 workspace_path: Some(ctx.identity.user_id.clone()),
             },
             plugin_id: PLUGIN_ID.to_owned(),
-            contribution_id: "cadre.tripo.service".to_owned(),
+            contribution_id: "kax.tripo.service".to_owned(),
             instance_id: Some("pane-1".into()),
             method: method.to_owned(),
             params: None,

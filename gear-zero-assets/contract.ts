@@ -1,5 +1,5 @@
-export const PLUGIN_ID = "cadre.gear-zero-assets";
-export const EDITOR_ID = "cadre.gear-zero-assets.editor";
+export const PLUGIN_ID = "kax.gear-zero-assets";
+export const EDITOR_ID = "kax.gear-zero-assets.editor";
 export const METHODS = ["status", "view.open", "view.reset", "auth.start", "auth.poll", "auth.logout", "assets.list", "assets.search", "assets.detail", "assets.read", "assets.import", "wallet.read", "wallet.ledger", "assets.purchase", "generation.propose", "generation.builds", "generation.allowance", "generation.capabilities", "generation.operations", "generation.grant", "generation.revoke", "generation.submit", "generation.job"] as const;
 export type Asset = {
   assetId: string; assetType: "3d_model" | "2d_image" | "audio" | "pbr_material";
@@ -18,7 +18,7 @@ export type Bridge = { call(method: string, params?: unknown): Promise<unknown> 
 const errors: Record<string, string> = {
   ASSET_ACCESS_REQUIRED: "This account does not have access to the requested asset operation.",
   PURCHASE_REQUIRED: "Buy this asset explicitly before importing it.",
-  PURCHASE_UNCERTAIN: "A purchase was submitted or interrupted. Refresh ownership or check Gear Zero. Cadre will not submit it again; no local refund is assumed.",
+  PURCHASE_UNCERTAIN: "A purchase was submitted or interrupted. Refresh ownership or check Gear Zero. Kax will not submit it again; no local refund is assumed.",
   PRICE_CHANGED: "The asset or price changed. Review it again before buying.",
   NOT_ENOUGH_COINS: "Your Gear Zero balance does not cover this purchase.",
   PRICE_UNAVAILABLE: "Gear Zero did not provide a valid download price. Import is unavailable.",

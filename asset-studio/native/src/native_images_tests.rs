@@ -1,5 +1,5 @@
 use super::*;
-use cadre_adapter::jsonrpc::ScriptedTransport;
+use kax_adapter::jsonrpc::ScriptedTransport;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct NoNode;
@@ -308,7 +308,7 @@ async fn placement_rejects_symlinks_traversal_and_changed_results() {
     std::os::unix::fs::symlink(outside.path(), workspace.path().join("assets")).unwrap();
     #[cfg(windows)]
     {
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .args([
                 "/C",
                 "mklink",

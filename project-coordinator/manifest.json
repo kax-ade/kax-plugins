@@ -1,20 +1,20 @@
 {
-  "id": "cadre.project-coordinator",
+  "id": "kax.project-coordinator",
   "name": "Project Coordinator",
   "version": "0.2.0",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "permissions": [
     "storage"
   ],
   "inject": [
     {
-      "service": "cadre.sessions",
+      "service": "kax.sessions",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.authz",
+      "service": "kax.authz",
       "version": "^1.0.0"
     }
   ],
@@ -26,7 +26,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.project-coordinator.editor",
+      "id": "kax.project-coordinator.editor",
       "title": "Project Coordinator",
       "entry": "frame/project-coordinator.editor.html",
       "scope": {
@@ -36,10 +36,10 @@
     },
     {
       "kind": "service",
-      "id": "cadre.project-coordinator.service",
+      "id": "kax.project-coordinator.service",
       "name": "Project Coordinator Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-project-coordinator",
+      "entry": "bin/kax-plugin-project-coordinator",
       "scope": {
         "min": "project",
         "max": "session"

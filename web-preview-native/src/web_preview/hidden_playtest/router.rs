@@ -3,8 +3,8 @@ use super::{
     *,
 };
 use crate::asset_studio::{StudioAuthorizer, StudioError, StudioResult};
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, FsRequester, ReplyContext};
-use cadre_protocol::generated::{PluginCall, PluginContextRef, Role};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, FsRequester, ReplyContext};
+use kax_protocol::generated::{PluginCall, PluginContextRef, Role};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -75,7 +75,7 @@ impl Router {
         }
         if !matches!(
             call.contribution_id.as_str(),
-            "cadre.phone-check.editor" | "cadre.phone-check.service"
+            "kax.phone-check.editor" | "kax.phone-check.service"
         ) {
             return Err(fail("Unknown Phone Check contribution."));
         }
@@ -588,8 +588,8 @@ impl Router {
         &self.0.store
     }
 
-    /// Internal `cadre.phone-check.playtest@1` ServiceBus methods for sibling plugins
-    /// (`cadre.game-preview` postbuild playtests and `cadre.game-build` proof verification).
+    /// Internal `kax.phone-check.playtest@1` ServiceBus methods for sibling plugins
+    /// (`kax.game-preview` postbuild playtests and `kax.game-build` proof verification).
     pub async fn handle_playtest_bus(&self, method: &str, params: &Value) -> StudioResult<Value> {
         let generation = self.generation();
         self.check(generation)?;
@@ -694,7 +694,7 @@ impl Router {
                 }
                 let requester = FsRequester {
                     connection_id: "local::role:owner".into(),
-                    identity: req.owner_id.map(|user_id| cadre_fs::CallerIdentity {
+                    identity: req.owner_id.map(|user_id| kax_fs::CallerIdentity {
                         user_id,
                         name: String::new(),
                     }),

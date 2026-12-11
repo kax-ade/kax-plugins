@@ -2,7 +2,7 @@
 
 An Unreal Engine project's DataTable sources -- CSV, and JSON arrays of rows -- edited as a grid
 typed by the C++ row struct they fill, with every cell checked the way the importer reads it
-(gear-cadre-plugins#15, Tier 2). One of the few Unreal authoring surfaces where editing text
+(kax-plugins#15, Tier 2). One of the few Unreal authoring surfaces where editing text
 genuinely works.
 
 ## The grid

@@ -14,7 +14,7 @@ test("a compile error is one record per error, with its column, code, snippet an
   const [undeclared, member] = parsed.diagnostics;
   assert.deepEqual(
     { file: undeclared.relativeFile, line: undeclared.line, column: undeclared.column, code: undeclared.code, kind: undeclared.kind, origin: undeclared.origin },
-    { file: "CadreProbe/Source/CadreProbe/Private/ProbeActor.cpp", line: 10, column: 17, code: "C2065", kind: "compile", origin: "project" },
+    { file: "KaxProbe/Source/KaxProbe/Private/ProbeActor.cpp", line: 10, column: 17, code: "C2065", kind: "compile", origin: "project" },
   );
   assert.equal(undeclared.message, "'UndeclaredThing': undeclared identifier");
   assert.deepEqual(undeclared.snippet, ["\treturn A + B + UndeclaredThing;", "\t               ^"]);
@@ -60,7 +60,7 @@ test("a Build.cs syntax error is a csharp record, and the stack trace under it i
   const parsed = parseDiagnostics(fixture("ubt-csharp.log"), { root: ROOT });
   const csharp = parsed.diagnostics.find((d) => d.kind === "csharp");
   assert.deepEqual({ code: csharp.code, line: csharp.line, column: csharp.column }, { code: "CS1002", line: 11, column: 44 });
-  assert.match(csharp.relativeFile, /CadreProbe\.Build\.cs$/);
+  assert.match(csharp.relativeFile, /KaxProbe\.Build\.cs$/);
   assert.ok(parsed.diagnostics.every((d) => !/^\s*at /.test(d.message)));
 });
 

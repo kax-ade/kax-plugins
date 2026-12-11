@@ -1,11 +1,11 @@
 # Godot Play
 
-Run a Godot game inside the Cadre desktop workbench. Choose a project and its main
+Run a Godot game inside the Kax desktop workbench. Choose a project and its main
 scene or another `.tscn`, then use **运行**, **停止**, and **重启** while checking the
 collapsible output log. Keyboard and mouse input are forwarded natively; Godot
 owns audio playback. This plugin does not render or simulate the game in JavaScript.
 
-This first version requires the **official Godot 4.7 editor for macOS**, a local Cadre desktop
+This first version requires the **official Godot 4.7 editor for macOS**, a local Kax desktop
 connection on the same machine, and owner access to the authorized workspace.
 Enable Godot Play in the local plugin store, select a project in the sidebar, and
 choose **Open Godot Play** under **Plugins**. No chat is required; the existing
@@ -22,7 +22,7 @@ cache and the game's normal save behavior still apply.
 ## Agent skill
 
 The package ships one skill, `gameplay-brief` (listed to agents as
-`cadre:godot-play-gameplay-brief`). Before building a new game, mechanic or other change to how a
+`kax:godot-play-gameplay-brief`). Before building a new game, mechanic or other change to how a
 game plays, it has the agent show a short design brief -- core loop, controls, win and lose, the
 scope of the first build and an ASCII or mermaid sketch, or a tiny playable prototype -- and wait for
 the person to confirm it. Saying "just build it" skips the brief.
@@ -32,7 +32,7 @@ the person to confirm it. Saying "just build it" skips the brief.
 `manifest.json` declares an editor and a service contribution. The daemon implements
 the service in Rust; **Node.js is not required to run the plugin**. There is no Node
 service, HTTP listener, or DSH adapter in this package. The browser uses the shared
-`CadreBridge` and passes method parameters
+`KaxBridge` and passes method parameters
 directly to `bridge.call(method, params)`.
 
 Service methods return `{ok:true,value}` or `{ok:false,error:{code,message}}`:
@@ -84,16 +84,16 @@ surface. Host teardown and the daemon lease handle an interrupted disconnect.
 
 ## Development
 
-The source package is mirrored in the Cadre workspace at `plugins/godot-play`.
-Cadre builds `browser.ts` into the sandboxed `godot-play.html` frame and registers
+The source package is mirrored in the Kax workspace at `plugins/godot-play`.
+Kax builds `browser.ts` into the sandboxed `godot-play.html` frame and registers
 the Rust service and native host integration separately.
 
 ```sh
-pnpm --filter @cadre/godot-play-plugin test
+pnpm --filter @kax/godot-play-plugin test
 ```
 
 The DOM tests check actual controls and RPC calls, scene-selection races, a late
 poll after stop, restart ordering, read-only/unsupported hosts, log cursors and
 untrusted text, failed startup, native bounds hints, and disposal. Native keyboard,
 mouse, audio, embedding, and process cleanup must additionally be verified with a
-real game through the Cadre desktop integration.
+real game through the Kax desktop integration.

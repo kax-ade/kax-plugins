@@ -3,8 +3,8 @@
 use super::*;
 use crate::{gear_zero_allowance as allowance, gear_zero_wallet as wallet};
 
-pub(super) const GRANT_QUOTE: &str = "cadre-plugin-bridge.gearZero.allowance.quote";
-pub(super) const GRANT_CONFIRM: &str = "cadre-plugin-bridge.gearZero.allowance.confirm";
+pub(super) const GRANT_QUOTE: &str = "kax-plugin-bridge.gearZero.allowance.quote";
+pub(super) const GRANT_CONFIRM: &str = "kax-plugin-bridge.gearZero.allowance.confirm";
 use crate::gear_zero_operations as operations;
 struct Grant {
     owner: String,
@@ -74,7 +74,7 @@ impl GenerationScope {
         #[cfg(any(unix, windows))]
         if let Some(funding) = &self.funding {
             let id = funding.identity();
-            return json!({"id":id.run,"owner":id.owner,"machineId":id.machine,"project":cadre_fs::paths::strip_verbatim(&self.purse.root),"title":funding.title()});
+            return json!({"id":id.run,"owner":id.owner,"machineId":id.machine,"project":kax_fs::paths::strip_verbatim(&self.purse.root),"title":funding.title()});
         }
         Value::Null
     }
@@ -166,7 +166,7 @@ fn is_tripo_coin_gated(operation: &str, params: &Value) -> bool {
     }
 }
 pub(super) fn uncertain() -> StudioError {
-    fail("GENERATION_UNCERTAIN", "This request was admitted and may have charged. Its reservation is retained. Cadre will not submit it again; read a known job or check Gear Zero before starting different work.")
+    fail("GENERATION_UNCERTAIN", "This request was admitted and may have charged. Its reservation is retained. Kax will not submit it again; read a known job or check Gear Zero before starting different work.")
 }
 fn job_fields<'a>(
     value: &'a Value,

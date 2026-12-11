@@ -1,9 +1,9 @@
-//! Native Rust plugin worker for `cadre.game-preview`.
+//! Native Rust plugin worker for `kax.game-preview`.
 //!
-//! Uses `cadre.sessions` (`worktree.lock` / `worktree.unlock`) for exclusive worktree custody
-//! and `cadre.phone-check.playtest@1` for automatic post-build playtest triggers.
+//! Uses `kax.sessions` (`worktree.lock` / `worktree.unlock`) for exclusive worktree custody
+//! and `kax.phone-check.playtest@1` for automatic post-build playtest triggers.
 
-use cadre_plugin_sdk::serve;
+use kax_plugin_sdk::serve;
 
 #[cfg(any(target_os = "macos", windows))]
 mod desktop {
@@ -11,22 +11,20 @@ mod desktop {
     use std::sync::{Arc, OnceLock};
 
     use async_trait::async_trait;
-    use cadre_plugin_sdk::{
+    use kax_plugin_sdk::{
         CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
         PluginManifestInfo,
     };
-    use cadre_plugin_studio_common::StudioError;
-    use cadre_plugin_web_preview::asset_studio::StudioAuthorizer;
-    use cadre_plugin_web_preview::ipc_shim;
-    use cadre_plugin_web_preview::web_preview::router::Router;
-    use cadre_plugin_web_preview::{
-        PostbuildHook, PostbuildRequest, WorktreeGuard, WorktreeLocker,
-    };
+    use kax_plugin_studio_common::StudioError;
+    use kax_plugin_web_preview::asset_studio::StudioAuthorizer;
+    use kax_plugin_web_preview::ipc_shim;
+    use kax_plugin_web_preview::web_preview::router::Router;
+    use kax_plugin_web_preview::{PostbuildHook, PostbuildRequest, WorktreeGuard, WorktreeLocker};
     use serde_json::json;
 
-    const PLUGIN_ID: &str = "cadre.game-preview";
-    const SERVICE_ID: &str = "cadre.game-preview.service";
-    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest";
+    const PLUGIN_ID: &str = "kax.game-preview";
+    const SERVICE_ID: &str = "kax.game-preview.service";
+    const PLAYTEST_SERVICE_ID: &str = "kax.phone-check.playtest";
 
     struct KernelWorktreeGuard {
         ctx: PluginContext,
@@ -41,7 +39,7 @@ mod desktop {
             self.runtime.spawn(async move {
                 let _ = ctx
                     .call_service(
-                        "cadre.sessions",
+                        "kax.sessions",
                         "worktree.unlock",
                         json!({ "leaseId": lease_id }),
                     )
@@ -65,11 +63,7 @@ mod desktop {
             // after the kernel already granted a lease, we immediately unlock the orphan lease.
             tokio::spawn(async move {
                 let res = ctx
-                    .call_service(
-                        "cadre.sessions",
-                        "worktree.lock",
-                        json!({ "path": path_str }),
-                    )
+                    .call_service("kax.sessions", "worktree.lock", json!({ "path": path_str }))
                     .await
                     .map_err(|err| err.to_string())
                     .and_then(|res| {
@@ -85,7 +79,7 @@ mod desktop {
                         if tx.send(Ok(lease_id.clone())).is_err() {
                             let _ = ctx
                                 .call_service(
-                                    "cadre.sessions",
+                                    "kax.sessions",
                                     "worktree.unlock",
                                     json!({ "leaseId": lease_id }),
                                 )
@@ -193,7 +187,7 @@ mod desktop {
         ) -> Result<CallResponse, PluginError> {
             let router = self.ensure_router(ctx);
             let (call, reply_ctx) =
-                ipc_shim::from_request(PLUGIN_ID, "cadre.game-preview.editor", &req);
+                ipc_shim::from_request(PLUGIN_ID, "kax.game-preview.editor", &req);
             let value = router
                 .call_ipc(&call, &reply_ctx)
                 .await
@@ -225,7 +219,7 @@ mod desktop {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod unsupported {
     use async_trait::async_trait;
-    use cadre_plugin_sdk::{
+    use kax_plugin_sdk::{
         CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
     };
 
@@ -241,9 +235,9 @@ mod unsupported {
     impl NativePlugin for GamePreviewPlugin {
         fn info(&self) -> PluginManifestInfo {
             PluginManifestInfo {
-                plugin_id: "cadre.game-preview".into(),
+                plugin_id: "kax.game-preview".into(),
                 plugin_version: env!("CARGO_PKG_VERSION").into(),
-                services: vec!["cadre.game-preview.service".into()],
+                services: vec!["kax.game-preview.service".into()],
                 hooks: Vec::new(),
             }
         }

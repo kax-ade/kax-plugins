@@ -8,9 +8,9 @@
 //! # One module, so it can move
 //!
 //! Every `git` invocation these three commands make is in this file, deliberately rather than
-//! tidily. `cadre-vcs` already owns a `GitProvider` behind a `GitRunner` seam, and the honest
+//! tidily. `kax-vcs` already owns a `GitProvider` behind a `GitRunner` seam, and the honest
 //! long-term home for this derivation is there: beside the other git reading, beside its parsers'
-//! unit tests, where the TypeScript's counterpart lived. It is here for now because `cadre-vcs` is
+//! unit tests, where the TypeScript's counterpart lived. It is here for now because `kax-vcs` is
 //! a *provider* crate — worktrees, merges, detection, operations a project has — and this is a
 //! *view* of one session's checkout, which is a different question. When that stops mattering the
 //! file moves and `crate::history` keeps its call site.
@@ -65,14 +65,14 @@
 use std::path::Path;
 use std::time::Duration;
 
-use cadre_protocol::generated::{
+use kax_protocol::generated::{
     ClientCommand, VcsChange, VcsChangeStatus, VcsCommit, VcsDiffCmd, VcsDiffFile, VcsDiffResult,
     VcsRemoteCmd, VcsRemoteResult, VcsRemoteResultGithub, VcsRemoteResultIssuesItem,
     VcsRemoteResultPrsItem, VcsRepoSummary, VcsSummaryCmd, VcsSummaryResult,
 };
-use cadre_vcs::path::paths_equal;
-use cadre_vcs::repo_root::{linked_worktree_main_root, main_checkout_root};
-use cadre_vcs::run::{GitRunner, RealGitRunner, RunResult};
+use kax_vcs::path::paths_equal;
+use kax_vcs::repo_root::{linked_worktree_main_root, main_checkout_root};
+use kax_vcs::run::{GitRunner, RealGitRunner, RunResult};
 
 /* ------------------------------------------------------------------ *
  * Bounds
@@ -243,7 +243,7 @@ impl GitView {
         // `diff_commit` assembles up to `VCS_DIFF_FILE_LIMIT` whole patches before `cap_patch` sees
         // them. So this is a bound on what crosses the wire, not on what the daemon allocates — a
         // `maxBytes: 1` still reads the whole file. Bounding the read needs a bounded
-        // process-output collector in `cadre-vcs::run`, which is a larger change than this one and
+        // process-output collector in `kax-vcs::run`, which is a larger change than this one and
         // is not made here. Saying so is the point: a reply budget presented as a memory bound
         // would be wrong in the direction that matters when it is trusted.
         let budget = cmd
@@ -337,7 +337,7 @@ impl GitView {
     /// Asked structurally rather than by reading a failure message: `rev-parse --verify HEAD` fails
     /// on an unborn `HEAD` and succeeds on every other, while `symbolic-ref` succeeds on an unborn
     /// one. Both together say "a branch is checked out and it points at nothing", which no other
-    /// state produces. A message match would be the translated-prose trap `cadre_vcs::run`
+    /// state produces. A message match would be the translated-prose trap `kax_vcs::run`
     /// records at length.
     async fn head_is_unborn(&self, root: &Path) -> Result<bool, Failed> {
         // `--verify --quiet` exits 1 for an unresolved rev, which is the "no" this asks about;
@@ -1365,7 +1365,7 @@ struct Failed(String);
 /// `--show-toplevel`'s answer in this platform's own spelling (#1189).
 ///
 /// git prints a Windows root with `/` (`C:/work/repo`), while every other path this module reports
-/// -- `mainRoot`, which comes from `cadre_vcs::repo_root` joining components -- is spelled with
+/// -- `mainRoot`, which comes from `kax_vcs::repo_root` joining components -- is spelled with
 /// `\`. A client comparing the two as strings would see two directories where there is one.
 ///
 /// A character replacement, not a rebuild from `components()`, and both halves of that are the
@@ -1721,7 +1721,7 @@ struct StatusEntry {
 }
 
 /// The seven unmerged XY codes, from `git status`'s documentation — the same set
-/// `cadre_vcs::git_provider` uses, so the two surfaces cannot classify a conflict differently.
+/// `kax_vcs::git_provider` uses, so the two surfaces cannot classify a conflict differently.
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// Parse `git status --porcelain=v1 -z`.
@@ -1732,7 +1732,7 @@ const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 /// parser and that git disagree, and inventing a status for a path is worse than reporting one fewer
 /// change.
 ///
-/// Deliberately separate from `cadre_vcs::git_provider`'s own `parse_status_z`: that one is private
+/// Deliberately separate from `kax_vcs::git_provider`'s own `parse_status_z`: that one is private
 /// to its module and answers a different enum (`FileEntryStatus`, which has a `clean` arm this wire
 /// type has no use for). Making it public to share would mean changing what it returns. What the two
 /// share is the *grammar*, which [`the_parsers_read_what_git_actually_prints`] pins with output a
@@ -2096,7 +2096,7 @@ pub fn issue_refs(subject: &str) -> Vec<i64> {
             continue;
         }
         // `-`, `.` and `+` are excluded as well as the word characters: they are the punctuation a
-        // **repository name** may end in (`o/gear-cadre#12`, `o/repo.old#3`), and `#12` there is a
+        // **repository name** may end in (`o/kax#12`, `o/repo.old#3`), and `#12` there is a
         // reference in that repository, not in this one. A bare preceding `-` or `.` is treated the
         // same way: a subject that writes `see -#12` is not naming this repository's issue 12.
         let preceded_ok = i == 0 || {
@@ -2413,7 +2413,7 @@ async fn gh(
 ) -> Result<RunResult, String> {
     use std::process::Stdio;
 
-    let mut command = cadre_process::tokio_command(program);
+    let mut command = kax_process::tokio_command(program);
     command.args(args);
     command.stdin(Stdio::null());
     command.env("GH_PROMPT_DISABLED", "1");
@@ -2513,7 +2513,7 @@ pub(crate) mod tests_support {
     impl TempDir {
         pub fn new(prefix: &str) -> Self {
             let path = std::env::temp_dir().join(format!(
-                "cadred-gitview-{prefix}-{}-{}",
+                "kaxd-gitview-{prefix}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -2522,7 +2522,7 @@ pub(crate) mod tests_support {
             ));
             std::fs::create_dir_all(&path).expect("temp dir");
             // Resolved to the spelling git will answer with, for the reason
-            // `cadre-vcs/tests/support` records: on macOS the temp dir is `/var/folders/...` and
+            // `kax-vcs/tests/support` records: on macOS the temp dir is `/var/folders/...` and
             // `git rev-parse --show-toplevel` says `/private/var/folders/...`, because `/var` is a
             // symlink. A test comparing the two without this compares unequal on every Mac.
             Self(std::fs::canonicalize(&path).unwrap_or(path))
@@ -2542,12 +2542,12 @@ pub(crate) mod tests_support {
     /// Is a real `git` runnable? Asked by every live case, and the answer is a **skip with a printed
     /// line** rather than either a silent pass or a hard failure.
     ///
-    /// `cadre-vcs`'s live tests fail loudly instead, and that is right there — they are the only
+    /// `kax-vcs`'s live tests fail loudly instead, and that is right there — they are the only
     /// coverage their parsers have. Here the same parsers are pinned by scripted output, so a
     /// machine with no git loses the integration half and nothing else; CI has git, and a developer
     /// without it should still be able to run the suite.
     pub fn git_available() -> bool {
-        cadre_process::command("git")
+        kax_process::command("git")
             .arg("--version")
             .output()
             .is_ok_and(|output| output.status.success())
@@ -2556,9 +2556,9 @@ pub(crate) mod tests_support {
     /// Run a real `git`, panicking with stderr when it fails.
     pub fn git(cwd: &Path, args: &[&str]) -> String {
         // Git on Windows does not understand extended-length paths with `\\?\` prefix.
-        // Strip it before passing to git. See `cadre-shell/src/cwd.rs` for the full reasoning.
-        let cwd_str = cadre_fs::paths::strip_verbatim(&cwd.display().to_string());
-        let output = cadre_process::command("git")
+        // Strip it before passing to git. See `kax-shell/src/cwd.rs` for the full reasoning.
+        let cwd_str = kax_fs::paths::strip_verbatim(&cwd.display().to_string());
+        let output = kax_process::command("git")
             .arg("-C")
             .arg(&cwd_str)
             .args(args)
@@ -2598,7 +2598,7 @@ pub(crate) mod tests_support {
 mod tests {
     use super::tests_support::{git, git_available, repo, TempDir};
     use super::*;
-    use cadre_protocol::generated::{VcsDiffCmd, VcsSummaryCmd};
+    use kax_protocol::generated::{VcsDiffCmd, VcsSummaryCmd};
     use std::sync::Arc;
 
     /* -------------------------------------------------------------- *
@@ -2625,7 +2625,7 @@ mod tests {
         assert_eq!(entries[3].status, VcsChangeStatus::Added);
         // A record too short to be one is dropped rather than guessed at.
         assert!(parse_status_z("x\0").is_empty());
-        // The unmerged set, which has to agree with `cadre_vcs::git_provider`'s.
+        // The unmerged set, which has to agree with `kax_vcs::git_provider`'s.
         assert_eq!(
             parse_status_z("UU f.txt\0")[0].status,
             VcsChangeStatus::Conflicted
@@ -3339,7 +3339,7 @@ mod tests {
         // one #914 exists for.
         let linked = dir.path().join("linked");
         // Strip the `\\?\` prefix on Windows before passing to git.
-        let linked_str = cadre_fs::paths::strip_verbatim(&linked.display().to_string());
+        let linked_str = kax_fs::paths::strip_verbatim(&linked.display().to_string());
         git(&main, &["worktree", "add", "-b", "feat/x", &linked_str]);
         git(&linked, &["commit", "--allow-empty", "-m", "chat commit"]);
         let oid = git(&linked, &["rev-parse", "HEAD"]);
@@ -3375,8 +3375,8 @@ mod tests {
             summary
                 .main_root
                 .as_deref()
-                .map(cadre_fs::paths::strip_verbatim),
-            Some(cadre_fs::paths::strip_verbatim(&main.display().to_string())),
+                .map(kax_fs::paths::strip_verbatim),
+            Some(kax_fs::paths::strip_verbatim(&main.display().to_string())),
             "the main checkout, not the worktree's own root"
         );
         assert_eq!(
@@ -3503,10 +3503,10 @@ mod tests {
         // A bare "remote", and a local clone that tracks it.
         let remote = root.path().join("remote.git");
         // Strip the `\\?\` prefix on Windows before passing to git.
-        let remote_str = cadre_fs::paths::strip_verbatim(&remote.display().to_string());
+        let remote_str = kax_fs::paths::strip_verbatim(&remote.display().to_string());
         git(root.path(), &["init", "--bare", "-b", "main", &remote_str]);
         let local = root.path().join("local");
-        let local_str = cadre_fs::paths::strip_verbatim(&local.display().to_string());
+        let local_str = kax_fs::paths::strip_verbatim(&local.display().to_string());
         git(root.path(), &["clone", &remote_str, &local_str]);
         for (key, value) in [
             ("user.email", "t@t.t"),
@@ -3522,7 +3522,7 @@ mod tests {
 
         // A second clone stands in for somebody else pushing to the same remote.
         let other = root.path().join("other");
-        let other_str = cadre_fs::paths::strip_verbatim(&other.display().to_string());
+        let other_str = kax_fs::paths::strip_verbatim(&other.display().to_string());
         git(root.path(), &["clone", &remote_str, &other_str]);
         for (key, value) in [
             ("user.email", "o@o.o"),
@@ -4246,13 +4246,13 @@ mod tests {
         );
         // Another repository's number is not this one's. Caught by the word-character rule: the
         // byte before `#` is the repository name's last letter.
-        assert!(issue_refs("see AlayaGear/gear-cadre-plugins#5").is_empty());
+        assert!(issue_refs("see kax-ade/kax-plugins#5").is_empty());
         // A `/` directly before `#` is the case the `/` rule exists for, and the one above cannot
         // reach it: a URL path or a fragment link (`docs/#12`, `…/issues/#7`), which is a location,
         // not a reference. Measured: deleting the `/` rule left the line above green.
         assert!(issue_refs("see docs/#12 and https://example.com/a/#7").is_empty());
         // A repository name may **end in punctuation**, and `#N` after one is that repository's.
-        assert!(issue_refs("fix o/gear-cadre#12 and o/repo.old#3 and a+#4").is_empty());
+        assert!(issue_refs("fix o/kax#12 and o/repo.old#3 and a+#4").is_empty());
         assert!(issue_refs("see -#12 and .#34").is_empty());
         // A word, an anchor and an HTML entity are not references.
         assert!(issue_refs("issue#12 and page.html#34 and it&#39;s").is_empty());
@@ -4473,22 +4473,17 @@ mod tests {
 
         git(
             dir.path(),
-            &[
-                "remote",
-                "add",
-                "origin",
-                "git@github.com:AlayaGear/gear-cadre.git",
-            ],
+            &["remote", "add", "origin", "git@github.com:kax-ade/kax.git"],
         );
         let remote = ask!(dir.path());
         assert!(remote.error.is_none(), "{remote:?}");
         assert_eq!(
             remote.remote_url.as_deref(),
-            Some("git@github.com:AlayaGear/gear-cadre.git")
+            Some("git@github.com:kax-ade/kax.git")
         );
         let github = remote.github.clone().expect("a GitHub origin is parsed");
-        assert_eq!(github.owner, "AlayaGear");
-        assert_eq!(github.repo, "gear-cadre");
+        assert_eq!(github.owner, "kax-ade");
+        assert_eq!(github.repo, "kax");
         // `prs`/`unavailable` are whatever `gh` says on this machine, and neither is an `error` —
         // the one assertion that matters is that a missing or unauthenticated `gh` cannot make this
         // reply a failure.
@@ -4530,7 +4525,7 @@ mod tests {
                 "remote",
                 "add",
                 "origin",
-                "https://github.com/AlayaGear/gear-cadre.git",
+                "https://github.com/kax-ade/kax.git",
             ],
         );
         git(dir.path(), &["checkout", "--detach", "HEAD"]);
@@ -4564,7 +4559,7 @@ mod tests {
             dir.path(),
             &["remote", "add", "origin", "https://github.com/o/r.git"],
         );
-        let view = GitView::new().with_gh("cadre-test-no-such-gh-binary");
+        let view = GitView::new().with_gh("kax-test-no-such-gh-binary");
         let cmd = remote_cmd();
         let cwd = dir.path().display().to_string();
 
@@ -4609,7 +4604,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl GitRunner for Unreachable {
-        async fn run(&self, _cwd: &Path, args: &[&str]) -> cadre_vcs::Result<RunResult> {
+        async fn run(&self, _cwd: &Path, args: &[&str]) -> kax_vcs::Result<RunResult> {
             panic!("a process was spawned for {args:?}, which must have been refused first")
         }
     }
@@ -4625,8 +4620,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl GitRunner for SpawnFails {
-        async fn run(&self, _cwd: &Path, args: &[&str]) -> cadre_vcs::Result<RunResult> {
-            Err(cadre_vcs::VcsError::Message(format!(
+        async fn run(&self, _cwd: &Path, args: &[&str]) -> kax_vcs::Result<RunResult> {
+            Err(kax_vcs::VcsError::Message(format!(
                 "no git here ({})",
                 args.join(" ")
             )))

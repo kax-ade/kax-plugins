@@ -1,5 +1,5 @@
 use super::*;
-use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+use kax_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
 const SERVER: &str = "http://127.0.0.1:8082";
 const TOKEN: &str = "gzdesktop_test";
 #[derive(Default)]
@@ -66,8 +66,8 @@ impl crate::asset_studio::SessionWorkspaces for NoSessions {
 fn fixture(root: &Path, cloud: Arc<Commerce>) -> Router {
     let authorizer = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new().build(),
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new().build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
     );

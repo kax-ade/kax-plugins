@@ -1,9 +1,9 @@
 {
-  "id": "cadre.desktop-pet",
+  "id": "kax.desktop-pet",
   "name": "Desktop Pet",
   "version": "0.1.4",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "A small companion that floats over the workbench and mirrors the user's current activity.",
   "permissions": [],
@@ -14,7 +14,7 @@
   "contributions": [
     {
       "kind": "widget",
-      "id": "cadre.desktop-pet.widget",
+      "id": "kax.desktop-pet.widget",
       "title": "Desktop Pet",
       "entry": "frame/desktop-pet.widget.html",
       "scope": {

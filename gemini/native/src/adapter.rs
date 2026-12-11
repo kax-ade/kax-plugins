@@ -1,15 +1,15 @@
-//! Runs `agy acp` behind [`cadre_adapter::AgentAdapter`].
+//! Runs `agy acp` behind [`kax_adapter::AgentAdapter`].
 //!
 //! # Shape, and why it is a command channel rather than five methods reaching into a connection
 //!
 //! The SDK's connection is **scope-bound**: `connect_with(transport, |cx| async { … })` hands you
 //! a `ConnectionTo<Agent>` that lives exactly as long as the closure. There is no `Connection`
-//! object to store in a struct. CADRE's `AgentSession`, meanwhile, is a long-lived handle whose
+//! object to store in a struct. KAX's `AgentSession`, meanwhile, is a long-lived handle whose
 //! five methods are called from wherever the daemon happens to be.
 //!
 //! So the closure becomes a **driver loop** and the session becomes a sender: operations cross as
 //! owned messages on an unbounded channel, and the loop performs them with the connection it can
-//! see. That is not a workaround — `crates/cadre-adapter/src/contract.rs` describes precisely this
+//! see. That is not a workaround — `crates/kax-adapter/src/contract.rs` describes precisely this
 //! consumer when it says `apply` exists for "a driver that receives operations over a connection,
 //! rather than as five separate calls".
 //!
@@ -21,12 +21,12 @@
 //!
 //! # Where the contract fought back, recorded because Spec C is its first consumer
 //!
-//! [`cadre_adapter::contract::AgentOperation`] is borrowed (`&'a str`) so a caller can build one
+//! [`kax_adapter::contract::AgentOperation`] is borrowed (`&'a str`) so a caller can build one
 //! from what it is already holding. That is right for the five-method callers and exactly wrong
 //! for this one: a driver that puts operations on a channel needs them owned, so [`Command`] is a
 //! near-duplicate of `AgentOperation` with `String`s. The two must be kept in step by hand.
 
-use cadre_protocol::lifecycle::InterruptOutcome;
+use kax_protocol::lifecycle::InterruptOutcome;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -41,13 +41,13 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::{AcpAgentConfig, Agent, Client, ConnectTo, ConnectionTo, Responder};
 use async_trait::async_trait;
-use cadre_adapter::contract::SessionCapability;
-use cadre_adapter::path_search::PathSearchDeps;
-use cadre_adapter::{
+use kax_adapter::contract::SessionCapability;
+use kax_adapter::path_search::PathSearchDeps;
+use kax_adapter::{
     AdapterAvailability, AdapterCapabilities, AdapterError, AgentAdapter, AgentSession,
     ApprovalDecider, ApprovalScope, EventSink, Events, NormalizedEvent, SpawnOptions,
 };
-use cadre_protocol::generated::{EventKind, SessionMode, Vendor};
+use kax_protocol::generated::{EventKind, SessionMode, Vendor};
 use serde_json::json;
 
 use crate::executable::{resolve_gemini_command, ACP_FLAG, GEMINI};
@@ -60,7 +60,7 @@ use crate::permission;
 pub const GEMINI_ACP_ADAPTER_ID: &str = "gemini-acp";
 
 /// One operation, owned, on its way to the driver loop. See the module header for why this
-/// duplicates [`cadre_adapter::contract::AgentOperation`] rather than reusing it.
+/// duplicates [`kax_adapter::contract::AgentOperation`] rather than reusing it.
 #[derive(Debug)]
 enum Command {
     Send(String),
@@ -69,7 +69,7 @@ enum Command {
 
 /// A permission the agent is blocked on, kept until somebody answers it.
 struct Pending {
-    /// The menu the agent offered. Kept because **the answer is resolved against it** — CADRE
+    /// The menu the agent offered. Kept because **the answer is resolved against it** — KAX
     /// cannot map `allow`/`deny` × `once`/`session` onto a wire value, only onto one of these
     /// (permission translation matrix §4.3) — and because the *capability* question
     /// ("can this request honour `scope: session`?") is a question about this list.
@@ -114,7 +114,7 @@ fn cancel_pending(pending: &PendingMap) {
 /// Extract the existing ACP conversation id to resume, if any.
 ///
 /// The daemon's awaken, rebind, and archive paths pass `resumeThreadId` for non-Claude vendors,
-/// while `cadre-provider-worker::resume` passes `resume`. Accepting both keeps every resume door
+/// while `kax-provider-worker::resume` passes `resume`. Accepting both keeps every resume door
 /// consistent. When either key is present but blank or non-string, refuse instead of silently
 /// falling through to `session/new`.
 fn resume_session_id(opts: &SpawnOptions) -> Result<Option<String>, AdapterError> {
@@ -210,7 +210,7 @@ where
     T: ConnectTo<Client> + Send + 'static,
 {
     let resume_id = resume_session_id(&opts)?;
-    let (sink, events) = cadre_adapter::queue::channel::<NormalizedEvent>();
+    let (sink, events) = kax_adapter::queue::channel::<NormalizedEvent>();
     let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
     // A resumed conversation already knows its vendor session id before the handshake returns,
     // matching Codex's adapter so early teardown or discovery dedup never loses it.
@@ -235,10 +235,10 @@ where
 
     // This agent's own slash commands, filled by `available_commands_update` — which an ACP
     // agent may send at any time and more than once, unlike claude's one-shot handshake.
-    let vendor_commands = Arc::new(cadre_adapter::commands::VendorCommands::new());
+    let vendor_commands = Arc::new(kax_adapter::commands::VendorCommands::new());
     let driver_commands = Arc::clone(&vendor_commands);
     // True while a fallback `session/load` is replaying historical `session/update` notifications
-    // that CADRE already holds in its transcript / replay ring.
+    // that KAX already holds in its transcript / replay ring.
     let replaying = Arc::new(AtomicBool::new(false));
     let notif_replaying = Arc::clone(&replaying);
 
@@ -260,7 +260,7 @@ where
     tokio::spawn(async move {
         let connection = agent_client_protocol::Client
             .builder()
-            .name("cadre")
+            .name("kax")
             .on_receive_notification(
                 {
                     let sink = driver_sink.clone();
@@ -327,7 +327,7 @@ where
                         json!({ "phase": "capability", "message": note }),
                     );
                 }
-                // **Kept, not used.** CADRE never calls `authenticate` (see [`crate::failure`]
+                // **Kept, not used.** KAX never calls `authenticate` (see [`crate::failure`]
                 // for the three reasons and the measurement behind them); this is the list the
                 // *diagnosis* is built from when a later call fails for want of credentials,
                 // so that the fix a user is offered is the agent's own rather than one this
@@ -398,7 +398,7 @@ where
                                 EventKind::Error,
                                 json!({
                                     "message": "this ACP agent does not advertise session/resume \
-                                        or session/load, so CADRE cannot resume this conversation \
+                                        or session/load, so KAX cannot resume this conversation \
                                         without losing its history. Upgrade the agent or start a \
                                         new session."
                                 }),
@@ -520,7 +520,7 @@ where
         if let Err(error) = outcome {
             // Through `explain`, not `to_string`: an `initialize` or `session/new` that fails
             // for want of credentials arrives here, and the SDK's `Display` would render the
-            // nested envelope plus a CADRE source location. See [`crate::failure`].
+            // nested envelope plus a KAX source location. See [`crate::failure`].
             let methods = lock(&teardown_auth_methods).clone();
             driver_sink.emit(
                 EventKind::Error,
@@ -588,7 +588,7 @@ impl AgentAdapter for GeminiAcpAdapter {
 
     /// **Always empty, and it is the dependency's shape rather than a gap here.**
     ///
-    /// The other two vendors' lists are harvested from a reply CADRE already receives — claude's
+    /// The other two vendors' lists are harvested from a reply KAX already receives — claude's
     /// from `initialize`, codex's from `model/list` — and this is the third case: `gemini --acp`
     /// 0.55.1 **does** answer `session/new` with a `models` block (`availableModels` plus
     /// `currentModelId`), and `agent-client-protocol` 2.0.0's `NewSessionResponse` has no field for
@@ -599,13 +599,13 @@ impl AgentAdapter for GeminiAcpAdapter {
     /// hand-rolled second parse of a frame the SDK already consumed; both mean owning a copy of a
     /// vendor protocol to recover a menu, and the 2026-08-21 design put an upstream fix explicitly
     /// out of scope for this work. A user who wants a Gemini model can add it as a custom id in the
-    /// `models` section of `~/.cadre/config.json`, which reaches the same picker with the same
+    /// `models` section of `~/.kax/config.json`, which reaches the same picker with the same
     /// consequences — an unknown id fails at the vendor, exactly as it does for the other two.
     ///
     /// So the default would already have been correct. It is written out because an empty list here
     /// is a *recorded limitation* and a reader who found only the trait default would have no way to
     /// tell that from nobody having got round to it.
-    fn models(&self) -> Vec<cadre_protocol::generated::MachineModel> {
+    fn models(&self) -> Vec<kax_protocol::generated::MachineModel> {
         Vec::new()
     }
 
@@ -622,14 +622,14 @@ impl AgentAdapter for GeminiAcpAdapter {
     /// the whole point, and it is what lets the client stop carrying its own hardcoded list of
     /// never-harvestable vendors (`ModelsSection`'s `NEVER_HARVESTED`), which is this same fact kept
     /// in a second place where nothing keeps it honest.
-    fn harvest(&self) -> Option<cadre_protocol::generated::MachineModelHarvest> {
-        Some(cadre_protocol::generated::MachineModelHarvest {
-            vendor: cadre_protocol::generated::Vendor::Gemini,
-            outcome: cadre_protocol::generated::ModelHarvestOutcome::Unsupported,
+    fn harvest(&self) -> Option<kax_protocol::generated::MachineModelHarvest> {
+        Some(kax_protocol::generated::MachineModelHarvest {
+            vendor: kax_protocol::generated::Vendor::Gemini,
+            outcome: kax_protocol::generated::ModelHarvestOutcome::Unsupported,
             detail: Some(
-                "CADRE cannot read Antigravity's model list: agent-client-protocol 2.0.0 has no field \
-                 for the availableModels the agent sends, so they are discarded before CADRE sees \
-                 them. Add the id you want under models.custom in ~/.cadre/config.json."
+                "KAX cannot read Antigravity's model list: agent-client-protocol 2.0.0 has no field \
+                 for the availableModels the agent sends, so they are discarded before KAX sees \
+                 them. Add the id you want under models.custom in ~/.kax/config.json."
                     .to_string(),
             ),
         })
@@ -666,7 +666,7 @@ fn publish_permission(
     request: RequestPermissionRequest,
     responder: Responder<RequestPermissionResponse>,
 ) {
-    // The SDK correlates the wire response. Each permission request gets its own CADRE id,
+    // The SDK correlates the wire response. Each permission request gets its own KAX id,
     // independent of the tool call and of approvals from an earlier adapter binding.
     let request_id = format!("acp:{}", uuid::Uuid::new_v4());
     let tool = tool_name_of(&request);
@@ -713,7 +713,7 @@ pub struct AcpSession {
     ///
     /// Distinct from `commands` above, which is the *driver's* command channel — an unfortunate
     /// collision of a good name, resolved in favour of the one that has been here longer.
-    vendor_commands: Arc<cadre_adapter::commands::VendorCommands>,
+    vendor_commands: Arc<kax_adapter::commands::VendorCommands>,
     vendor_session_id: Arc<Mutex<Option<String>>>,
     /// Held so the event stream stays open for as long as the session does, exactly as the Codex
     /// driver holds its own.
@@ -739,7 +739,7 @@ impl AgentSession for AcpSession {
     /// `by` is dropped, and that is not an oversight: v1's response is `{outcome, optionId}` and
     /// has nowhere to put an approver. `_meta` exists but §3b forbids depending on a peer
     /// honouring it, and a decider that may or may not arrive is worse than one that plainly does
-    /// not — CADRE's own `approval_resolved` carries the identity, which is the record that
+    /// not — KAX's own `approval_resolved` carries the identity, which is the record that
     /// matters.
     async fn respond_permission(
         &self,
@@ -765,7 +765,7 @@ impl AgentSession for AcpSession {
         // **Recorded before it is sent, because after this the option id is all there is.** The
         // wire reply cannot say "the human meant `once` and only `always` was on offer" — it names
         // one `optionId` and nothing else — so if this is not written to the log now, the fact
-        // that CADRE answered more broadly than the person did exists nowhere. It is a `status`
+        // that KAX answered more broadly than the person did exists nowhere. It is a `status`
         // rather than an `approval_resolved`: the daemon writes that one, with the identity, and a
         // second one from here would be a decision nobody made. (Raised by an independent review,
         // which found the flag computed and then discarded.)
@@ -802,13 +802,13 @@ impl AgentSession for AcpSession {
     /// This is not academic, and it is the sharpest edge found against the live agent: `gemini
     /// --acp` 0.55.1 **does** answer `session/new` with a `models` block (`availableModels`
     /// including `auto`, plus `currentModelId`), and the SDK's `NewSessionResponse` has no field
-    /// for it, so serde discards it before this crate could read it. CADRE cannot surface a menu
+    /// for it, so serde discards it before this crate could read it. KAX cannot surface a menu
     /// it never receives, and cannot choose from one it cannot receive. The fix is upstream — a
     /// `session/set_model` in the SDK, or the unstable protocol D5 keeps off — so what is owed
     /// here is an accurate refusal rather than a workaround.
     async fn set_model(&self, _model: &str) -> Result<(), AdapterError> {
         Err(AdapterError::Other(
-            "Agent Client Protocol v1 defines no way to change an agent's model, so CADRE cannot \
+            "Agent Client Protocol v1 defines no way to change an agent's model, so KAX cannot \
              do it in place for an ACP session. Start the session again with the model you want, \
              set through the agent's own configuration."
                 .to_owned(),
@@ -839,7 +839,7 @@ impl AgentSession for AcpSession {
 
     /// **The per-request answer the adapter contract left room for.**
     ///
-    /// `crates/cadre-adapter/src/contract.rs` documents `SessionScopedApprovals { request_id }` as
+    /// `crates/kax-adapter/src/contract.rs` documents `SessionScopedApprovals { request_id }` as
     /// carrying an id every implementation ignores, and names this crate as the reason it must
     /// stop being ignored: an ACP agent's answer depends on whether *this* request offered an
     /// `allow_always` option. That is what this reads.
@@ -852,7 +852,7 @@ impl AgentSession for AcpSession {
             SessionCapability::SessionScopedApprovals { request_id } => lock(&self.pending)
                 .get(request_id)
                 .is_some_and(|entry| permission::offers_session_scope(&entry.options)),
-            // No terminal: `AcpPolicy::TERMINAL` says why CADRE serves none.
+            // No terminal: `AcpPolicy::TERMINAL` says why KAX serves none.
             SessionCapability::Terminal => false,
         }
     }
@@ -874,7 +874,7 @@ impl AgentSession for AcpSession {
     }
 
     /// This agent's own commands, as of its last `available_commands_update`.
-    fn vendor_commands_snapshot(&self) -> (Vec<cadre_protocol::generated::SlashCommand>, u64) {
+    fn vendor_commands_snapshot(&self) -> (Vec<kax_protocol::generated::SlashCommand>, u64) {
         self.vendor_commands.snapshot()
     }
 
@@ -893,11 +893,11 @@ impl AgentSession for AcpSession {
 /// always expressible; `http` and `sse` only when the agent advertised them in `initialize`, as
 /// the protocol requires.
 fn acp_mcp_servers(
-    servers: &std::collections::BTreeMap<String, cadre_protocol::generated::McpServerConfig>,
+    servers: &std::collections::BTreeMap<String, kax_protocol::generated::McpServerConfig>,
     daemon_tool_server: Option<&str>,
     capabilities: &McpCapabilities,
 ) -> (Vec<McpServer>, Vec<String>) {
-    use cadre_protocol::generated::{McpServerConfig, McpServerConfigSseHttpType};
+    use kax_protocol::generated::{McpServerConfig, McpServerConfigSseHttpType};
     let mut out = Vec::new();
     let mut skipped = Vec::new();
     for (name, config) in servers {
@@ -948,12 +948,12 @@ mod tests {
     /// gates itself, and a remote one only over a transport the agent advertised.
     #[test]
     fn mcp_servers_reach_the_agent_except_the_daemons_own() {
-        let config = |value: serde_json::Value| -> cadre_protocol::generated::McpServerConfig {
+        let config = |value: serde_json::Value| -> kax_protocol::generated::McpServerConfig {
             serde_json::from_value(value).unwrap()
         };
         let servers = std::collections::BTreeMap::from([
             (
-                "cadre".to_owned(),
+                "kax".to_owned(),
                 config(json!({ "type": "http", "url": "http://127.0.0.1:1/mcp" })),
             ),
             (
@@ -966,7 +966,7 @@ mod tests {
                 config(json!({ "type": "http", "url": "https://d/mcp" })),
             ),
         ]);
-        let (out, skipped) = acp_mcp_servers(&servers, Some("cadre"), &McpCapabilities::new());
+        let (out, skipped) = acp_mcp_servers(&servers, Some("kax"), &McpCapabilities::new());
         assert_eq!(skipped, vec!["docs".to_string()], "no http capability");
         assert_eq!(
             serde_json::to_value(&out).unwrap(),
@@ -975,7 +975,7 @@ mod tests {
         );
 
         let (out, skipped) =
-            acp_mcp_servers(&servers, Some("cadre"), &McpCapabilities::new().http(true));
+            acp_mcp_servers(&servers, Some("kax"), &McpCapabilities::new().http(true));
         assert!(skipped.is_empty());
         let wire = serde_json::to_value(&out).unwrap();
         let names: Vec<&str> = wire
@@ -999,11 +999,11 @@ mod tests {
         assert!(capabilities.interactive_approvals);
     }
 
-    /// The adapter's `(vendor, mode)` must be one the protocol says CADRE can run, or the daemon
+    /// The adapter's `(vendor, mode)` must be one the protocol says KAX can run, or the daemon
     /// registers a driver every refusal path denies.
     #[test]
     fn the_protocol_agrees_that_this_pair_is_runnable() {
-        assert!(cadre_protocol::binding::vendor_can_run_mode(
+        assert!(kax_protocol::binding::vendor_can_run_mode(
             Vendor::Gemini,
             SessionMode::Acp
         ));
@@ -1020,12 +1020,12 @@ mod tests {
     fn empty_session() -> AcpSession {
         let (commands, _inbox) = tokio::sync::mpsc::unbounded_channel::<Command>();
         let (stop, _stopped) = tokio::sync::oneshot::channel::<()>();
-        let (sink, _events) = cadre_adapter::queue::channel::<NormalizedEvent>();
+        let (sink, _events) = kax_adapter::queue::channel::<NormalizedEvent>();
         AcpSession {
             commands,
             stop: Mutex::new(Some(stop)),
             pending: Arc::new(Mutex::new(HashMap::new())),
-            vendor_commands: Arc::new(cadre_adapter::commands::VendorCommands::new()),
+            vendor_commands: Arc::new(kax_adapter::commands::VendorCommands::new()),
             vendor_session_id: Arc::new(Mutex::new(None)),
             _sink: sink,
         }
@@ -1046,7 +1046,7 @@ mod tests {
         };
         use agent_client_protocol::{Channel, Client};
 
-        let (sink, mut events) = cadre_adapter::queue::channel::<NormalizedEvent>();
+        let (sink, mut events) = kax_adapter::queue::channel::<NormalizedEvent>();
         let session = AcpSession {
             _sink: sink.clone(),
             ..empty_session()
@@ -1136,8 +1136,8 @@ mod tests {
     }
 
     /// A model change is refused **because ACP has no such request**, not because this session is
-    /// special — and the sentence has to say so, or a user reads it as a CADRE limitation and goes
-    /// looking for the setting that would lift it. The live agent advertises models CADRE never
+    /// special — and the sentence has to say so, or a user reads it as a KAX limitation and goes
+    /// looking for the setting that would lift it. The live agent advertises models KAX never
     /// receives (see [`AcpSession::set_model`]), which is exactly the situation that produces that
     /// search.
     #[tokio::test]
@@ -1210,12 +1210,12 @@ mod tests {
         // The command channel is dead — as it is for a driver still inside `initialize`.
         drop(inbox);
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let (sink, _events) = cadre_adapter::queue::channel::<NormalizedEvent>();
+        let (sink, _events) = kax_adapter::queue::channel::<NormalizedEvent>();
         let session = AcpSession {
             commands,
             stop: Mutex::new(Some(stop)),
             pending: Arc::new(Mutex::new(HashMap::new())),
-            vendor_commands: Arc::new(cadre_adapter::commands::VendorCommands::new()),
+            vendor_commands: Arc::new(kax_adapter::commands::VendorCommands::new()),
             vendor_session_id: Arc::new(Mutex::new(None)),
             _sink: sink,
         };
@@ -1415,7 +1415,7 @@ mod tests {
         let _ = agent.await;
     }
 
-    /// When an agent advertises `loadSession` without `sessionCapabilities.resume`, CADRE falls
+    /// When an agent advertises `loadSession` without `sessionCapabilities.resume`, KAX falls
     /// back to `session/load`, suppresses replayed transcript chunks during the load, keeps live
     /// metadata updates (`available_commands_update`, `current_mode_update`), and delivers
     /// subsequent live chunks after load completes.

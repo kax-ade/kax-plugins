@@ -1,5 +1,5 @@
 [package]
-name = "cadre-plugin-studio-common"
+name = "kax-plugin-studio-common"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,14 +7,14 @@ publish.workspace = true
 
 [features]
 default = []
-custody = ["dep:cadre-daemon-support", "dep:png"]
-godot = ["dep:cadre-process", "dep:tokio"]
-node-supervisor = ["dep:cadre-plugin-ipc", "dep:cadre-process", "dep:tokio"]
-owned-child = ["dep:cadre-daemon-support", "dep:tokio"]
+custody = ["dep:kax-daemon-support", "dep:png"]
+godot = ["dep:kax-process", "dep:tokio"]
+node-supervisor = ["dep:kax-plugin-ipc", "dep:kax-process", "dep:tokio"]
+owned-child = ["dep:kax-daemon-support", "dep:tokio"]
 http = [
   "dep:async-trait",
-  "dep:cadre-archive",
-  "dep:cadre-transport",
+  "dep:kax-archive",
+  "dep:kax-transport",
   "dep:rustls-pki-types",
   "dep:tokio",
   "dep:tokio-rustls",
@@ -23,12 +23,12 @@ http = [
 
 [dependencies]
 async-trait = { workspace = true, optional = true }
-cadre-archive = { path = "../../crates/cadre-archive", optional = true }
-cadre-daemon-support = { workspace = true, optional = true }
-cadre-plugin-ipc = { workspace = true, optional = true }
-cadre-plugin-sdk.workspace = true
-cadre-process = { workspace = true, optional = true }
-cadre-transport = { path = "../../crates/cadre-transport", optional = true }
+kax-archive = { path = "../../crates/kax-archive", optional = true }
+kax-daemon-support = { workspace = true, optional = true }
+kax-plugin-ipc = { workspace = true, optional = true }
+kax-plugin-sdk.workspace = true
+kax-process = { workspace = true, optional = true }
+kax-transport = { path = "../../crates/kax-transport", optional = true }
 png = { version = "0.18", optional = true }
 rustls-pki-types = { version = "1", features = ["std"], optional = true }
 serde.workspace = true

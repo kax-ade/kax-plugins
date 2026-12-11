@@ -626,7 +626,7 @@ export class ModelActions {
         this.busy = true; this.render();
         try {
           const snapshot = result.snapshot;
-          const imported = unwrap<{path:string;version:string;sourceVersion:string}>(await this.bridge.callBinary("model.fbx.import",result.bytes,{path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:"cadre-three-0.185.1-v1",size:result.bytes.length}));
+          const imported = unwrap<{path:string;version:string;sourceVersion:string}>(await this.bridge.callBinary("model.fbx.import",result.bytes,{path:snapshot.path,expectedGameId:snapshot.gameId,expectedSourceVersion:snapshot.sourceVersion,expectedResources:snapshot.resources.map(({path,version})=>({path,version})),converterVersion:"kax-three-0.185.1-v1",size:result.bytes.length}));
           if (!this.active(ticket)) return;
           if (!/^[a-f0-9]{64}$/.test(imported.version) || imported.path !== `assets/imported/models/${imported.version}.glb` || imported.sourceVersion !== snapshot.sourceVersion) throw new Error("Invalid converted-model import receipt. Inspect retained files before retrying.");
           result.imported = imported.path; this.notice = "Imported as a separate immutable asset. Open it to inspect the offline action library; no game thing was rebound.";
@@ -641,7 +641,7 @@ export class ModelActions {
       if (!this.active(ticket)) return;
       if (!Array.isArray(answer.imports) || answer.imports.length > 8 || answer.imports.some(row => !/^[a-f0-9]{64}$/.test(row.version) || row.path !== `assets/imported/models/${row.version}.glb` || !/^[a-f0-9]{64}$/.test(row.sourceVersion))) throw new Error("Invalid retained FBX import inventory.");
       this.fbxHistory = answer.imports;
-      if (answer.truncated) this.notice = "Showing eight retained source associations. Older receipts remain in .cadre/fbx-imports for inspection.";
+      if (answer.truncated) this.notice = "Showing eight retained source associations. Older receipts remain in .kax/fbx-imports for inspection.";
     } catch (error) { if (this.active(ticket)) { this.fbxHistory = []; this.notice = error instanceof Error ? error.message : "Retained FBX imports are unavailable."; } }
     finally { if (this.active(ticket)) this.render(); }
   }

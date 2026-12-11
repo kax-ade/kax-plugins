@@ -1,4 +1,4 @@
-import { CadreBridge, followHostTheme } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, followHostTheme } from "@kax/plugin-frame-runtime";
 import { UnrealBuildView } from "./view.js";
 import "../unreal-shared/frame.css";
 
@@ -6,7 +6,7 @@ import "../unreal-shared/frame.css";
  * The section's entry point. The host binds a panel section to its session on `init`, which
  * `connect()` waits for; reading before that would ask about a workspace the frame does not have yet.
  */
-const bridge = new CadreBridge({ label: "Unreal Build", callTimeoutMs: 30_000 });
+const bridge = new KaxBridge({ label: "Unreal Build", callTimeoutMs: 30_000 });
 let view: UnrealBuildView | undefined;
 let torn = false;
 window.addEventListener("pagehide", () => { torn = true; view?.dispose(); }, { once: true });

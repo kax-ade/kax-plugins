@@ -125,7 +125,7 @@ test("older daemons cannot enable direct downloads", async t => {
   const { el, click, change, calls } = await setup(t);
   await click("cloud-open"); change("cloud-games", "game_native123");
   assert.equal(el("cloud-current").disabled, true);
-  assert.match(el("cloud-location-hint").textContent, /更新 Gear Cadre/);
+  assert.match(el("cloud-location-hint").textContent, /更新 Kax/);
   el("cloud-current").checked = true;
   await click("cloud-download");
   assert.equal(calls.some(c => c.method === "task.start"), false);
@@ -159,10 +159,10 @@ test("direct download rechecks a daemon capability that disappeared after openin
   supported = false;
   await click("cloud-download");
   assert.equal(calls.some(c => c.method === "task.start"), false);
-  assert.match(el("notice").textContent, /更新 Gear Cadre/);
+  assert.match(el("notice").textContent, /更新 Kax/);
   assert.equal(el("cloud-current").disabled, true);
   assert.equal(el("cloud-download").disabled, true);
-  assert.match(el("cloud-location-hint").textContent, /更新 Gear Cadre/);
+  assert.match(el("cloud-location-hint").textContent, /更新 Kax/);
 });
 
 test("home and download are independent of a missing local upload folder", async t => {

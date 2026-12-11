@@ -1,6 +1,6 @@
 use super::*;
 use crate::plugins::ServicePlugin;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 
 const SERVER: &str = "http://127.0.0.1:8082";
 struct NoSessions;
@@ -216,8 +216,8 @@ fn fixture(
     });
     let auth = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new().build(),
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new().build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
     );
@@ -1464,7 +1464,7 @@ async fn helper_download_under_a_linked_workspace_can_poll_before_project_regist
         fn connection_id(&self) -> &str {
             "fixture-local"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let real = temp.path().join("real");
@@ -1489,11 +1489,11 @@ async fn helper_download_under_a_linked_workspace_can_poll_before_project_regist
     let grant_enabled = allowed.clone();
     Arc::get_mut(&mut router.0).unwrap().authorizer = Arc::new(StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
                 .projects(move || {
                     if grant_enabled.load(Ordering::SeqCst) {
-                        vec![cadre_fs::RootSource::new("parent", granted.clone())]
+                        vec![kax_fs::RootSource::new("parent", granted.clone())]
                     } else {
                         vec![]
                     }
@@ -1513,11 +1513,11 @@ async fn helper_download_under_a_linked_workspace_can_poll_before_project_regist
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: HELP_PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-help.editor".into(),
+        contribution_id: "kax.gear-zero-help.editor".into(),
         instance_id: None,
         request_id: None,
         method: "help.download".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: None,

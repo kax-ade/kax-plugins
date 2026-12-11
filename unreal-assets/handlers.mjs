@@ -1,12 +1,12 @@
 /**
- * `cadre.unreal-assets`: Unreal assets exported to GLB, glTF or FBX by **the editor's own
- * exporters**, so they can be looked at in the existing 3D previewer (`cadre.3d-previewer`) instead
- * of a second renderer (gear-cadre-plugins#15, Tier 2).
+ * `kax.unreal-assets`: Unreal assets exported to GLB, glTF or FBX by **the editor's own
+ * exporters**, so they can be looked at in the existing 3D previewer (`kax.3d-previewer`) instead
+ * of a second renderer (kax-plugins#15, Tier 2).
  *
  * An export is a logged run of `editor/export.py` in the editor's Python commandlet -- or, with
  * `renderer: true`, in the editor off screen, because two things need a renderer the commandlet does
  * not have: baking a material into glTF textures, and FBX of a skeletal mesh or animation (the
- * exporter builds a skinned component, which asserts without one and kills the run). Files land in the project's `Saved/CadreExports/`, flat, by
+ * exporter builds a skinned component, which asserts without one and kills the run). Files land in the project's `Saved/KaxExports/`, flat, by
  * asset name: inside the workspace, so the previewer's own workspace scan lists them, and in
  * `Saved/`, which source control ignores. The editor reads the assets; nothing here parses or writes a `.uasset`.
  */
@@ -25,7 +25,7 @@ export const FORMATS = ["glb", "gltf", "fbx"];
 /** `/Game/Props/SM_Chair`, or the object path `/Game/Props/SM_Chair.SM_Chair` the editor copies. */
 const ASSET_PATH = /^\/[A-Za-z0-9_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_ .-]*)+$/;
 const MAX_ASSETS = 50;
-const EXPORT_DIR = ["Saved", "CadreExports"];
+const EXPORT_DIR = ["Saved", "KaxExports"];
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXPORT_SCRIPT = join(HERE, "editor", "export.py");
 const params = (request) => request.body?.params ?? {};

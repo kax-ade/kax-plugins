@@ -2,9 +2,9 @@
 #[path = "source.rs"]
 mod source;
 use base64::Engine;
-use cadre_plugin_studio_common::node_supervisor::package_service_entry;
-use cadre_plugin_studio_common::owned_child::OwnedChild;
-use cadre_plugin_studio_common::{filtered_service_env, sha256_hex, StudioError, StudioResult};
+use kax_plugin_studio_common::node_supervisor::package_service_entry;
+use kax_plugin_studio_common::owned_child::OwnedChild;
+use kax_plugin_studio_common::{filtered_service_env, sha256_hex, StudioError, StudioResult};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -104,7 +104,7 @@ impl Manager {
         ))
     }
     pub fn handles(plugin: &str, method: &str) -> bool {
-        plugin == "cadre.game-design"
+        plugin == "kax.game-design"
             && matches!(
                 method,
                 "film.list"
@@ -299,7 +299,7 @@ impl Manager {
         std::fs::create_dir(&home).map_err(io)?;
         let profile = job.dir.join("profile");
         let log = std::fs::File::create(job.dir.join("browser.log")).map_err(io)?;
-        let mut command = cadre_process::tokio_command(chrome);
+        let mut command = kax_process::tokio_command(chrome);
         command
             .args([
                 "--headless=new",
@@ -338,7 +338,7 @@ impl Manager {
             return Err(error("Filming cancelled."));
         }
         let log = std::fs::File::create(job.dir.join("worker.log")).map_err(io)?;
-        let mut command = cadre_process::tokio_command(node_path);
+        let mut command = kax_process::tokio_command(node_path);
         command
             .arg(script)
             .arg("--film-worker")
@@ -553,7 +553,7 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
 }
 fn attachment_dir(workspace: &str) -> Result<PathBuf> {
     let mut root = Path::new(workspace).canonicalize().map_err(io)?;
-    for name in [".cadre", "attachments"] {
+    for name in [".kax", "attachments"] {
         root.push(name);
         match std::fs::create_dir(&root) {
             Ok(()) => {}

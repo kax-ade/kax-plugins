@@ -1,6 +1,6 @@
 use super::*;
 use crate::plugins::ServicePlugin;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 const SERVER: &str = "http://127.0.0.1:8082";
 const BASE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const HEAD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -105,9 +105,9 @@ fn fixture(temp: &Path) -> (Router, Arc<Cloud>, PathBuf, PathBuf, State) {
     let granted = root.to_string_lossy().into_owned();
     let authorizer = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
-                .projects(move || vec![cadre_fs::RootSource::new("merge", granted.clone())])
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
+                .projects(move || vec![kax_fs::RootSource::new("merge", granted.clone())])
                 .build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
@@ -486,7 +486,7 @@ async fn real_router_admits_sync_editor_apply_and_refuses_arcade_and_help() {
         fn connection_id(&self) -> &str {
             "merge-owner"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     let temp = tempfile::tempdir().unwrap();
     let (router, _, root, dir, mut state) = fixture(temp.path());
@@ -500,20 +500,20 @@ async fn real_router_admits_sync_editor_apply_and_refuses_arcade_and_help() {
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.editor".into(),
+        contribution_id: "kax.gear-zero-sync.editor".into(),
         instance_id: None,
         request_id: None,
         method: "merge.apply".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: Some(root.to_string_lossy().into_owned()),
         },
         params: Some(params),
     };
-    call.contribution_id = "cadre.gear-zero-sync.arcade".into();
+    call.contribution_id = "kax.gear-zero-sync.arcade".into();
     assert!(router.authorize_method(&call).is_err());
-    call.contribution_id = "cadre.gear-zero-sync.editor".into();
+    call.contribution_id = "kax.gear-zero-sync.editor".into();
     let result = router
         .answer(&call, &Local, router.generation())
         .await
@@ -522,7 +522,7 @@ async fn real_router_admits_sync_editor_apply_and_refuses_arcade_and_help() {
     assert_eq!(std::fs::read(root.join("new.txt")).unwrap(), b"new");
     let help = router.help_router();
     call.plugin_id = HELP_PLUGIN_ID.into();
-    call.contribution_id = "cadre.gear-zero-help.delivery".into();
+    call.contribution_id = "kax.gear-zero-help.delivery".into();
     assert!(help.authorize_method(&call).is_err());
     call.method = "task.start".into();
     call.params = Some(json!({"action":"merge"}));

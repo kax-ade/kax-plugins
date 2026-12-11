@@ -19,7 +19,7 @@ try{
  browser=await custody.ready;
  if(closing){await cleanup();process.exit(2);}
  context=await browser.newContext({viewport:{width:844,height:390},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:'block',acceptDownloads:false});
- const origin='https://cadre-hidden-playtest.invalid';
+ const origin='https://kax-hidden-playtest.invalid';
  await context.route('**/*',async route=>{
   let url,path;try{url=new URL(route.request().url());path=decodeURIComponent(url.pathname).slice(1);}catch{return route.abort();}
   if(url.origin!==origin||!['GET','HEAD'].includes(route.request().method()))return route.abort();
@@ -36,7 +36,7 @@ try{
  await page.goto(`${origin}/${config.entry}`,{waitUntil:'load',timeout:25000});
  // Normalize before the first untouched phase, so captures never change zoom mid-program.
  await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});
- const boundedState=()=>{try{const game=window.cadreGame;const text=JSON.stringify({source:'game-reported',controls:(()=>{const d=game?.controls?.describe?.();return d?{capabilities:d.capabilities,starts:d.starts,simulation:d.simulation,schemaRevision:d.schemaRevision,lastSequence:d.lastSequence}:null})(),state:typeof game?.getState==='function'?game.getState():typeof game?.state==='function'?game.state():null});return text.length<=1024?JSON.parse(text):{source:'game-reported',unavailable:'state too large'};}catch{return {source:'game-reported',unavailable:'state read failed'};}};
+ const boundedState=()=>{try{const game=window.kaxGame;const text=JSON.stringify({source:'game-reported',controls:(()=>{const d=game?.controls?.describe?.();return d?{capabilities:d.capabilities,starts:d.starts,simulation:d.simulation,schemaRevision:d.schemaRevision,lastSequence:d.lastSequence}:null})(),state:typeof game?.getState==='function'?game.getState():typeof game?.state==='function'?game.state():null});return text.length<=1024?JSON.parse(text):{source:'game-reported',unavailable:'state too large'};}catch{return {source:'game-reported',unavailable:'state read failed'};}};
  const state=()=>page.evaluate(boundedState);
  const capture=async actionIndex=>{const png=await page.screenshot({type:'png',timeout:10000,animations:'allow',clip:{x:0,y:0,width:844,height:390},scale:'css'});if(png.length>2*1024*1024)throw Error('Game PNG exceeds 2 MiB');emit({kind:'frame',actionIndex,png:png.toString('base64')});};
  let previousWork=null,previousAt=performance.now();
@@ -50,7 +50,7 @@ try{
    const before=await state();const d=before.controls;
    if(!d||!(startId?d.capabilities?.starts:d.capabilities?.reset))return{source:'game-reported',supported:false,appliedSeed:null,reason:'No cooperative reset/start contract'};
    const command={kind:startId?'start':'reset',commandId:`check-${Date.now()}`,sequence:d.lastSequence+1,schemaRevision:d.schemaRevision,...(startId?{startId,seed}:{seed,clearRuntimeSaves:false})};
-   const answer=await page.evaluate(command=>{const c=window.cadreGame?.controls;if(!c)return null;return c.apply(command);},command);
+   const answer=await page.evaluate(command=>{const c=window.kaxGame?.controls;if(!c)return null;return c.apply(command);},command);
    const after=await state();const accepted=answer?.accepted===true&&after.controls?.simulation?.seed===seed&&(startId?after.controls?.simulation?.startId===startId:after.controls?.simulation?.startId===null);
    const observation={source:'game-reported',supported:true,accepted,requestedSeed:seed,appliedSeed:accepted?after.controls.simulation.seed:null,startId,before,after};emit({kind:'observation',value:observation});
    if(!accepted)throw Error('Game refused the requested seeded reset/start or readback disagreed');
@@ -58,7 +58,7 @@ try{
   },
   mark:async value=>{emit({kind:'phase',value});},
   input:async action=>{const before=await state();if(action.kind==='tap'){await page.touchscreen.tap(Math.round(action.x*844),Math.round(action.y*390));}else{const key=action.key.startsWith('Key')?action.key.slice(3).toLowerCase():action.key.startsWith('Digit')?action.key.slice(5):action.key==='Space'?' ':action.key;await page.keyboard.down(key);await page.waitForTimeout(action.holdMs);await page.keyboard.up(key);}emit({kind:'action',value:{...action,atMs:performance.now()-started,before,after:await state(),source:'browser-input-dispatch'}});},
-  sample:async phase=>{const [instrumented,perf,heap]=await Promise.all([page.evaluate(()=>window.__cadreHiddenRead()),cdp.send('Performance.getMetrics'),cdp.send('Runtime.getHeapUsage').catch(()=>null)]);const work=perf.metrics.find(m=>m.name==='TaskDuration')?.value??null;const now=performance.now(),spanMs=now-previousAt;const sample={...phase,atMs:now-started,spanMs,...instrumented,heapBytes:heap?.usedSize??null,busy:work!==null&&previousWork!==null?Math.min(1,Math.max(0,(work-previousWork)*1000/spanMs)):null};previousWork=work;previousAt=now;samples.push(sample);emit({kind:'sample',value:sample});},
+  sample:async phase=>{const [instrumented,perf,heap]=await Promise.all([page.evaluate(()=>window.__kaxHiddenRead()),cdp.send('Performance.getMetrics'),cdp.send('Runtime.getHeapUsage').catch(()=>null)]);const work=perf.metrics.find(m=>m.name==='TaskDuration')?.value??null;const now=performance.now(),spanMs=now-previousAt;const sample={...phase,atMs:now-started,spanMs,...instrumented,heapBytes:heap?.usedSize??null,busy:work!==null&&previousWork!==null?Math.min(1,Math.max(0,(work-previousWork)*1000/spanMs)):null};previousWork=work;previousAt=now;samples.push(sample);emit({kind:'sample',value:sample});},
   capture,
  },config.program);
  const median=values=>{const a=values.filter(v=>typeof v==='number'&&Number.isFinite(v)).sort((a,b)=>a-b);return a.length?a[Math.floor(a.length/2)]:null;};

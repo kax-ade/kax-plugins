@@ -1,10 +1,10 @@
 //! Settings-only owner opt-in. These reserved names are absent from frame and model vocabulary.
 use super::*;
 use crate::gear_zero_wallet as wallet;
-pub(super) const STATUS: &str = "cadre-plugin-bridge.gearZero.automatic.status";
-pub(super) const QUOTE: &str = "cadre-plugin-bridge.gearZero.automatic.quote";
-pub(super) const CONFIRM: &str = "cadre-plugin-bridge.gearZero.automatic.confirm";
-pub(super) const DISABLE: &str = "cadre-plugin-bridge.gearZero.automatic.disable";
+pub(super) const STATUS: &str = "kax-plugin-bridge.gearZero.automatic.status";
+pub(super) const QUOTE: &str = "kax-plugin-bridge.gearZero.automatic.quote";
+pub(super) const CONFIRM: &str = "kax-plugin-bridge.gearZero.automatic.confirm";
+pub(super) const DISABLE: &str = "kax-plugin-bridge.gearZero.automatic.disable";
 pub(super) fn is_host(method: &str) -> bool {
     matches!(method, STATUS | QUOTE | CONFIRM | DISABLE)
 }
@@ -26,7 +26,7 @@ impl Router {
     ) -> Result<Value> {
         if !is_host(&call.method)
             || call.plugin_id != PLUGIN_ID
-            || call.contribution_id != "cadre.gear-zero-assets.editor"
+            || call.contribution_id != "kax.gear-zero-assets.editor"
             || ctx.agent_session().is_some()
             || is_relay_connection(ctx.connection_id())
             || self.0.authorizer.role_of(&requester_of(ctx.as_ref())) != Some(Role::Owner)

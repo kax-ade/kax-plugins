@@ -1,4 +1,4 @@
-# Core (`cadre.core`)
+# Core (`kax.core`)
 
 The harness's own surfaces — a session's **subagents** and its **plan** — in one section of the
 Summary card.
@@ -12,7 +12,7 @@ document.
 ## Drawn by the host
 
 The section publishes a **native panel document** (`native.ts`, `bridge.renderPanel`), the way
-`cadre.git-panel` does, and the host draws it with the built-in Subagents and Goals sections' own
+`kax.git-panel` does, and the host draws it with the built-in Subagents and Goals sections' own
 components: the same type, marks, spacing and folds. Titles and counts are the host's own
 `summary.subagents.*` and `summary.plan.*` strings, so the plugin and the built-ins say the same
 words in every language; the sentences only this plugin needs are `summary.core.*`.
@@ -80,7 +80,7 @@ the truth than no plan:
 A loop is **not** shown, in this build or any other, and "dynamic loops are refused in the alpha" is
 a *smaller* limitation than the one that actually holds:
 
-- A `loop` event is **CADRE-authored**. The daemon mints it (`state.publish_loop`) and puts it on the
+- A `loop` event is **KAX-authored**. The daemon mints it (`state.publish_loop`) and puts it on the
   session's in-memory numbered stream. Nothing writes it to the vendor's transcript file.
 - `plugin.data.sessions.events` forwards to `session.history`, which reads **the vendor's transcript
   file**. It never reads the daemon's ring.
@@ -176,7 +176,7 @@ Drawn natively, the section names host translation keys and the host translates 
 change needs nothing from the frame. What follows is the **fallback's** localisation.
 
 A frame is an opaque origin that can fetch nothing, so the host pushes a **locale tag** — on `init`
-and again on `cadre-plugin-bridge.locale.changed` — and never strings. This frame therefore bundles
+and again on `kax-plugin-bridge.locale.changed` — and never strings. This frame therefore bundles
 its own catalogs (en, zh-CN) and re-renders when the tag moves, which is what lets a language change
 take effect without reopening the pane. Its colours come the same way: `followHostTheme` writes the
 host's own token values onto the frame's document, so the section follows a theme instead of
@@ -188,13 +188,13 @@ locale. Drawn natively, the group's title is the host key `summary.core.groupTit
 
 ## Building
 
-The frame's source document lives in gear-cadre, not here — `packages/client/core.html`, which loads
-`src/plugins/coreFrame.ts`, registered in `packages/client/plugin-frames.json`. That is gear-cadre's
+The frame's source document lives in kax, not here — `packages/client/core.html`, which loads
+`src/plugins/coreFrame.ts`, registered in `packages/client/plugin-frames.json`. That is kax's
 build owning the package format, as it does for every plugin in this repository. So a change to
-*which document is built* is a gear-cadre change; a change to *what the panel does* is a change here.
+*which document is built* is a kax change; a change to *what the panel does* is a change here.
 
 ```sh
-pnpm --filter @cadre/core-plugin test             # model + jsdom view tests
+pnpm --filter @kax/core-plugin test             # model + jsdom view tests
 node packages/client/scripts/build-plugin-packages.mjs
-cadre plugin pack ./plugins/core/dist             # the daemon's own manifest validation
+kax plugin pack ./plugins/core/dist             # the daemon's own manifest validation
 ```

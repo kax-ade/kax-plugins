@@ -2,7 +2,7 @@
 
 Build, cook and package Unreal Engine projects headlessly -- UnrealBuildTool and
 `RunUAT BuildCookRun` -- as background runs that are polled, with the log reduced to structured
-`file:line:col` errors. That reduction is the deliverable (gear-cadre-plugins#15): 40,000 lines of
+`file:line:col` errors. That reduction is the deliverable (kax-plugins#15): 40,000 lines of
 `LogCompile` is not something a person or a model reads usefully.
 
 ## Tools
@@ -27,7 +27,7 @@ holds the project, and the caller polls that one.
 
 ## Runs
 
-A run is a directory, `<workspace>/.cadre/unreal/runs/<runId>/` (a `.gitignore` there keeps it
+A run is a directory, `<workspace>/.kax/unreal/runs/<runId>/` (a `.gitignore` there keeps it
 out of version control). The tool is started by a **detached runner** (`unreal-shared/runner.mjs`),
 not by the service, because the daemon stops an idle plugin service after five minutes and a cook
 takes forty: the run outlives the service, and any service process -- or a second person's client --

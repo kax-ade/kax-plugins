@@ -1,11 +1,11 @@
-//! Every `codex app-server` method this crate touches, and every field of it CADRE reads or
+//! Every `codex app-server` method this crate touches, and every field of it KAX reads or
 //! writes — declared, so a machine can check the declaration against the vendor's own schema.
 //!
 //! # Why a second contract module
 //!
-//! [`cadre_adapter::claude::wire`] made the case at length for a protocol that is *undocumented*: a
+//! [`kax_adapter::claude::wire`] made the case at length for a protocol that is *undocumented*: a
 //! `CONTRACT` list, a fixture corpus, and a live test, because there is no authority to compare
-//! against. (The corpus and both tests were deleted with `crates/cadre-claude-sdk` in #1182; that
+//! against. (The corpus and both tests were deleted with `crates/kax-claude-sdk` in #1182; that
 //! module's docs say what is left.) Codex is the easier problem and deserves the stronger
 //! mechanism, because it ships one: `codex app-server generate-json-schema` emits ~39 files
 //! describing the whole protocol. So this module keeps `wire.rs`'s vocabulary — [`Provenance`],
@@ -15,7 +15,7 @@
 //!
 //! Three mechanisms again, doing three different jobs:
 //!
-//! 1. **[`CONTRACT`]** — what CADRE claims about the protocol: which methods it speaks, in which
+//! 1. **[`CONTRACT`]** — what KAX claims about the protocol: which methods it speaks, in which
 //!    direction, and which field paths it depends on.
 //! 2. **The snapshot** (`tests/fixtures/codex-schema/snapshot.json`) — [`CONTRACT`]'s claims
 //!    evaluated against a real `generate-json-schema` run, checked in. `tests/codex_contract.rs`
@@ -38,11 +38,11 @@
 //!
 //! 1. **The pinned Codex version, and how CI obtains it.** [`RECORDED_AGAINST`] —
 //!    `codex-cli 0.173.0`. Recorded on 0.162.1 for `thread/attachmentOwner/list` and
-//!    `thread/prediction/updated`, two methods CADRE does not model (#1217), again for the
+//!    `thread/prediction/updated`, two methods KAX does not model (#1217), again for the
 //!    policy fields and methods no-approval mode uses (#1417), and for `turn/steer`'s
 //!    params (#1443); re-recorded on 0.164.0 for `feedback/save` and
 //!    `thread/readState/changed`, two more it does not model (#1340).
-//!    The 0.173.0 recording adds six method names outside the CADRE contract (#1769).
+//!    The 0.173.0 recording adds six method names outside the KAX contract (#1769).
 //!    **CI obtains no `codex` at all.**
 //!    The Codex npm package supplies the platform-specific binary, so this is a choice
 //!    and not a limitation: pinning the
@@ -71,7 +71,7 @@
 //! # What this gate does **not** check, stated so a green run is not over-read
 //!
 //! - **Nested `required`.** Only the top-level `params`/`result` object's required properties are
-//!   checked against what CADRE writes. A new required member of `clientInfo`, or of a `turn/start`
+//!   checked against what KAX writes. A new required member of `clientInfo`, or of a `turn/start`
 //!   `input` element, passes.
 //! - **Array element shapes.** `turn/start`'s `input` is claimed as an array; the element type is
 //!   not walked, so `{type,text,text_elements}` is unchecked.
@@ -95,22 +95,22 @@
 //!    `every_approval_method_is_a_server_request_that_writes_a_result`.
 //!
 //! 4. **Shared `definitions`.** Resolved into the claims that reach them, never compared as
-//!    definitions. A change to a shared definition is CADRE's problem exactly where a modelled path
+//!    definitions. A change to a shared definition is KAX's problem exactly where a modelled path
 //!    depends on it, and invisible where none does. Comparing `definitions` wholesale would report
-//!    a `NetworkPolicyAmendment` edit as a CADRE defect.
+//!    a `NetworkPolicyAmendment` edit as a KAX defect.
 //!
 //! 5. **Additive versus breaking.** See the section below; [`Finding::is_breaking`] is the whole
 //!    rule in one function.
 //!
 //! 6. **Runtime policy on an unrecognised or unparsable version: continue, and say so.** Not
-//!    "disable the driver". `cadre_adapter::version`'s header carries the argument — briefly: `0.133` to
+//!    "disable the driver". `kax_adapter::version`'s header carries the argument — briefly: `0.133` to
 //!    `0.147` moved two reply shapes without moving a major, so a version gate would have been
 //!    equally wrong *and* would have refused to run. Numbers date the assumption; only this gate
 //!    tests it.
 //!
 //! # The distinction the gate lives or dies on: additive versus breaking
 //!
-//! Codex shipped 70 server notifications and 95 client requests at the recorded build; CADRE models
+//! Codex shipped 70 server notifications and 95 client requests at the recorded build; KAX models
 //! 18 methods. If "the schema contains something we do not model" were a failure, this gate would be
 //! red on the day it was written and ignored by the following week.
 //!
@@ -137,7 +137,7 @@
 ///
 /// Bump this **and regenerate the snapshot** together; a stale string here is worse than none,
 /// because it makes an old measurement look current. Same rule as
-/// [`cadre_adapter::claude::wire::RECORDED_AGAINST`] — which, unlike this one, has nothing left to
+/// [`kax_adapter::claude::wire::RECORDED_AGAINST`] — which, unlike this one, has nothing left to
 /// re-measure it.
 pub const RECORDED_AGAINST: &str = "codex-cli 0.173.0";
 
@@ -149,7 +149,7 @@ pub const RECORDED_AGAINST: &str = "codex-cli 0.173.0";
 /// `ServerNotification.json`) that [`Role`] indexes.
 pub const GENERATOR_COMMAND: &str = "codex app-server generate-json-schema --out <dir>";
 
-/// How a claim in [`CONTRACT`] is known — [`cadre_adapter::claude::wire::Provenance`]'s two states, kept
+/// How a claim in [`CONTRACT`] is known — [`kax_adapter::claude::wire::Provenance`]'s two states, kept
 /// deliberately identical so a reader of both modules meets one idea.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provenance {
@@ -195,7 +195,7 @@ impl Role {
         }
     }
 
-    /// Whether **CADRE** is the author of the object at `at`, and therefore owes it every required
+    /// Whether **KAX** is the author of the object at `at`, and therefore owes it every required
     /// property.
     ///
     /// A one-liner rather than a field on [`MethodSpec`], because it is a consequence of the
@@ -230,7 +230,7 @@ impl At {
     }
 }
 
-/// How CADRE consumes the value at a path — the only type assertion the gate makes, and the one
+/// How KAX consumes the value at a path — the only type assertion the gate makes, and the one
 /// that catches a field changing shape under us.
 ///
 /// Hand-writing full JSON Schema types per claim would be a second schema to keep true. This is
@@ -265,14 +265,14 @@ impl Shape {
     }
 }
 
-/// Whether CADRE produces the value at a path or consumes it.
+/// Whether KAX produces the value at a path or consumes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Use {
     Reads,
     Writes,
 }
 
-/// One dependency of CADRE's on the vendor's schema.
+/// One dependency of KAX's on the vendor's schema.
 #[derive(Debug, Clone, Copy)]
 pub struct Claim {
     pub at: At,
@@ -280,7 +280,7 @@ pub struct Claim {
     pub path: &'static str,
     pub use_: Use,
     pub shape: Shape,
-    /// String literals CADRE writes at this path. Each must be a value the schema accepts **as a
+    /// String literals KAX writes at this path. Each must be a value the schema accepts **as a
     /// bare string** — the distinction that the malformed legacy `denied` reply turns on, where
     /// `approved` is a bare string and `denied` is an object requiring `rejection`.
     pub literals: &'static [&'static str],
@@ -329,7 +329,7 @@ impl Claim {
     }
 }
 
-/// One method CADRE speaks, and everything it depends on about it.
+/// One method KAX speaks, and everything it depends on about it.
 #[derive(Debug, Clone, Copy)]
 pub struct MethodSpec {
     pub method: &'static str,
@@ -340,7 +340,7 @@ pub struct MethodSpec {
     pub note: &'static str,
 }
 
-/// Every `codex app-server` method CADRE speaks, with every field dependency spelled out.
+/// Every `codex app-server` method KAX speaks, with every field dependency spelled out.
 ///
 /// Ordered by the order a session meets them, as `wire.rs` orders its own — handshake, turn,
 /// approvals, event stream — not alphabetically.
@@ -356,7 +356,7 @@ pub const CONTRACT: &[MethodSpec] = &[
             Claim::writes(At::Params, "clientInfo.version", Shape::Text, "adapter.rs::init"),
             Claim::writes(At::Params, "capabilities", Shape::Opaque, "adapter.rs::init"),
         ],
-        note: "First frame of every session. The result is not read at all — CADRE waits for it \
+        note: "First frame of every session. The result is not read at all — KAX waits for it \
                only to know the server is up — so no `At::Result` claim appears here, and that \
                absence is deliberate rather than an omission. The two `clientInfo` members are \
                claimed because they are written; note that `required` is only checked on the \
@@ -474,9 +474,9 @@ pub const CONTRACT: &[MethodSpec] = &[
         ],
         note: "One per server per transition (`starting`, `ready`, `failed`, `cancelled`), folded \
                into the `mcp_status` roster. `threadId` is carried but deliberately not claimed: \
-               CADRE runs one thread per app-server process and the first of these arrive before \
+               KAX runs one thread per app-server process and the first of these arrive before \
                the `thread/start` answer, so it is never read. A `status` value this build has not \
-               seen changes nothing rather than being guessed into one of CADRE's five.",
+               seen changes nothing rather than being guessed into one of KAX's five.",
     },
     MethodSpec {
         method: "mcpServerStatus/list",
@@ -491,7 +491,7 @@ pub const CONTRACT: &[MethodSpec] = &[
                the notification does not carry. `threadId` matters: without it the list answers \
                from the global config and the servers `thread/start` added for this session are \
                absent from it (measured). `detail: toolsAndAuthOnly` because the full inventory \
-               carries every tool's input schema, none of which CADRE reads. The element shape \
+               carries every tool's input schema, none of which KAX reads. The element shape \
                under `data` (`name`, `tools` as a map) is below this gate's granularity, as \
                `model/list`'s is; `apply_list` reads both defensively.",
     },
@@ -599,7 +599,7 @@ pub const CONTRACT: &[MethodSpec] = &[
         note: "The model advertisement (design 2026-08-21 §5.2). Asked once per session, in a \
                detached task after the handshake, so it is on no critical path. \
                **No `At::Params` claim, and the absence is the statement**: every member of \
-               `ModelListParams` is optional at the recorded build, so CADRE sends `{}` and \
+               `ModelListParams` is optional at the recorded build, so KAX sends `{}` and \
                depends on nothing inside it — `includeHidden` is deliberately left at its default, \
                because the vendor's own word for those models is \"hidden from the default picker \
                list\" and this list is a picker. The element shape under `data` is below this \
@@ -831,7 +831,7 @@ pub const CONTRACT: &[MethodSpec] = &[
             Shape::Array,
             "normalize.rs::turn_plan_updated",
         )],
-        note: "The Codex checklist, which CADRE dropped entirely until now — the data was on the \
+        note: "The Codex checklist, which KAX dropped entirely until now — the data was on the \
                wire and this match arm was missing, so a Codex session showed no plan while Claude \
                and every ACP agent showed one.\n\
                \n\
@@ -967,18 +967,18 @@ pub enum FindingCode {
     RoleMismatch,
     /// A claimed field path does not resolve. Breaking.
     PathAbsent,
-    /// It resolves, but to a type CADRE does not consume. Breaking.
+    /// It resolves, but to a type KAX does not consume. Breaking.
     TypeMismatch,
-    /// A literal CADRE writes is not a value the schema accepts as a bare string. Breaking.
+    /// A literal KAX writes is not a value the schema accepts as a bare string. Breaking.
     ValueRejected,
-    /// The schema requires a property of an object CADRE authors, and CADRE never writes it.
+    /// The schema requires a property of an object KAX authors, and KAX never writes it.
     /// Breaking.
     RequiredUnwritten,
     /// [`CONTRACT`] claims something the checked-in snapshot was not generated for. Breaking, and
     /// distinct from [`FindingCode::PathAbsent`] on purpose: it means "no evidence", not "the
     /// vendor disagrees", and the fix is to regenerate rather than to change the code.
     SnapshotStale,
-    /// The schema turned an object CADRE **authors** into a union, and the gate has no single
+    /// The schema turned an object KAX **authors** into a union, and the gate has no single
     /// `required` set to check against — `{x}` or `{y}` intersects to nothing while a payload
     /// writing neither satisfies no branch. Breaking, because the alternative is to guess: a gate
     /// that cannot check something must say so rather than pass it.
@@ -1106,7 +1106,7 @@ impl KnownDivergence {
 ///
 /// # Empty is the intended resting state
 ///
-/// Not a list that must have something in it. An entry is a breaking finding CADRE has *chosen*
+/// Not a list that must have something in it. An entry is a breaking finding KAX has *chosen*
 /// to carry, so zero of them means the model and the recorded schema agree — and the two rules
 /// still apply the moment one is added.
 pub const KNOWN_DIVERGENCES: &[KnownDivergence] = &[];
@@ -1231,8 +1231,8 @@ mod tests {
         // `VersionReport` compares against this string; an unparsable recording would make every
         // machine report `Drift::Unknown` and the probe would quietly answer nothing.
         assert_eq!(
-            cadre_adapter::version::Version::find_in(RECORDED_AGAINST),
-            Some(cadre_adapter::version::Version::new(0, 173, 0))
+            kax_adapter::version::Version::find_in(RECORDED_AGAINST),
+            Some(kax_adapter::version::Version::new(0, 173, 0))
         );
     }
 }

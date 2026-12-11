@@ -1,7 +1,7 @@
 # Unreal Content Audit
 
 Ship-blocking content defects in an Unreal Engine project, found by **the editor's own reading**
-of it (gear-cadre-plugins#15, Tier 2): oversized and unstreamable textures, meshes with one LOD for
+of it (kax-plugins#15, Tier 2): oversized and unstreamable textures, meshes with one LOD for
 many triangles, long uncompressed sounds, leftover redirectors, and assets nothing references.
 `.uasset` is never parsed here -- the issue's rule -- the asset registry is asked instead.
 
@@ -15,7 +15,7 @@ UnrealEditor-Cmd <project> -run=pythonscript -script=<package>/service/editor/au
 ```
 
 `editor/audit.py` reads the registry under `root` and writes a JSON report into the run's
-directory (`CADRE_UE_IN` / `CADRE_UE_OUT`, `unreal-shared/editor-script.mjs`). Registry tags give a
+directory (`KAX_UE_IN` / `KAX_UE_OUT`, `unreal-shared/editor-script.mjs`). Registry tags give a
 texture's `Dimensions`, `Format` and `MipGenSettings`, and a mesh's `LODs` and `Triangles`, without
 loading anything; sounds are loaded, because how one is compressed is not a tag. The commandlet has
 no Slate and starts in about five seconds on UE 5.7, and nothing in the project is saved.

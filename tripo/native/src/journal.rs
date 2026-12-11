@@ -39,7 +39,7 @@ impl Scope {
     }
     #[cfg(windows)]
     pub fn new(session: &str, root: &str) -> Result<Self> {
-        let id = cadre_daemon_support::win_fs::physical_identity(Path::new(root))
+        let id = kax_daemon_support::win_fs::physical_identity(Path::new(root))
             .map_err(|_| changed())?;
         if !id.is_dir {
             return Err(changed());
@@ -311,15 +311,13 @@ impl Journal {
                 .file_name()
                 .and_then(std::ffi::OsStr::to_str)
                 .ok_or_else(corrupt)?;
-            cadre_daemon_support::win_fs::open_private_file(&self.root, name, create).map_err(
-                |err| {
-                    if err.kind() == std::io::ErrorKind::InvalidInput {
-                        corrupt()
-                    } else {
-                        io(err)
-                    }
-                },
-            )
+            kax_daemon_support::win_fs::open_private_file(&self.root, name, create).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::InvalidInput {
+                    corrupt()
+                } else {
+                    io(err)
+                }
+            })
         }
         #[cfg(not(windows))]
         {
@@ -438,7 +436,7 @@ impl Journal {
     fn publish(&self, name: &str, bytes: &[u8]) -> Result<()> {
         #[cfg(windows)]
         {
-            cadre_daemon_support::win_fs::write_atomic(&self.root, Path::new(name), bytes, true)
+            kax_daemon_support::win_fs::write_atomic(&self.root, Path::new(name), bytes, true)
                 .map_err(io)
         }
         #[cfg(not(windows))]

@@ -1,10 +1,10 @@
-import type { CadreBridge } from "@cadre/plugin-frame-runtime";
+import type { KaxBridge } from "@kax/plugin-frame-runtime";
 import type {
   GodotPlayCapabilities, GodotPlayEnvelope, GodotPlayLog, GodotPlayMethod, GodotPlayPoll,
   GodotPlayProject, GodotPlayRun, GodotPlayScene, GodotPlayStatus, GodotPlayValues, GodotPlayViewportRequest,
 } from "./contract.js";
 
-type Bridge = Pick<CadreBridge, "connect" | "call" | "dispose">;
+type Bridge = Pick<KaxBridge, "connect" | "call" | "dispose">;
 const active = (run?: GodotPlayRun) => run?.state === "starting" || run?.state === "running";
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const stateLabels: Record<GodotPlayRun["state"], string> = {
@@ -380,7 +380,7 @@ export class GodotPlayView {
     let detail = "选择运行场景后点击运行。游戏画面会直接显示在这里。";
     let label = "就绪 · 点击游戏画面即可使用键盘和鼠标";
     if (!this.connected) { title = "正在连接"; detail = "正在连接当前工作区…"; label = detail; }
-    else if (!this.capabilities?.native) { title = "需要本机桌面端"; detail = this.capabilities?.reason ?? "请在同一台 Mac 的 Cadre 桌面端打开 Godot Play。"; label = detail; }
+    else if (!this.capabilities?.native) { title = "需要本机桌面端"; detail = this.capabilities?.reason ?? "请在同一台 Mac 的 Kax 桌面端打开 Godot Play。"; label = detail; }
     else if (!this.capabilities.canWrite) { title = "当前会话为只读"; detail = this.capabilities.reason ?? "运行游戏需要当前工作区的写入权限。"; label = detail; }
     else if (!this.status?.available) { title = "Godot 尚未就绪"; detail = this.status?.error ?? "安装 Godot 4.7 官方编辑器，或在插件设置中填写可执行文件路径后刷新。"; label = detail; }
     else if (!this.projects.length) { title = "未找到 Godot 项目"; detail = "点击“选择目录”，打开含 project.godot 的项目目录。"; label = detail; }

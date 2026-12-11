@@ -1,10 +1,10 @@
-// The Git plugin's service: per-file git status for the daemon's `cadre.vcsStatusProvider@1`
+// The Git plugin's service: per-file git status for the daemon's `kax.vcsStatusProvider@1`
 // (owner, 2026-10-21). One method, `fileStatus`, read-only. The panel section keeps reading
 // `plugin.data.vcs.*` from the daemon; this service exists so the daemon's file badges and the
 // edited-files card's "Other files" come from the git plugin rather than from code compiled in.
 
 import { pathToFileURL } from "node:url";
-import { serve } from "./cadre-ipc.mjs";
+import { serve } from "./kax-ipc.mjs";
 import { fileStatus } from "./status.mjs";
 
 /**

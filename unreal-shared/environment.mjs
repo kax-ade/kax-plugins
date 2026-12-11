@@ -2,7 +2,7 @@
  * The environment an engine tool runs in.
  *
  * The daemon starts a plugin's Node service with a cleared environment and an allowlist of a dozen
- * names (`PATH`, `USERPROFILE`, `TEMP`, `SYSTEMROOT`, …; `crates/cadred/src/asset_studio/
+ * names (`PATH`, `USERPROFILE`, `TEMP`, `SYSTEMROOT`, …; `crates/kaxd/src/asset_studio/
  * supervisor.rs`) so a service never sees a provider secret. That is right for the service and
  * wrong for UnrealBuildTool, which finds Visual Studio through `ProgramFiles(x86)` (where
  * `vswhere.exe` lives) and `ProgramData`, writes under `LOCALAPPDATA`, and sizes its job pool from

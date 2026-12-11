@@ -1,8 +1,8 @@
-//! Shared native Rust orchestration runtime for `cadre.project-coordinator` and
-//! `cadre.game-build`.
+//! Shared native Rust orchestration runtime for `kax.project-coordinator` and
+//! `kax.game-build`.
 //!
 //! All live session operations (`list_all`, `worktree.lock`/`unlock`, `spawn_reserved`,
-//! `send_input`, `stop_checked`) and vision judge inference (`cadre.inference` `ephemeral.turn`)
+//! `send_input`, `stop_checked`) and vision judge inference (`kax.inference` `ephemeral.turn`)
 //! route strictly through the kernel microkernel `ServiceBus`.
 
 pub mod build_execution;
@@ -12,15 +12,15 @@ pub mod coordinator;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use cadre_plugin_sdk::PluginContext;
-use cadre_protocol::generated::{
+use kax_plugin_sdk::PluginContext;
+use kax_protocol::generated::{
     ClientCommand, DaemonEvent, EventKind, SessionEvent, SessionEventEvent, SessionInputAccepted,
     SessionLifecycle, SessionLifecycleChange, SessionSpawn, SessionSummary,
 };
 use serde_json::{json, Value};
 
 pub mod prompt_enhance {
-    pub const SCRATCH_PREFIX: &str = "cadre-enhance-";
+    pub const SCRATCH_PREFIX: &str = "kax-enhance-";
 }
 
 pub mod mirror {
@@ -42,7 +42,7 @@ pub mod mirror {
 pub mod providers {
     use std::path::PathBuf;
 
-    use cadre_protocol::generated::Vendor;
+    use kax_protocol::generated::Vendor;
 
     #[derive(Clone, Default)]
     pub struct ProvidersStore;
@@ -74,9 +74,9 @@ pub mod gear_zero_allowance {
 pub mod plugins {
     use std::sync::Arc;
 
-    use cadre_fs::ReplyContext;
-    use cadre_protocol::generated::PluginCall;
     use futures::future::BoxFuture;
+    use kax_fs::ReplyContext;
+    use kax_protocol::generated::PluginCall;
 
     pub trait ServicePlugin: Send + Sync {
         fn has_active_work(&self) -> bool {
@@ -101,9 +101,9 @@ pub mod plugins {
 pub mod asset_studio {
     use std::sync::Arc;
 
-    use cadre_fs::{FsAccess, FsAuthorizer, FsDecision, FsDenialReason, FsRequester};
-    pub use cadre_plugin_studio_common::{StudioError, StudioResult};
-    use cadre_protocol::generated::{PluginContextRef, PluginScopeLevel, Role};
+    use kax_fs::{FsAccess, FsAuthorizer, FsDecision, FsDenialReason, FsRequester};
+    pub use kax_plugin_studio_common::{StudioError, StudioResult};
+    use kax_protocol::generated::{PluginContextRef, PluginScopeLevel, Role};
 
     pub trait SessionWorkspaces: Send + Sync {
         fn cwd_of(&self, session_id: &str) -> Option<String>;
@@ -122,8 +122,8 @@ pub mod asset_studio {
     }
 
     pub mod router {
-        use cadre_fs::ReplyContext;
-        use cadre_protocol::generated::{DaemonEvent, PluginCall, PluginError, PluginResult};
+        use kax_fs::ReplyContext;
+        use kax_protocol::generated::{DaemonEvent, PluginCall, PluginError, PluginResult};
 
         use super::StudioResult;
 
@@ -255,7 +255,7 @@ pub mod asset_studio {
                             "You have no role on this machine.",
                         ));
                     }
-                    match cadre_protocol::plugin_anchors::plugin_level_of(context) {
+                    match kax_protocol::plugin_anchors::plugin_level_of(context) {
                         PluginScopeLevel::Session => {
                             let sid = context.session_id.as_deref().unwrap_or_default();
                             let Some(cwd) = sessions.cwd_of(sid) else {
@@ -363,7 +363,7 @@ pub mod asset_studio {
                         FsAccess::Write => "write",
                     };
                     ctx.call_service(
-                        "cadre.authz",
+                        "kax.authz",
                         "resolve_retained_root",
                         serde_json::json!({
                             "canonicalRoot": canonical.to_string_lossy(),
@@ -400,7 +400,7 @@ impl Drop for BusWorktreeLease {
         self.runtime.spawn(async move {
             let _ = ctx
                 .call_service(
-                    "cadre.sessions",
+                    "kax.sessions",
                     "worktree.unlock",
                     json!({ "leaseId": lease_id }),
                 )
@@ -449,13 +449,13 @@ impl BusSessionClient {
             .ok_or_else(|| "ServiceBus context is not yet bound.".to_owned())
     }
 
-    /// Refresh the local snapshot of session summaries from `cadre.sessions.list_all`.
+    /// Refresh the local snapshot of session summaries from `kax.sessions.list_all`.
     pub async fn refresh_summaries(&self) {
         let Ok(ctx) = self.context() else {
             return;
         };
         if let Ok(resp) = ctx
-            .call_service("cadre.sessions", "list_all", json!({}))
+            .call_service("kax.sessions", "list_all", json!({}))
             .await
         {
             if let Some(arr) = resp.value.get("sessions") {
@@ -549,16 +549,16 @@ impl BusSessionClient {
     }
 }
 
-/// Unified session runtime backed by `cadre.sessions` on the `ServiceBus` in live native plugin
-/// binaries, or an in-process `cadre_daemon::SessionManager` in crate unit tests.
+/// Unified session runtime backed by `kax.sessions` on the `ServiceBus` in live native plugin
+/// binaries, or an in-process `kax_daemon::SessionManager` in crate unit tests.
 #[derive(Clone)]
 pub enum SessionHub {
-    Local(cadre_daemon::SessionManager),
+    Local(kax_daemon::SessionManager),
     Bus(Arc<BusSessionClient>),
 }
 
-impl From<cadre_daemon::SessionManager> for SessionHub {
-    fn from(manager: cadre_daemon::SessionManager) -> Self {
+impl From<kax_daemon::SessionManager> for SessionHub {
+    fn from(manager: kax_daemon::SessionManager) -> Self {
         Self::Local(manager)
     }
 }
@@ -608,7 +608,7 @@ impl SessionHub {
                 let ctx = client.context()?;
                 let resp = ctx
                     .call_service(
-                        "cadre.sessions",
+                        "kax.sessions",
                         "worktree.lock",
                         json!({ "path": path.to_string_lossy() }),
                     )
@@ -619,7 +619,7 @@ impl SessionHub {
                     .get("leaseId")
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
-                    .ok_or_else(|| "cadre.sessions.worktree.lock returned no leaseId".to_owned())?
+                    .ok_or_else(|| "kax.sessions.worktree.lock returned no leaseId".to_owned())?
                     .to_owned();
                 Ok(WorktreeGuard {
                     _inner: Box::new(BusWorktreeLease {
@@ -635,7 +635,7 @@ impl SessionHub {
     pub async fn spawn_correlated(
         &self,
         command: SessionSpawn,
-        ctx: &cadre_daemon::ReplyContext,
+        ctx: &kax_daemon::ReplyContext,
     ) -> Option<String> {
         match self {
             Self::Local(m) => m.spawn_correlated(command, ctx).await,
@@ -653,7 +653,7 @@ impl SessionHub {
     pub async fn spawn_correlated_reserved_unique(
         &self,
         spawn: SessionSpawn,
-        ctx: &cadre_daemon::ReplyContext,
+        ctx: &kax_daemon::ReplyContext,
         session_id: String,
     ) -> Option<String> {
         match self {
@@ -665,7 +665,7 @@ impl SessionHub {
                 let bus_ctx = client.context().ok()?;
                 let resp = bus_ctx
                     .call_service(
-                        "cadre.sessions",
+                        "kax.sessions",
                         "spawn_reserved",
                         json!({
                             "sessionId": session_id,
@@ -697,7 +697,7 @@ impl SessionHub {
             Self::Bus(client) => {
                 let ctx = client.context()?;
                 ctx.call_service(
-                    "cadre.sessions",
+                    "kax.sessions",
                     "stop_checked",
                     json!({ "sessionId": session_id }),
                 )
@@ -708,7 +708,7 @@ impl SessionHub {
         }
     }
 
-    pub async fn handle(&self, command: ClientCommand, reply_ctx: &cadre_daemon::ReplyContext) {
+    pub async fn handle(&self, command: ClientCommand, reply_ctx: &kax_daemon::ReplyContext) {
         match self {
             Self::Local(m) => m.handle(command, reply_ctx).await,
             Self::Bus(client) => {
@@ -738,7 +738,7 @@ impl SessionHub {
                 };
                 let resp = match ctx
                     .call_service(
-                        "cadre.sessions",
+                        "kax.sessions",
                         "send_input",
                         json!({
                             "sessionId": input.session_id,
@@ -781,16 +781,16 @@ impl SessionHub {
 pub mod ipc_shim {
     use std::sync::Mutex;
 
-    use cadre_fs::{CallerIdentity, ReplyContext};
-    use cadre_plugin_sdk::CallRequest;
-    use cadre_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
+    use kax_fs::{CallerIdentity, ReplyContext};
+    use kax_plugin_sdk::CallRequest;
+    use kax_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
 
     pub struct IpcReplyContext {
         connection_id: String,
         identity: Option<CallerIdentity>,
         agent_session: Option<String>,
         replies: Mutex<Vec<DaemonEvent>>,
-        chunk_target: Option<(cadre_plugin_sdk::PluginContext, u64)>,
+        chunk_target: Option<(kax_plugin_sdk::PluginContext, u64)>,
     }
 
     impl IpcReplyContext {
@@ -911,7 +911,7 @@ pub mod ipc_shim {
     pub fn from_request_with_ctx(
         plugin_id: &str,
         default_contribution: &str,
-        bus_ctx: &cadre_plugin_sdk::PluginContext,
+        bus_ctx: &kax_plugin_sdk::PluginContext,
         req: &CallRequest,
     ) -> (PluginCall, IpcReplyContext) {
         from_request_inner(
@@ -925,7 +925,7 @@ pub mod ipc_shim {
     fn from_request_inner(
         plugin_id: &str,
         default_contribution: &str,
-        chunk_target: Option<(cadre_plugin_sdk::PluginContext, u64)>,
+        chunk_target: Option<(kax_plugin_sdk::PluginContext, u64)>,
         req: &CallRequest,
     ) -> (PluginCall, IpcReplyContext) {
         let raw_conn = req.caller.connection_id.as_deref().unwrap_or("local");
@@ -962,7 +962,7 @@ pub mod ipc_shim {
             r#type: PluginCall::TYPE.to_owned(),
             request_id: None,
             context: PluginContextRef {
-                machine_id: std::env::var("CADRE_MACHINE_ID").unwrap_or_else(|_| "local".into()),
+                machine_id: std::env::var("KAX_MACHINE_ID").unwrap_or_else(|_| "local".into()),
                 session_id: req.caller.session_id.clone(),
                 workspace_path: (!req.workspace.is_empty()).then(|| req.workspace.clone()),
             },

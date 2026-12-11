@@ -1,8 +1,8 @@
-//! Shared native Rust plugin runtime for `cadre.gear-zero-sync`, `cadre.gear-zero-help`,
-//! and `cadre.gear-zero-assets`.
+//! Shared native Rust plugin runtime for `kax.gear-zero-sync`, `kax.gear-zero-help`,
+//! and `kax.gear-zero-assets`.
 //!
-//! All live cross-plugin and kernel dependencies (`cadre.tripo.coin-gate`,
-//! `cadre.game-build.funding`, `cadre.sessions`, `cadre.runtime`, `cadre.authz`) route
+//! All live cross-plugin and kernel dependencies (`kax.tripo.coin-gate`,
+//! `kax.game-build.funding`, `kax.sessions`, `kax.runtime`, `kax.authz`) route
 //! strictly through the microkernel `ServiceBus`.
 
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
@@ -22,15 +22,15 @@ mod toolbox_custody;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use cadre_plugin_sdk::PluginContext;
+use kax_plugin_sdk::PluginContext;
 use serde_json::{json, Value};
 
 pub mod owned_child {
-    pub use cadre_plugin_studio_common::owned_child::OwnedChild;
+    pub use kax_plugin_studio_common::owned_child::OwnedChild;
 }
 
 pub mod plugins {
-    pub use cadre_plugin_orchestration::plugins::ServicePlugin;
+    pub use kax_plugin_orchestration::plugins::ServicePlugin;
 
     pub mod packages {
         use std::collections::HashMap;
@@ -66,7 +66,7 @@ pub mod plugins {
                         roots.push(pkg.to_path_buf());
                     }
                 }
-                if let Some(root) = std::env::var_os("CADRE_PLUGIN_ROOT") {
+                if let Some(root) = std::env::var_os("KAX_PLUGIN_ROOT") {
                     roots.push(PathBuf::from(root));
                 }
                 roots.push(state_dir.join("plugins").join("packages"));
@@ -175,16 +175,16 @@ impl BusClient {
 pub mod asset_studio {
     use std::sync::Arc;
 
-    use cadre_fs::{FsAccess, FsAuthorizer, FsDecision, FsDenialReason, FsRequester};
-    pub use cadre_plugin_studio_common::{
+    use kax_fs::{FsAccess, FsAuthorizer, FsDecision, FsDenialReason, FsRequester};
+    pub use kax_plugin_studio_common::{
         filtered_service_env, native_files, StudioError, StudioResult,
     };
-    use cadre_protocol::generated::{PluginContextRef, PluginScopeLevel, Role};
+    use kax_protocol::generated::{PluginContextRef, PluginScopeLevel, Role};
 
     pub mod router {
-        use cadre_fs::ReplyContext;
-        pub use cadre_plugin_orchestration::asset_studio::router::{reply, reply_unroutable};
-        use cadre_protocol::generated::{BinaryFrameHeader, PluginCall};
+        use kax_fs::ReplyContext;
+        pub use kax_plugin_orchestration::asset_studio::router::{reply, reply_unroutable};
+        use kax_protocol::generated::{BinaryFrameHeader, PluginCall};
 
         const DOWNLOAD_CHUNK_BYTES: usize = 256 * 1024;
         const DOWNLOAD_CHUNK_TYPE: &str = "plugin.chunk";
@@ -251,7 +251,7 @@ pub mod asset_studio {
         fn cwd_of(&self, session_id: &str) -> Option<String>;
     }
 
-    pub struct ManagerSessions(pub cadre_daemon::SessionManager);
+    pub struct ManagerSessions(pub kax_daemon::SessionManager);
 
     impl SessionWorkspaces for ManagerSessions {
         fn cwd_of(&self, session_id: &str) -> Option<String> {
@@ -318,13 +318,13 @@ pub mod asset_studio {
         ) -> StudioResult<()> {
             match self {
                 Self::Local { sessions, fs } => {
-                    let expected = cadre_fs::paths::strip_verbatim(expected_root);
+                    let expected = kax_fs::paths::strip_verbatim(expected_root);
                     let expected_path = std::path::Path::new(&expected);
                     if fs.role_of(requester) != Some(Role::Owner)
                         || sessions
                             .cwd_of(session_id)
                             .and_then(|cwd| std::fs::canonicalize(cwd).ok())
-                            .and_then(|path| path.to_str().map(cadre_fs::paths::strip_verbatim))
+                            .and_then(|path| path.to_str().map(kax_fs::paths::strip_verbatim))
                             .map(std::path::PathBuf::from)
                             .as_deref()
                             != Some(expected_path)
@@ -354,7 +354,7 @@ pub mod asset_studio {
                     tokio::task::block_in_place(|| {
                         tokio::runtime::Handle::current().block_on(async {
                             ctx.call_service(
-                                "cadre.authz",
+                                "kax.authz",
                                 "check_session_root",
                                 serde_json::json!({
                                     "sessionId": session_id,
@@ -423,7 +423,7 @@ pub mod asset_studio {
                             "You have no role on this machine.",
                         ));
                     }
-                    match cadre_protocol::plugin_anchors::plugin_level_of(context) {
+                    match kax_protocol::plugin_anchors::plugin_level_of(context) {
                         PluginScopeLevel::Session => {
                             let sid = context.session_id.as_deref().unwrap_or_default();
                             let Some(cwd) = sessions.cwd_of(sid) else {
@@ -531,7 +531,7 @@ pub mod asset_studio {
                         FsAccess::Write => "write",
                     };
                     ctx.call_service(
-                        "cadre.authz",
+                        "kax.authz",
                         "resolve_retained_root",
                         serde_json::json!({
                             "canonicalRoot": canonical.to_string_lossy(),
@@ -693,7 +693,7 @@ pub mod node_runtime {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use cadre_archive::HttpTransport;
+    use kax_archive::HttpTransport;
     use sha2::{Digest as _, Sha256};
 
     #[must_use]
@@ -737,7 +737,7 @@ pub mod node_runtime {
 
         #[must_use]
         pub fn resolve(&self) -> ResolvedNode {
-            if let Ok(path) = std::env::var("CADRE_NODE_BIN") {
+            if let Ok(path) = std::env::var("KAX_NODE_BIN") {
                 if !path.is_empty() {
                     return ResolvedNode {
                         node: Some(NodeBinary {
@@ -763,7 +763,7 @@ pub mod node_runtime {
             if let Some(bus) = &self.bus {
                 let ctx = bus.context()?;
                 let resp = ctx
-                    .call_service("cadre.runtime", "node.ensure", serde_json::json!({}))
+                    .call_service("kax.runtime", "node.ensure", serde_json::json!({}))
                     .await
                     .map_err(|e| e.to_string())?;
                 return resp
@@ -774,10 +774,10 @@ pub mod node_runtime {
                     .filter(|s| !s.is_empty())
                     .map(PathBuf::from)
                     .ok_or_else(|| {
-                        "cadre.runtime.node.ensure returned no executable path".to_owned()
+                        "kax.runtime.node.ensure returned no executable path".to_owned()
                     });
             }
-            if let Ok(path) = std::env::var("CADRE_NODE_BIN") {
+            if let Ok(path) = std::env::var("KAX_NODE_BIN") {
                 if !path.is_empty() {
                     return Ok(PathBuf::from(path));
                 }
@@ -804,7 +804,7 @@ pub mod build_execution {
 
         #[derive(Clone)]
         pub enum Funding {
-            Local(cadre_plugin_orchestration::build_execution::funding::Funding),
+            Local(kax_plugin_orchestration::build_execution::funding::Funding),
             Bus(BusFunding),
         }
 
@@ -867,14 +867,10 @@ pub mod build_execution {
                         });
                         tokio::task::block_in_place(|| {
                             tokio::runtime::Handle::current().block_on(async {
-                                ctx.call_service(
-                                    "cadre.game-build.funding",
-                                    "funding.check",
-                                    params,
-                                )
-                                .await
-                                .map(|_| ())
-                                .map_err(|e| e.to_string())
+                                ctx.call_service("kax.game-build.funding", "funding.check", params)
+                                    .await
+                                    .map(|_| ())
+                                    .map_err(|e| e.to_string())
                             })
                         })
                     }
@@ -911,7 +907,7 @@ pub mod build_execution {
 
         #[derive(Clone)]
         pub enum Router {
-            Local(cadre_plugin_orchestration::build_execution::router::Router),
+            Local(kax_plugin_orchestration::build_execution::router::Router),
             Bus {
                 bus: Arc<crate::BusClient>,
                 dispatch_lock: Arc<Mutex<()>>,
@@ -932,12 +928,12 @@ pub mod build_execution {
             #[cfg(test)]
             #[must_use]
             pub fn local(
-                authorizer: cadre_plugin_orchestration::asset_studio::StudioAuthorizer,
-                manager: cadre_daemon::SessionManager,
+                authorizer: kax_plugin_orchestration::asset_studio::StudioAuthorizer,
+                manager: kax_daemon::SessionManager,
                 authority: PathBuf,
             ) -> Self {
                 Self::Local(
-                    cadre_plugin_orchestration::build_execution::router::Router::new(
+                    kax_plugin_orchestration::build_execution::router::Router::new(
                         authorizer, manager, authority,
                     ),
                 )
@@ -961,11 +957,7 @@ pub mod build_execution {
                         tokio::task::block_in_place(|| {
                             tokio::runtime::Handle::current().block_on(async {
                                 let resp = ctx
-                                    .call_service(
-                                        "cadre.game-build.funding",
-                                        "funding.list",
-                                        params,
-                                    )
+                                    .call_service("kax.game-build.funding", "funding.list", params)
                                     .await
                                     .map_err(|e| e.to_string())?;
                                 Ok(resp
@@ -1042,13 +1034,13 @@ pub mod build_execution {
                 bus: &Arc<crate::BusClient>,
                 dispatch_lock: &Arc<Mutex<()>>,
                 admissions: &Arc<tokio::sync::RwLock<()>>,
-                ctx: cadre_plugin_sdk::PluginContext,
+                ctx: kax_plugin_sdk::PluginContext,
                 params: Value,
                 is_agent: bool,
             ) -> Result<Option<Funding>, String> {
                 let resp = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(async {
-                        ctx.call_service("cadre.game-build.funding", "funding.resolve", params)
+                        ctx.call_service("kax.game-build.funding", "funding.resolve", params)
                             .await
                             .map_err(|e| e.to_string())
                     })
@@ -1081,29 +1073,29 @@ pub mod build_execution {
 }
 
 /// Shared IPC shim for translating native Plugin IPC v2 `CallRequest`s into `ServicePlugin` calls.
-pub use cadre_plugin_orchestration::ipc_shim;
+pub use kax_plugin_orchestration::ipc_shim;
 
 pub fn default_state_dir() -> PathBuf {
-    std::env::var_os("CADRE_DAEMON_STATE_DIR")
-        .or_else(|| std::env::var_os("CADRE_CONFIG_DIR"))
+    std::env::var_os("KAX_DAEMON_STATE_DIR")
+        .or_else(|| std::env::var_os("KAX_CONFIG_DIR"))
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("cadre-state"))
+        .unwrap_or_else(|| std::env::temp_dir().join("kax-state"))
 }
 
-/// Tripo coin-gate client: dispatches `coin.gate.check` over `ServiceBus` (`cadre.tripo.coin-gate`).
+/// Tripo coin-gate client: dispatches `coin.gate.check` over `ServiceBus` (`kax.tripo.coin-gate`).
 pub async fn check_tripo_coin_gate(
     bus: &BusClient,
     params: &Value,
     server: &str,
     account_id: &str,
-    context: &cadre_protocol::generated::PluginContextRef,
+    context: &kax_protocol::generated::PluginContextRef,
 ) -> Result<(), (String, String, bool)> {
     let ctx = bus
         .context()
         .map_err(|e| ("TRIPO_COIN_GATE_ERROR".to_owned(), e, true))?;
     let resp = ctx
         .call_service(
-            "cadre.tripo.coin-gate",
+            "kax.tripo.coin-gate",
             "coin.gate.check",
             json!({
                 "params": params,
@@ -1135,14 +1127,14 @@ pub async fn check_tripo_coin_gate(
         }
         Err(err) => {
             // Only allow proceeding when the Service Bus authoritatively reports that
-            // `cadre.tripo.coin-gate` has no active provider (plugin not installed/enabled).
+            // `kax.tripo.coin-gate` has no active provider (plugin not installed/enabled).
             // Every other bus or plugin failure fails closed.
             match err {
-                cadre_plugin_sdk::SdkError::HostCall { code, message } => {
+                kax_plugin_sdk::SdkError::HostCall { code, message } => {
                     let absent = code == "SERVICE_NOT_FOUND"
                         || (code == "UNAVAILABLE"
                             && message
-                                == "no active provider on the Service Bus serves `cadre.tripo.coin-gate`");
+                                == "no active provider on the Service Bus serves `kax.tripo.coin-gate`");
                     if absent {
                         Ok(())
                     } else {
@@ -1162,7 +1154,7 @@ pub async fn check_tripo_coin_gate(
 
 #[cfg(test)]
 pub mod adapters {
-    pub fn create_adapter_registry() -> cadre_daemon::AdapterRegistry {
-        cadre_daemon::AdapterRegistry::new()
+    pub fn create_adapter_registry() -> kax_daemon::AdapterRegistry {
+        kax_daemon::AdapterRegistry::new()
     }
 }

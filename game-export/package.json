@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/game-export-plugin",
+  "name": "@kax/game-export-plugin",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "node --import tsx --test view.test.ts"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

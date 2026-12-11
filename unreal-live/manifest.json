@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-live",
+  "id": "kax.unreal-live",
   "name": "Unreal Live",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Drive a running Unreal editor: list, spawn and change actors, take viewport screenshots, play in editor and read what it logged, run console commands and Python. Talks to the editor through Unreal's own Python Remote Execution; nothing is built or installed into the project.",
   "permissions": ["storage"],
@@ -24,7 +24,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-live.service",
+      "id": "kax.unreal-live.service",
       "name": "Unreal Live",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",
@@ -197,7 +197,7 @@
           "method": "viewport.screenshot",
           "access": "write",
           "title": "Viewport screenshot",
-          "description": "A screenshot of the level viewport, written to Saved/CadreLive/<name>.png in the project (read it as an image). focus frames an actor first (from the viewport's angle, or rotation); location and rotation place the camera. The viewport camera stays where it was put.",
+          "description": "A screenshot of the level viewport, written to Saved/KaxLive/<name>.png in the project (read it as an image). focus frames an actor first (from the viewport's angle, or rotation); location and rotation place the camera. The viewport camera stays where it was put.",
           "inputSchema": {
             "type": "object",
             "properties": {

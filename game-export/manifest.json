@@ -1,9 +1,9 @@
 {
-  "id": "cadre.game-export",
+  "id": "kax.game-export",
   "name": "Game Export",
   "version": "0.3.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Review and save a local ZIP of an existing static web output.",
   "permissions": [
@@ -16,7 +16,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.game-export.editor",
+      "id": "kax.game-export.editor",
       "title": "Game Export",
       "entry": "frame/game-export.editor.html",
       "scope": {
@@ -26,10 +26,10 @@
     },
     {
       "kind": "service",
-      "id": "cadre.game-export.service",
+      "id": "kax.game-export.service",
       "name": "Game Export Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-game-export",
+      "entry": "bin/kax-plugin-game-export",
       "methods": [
         { "name": "export.review", "access": "write" },
         { "name": "export.chunk", "access": "write" },

@@ -1,4 +1,4 @@
-import { randomId } from "@cadre/plugin-frame-runtime";
+import { randomId } from "@kax/plugin-frame-runtime";
 import type { CoordinatorBridge, NestedInspection, NestedSnapshot, Project, Thread } from "./model.js";
 function operationId(): string { const id = randomId(); return id.length === 32 ? `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20)}` : id; }
 export class CoordinatorView {
@@ -40,7 +40,7 @@ export class CoordinatorView {
   }
   private failed(error: unknown): never {
     // The bridge's confirmation refusal is a definitive pre-execution result.
-    if (!(error instanceof Error) || error.message !== "this call needs a confirmation in CADRE's own interface") this.uncertain = true;
+    if (!(error instanceof Error) || error.message !== "this call needs a confirmation in KAX's own interface") this.uncertain = true;
     throw error;
   }
   private async action(operation: () => Promise<void>): Promise<void> {
@@ -96,7 +96,7 @@ export class CoordinatorView {
     if (snapshot) {
       section.append(this.el("p", `Snapshot ${snapshot.id} · ${snapshot.phase}`), this.el("pre", `${snapshot.branch}\nOriginal: ${snapshot.before}\nFile-bearing fork: ${snapshot.commit ?? "Preparation interrupted"}\nRetained copy: ${snapshot.worktree}`));
       for (const repository of snapshot.repositories) section.append(this.el("pre", `${repository.path}\n${repository.head}\n${repository.branch ?? "Detached HEAD"}${repository.gitlink ? "\nParent gitlink: " + repository.gitlink : "\nStandalone repository"}`));
-      if (snapshot.phase === "reviewed") section.append(this.el("p", "Consent lets Project Coordinator and Game Build use this exact file-bearing fork. First landing always needs your explicit approval. Landing renames each original .git to .git.cadre-backup and tracks the nested files in the parent. Original nested histories remain in those backups; future nested files share the parent history."),
+      if (snapshot.phase === "reviewed") section.append(this.el("p", "Consent lets Project Coordinator and Game Build use this exact file-bearing fork. First landing always needs your explicit approval. Landing renames each original .git to .git.kax-backup and tracks the nested files in the parent. Original nested histories remain in those backups; future nested files share the parent history."),
         this.assertedButton("I accept this exact nested snapshot and understand its first-landing Git conversion.", "Accept this nested snapshot", async () => {
           try {
             const accepted = await this.call<NestedSnapshot>("nested.accept", { id: snapshot.id });
@@ -148,7 +148,7 @@ export class CoordinatorView {
     if (["resolved", "deleted"].includes(thread.phase)) section.append(this.button("Reopen thread", () => this.mutate("thread.reopen", thread)));
     const landing = thread.landing;
     if (idle && checkpointed && landing && !landing.applied && landing.source === last?.after) {
-      if (this.nested?.snapshot?.phase === "accepted") section.append(this.el("p", "This first landing also converts the accepted nested snapshot: original .git metadata is retained as .git.cadre-backup and nested files become parent-tracked files."));
+      if (this.nested?.snapshot?.phase === "accepted") section.append(this.el("p", "This first landing also converts the accepted nested snapshot: original .git metadata is retained as .git.kax-backup and nested files become parent-tracked files."));
       section.append(this.el("h3", "Review landing"), this.el("pre", `${landing.destinationBranch}\nBefore: ${landing.destination}\nAfter:  ${landing.source}`), this.button("Land reviewed changes", () => this.mutate("thread.land", thread, { ticket: landing.id })));
     }
     if (thread.phase !== "deleted") {

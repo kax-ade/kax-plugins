@@ -236,7 +236,7 @@ impl Toolchains {
                 .as_ref()
                 .and_then(|(record, _)| record.installed.as_ref())
                 .map(|v| json!({
-                    "executable": cadre_fs::paths::strip_verbatim(
+                    "executable": kax_fs::paths::strip_verbatim(
                         &executable(&self.directory, v).to_string_lossy()
                     ),
                     "version": v.version,
@@ -422,7 +422,7 @@ impl Install {
         let url = self.download_url.as_deref().unwrap_or(URL);
         #[cfg(not(test))]
         let url = URL;
-        cadre_plugin_studio_common::http::DaemonHttpTransport::new()
+        kax_plugin_studio_common::http::DaemonHttpTransport::new()
             .download_exact_to(url, &mut file, BYTES, &|bytes| {
                 check()
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::Interrupted, e.message))?;
@@ -675,7 +675,7 @@ impl Install {
                 })
         };
         Ok(json!({
-            "executable": cadre_fs::paths::strip_verbatim(
+            "executable": kax_fs::paths::strip_verbatim(
                 &executable(&self.directory, &installed).to_string_lossy()
             ),
             "version": VERSION,
@@ -920,7 +920,7 @@ fn extract_windows_zip(
         let target = destination.join(relative);
         if entry.is_dir() {
             std::fs::create_dir_all(&target).map_err(io)?;
-            let id = cadre_daemon_support::win_fs::physical_identity(&target).map_err(io)?;
+            let id = kax_daemon_support::win_fs::physical_identity(&target).map_err(io)?;
             if !id.is_dir {
                 return Err(error("Official Blender archive target is not a directory."));
             }
@@ -950,7 +950,7 @@ fn extract_windows_zip(
         output.sync_all().map_err(io)?;
     }
     let exe = destination.join("blender.exe");
-    let id = cadre_daemon_support::win_fs::physical_identity(&exe)
+    let id = kax_daemon_support::win_fs::physical_identity(&exe)
         .map_err(|_| error("Official Blender archive did not contain blender.exe."))?;
     if id.is_dir {
         return Err(error(
@@ -1267,10 +1267,10 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    #[ignore = "Explicit official DMG proof; set CADRE_TEST_BLENDER_INSTALL_DMG to the pinned official5.2.1 arm64 image"]
+    #[ignore = "Explicit official DMG proof; set KAX_TEST_BLENDER_INSTALL_DMG to the pinned official5.2.1 arm64 image"]
     async fn official_image_private_copy_probe_detach_and_publication() {
         let image = PathBuf::from(
-            std::env::var("CADRE_TEST_BLENDER_INSTALL_DMG").expect("set pinned official DMG path"),
+            std::env::var("KAX_TEST_BLENDER_INSTALL_DMG").expect("set pinned official DMG path"),
         );
         let root = tempfile::tempdir().unwrap();
         let state = root.path().join("state");

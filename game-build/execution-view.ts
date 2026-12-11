@@ -1,5 +1,5 @@
 import { ProofPanel } from "./proof-view.js";
-import { randomId } from "@cadre/plugin-frame-runtime";
+import { randomId } from "@kax/plugin-frame-runtime";
 import { checkStatus, parseChecks, type ExecutionBridge, type Run, type RunSummary } from "./execution-model.js";
 function operationId(): string { const id = randomId(); return id.length === 32 ? `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20)}` : id; }
 export class ExecutionView {
@@ -50,7 +50,7 @@ export class ExecutionView {
   private async mutate(method: string, extra: object = {}): Promise<void> {
     if (!this.run || this.uncertain) throw new Error("Refresh the selected run before acting.");
     try { this.run = await this.call<Run>(method, { id: this.run.id, revision: this.run.revision, ...extra }); await this.load(); }
-    catch (error) { if (!(error instanceof Error) || error.message !== "this call needs a confirmation in CADRE's own interface") this.uncertain = true; throw error; }
+    catch (error) { if (!(error instanceof Error) || error.message !== "this call needs a confirmation in KAX's own interface") this.uncertain = true; throw error; }
   }
   private async action(operation: () => Promise<void>): Promise<void> {
     if (this.busy || this.disposed) return; this.operationGeneration++; this.proof.invalidate(); this.busy = true; this.error = ""; this.render();
@@ -97,7 +97,7 @@ export class ExecutionView {
       if (!Number.isSafeInteger(totalMs) || totalMs < 60000 || totalMs > 86400000 || !Number.isSafeInteger(wrapMs) || wrapMs <= 0 || wrapMs >= totalMs || !Number.isInteger(parallelWorkers) || parallelWorkers < 1 || parallelWorkers > 8) throw new Error("Choose 1 minute–24 hours, a smaller wrap reserve, and 1–8 workers.");
       const checks = parseChecks(this.checks);
       try { this.run = await this.call<Run>("run.start", { operationId: this.operation ??= operationId(), title: this.title, prompt: this.prompt, vendor: this.vendor, model: this.model || null, totalMs, wrapMs, parallelWorkers, mode: this.mode, automaticLanding: this.autoLand, checks }); await this.load(); }
-      catch (error) { if (!(error instanceof Error) || error.message !== "this call needs a confirmation in CADRE's own interface") this.uncertain = true; throw error; }
+      catch (error) { if (!(error instanceof Error) || error.message !== "this call needs a confirmation in KAX's own interface") this.uncertain = true; throw error; }
     }); start.dataset.buildStart = "true"; start.disabled ||= !this.accepted; main.append(start);
   }
   private detail(main: HTMLElement, run: Run): void {

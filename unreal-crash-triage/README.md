@@ -2,7 +2,7 @@
 
 An Unreal Engine project's crash reports (`Saved/Crashes/`), reduced to what a fix needs: **the
 frames in the project's own code**, symbolized to function, file and line, and crashes **grouped by
-signature** so thirty reports of one bug read as one bug seen thirty times (gear-cadre-plugins#15,
+signature** so thirty reports of one bug read as one bug seen thirty times (kax-plugins#15,
 Tier 3). Read only: nothing is deleted or launched except `llvm-symbolizer`.
 
 ## Tools

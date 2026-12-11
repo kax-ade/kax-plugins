@@ -1,9 +1,9 @@
 {
-  "id": "cadre.gear-zero-sync",
+  "id": "kax.gear-zero-sync",
   "name": "Gear Zero Sync",
   "version": "0.7.0",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "description": "Build for Web and sync source and private playable versions. Supports Godot, Vite and static HTML.",
   "permissions": [
@@ -11,18 +11,18 @@
   ],
   "inject": [
     {
-      "service": "cadre.runtime",
+      "service": "kax.runtime",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.authz",
+      "service": "kax.authz",
       "version": "^1.0.0"
     }
   ],
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.gear-zero-sync.editor",
+      "id": "kax.gear-zero-sync.editor",
       "title": "Gear Zero Sync",
       "entry": "frame/gear-zero-sync.editor.html",
       "scope": {
@@ -32,7 +32,7 @@
     },
     {
       "kind": "editor",
-      "id": "cadre.gear-zero-sync.arcade",
+      "id": "kax.gear-zero-sync.arcade",
       "title": "Gear Zero Arcade",
       "entry": "frame/gear-zero-sync.arcade.html",
       "scope": {
@@ -42,14 +42,14 @@
     },
     {
       "kind": "service",
-      "id": "cadre.gear-zero-sync.service",
+      "id": "kax.gear-zero-sync.service",
       "name": "Gear Zero Sync Service",
       "scope": {
         "min": "project",
         "max": "project"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-gear-zero-sync",
+      "entry": "bin/kax-plugin-gear-zero-sync",
       "methods": [
         { "name": "status", "access": "write" },
         { "name": "games.list", "access": "write" },

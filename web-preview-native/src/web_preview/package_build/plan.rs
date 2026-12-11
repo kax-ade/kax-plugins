@@ -81,7 +81,7 @@ impl Plan {
             .ok_or_else(|| invalid("Add a build script to package.json before building"))?
             .to_owned();
         let mut hash = Sha256::new();
-        hash.update(b"cadre-web-build-request-v1\0");
+        hash.update(b"kax-web-build-request-v1\0");
         fingerprint_field(&mut hash, "package.json", Some(&manifest));
         let mut manager = None;
         for (index, name) in LOCKS.iter().enumerate() {
@@ -134,7 +134,7 @@ impl Plan {
             .ok_or_else(|| {
                 StudioError::recoverable(
                     "BUILD_TOOL_MISSING",
-                    format!("Install {} on this machine's PATH before building. Cadre does not install dependencies here.", manager.name()),
+                    format!("Install {} on this machine's PATH before building. Kax does not install dependencies here.", manager.name()),
                 )
             })?;
         let executable_stamp = {
@@ -153,10 +153,10 @@ impl Plan {
             }
             #[cfg(windows)]
             {
-                let (file, id) = cadre_daemon_support::win_fs::open_entry_nofollow(&executable)
+                let (file, id) = kax_daemon_support::win_fs::open_entry_nofollow(&executable)
                     .map_err(invalid)?;
                 let (last_write, change) =
-                    cadre_daemon_support::win_fs::file_basic_timestamps(&file).map_err(invalid)?;
+                    kax_daemon_support::win_fs::file_basic_timestamps(&file).map_err(invalid)?;
                 [
                     i128::from(id.volume),
                     i128::from(id.file_id),

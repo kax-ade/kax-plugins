@@ -1,26 +1,26 @@
-//! Native Rust plugin worker for `cadre.3d-previewer` (Godot scene extraction + fixed Blender tools).
+//! Native Rust plugin worker for `kax.3d-previewer` (Godot scene extraction + fixed Blender tools).
 
 pub mod blender_tools;
 pub mod scene_assets;
 
 pub mod godot_play {
-    pub use cadre_plugin_studio_common::godot_projects as projects;
+    pub use kax_plugin_studio_common::godot_projects as projects;
 }
 
 pub mod node_runtime {
-    pub use cadre_plugin_studio_common::{lower_hex, sha256_hex};
+    pub use kax_plugin_studio_common::{lower_hex, sha256_hex};
 }
 
 pub mod paths {
-    pub use cadre_plugin_studio_common::read_plugin_config;
+    pub use kax_plugin_studio_common::read_plugin_config;
 }
 
 pub mod asset_studio {
     use std::sync::Arc;
 
-    use cadre_fs::{FsAccess, FsAuthorizer, FsDecision, FsRequester};
-    pub use cadre_plugin_studio_common::{StudioError, StudioResult};
-    use cadre_protocol::generated::{PluginContextRef, Role};
+    use kax_fs::{FsAccess, FsAuthorizer, FsDecision, FsRequester};
+    pub use kax_plugin_studio_common::{StudioError, StudioResult};
+    use kax_protocol::generated::{PluginContextRef, Role};
 
     pub trait SessionWorkspaces: Send + Sync {
         fn cwd_of(&self, session_id: &str) -> Option<String>;
@@ -135,8 +135,8 @@ pub mod asset_studio {
     }
 
     pub mod router {
-        use cadre_fs::ReplyContext;
-        use cadre_protocol::generated::{DaemonEvent, PluginCall, PluginResult};
+        use kax_fs::ReplyContext;
+        use kax_protocol::generated::{DaemonEvent, PluginCall, PluginResult};
         use serde_json::{json, Value};
 
         use super::StudioResult;
@@ -170,8 +170,8 @@ pub mod asset_studio {
 pub mod plugins {
     use std::sync::Arc;
 
-    use cadre_fs::ReplyContext;
-    use cadre_protocol::generated::PluginCall;
+    use kax_fs::ReplyContext;
+    use kax_protocol::generated::PluginCall;
 
     pub trait ServicePlugin: Send + Sync {
         fn handle_owned_cancellation(&self, _call: &PluginCall, _ctx: &dyn ReplyContext) -> bool {
@@ -193,18 +193,18 @@ pub mod plugins {
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cadre_fs::ReplyContext;
-use cadre_plugin_sdk::{
+use kax_fs::ReplyContext;
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-use cadre_plugin_studio_common::{state_dir, StudioError};
-use cadre_protocol::generated::{DaemonEvent, PluginCall, PluginContextRef};
+use kax_plugin_studio_common::{state_dir, StudioError};
+use kax_protocol::generated::{DaemonEvent, PluginCall, PluginContextRef};
 use serde_json::Value;
 
 use crate::plugins::ServicePlugin as _;
 
-const SERVICE_ID: &str = "cadre.3d-previewer.service";
+const SERVICE_ID: &str = "kax.3d-previewer.service";
 
 struct CaptureReply {
     connection_id: String,
@@ -277,7 +277,7 @@ impl NativePlugin for ThreeDPreviewerPlugin {
             .caller
             .contribution_id
             .clone()
-            .unwrap_or_else(|| "cadre.3d-previewer.editor".into());
+            .unwrap_or_else(|| "kax.3d-previewer.editor".into());
         let instance_id = req.caller.instance_id.clone().or(Some(base_conn));
 
         let call = PluginCall {
@@ -340,7 +340,7 @@ impl NativePlugin for ThreeDPreviewerPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(ThreeDPreviewerPlugin::new()).await {
-        eprintln!("[cadre-plugin-3d-previewer] fatal: {err}");
+        eprintln!("[kax-plugin-3d-previewer] fatal: {err}");
         std::process::exit(1);
     }
 }

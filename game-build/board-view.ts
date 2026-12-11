@@ -128,7 +128,7 @@ export class BoardPanel {
     if (observation?.versionsError) main.append(this.el("p", observation.versionsError, "error"));
     if (!observation?.versions.length) main.append(this.el("p", "No repository history was read."));
     else { const list = this.el("ol"); for (const version of observation.versions) { const row = this.el("li"); row.append(this.el("strong", version.subject), this.el("p", `${version.sha} · ${version.author}${version.at ? ` · ${new Date(version.at).toLocaleDateString()}` : ""}`)); list.append(row); } main.append(list, this.el("p", observation.versionsComplete ? "All commits returned by this repository query are shown." : "History is bounded; earlier commits may exist.")); }
-    if (report) { main.append(this.el("h3", "Versions named by the external report")); const list = this.el("ol"); for (const version of boardOf(report).versions) list.append(this.el("li", `${version.head} · ${version.total ?? "Unjudged"}/10 · ${new Date(version.at).toLocaleString()}`)); main.append(list, this.el("p", "Only explicitly loaded reported heads are listed. A reported head is not a playable version in Cadre.")); }
+    if (report) { main.append(this.el("h3", "Versions named by the external report")); const list = this.el("ol"); for (const version of boardOf(report).versions) list.append(this.el("li", `${version.head} · ${version.total ?? "Unjudged"}/10 · ${new Date(version.at).toLocaleString()}`)); main.append(list, this.el("p", "Only explicitly loaded reported heads are listed. A reported head is not a playable version in Kax.")); }
   }
   private media(each: BoardMedia): HTMLElement {
     const figure = this.el("figure");

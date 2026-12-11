@@ -1,7 +1,7 @@
 /**
  * The methods every Unreal service that starts logged runs answers the same way: list them, read
- * one's state, page its log, reduce it to diagnostics, cancel it. `cadre.unreal-build` and
- * `cadre.unreal-test` each take these with their own `kinds`, so a build tool never reports a test
+ * one's state, page its log, reduce it to diagnostics, cancel it. `kax.unreal-build` and
+ * `kax.unreal-test` each take these with their own `kinds`, so a build tool never reports a test
  * pass and the other way round.
  */
 import { DiagnosticParser, selectDiagnostics } from "./diagnostics.mjs";

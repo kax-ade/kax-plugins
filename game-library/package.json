@@ -1,8 +1,8 @@
 {
-  "name": "@cadre/game-library-plugin", "version": "0.1.1", "private": true, "type": "module",
+  "name": "@kax/game-library-plugin", "version": "0.1.1", "private": true, "type": "module",
   "exports": { "./browser": "./browser.ts", "./model": "./model.ts" },
   "scripts": { "test": "node --import tsx --test model.test.ts view.test.ts" },
-  "dependencies": { "@cadre/plugin-frame-runtime": "workspace:*", "@cadre/game-ideas-plugin": "workspace:*" },
+  "dependencies": { "@kax/plugin-frame-runtime": "workspace:*", "@kax/game-ideas-plugin": "workspace:*" },
   "devDependencies": { "jsdom": "^24.0.0" },
   "files": ["manifest.json", "icon.svg", "browser.ts", "view.ts", "model.ts", "starters.ts", "style.css", "README.md"]
 }

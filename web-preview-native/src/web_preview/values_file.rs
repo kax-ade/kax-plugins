@@ -113,7 +113,7 @@ impl SourceFile {
         if output.len() as u64 > MAX_BYTES {
             return Err(io("size"));
         }
-        let temporary = format!(".cadre-values-{}.tmp", uuid::Uuid::new_v4());
+        let temporary = format!(".kax-values-{}.tmp", uuid::Uuid::new_v4());
         let result = (|| {
             let mut file =
                 fs_ops::create_file_excl_at(&self.parent, temporary.as_str()).map_err(io)?;
@@ -317,7 +317,7 @@ mod tests {
                             p.file_name()
                                 .unwrap()
                                 .to_string_lossy()
-                                .starts_with(".cadre-values-")
+                                .starts_with(".kax-values-")
                         })
                         .unwrap();
                     match action {
@@ -370,7 +370,7 @@ mod tests {
                 "hardlink" => std::fs::hard_link(&path, dir.path().join("other")).unwrap(),
                 "fifo" => {
                     std::fs::remove_file(&path).unwrap();
-                    assert!(cadre_process::command("mkfifo")
+                    assert!(kax_process::command("mkfifo")
                         .arg(&path)
                         .status()
                         .unwrap()
@@ -448,7 +448,7 @@ mod win_tests {
         std::fs::write(outside.path().join("values.json"), updated).unwrap();
         std::fs::remove_dir_all(&data_dir).unwrap();
         use std::os::windows::process::CommandExt as _;
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .creation_flags(0x0800_0000)
             .args([
                 "/C",

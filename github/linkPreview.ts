@@ -1,4 +1,4 @@
-export const GITHUB_PREVIEW = { pluginId: "cadre.github", contributionId: "cadre.github.service", method: "linkPreview" } as const;
+export const GITHUB_PREVIEW = { pluginId: "kax.github", contributionId: "kax.github.service", method: "linkPreview" } as const;
 
 /** Only canonical item URLs. Never forward query parameters, fragments or embedded credentials. */
 export function githubPreviewTarget(href: string) {

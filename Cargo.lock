@@ -328,612 +328,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "cadre-acp"
-version = "0.2.0"
-dependencies = [
- "agent-client-protocol",
- "async-trait",
- "cadre-adapter",
- "cadre-process",
- "cadre-protocol",
- "cadre-provider-ipc",
- "cadre-provider-worker",
- "futures",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-adapter"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-plugin-ipc",
- "cadre-process",
- "cadre-protocol",
- "futures",
- "portable-pty",
- "regex",
- "rustix",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-stream",
- "uuid",
-]
-
-[[package]]
-name = "cadre-archive"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-crypto",
- "cadre-protocol",
- "futures",
- "rand_core 0.6.4",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "time",
- "tokio",
-]
-
-[[package]]
-name = "cadre-crypto"
-version = "0.2.25"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "crypto_secretbox",
- "curve25519-dalek",
- "ed25519-dalek",
- "rand_core 0.6.4",
- "salsa20",
- "sha2 0.11.3",
- "subtle",
- "thiserror 2.0.21",
- "x25519-dalek",
- "zeroize",
-]
-
-[[package]]
-name = "cadre-daemon"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-archive",
- "cadre-daemon-support",
- "cadre-protocol",
- "cadre-vcs",
- "futures",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "time",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-daemon-support"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "cadre-process",
- "cadre-protocol",
- "cadre-vcs",
- "futures",
- "libc",
- "libloading",
- "notify",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "cadre-fs"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "bytes",
- "cadre-process",
- "cadre-protocol",
- "futures",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-3d-previewer"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-daemon-support",
- "cadre-fs",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "cadre-protocol",
- "exacl",
- "futures",
- "rustix",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "uuid",
- "windows-sys 0.61.2",
- "zip",
-]
-
-[[package]]
-name = "cadre-plugin-asset-studio"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-adapter",
- "cadre-daemon-support",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "png",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "time",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-plugin-computer-use"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-plugin-sdk",
- "cadre-process",
- "cadre-protocol",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-forges"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-plugin-sdk",
- "cadre-process",
- "cadre-protocol",
- "regex",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-game-design"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-daemon-support",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "libc",
- "png",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-plugin-game-export"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-daemon-support",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "caseless",
- "image",
- "percent-encoding",
- "read-fonts",
- "regex",
- "rustix",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "skera",
- "skrifa",
- "tempfile",
- "tokio",
- "unicode-normalization",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "cadre-plugin-gear-zero"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-adapter",
- "cadre-archive",
- "cadre-daemon",
- "cadre-daemon-support",
- "cadre-fs",
- "cadre-plugin-orchestration",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "cadre-protocol",
- "cadre-transport",
- "caseless",
- "exacl",
- "flate2",
- "futures",
- "httparse",
- "image",
- "libc",
- "percent-encoding",
- "png",
- "qrcode",
- "read-fonts",
- "regex",
- "rustix",
- "rustls-pki-types",
- "same-file",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "skera",
- "skrifa",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-rustls",
- "unicode-normalization",
- "url",
- "uuid",
- "windows-sys 0.61.2",
- "zip",
-]
-
-[[package]]
-name = "cadre-plugin-git-panel"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-fs",
- "cadre-plugin-sdk",
- "cadre-process",
- "cadre-protocol",
- "cadre-vcs",
- "futures",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "cadre-plugin-godot-play"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-daemon-support",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "cadre-protocol",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "socket2",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-plugin-ipc"
-version = "0.2.25"
-dependencies = [
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-orchestration"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-adapter",
- "cadre-daemon",
- "cadre-daemon-support",
- "cadre-fs",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "cadre-protocol",
- "futures",
- "libc",
- "png",
- "rustix",
- "same-file",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "cadre-plugin-prompt-enhance"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-plugin-sdk",
- "cadre-protocol",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-sdk"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "cadre-plugin-ipc",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-studio-common"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-archive",
- "cadre-daemon-support",
- "cadre-plugin-ipc",
- "cadre-plugin-sdk",
- "cadre-process",
- "cadre-transport",
- "png",
- "rcgen",
- "rustix",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "cadre-plugin-tripo"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-archive",
- "cadre-daemon-support",
- "cadre-fs",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-protocol",
- "futures",
- "libc",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "time",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "cadre-plugin-unreal-farm"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-plugin-sdk",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-plugin-web-preview"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-daemon-support",
- "cadre-fs",
- "cadre-plugin-sdk",
- "cadre-plugin-studio-common",
- "cadre-process",
- "cadre-protocol",
- "futures",
- "httparse",
- "libc",
- "percent-encoding",
- "png",
- "qrcode",
- "rustix",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "unicode-normalization",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "cadre-process"
-version = "0.2.25"
-dependencies = [
- "base64 0.22.1",
- "libc",
- "serde_json",
- "tokio",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "cadre-protocol"
-version = "0.2.25"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "cadre-provider-claude"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-adapter",
- "cadre-plugin-ipc",
- "cadre-process",
- "cadre-protocol",
- "cadre-provider-ipc",
- "cadre-provider-worker",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "cadre-provider-codex"
-version = "0.2.0"
-dependencies = [
- "async-trait",
- "cadre-adapter",
- "cadre-process",
- "cadre-protocol",
- "cadre-provider-ipc",
- "cadre-provider-worker",
- "futures",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "cadre-provider-ipc"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "cadre-protocol",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "cadre-provider-worker"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cadre-adapter",
- "cadre-protocol",
- "cadre-provider-ipc",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "cadre-transport"
-version = "0.2.25"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "cadre-protocol",
- "futures",
- "ring",
- "rustls",
- "rustls-native-certs",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "subtle",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
- "uuid",
- "webpki-roots",
-]
-
-[[package]]
-name = "cadre-vcs"
-version = "0.2.25"
-dependencies = [
- "async-trait",
- "cadre-process",
- "cadre-protocol",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "caseless"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1982,6 +1376,612 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "kax-acp"
+version = "0.2.0"
+dependencies = [
+ "agent-client-protocol",
+ "async-trait",
+ "futures",
+ "kax-adapter",
+ "kax-process",
+ "kax-protocol",
+ "kax-provider-ipc",
+ "kax-provider-worker",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-adapter"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "kax-plugin-ipc",
+ "kax-process",
+ "kax-protocol",
+ "portable-pty",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-stream",
+ "uuid",
+]
+
+[[package]]
+name = "kax-archive"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "kax-crypto",
+ "kax-protocol",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
+
+[[package]]
+name = "kax-crypto"
+version = "0.2.25"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "crypto_secretbox",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "rand_core 0.6.4",
+ "salsa20",
+ "sha2 0.11.3",
+ "subtle",
+ "thiserror 2.0.21",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "kax-daemon"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "kax-archive",
+ "kax-daemon-support",
+ "kax-protocol",
+ "kax-vcs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-daemon-support"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "futures",
+ "kax-process",
+ "kax-protocol",
+ "kax-vcs",
+ "libc",
+ "libloading",
+ "notify",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kax-fs"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures",
+ "kax-process",
+ "kax-protocol",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-3d-previewer"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "exacl",
+ "futures",
+ "kax-daemon-support",
+ "kax-fs",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "kax-protocol",
+ "rustix",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
+name = "kax-plugin-asset-studio"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kax-adapter",
+ "kax-daemon-support",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-plugin-computer-use"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-plugin-sdk",
+ "kax-process",
+ "kax-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-forges"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-plugin-sdk",
+ "kax-process",
+ "kax-protocol",
+ "regex",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-game-design"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kax-daemon-support",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "libc",
+ "png",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-plugin-game-export"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "caseless",
+ "image",
+ "kax-daemon-support",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "percent-encoding",
+ "read-fonts",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "skera",
+ "skrifa",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "kax-plugin-gear-zero"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "caseless",
+ "exacl",
+ "flate2",
+ "futures",
+ "httparse",
+ "image",
+ "kax-adapter",
+ "kax-archive",
+ "kax-daemon",
+ "kax-daemon-support",
+ "kax-fs",
+ "kax-plugin-orchestration",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "kax-protocol",
+ "kax-transport",
+ "libc",
+ "percent-encoding",
+ "png",
+ "qrcode",
+ "read-fonts",
+ "regex",
+ "rustix",
+ "rustls-pki-types",
+ "same-file",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "skera",
+ "skrifa",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "unicode-normalization",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
+name = "kax-plugin-git-panel"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "kax-fs",
+ "kax-plugin-sdk",
+ "kax-process",
+ "kax-protocol",
+ "kax-vcs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "kax-plugin-godot-play"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-daemon-support",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "kax-protocol",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "socket2",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-plugin-ipc"
+version = "0.2.25"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-orchestration"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "kax-adapter",
+ "kax-daemon",
+ "kax-daemon-support",
+ "kax-fs",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "kax-protocol",
+ "libc",
+ "png",
+ "rustix",
+ "same-file",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kax-plugin-prompt-enhance"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-plugin-sdk",
+ "kax-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-sdk"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "kax-plugin-ipc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-studio-common"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-archive",
+ "kax-daemon-support",
+ "kax-plugin-ipc",
+ "kax-plugin-sdk",
+ "kax-process",
+ "kax-transport",
+ "png",
+ "rcgen",
+ "rustix",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "kax-plugin-tripo"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "kax-archive",
+ "kax-daemon-support",
+ "kax-fs",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-protocol",
+ "libc",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "time",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "kax-plugin-unreal-farm"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "kax-plugin-sdk",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-plugin-web-preview"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "httparse",
+ "kax-daemon-support",
+ "kax-fs",
+ "kax-plugin-sdk",
+ "kax-plugin-studio-common",
+ "kax-process",
+ "kax-protocol",
+ "libc",
+ "percent-encoding",
+ "png",
+ "qrcode",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "kax-process"
+version = "0.2.25"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kax-protocol"
+version = "0.2.25"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kax-provider-claude"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kax-adapter",
+ "kax-plugin-ipc",
+ "kax-process",
+ "kax-protocol",
+ "kax-provider-ipc",
+ "kax-provider-worker",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kax-provider-codex"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "kax-adapter",
+ "kax-process",
+ "kax-protocol",
+ "kax-provider-ipc",
+ "kax-provider-worker",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "kax-provider-ipc"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "kax-protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "kax-provider-worker"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kax-adapter",
+ "kax-protocol",
+ "kax-provider-ipc",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kax-transport"
+version = "0.2.25"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures",
+ "kax-protocol",
+ "ring",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
+ "webpki-roots",
+]
+
+[[package]]
+name = "kax-vcs"
+version = "0.2.25"
+dependencies = [
+ "async-trait",
+ "kax-process",
+ "kax-protocol",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

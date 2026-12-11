@@ -37,9 +37,9 @@ mod tests;
 mod workflow;
 
 use crate::asset_studio::StudioAuthorizer;
-use cadre_archive::{HttpRequest, HttpTransport};
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{PluginCall, Role};
+use kax_archive::{HttpRequest, HttpTransport};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{PluginCall, Role};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -52,8 +52,8 @@ use std::{
 };
 pub type Error = crate::asset_studio::StudioError;
 pub type Result<T> = std::result::Result<T, Error>;
-pub const PLUGIN_ID: &str = "cadre.gear-zero-sync";
-pub const HELP_PLUGIN_ID: &str = "cadre.gear-zero-help";
+pub const PLUGIN_ID: &str = "kax.gear-zero-sync";
+pub const HELP_PLUGIN_ID: &str = "kax.gear-zero-help";
 pub const METHODS: &[&str] = &[
     "help.list",
     "help.detail",
@@ -1423,7 +1423,7 @@ fn operation_dir(dir: &Path, state: &State) -> Result<PathBuf> {
     Ok(dir.join(id))
 }
 fn open(url: &str) -> Result<()> {
-    cadre_process::command("/usr/bin/open")
+    kax_process::command("/usr/bin/open")
         .arg(url)
         .spawn()
         .map_err(project::io)?;

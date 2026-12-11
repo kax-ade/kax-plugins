@@ -20,7 +20,7 @@ const report = (id) =>
   });
 const pause = () => new Promise((r) => setTimeout(r, 10));
 async function setup(t, measure) {
-  const workspace = await mkdtemp(join(tmpdir(), "cadre-check-"));
+  const workspace = await mkdtemp(join(tmpdir(), "kax-check-"));
   await mkdir(join(workspace, "dist"));
   await writeFile(join(workspace, "dist/index.html"), "<p>game</p>");
   t.after(() => rm(workspace, { recursive: true, force: true }));
@@ -110,11 +110,11 @@ test("startup reports an interrupted run rather than inventing completion; stale
 });
 test("linked report storage and linked report leaves are refused without following them", async (t) => {
   const { workspace, handlers, request } = await setup(t);
-  await mkdir(join(workspace, ".cadre"));
-  await symlink(tmpdir(), join(workspace, ".cadre/phone-check"));
+  await mkdir(join(workspace, ".kax"));
+  await symlink(tmpdir(), join(workspace, ".kax/phone-check"));
   await assert.rejects(handlers.status(request()), { code: "UNSAFE_STORAGE" });
-  await rm(join(workspace, ".cadre/phone-check"));
-  await mkdir(join(workspace, ".cadre/phone-check"));
-  await symlink("/etc/passwd", join(workspace, ".cadre/phone-check/last.json"));
+  await rm(join(workspace, ".kax/phone-check"));
+  await mkdir(join(workspace, ".kax/phone-check"));
+  await symlink("/etc/passwd", join(workspace, ".kax/phone-check/last.json"));
   await assert.rejects(readState(workspace));
 });

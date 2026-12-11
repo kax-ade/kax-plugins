@@ -1,27 +1,27 @@
 [package]
-name = "cadre-plugin-web-preview"
+name = "kax-plugin-web-preview"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "cadre-plugin-game-preview"
-path = "src/bin/cadre-plugin-game-preview.rs"
+name = "kax-plugin-game-preview"
+path = "src/bin/kax-plugin-game-preview.rs"
 
 [[bin]]
-name = "cadre-plugin-phone-check"
-path = "src/bin/cadre-plugin-phone-check.rs"
+name = "kax-plugin-phone-check"
+path = "src/bin/kax-plugin-phone-check.rs"
 
 [dependencies]
 async-trait.workspace = true
 base64 = "0.22"
-cadre-daemon-support.workspace = true
-cadre-fs = { path = "../../crates/cadre-fs" }
-cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../studio-common", features = ["custody", "godot", "node-supervisor", "owned-child"] }
-cadre-process.workspace = true
-cadre-protocol.workspace = true
+kax-daemon-support.workspace = true
+kax-fs = { path = "../../crates/kax-fs" }
+kax-plugin-sdk.workspace = true
+kax-plugin-studio-common = { path = "../studio-common", features = ["custody", "godot", "node-supervisor", "owned-child"] }
+kax-process.workspace = true
+kax-protocol.workspace = true
 futures = "0.3"
 httparse = "1"
 percent-encoding = "2"

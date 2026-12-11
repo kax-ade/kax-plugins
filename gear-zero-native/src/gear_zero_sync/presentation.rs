@@ -332,7 +332,7 @@ fn detect_languages(root: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::plugins::ServicePlugin;
-    use cadre_archive::{ArchiveError, HttpResponse};
+    use kax_archive::{ArchiveError, HttpResponse};
 
     struct NoSessions;
     impl crate::asset_studio::SessionWorkspaces for NoSessions {
@@ -361,8 +361,8 @@ mod tests {
     fn preview_fixture(root: &Path, status: u16, value: Value) -> (Router, Arc<PreviewHttp>) {
         let authorizer = StudioAuthorizer::new(
             Arc::new(NoSessions),
-            Arc::new(cadre_fs::FsAuthorizer::new(
-                cadre_fs::FsRootSources::new().build(),
+            Arc::new(kax_fs::FsAuthorizer::new(
+                kax_fs::FsRootSources::new().build(),
                 Arc::new(|_| Some(Role::Owner)),
             )),
         );

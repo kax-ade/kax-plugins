@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/remote-file-manager-plugin",
+  "name": "@kax/remote-file-manager-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",

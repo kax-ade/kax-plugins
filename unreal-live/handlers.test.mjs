@@ -9,7 +9,7 @@ import { makeFixture, request } from "../unreal-shared/test-support.mjs";
 import { handlers, transport } from "./handlers.mjs";
 
 // The editor is faked at the transport: discovery answers with the nodes a test sets, and a
-// command is answered the way editor/cadre_live.py answers -- by reading the request file the
+// command is answered the way editor/kax_live.py answers -- by reading the request file the
 // command names and writing the response file. What the handlers send and how they read the answer
 // is real; the protocol itself is remote.test.mjs's, and the Python was run against UE 5.7.4.
 let fx;
@@ -54,7 +54,7 @@ test("an editor that opened its project through a symlink is still this workspac
   // The workspace root is resolved; the editor reports the path it was given. macOS's `/var` is such a
   // link for every temp directory, so on a Mac this held for every test above -- this case makes it
   // explicit on every platform.
-  const link = join(tmpdir(), `cadre-unreal-link-${process.pid}`);
+  const link = join(tmpdir(), `kax-unreal-link-${process.pid}`);
   await symlink(join(fx.workspace, "Game"), link, "junction");
   try {
     nodes = [{ nodeId: "N1", projectRoot: link.replaceAll("\\", "/") + "/", projectName: "Game", engineVersion: "5.7.4" }];
@@ -77,9 +77,9 @@ test("a call: a one-line command naming the helper and two files in the workspac
   assert.deepEqual(result.echoed, { op: "actors", args: { query: "Door", limit: 5 } });
   const [{ command, argv, nodeId }] = commands;
   assert.equal(nodeId, "N1");
-  assert.match(command, /runpy\.run_path\(".*cadre_live\.py", run_name="__cadre_live__"\)/);
-  assert.match(argv[1].replaceAll("\\", "/"), /\/ws\/\.cadre\/unreal\/live\/req-[0-9a-f]+\.json$/);
-  assert.deepEqual(await readdir(join(fx.workspace, ".cadre", "unreal", "live")), []);
+  assert.match(command, /runpy\.run_path\(".*kax_live\.py", run_name="__kax_live__"\)/);
+  assert.match(argv[1].replaceAll("\\", "/"), /\/ws\/\.kax\/unreal\/live\/req-[0-9a-f]+\.json$/);
+  assert.deepEqual(await readdir(join(fx.workspace, ".kax", "unreal", "live")), []);
 });
 
 test("the editor's refusal and its traceback reach the caller; an editor that cannot run the helper is said so", async () => {
@@ -101,14 +101,14 @@ test("parameters are checked before the editor is asked; writes need write acces
   assert.equal(commands.length, 0);
 });
 
-test("screenshot: the file goes in Saved/CadreLive, and the call waits for the editor to write it", async () => {
+test("screenshot: the file goes in Saved/KaxLive, and the call waits for the editor to write it", async () => {
   respond = (req) => {
     // The editor writes the image on a later frame.
     setTimeout(() => writeFile(req.args.file, Buffer.from("PNGDATA")), 600);
     return { ok: true, result: { file: req.args.file, pending: true } };
   };
   const shot = await call("viewport.screenshot", { name: "door", width: 640, height: 360, focus: "Door" });
-  assert.deepEqual(shot, { file: "Game/Saved/CadreLive/door.png", width: 640, height: 360, bytes: 7 });
+  assert.deepEqual(shot, { file: "Game/Saved/KaxLive/door.png", width: 640, height: 360, bytes: 7 });
   assert.equal(commands[0].req.args.focus, "Door");
 });
 

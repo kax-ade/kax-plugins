@@ -4,7 +4,7 @@
  * # Why the types are declared here rather than imported
  *
  * A frame is a standalone document served from a plugin package; it imports the bridge runtime and
- * nothing else. Importing `@cadre/protocol` would pull the whole Zod barrel into a sandboxed iframe
+ * nothing else. Importing `@kax/protocol` would pull the whole Zod barrel into a sandboxed iframe
  * to describe three objects, and — more to the point — it would let this frame read a shape the
  * *host* has not agreed to send. What a plugin may rely on is the data family's contract, and the
  * fields below are that contract's subset this panel uses.
@@ -22,7 +22,7 @@
  *
  * The family's members **reject** on failure; they do not resolve an envelope. A frame that expects
  * `{ ok, value }` therefore tests a field that never exists and reads *every* successful call as a
- * failure — which is what the first consumer of this API does (`cadre.git-panel`'s `read()` tests
+ * failure — which is what the first consumer of this API does (`kax.git-panel`'s `read()` tests
  * `envelope?.ok === true` and draws its error copy over a read that worked). This panel takes the
  * rejection as the failure signal and treats a resolved value as the answer.
  *

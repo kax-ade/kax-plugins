@@ -113,8 +113,8 @@ func copy_visual(source: Node, output: Node3D, parent_transform: Transform3D, pa
 		entries.remove_at(start)
 
 func add_mesh(mesh: MeshInstance3D, output: Node3D, transform: Transform3D, path: String) -> void:
-	mesh.name = "CadreNode_" + path.to_utf8_buffer().hex_encode()
-	mesh.set_meta("cadre_node_path", path)
+	mesh.name = "KaxNode_" + path.to_utf8_buffer().hex_encode()
+	mesh.set_meta("kax_node_path", path)
 	mesh.transform = transform
 	var original_override = mesh.material_override
 	if original_override is ShaderMaterial:

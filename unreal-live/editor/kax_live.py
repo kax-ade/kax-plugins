@@ -1,4 +1,4 @@
-# CADRE unreal-live: the editor-side half, run in a *running* Unreal editor through Python Remote
+# KAX unreal-live: the editor-side half, run in a *running* Unreal editor through Python Remote
 # Execution (see ../remote.mjs). Each call runs this file afresh with two arguments -- the request
 # file and the response file, both in the workspace -- so nothing is installed in the editor and no
 # state is kept between calls; the editor itself is the state.
@@ -393,7 +393,7 @@ def op_python(args):
     code = args.get("code")
     if not isinstance(code, str):
         raise Refusal("code is Python source")
-    scope = {"unreal": unreal, "__name__": "__cadre_live_exec__"}
+    scope = {"unreal": unreal, "__name__": "__kax_live_exec__"}
     exec(compile(code, "<unreal_live__run_python>", "exec"), scope)
     return {"result": to_json(scope.get("result"))}
 

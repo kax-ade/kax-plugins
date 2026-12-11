@@ -21,7 +21,7 @@ fn parses_targets_and_compares_start_round_missing_and_untimed() {
     let root = fixture();
     let capture = capture(root.path());
     let targets = targets(&capture).unwrap();
-    let answer=report(b"CADRE_PACE_RESULT {\"profile\":\"normal\",\"capped\":false,\"frames\":120,\"marks\":{\"first\":{\"at\":2,\"round\":0.5},\"lap\":{\"at\":2,\"round\":1},\"untimed\":{\"at\":1}}}\n","normal",&targets).unwrap();
+    let answer=report(b"KAX_PACE_RESULT {\"profile\":\"normal\",\"capped\":false,\"frames\":120,\"marks\":{\"first\":{\"at\":2,\"round\":0.5},\"lap\":{\"at\":2,\"round\":1},\"untimed\":{\"at\":1}}}\n","normal",&targets).unwrap();
     let outcomes = answer["moments"].as_array().unwrap();
     let get = |id: &str| outcomes.iter().find(|v| v["id"] == id).unwrap();
     assert_eq!(get("first")["verdict"], "met");
@@ -29,7 +29,7 @@ fn parses_targets_and_compares_start_round_missing_and_untimed() {
     assert_eq!(get("missing")["verdict"], "unreached");
     assert_eq!(get("untimed")["verdict"], "unknown");
     let empty = report(
-        b"CADRE_PACE_RESULT {\"profile\":\"normal\",\"capped\":true,\"frames\":36000,\"marks\":{}}",
+        b"KAX_PACE_RESULT {\"profile\":\"normal\",\"capped\":true,\"frames\":36000,\"marks\":{}}",
         "normal",
         &targets,
     )
@@ -45,7 +45,7 @@ fn parses_targets_and_compares_start_round_missing_and_untimed() {
     );
     assert!(report(b"no outcome", "normal", &targets).is_err());
     let spoof =
-        b"CADRE_PACE_RESULT {\"profile\":\"normal\",\"capped\":true,\"frames\":36001,\"marks\":{}}";
+        b"KAX_PACE_RESULT {\"profile\":\"normal\",\"capped\":true,\"frames\":36001,\"marks\":{}}";
     assert!(report(spoof, "normal", &targets).is_err());
 }
 #[test]
@@ -101,7 +101,7 @@ fn invalid_target_times_are_unknown_and_valid_minutes_can_supply_the_target() {
     assert_eq!(get("invalid").seconds, None);
     assert_eq!(get("oversized").seconds, None);
     assert_eq!(get("fallback").seconds, Some(120.));
-    let answer = report(b"CADRE_PACE_RESULT {\"profile\":\"normal\",\"capped\":false,\"frames\":120,\"marks\":{\"invalid\":{\"at\":2}}}", "normal", &parsed).unwrap();
+    let answer = report(b"KAX_PACE_RESULT {\"profile\":\"normal\",\"capped\":false,\"frames\":120,\"marks\":{\"invalid\":{\"at\":2}}}", "normal", &parsed).unwrap();
     assert_eq!(
         answer["moments"]
             .as_array()
@@ -134,13 +134,13 @@ async fn output_is_bounded_even_without_newlines() {
     assert!(read_bounded(stream.as_slice()).await.is_err());
 }
 #[tokio::test]
-#[ignore = "requires official Godot 4.7 editor; set CADRE_GODOT_PACE_TEST_BIN and run explicitly"]
+#[ignore = "requires official Godot 4.7 editor; set KAX_GODOT_PACE_TEST_BIN and run explicitly"]
 async fn official_godot_executes_each_profile_from_the_frozen_copy() {
     let engine = std::path::PathBuf::from(
-        std::env::var("CADRE_GODOT_PACE_TEST_BIN")
+        std::env::var("KAX_GODOT_PACE_TEST_BIN")
             .expect("official Godot fixture binary is required"),
     );
-    let version = cadre_process::command(&engine)
+    let version = kax_process::command(&engine)
         .args(["--headless", "--version"])
         .output()
         .unwrap();
@@ -191,14 +191,14 @@ async fn official_godot_executes_each_profile_from_the_frozen_copy() {
         before
     );
     assert!(!root.path().join(".godot").exists());
-    assert!(!root.path().join("cadre_runner.gd").exists());
+    assert!(!root.path().join("kax_runner.gd").exists());
 }
 
 #[tokio::test]
-#[ignore = "requires official Godot 4.7 editor; set CADRE_GODOT_PACE_TEST_BIN and run explicitly"]
+#[ignore = "requires official Godot 4.7 editor; set KAX_GODOT_PACE_TEST_BIN and run explicitly"]
 async fn official_godot_includes_the_bot_tick_at_the_simulation_cap() {
     let engine = std::path::PathBuf::from(
-        std::env::var("CADRE_GODOT_PACE_TEST_BIN")
+        std::env::var("KAX_GODOT_PACE_TEST_BIN")
             .expect("official Godot fixture binary is required"),
     );
     let root = fixture();
@@ -266,7 +266,7 @@ async fn supervisor_kills_remaining_group_after_leader_exit() {
     // The leader has been observed and its group killed before wait/reap.
     let mut gone = false;
     for _ in 0..50 {
-        let status = cadre_process::command("/bin/ps")
+        let status = kax_process::command("/bin/ps")
             .args(["-p", &pid.to_string(), "-o", "stat="])
             .output()
             .unwrap();
@@ -325,7 +325,7 @@ async fn dropping_an_execution_future_stops_its_managed_group() {
     assert!(execution.await.unwrap_err().is_cancelled());
     let mut gone = false;
     for _ in 0..50 {
-        let status = cadre_process::command("/bin/ps")
+        let status = kax_process::command("/bin/ps")
             .args(["-p", pid.trim(), "-o", "stat="])
             .output()
             .unwrap();

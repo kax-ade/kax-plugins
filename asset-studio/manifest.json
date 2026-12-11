@@ -1,9 +1,9 @@
 {
-  "id": "cadre.asset-studio",
+  "id": "kax.asset-studio",
   "name": "2D Asset Studio",
   "version": "0.7.0",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Browse, draw, layer and animate workspace images, create AI candidates, review versions, and save 2D assets safely.",
   "permissions": [
@@ -13,11 +13,11 @@
   ],
   "inject": [
     {
-      "service": "cadre.credentials",
+      "service": "kax.credentials",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.runtime",
+      "service": "kax.runtime",
       "version": "^1.0.0"
     }
   ],
@@ -39,7 +39,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.asset-studio.editor",
+      "id": "kax.asset-studio.editor",
       "title": "2D Asset Studio",
       "entry": "frame/asset-studio.editor.html",
       "scope": {
@@ -49,14 +49,14 @@
     },
     {
       "kind": "service",
-      "id": "cadre.asset-studio.service",
+      "id": "kax.asset-studio.service",
       "name": "2D Asset Studio Service",
       "scope": {
         "min": "project",
         "max": "session"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-asset-studio",
+      "entry": "bin/kax-plugin-asset-studio",
       "methods": [
         { "name": "sprite.targets", "access": "read" },
         { "name": "sprite.import", "access": "write" },
@@ -144,7 +144,7 @@
           "method": "createProject",
           "access": "write",
           "title": "Create an Asset Studio project",
-          "description": "Create a new Asset Studio project in this chat's workspace to hold generated game art. Asks the person using CADRE first.",
+          "description": "Create a new Asset Studio project in this chat's workspace to hold generated game art. Asks the person using KAX first.",
           "inputSchema": {
             "type": "object",
             "properties": { "name": { "type": "string", "minLength": 1 } },
@@ -157,7 +157,7 @@
           "method": "createAsset",
           "access": "write",
           "title": "Generate a game art image",
-          "description": "Generate a new 2D game art image into an Asset Studio project with the image model configured in CADRE. This uses a paid provider, so it asks the person using CADRE first. It returns an operation at once; poll operation_status until it completes, then the new image is the operation's resultVersionId. Describe the subject in prompt; style, asset type and transparency go in spec.",
+          "description": "Generate a new 2D game art image into an Asset Studio project with the image model configured in KAX. This uses a paid provider, so it asks the person using KAX first. It returns an operation at once; poll operation_status until it completes, then the new image is the operation's resultVersionId. Describe the subject in prompt; style, asset type and transparency go in spec.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -184,7 +184,7 @@
           "method": "editAsset",
           "access": "write",
           "title": "Edit a game art image",
-          "description": "Edit an existing image version in an Asset Studio project into a new version, with the image model configured in CADRE. This uses a paid provider, so it asks the person using CADRE first. It returns an operation at once; poll operation_status until it completes. Up to two other versions can be given as references.",
+          "description": "Edit an existing image version in an Asset Studio project into a new version, with the image model configured in KAX. This uses a paid provider, so it asks the person using KAX first. It returns an operation at once; poll operation_status until it completes. Up to two other versions can be given as references.",
           "inputSchema": {
             "type": "object",
             "properties": {

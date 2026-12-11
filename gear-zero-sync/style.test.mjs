@@ -1,5 +1,5 @@
-// The Gear Zero frames take their palette from CADRE (the init's `tokens` and every
-// `cadre-plugin-bridge.tokens` push), not from a copy of their own. Held here because
+// The Gear Zero frames take their palette from KAX (the init's `tokens` and every
+// `kax-plugin-bridge.tokens` push), not from a copy of their own. Held here because
 // `gear-zero-shared/` is not a package and runs no tests; this package builds from it.
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -9,7 +9,7 @@ const plugins = new URL("../", import.meta.url);
 const shared = new URL("gear-zero-shared/style.css", plugins);
 /** A literal colour: a hex value or a colour function. System colours and `var()` are not literals. */
 const LITERAL = /#[0-9a-f]{3,8}\b|\b(?:oklch|oklab|lch|lab|rgba?|hsla?|hwb)\(/gi;
-/** The colours CADRE pushes (`PLUGIN_FRAME_TOKEN_NAMES.colors` in gear-cadre's `pluginTokens.ts`). */
+/** The colours KAX pushes (`PLUGIN_FRAME_TOKEN_NAMES.colors` in kax's `pluginTokens.ts`). */
 const HOST_COLORS = ["background", "foreground", "card", "card-foreground", "primary", "primary-foreground",
   "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "border",
   "input", "ring", "color-ok", "color-warn"];
@@ -24,12 +24,12 @@ async function rootBlock() {
 
 const declarations = (block) => new Map([...block.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
 
-test("the shared stylesheet carries no private palette for a token CADRE pushes", async () => {
+test("the shared stylesheet carries no private palette for a token KAX pushes", async () => {
   const declared = declarations((await rootBlock()).root);
   for (const name of HOST_COLORS) {
     const value = declared.get(`--${name}`);
     if (value === undefined) continue;
-    // A host that sends no tokens gets the platform's system colours, never a copy of a CADRE palette.
+    // A host that sends no tokens gets the platform's system colours, never a copy of a KAX palette.
     assert.equal(value.match(LITERAL), null, `--${name} is a literal colour (${value}); the host's token replaces it`);
   }
 });

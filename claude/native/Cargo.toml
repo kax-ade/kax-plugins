@@ -1,23 +1,23 @@
-# `cadre-provider-claude` — the Claude Agent SDK host driver as a standalone native Rust provider plugin.
+# `kax-provider-claude` — the Claude Agent SDK host driver as a standalone native Rust provider plugin.
 [package]
-name = "cadre-provider-claude"
+name = "kax-provider-claude"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Native Rust agent-provider plugin for Claude (`cadre.claude` / `cadre-provider-claude`)."
+description = "Native Rust agent-provider plugin for Claude (`kax.claude` / `kax-provider-claude`)."
 
 [[bin]]
-name = "cadre-provider-claude"
-path = "src/bin/cadre-provider-claude.rs"
+name = "kax-provider-claude"
+path = "src/bin/kax-provider-claude.rs"
 
 [dependencies]
-cadre-adapter = { path = "../../../crates/cadre-adapter" }
-cadre-plugin-ipc = { path = "../../../crates/cadre-plugin-ipc" }
-cadre-process = { path = "../../../crates/cadre-process" }
-cadre-protocol = { path = "../../../crates/cadre-protocol" }
-cadre-provider-ipc = { path = "../../../crates/cadre-provider-ipc" }
-cadre-provider-worker = { path = "../../../crates/cadre-provider-worker" }
+kax-adapter = { path = "../../../crates/kax-adapter" }
+kax-plugin-ipc = { path = "../../../crates/kax-plugin-ipc" }
+kax-process = { path = "../../../crates/kax-process" }
+kax-protocol = { path = "../../../crates/kax-protocol" }
+kax-provider-ipc = { path = "../../../crates/kax-provider-ipc" }
+kax-provider-worker = { path = "../../../crates/kax-provider-worker" }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 serde = { workspace = true }

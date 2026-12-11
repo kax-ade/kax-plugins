@@ -31,7 +31,7 @@ export class PhonePlaytest {
   private showPhone(value:unknown):void{
     const phone=value as Phone|undefined;
     if(!phone)return;
-    if(!["running","stopped"].includes(phone.state)||typeof phone.url!=="string"||phone.url.length>512||!/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/[a-f0-9]{32}\/__cadre_phone\/$/.test(phone.url)
+    if(!["running","stopped"].includes(phone.state)||typeof phone.url!=="string"||phone.url.length>512||!/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/[a-f0-9]{32}\/__kax_phone\/$/.test(phone.url)
       ||typeof phone.qrSvg!=="string"||phone.qrSvg.length>100_000||!phone.qrSvg.includes("<svg")||!Array.isArray(phone.phones)||phone.phones.length>4)throw new Error("Invalid phone playtest result");
     this.phone=phone;
     this.status(phone.state==="running"?`LAN link open until ${new Date(phone.expiresAt*1000).toLocaleTimeString()}`:"Phone link stopped.");

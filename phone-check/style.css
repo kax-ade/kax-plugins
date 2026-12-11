@@ -1,7 +1,7 @@
 :root {
-  font-family: var(--cadre-font-family, system-ui, sans-serif);
-  color: var(--cadre-color-fg, #e7e9ed);
-  background: var(--cadre-color-bg, #15191f);
+  font-family: var(--kax-font-family, system-ui, sans-serif);
+  color: var(--kax-color-fg, #e7e9ed);
+  background: var(--kax-color-bg, #15191f);
   font-size: 14px;
   color-scheme: dark light;
 }
@@ -36,7 +36,7 @@ h3 {
 }
 p {
   line-height: 1.55;
-  color: var(--cadre-color-muted, #a5afbd);
+  color: var(--kax-color-muted, #a5afbd);
   margin: 7px 0;
 }
 .mark {
@@ -50,7 +50,7 @@ p {
   border-radius: 999px;
   font-size: 11px;
   padding: 6px 10px;
-  color: var(--cadre-color-muted, #a5afbd);
+  color: var(--kax-color-muted, #a5afbd);
 }
 .limits {
   background: #6090b916;
@@ -60,7 +60,7 @@ p {
   margin: 24px 0;
 }
 .limits strong {
-  color: var(--cadre-color-fg, #e7e9ed);
+  color: var(--kax-color-fg, #e7e9ed);
 }
 .limits p {
   max-width: 850px;
@@ -75,14 +75,14 @@ label {
   flex-direction: column;
   gap: 8px;
   font-size: 12px;
-  color: var(--cadre-color-muted, #a5afbd);
+  color: var(--kax-color-muted, #a5afbd);
 }
 input,
 select,
 textarea {
   font: inherit;
-  color: var(--cadre-color-fg, #e7e9ed);
-  background: var(--cadre-color-bg, #15191f);
+  color: var(--kax-color-fg, #e7e9ed);
+  background: var(--kax-color-bg, #15191f);
   border: 1px solid #64748b70;
   border-radius: 7px;
   padding: 10px;
@@ -180,7 +180,7 @@ summary {
   margin-top: 20px;
 }
 li {
-  color: var(--cadre-color-muted, #a5afbd);
+  color: var(--kax-color-muted, #a5afbd);
   line-height: 1.6;
   margin: 7px 0;
 }
@@ -194,7 +194,7 @@ textarea {
 footer {
   font-size: 11px;
   line-height: 1.6;
-  color: var(--cadre-color-muted, #a5afbd);
+  color: var(--kax-color-muted, #a5afbd);
   margin-top: 30px;
   border-top: 1px solid #64748b40;
   padding-top: 18px;

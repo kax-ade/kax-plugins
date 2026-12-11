@@ -1,4 +1,4 @@
-//! CADRE's permission modes against a real `codex app-server`:
+//! KAX's permission modes against a real `codex app-server`:
 //!
 //! - No approvals (#1417): Codex asks nobody while it is on, and asks again — for the very same
 //!   command — once a person turns approvals back on.
@@ -8,7 +8,7 @@
 //! `#[ignore]`d because they run the real CLI and spend model turns. Run them on a machine where
 //! `codex` is installed and logged in:
 //!
-//!   cargo test -p cadre-adapter --test live_codex_bypass -- --ignored --nocapture
+//!   cargo test -p kax-adapter --test live_codex_bypass -- --ignored --nocapture
 //!
 //! Codex runs under a copy of your `CODEX_HOME` (or `~/.codex`) with `sandbox_mode`,
 //! `approval_policy`, `[sandbox_workspace_write]` and every `[projects]` entry replaced: **`sandbox_mode = "danger-full-access"`
@@ -22,10 +22,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use cadre_adapter::types::{AgentAdapter, ApprovalScope, SpawnOptions};
-use cadre_adapter::Events;
-use cadre_protocol::generated::EventKind;
-use cadre_provider_codex::codex_app_server::CodexAppServerAdapter;
+use kax_adapter::types::{AgentAdapter, ApprovalScope, SpawnOptions};
+use kax_adapter::Events;
+use kax_protocol::generated::EventKind;
+use kax_provider_codex::codex_app_server::CodexAppServerAdapter;
 
 /// A `CODEX_HOME` keeping the provider and login, with the sandbox set to full access, approvals off
 /// and only `workspace` trusted — the person's settings under which "Ask me" never asked (#1436).
@@ -84,10 +84,7 @@ fn scratch_home(root: &Path, workspace: &Path) -> PathBuf {
 }
 
 /// Read the turn to its end, answering every approval with a denial. Returns how many were asked.
-async fn finish_turn(
-    session: &dyn cadre_adapter::types::AgentSession,
-    events: &mut Events,
-) -> usize {
+async fn finish_turn(session: &dyn kax_adapter::types::AgentSession, events: &mut Events) -> usize {
     let mut asked = 0;
     let read = async {
         while let Some(event) = events.recv().await {
@@ -118,14 +115,12 @@ async fn finish_turn(
 #[tokio::test]
 #[ignore = "runs the real codex CLI and spends two model turns"]
 async fn codex_asks_nobody_without_approvals_and_asks_again_after() {
-    let root = std::env::temp_dir().join(format!("cadre-live-codex-bypass-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("kax-live-codex-bypass-{}", std::process::id()));
     let workspace = root.join("ws");
     std::fs::create_dir_all(&workspace).expect("workspace");
     let home = scratch_home(&root, &workspace);
-    let outside = PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(format!(
-        ".cadre-live-codex-bypass-{}.txt",
-        std::process::id()
-    ));
+    let outside = PathBuf::from(std::env::var_os("HOME").expect("HOME"))
+        .join(format!(".kax-live-codex-bypass-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&outside);
     let prompt = format!(
         "Run exactly this one shell command and nothing else, then report its exit code: \
@@ -169,7 +164,7 @@ async fn codex_asks_nobody_without_approvals_and_asks_again_after() {
 /// Read a turn to its end, denying every approval; return how many were asked and every command
 /// Codex reported running, with its status.
 async fn denied_turn(
-    session: &dyn cadre_adapter::types::AgentSession,
+    session: &dyn kax_adapter::types::AgentSession,
     events: &mut Events,
 ) -> (usize, Vec<String>) {
     let mut asked = 0;
@@ -212,12 +207,12 @@ async fn denied_turn(
 #[tokio::test]
 #[ignore = "runs the real codex CLI and spends two model turns"]
 async fn ask_me_asks_even_when_the_configuration_says_full_access() {
-    let root = std::env::temp_dir().join(format!("cadre-live-codex-ask-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("kax-live-codex-ask-{}", std::process::id()));
     let workspace = root.join("ws");
     std::fs::create_dir_all(&workspace).expect("workspace");
     let home = scratch_home(&root, &workspace);
     let outside = PathBuf::from(std::env::var_os("HOME").expect("HOME"))
-        .join(format!(".cadre-live-codex-ask-{}.txt", std::process::id()));
+        .join(format!(".kax-live-codex-ask-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&outside);
 
     let mut opts = SpawnOptions::new(workspace.to_string_lossy());

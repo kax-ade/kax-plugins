@@ -94,7 +94,7 @@ async fn bounded_asset_download_supports_more_than_json_limit_and_rejects_oversi
         });
         let result = super::DaemonHttpTransport::default()
             .send_bounded(
-                cadre_archive::HttpRequest {
+                kax_archive::HttpRequest {
                     method: "GET",
                     url: format!("http://{addr}/asset"),
                     headers: vec![],
@@ -398,13 +398,13 @@ async fn steady_progress_is_still_stopped_by_the_ceiling() {
 /// which is how this one came to exist.
 ///
 /// An earlier version of this change applied the transfer window to *every* request, turning a 30 s
-/// bound into 900 s for a relay authentication. `cadre-forwarder` holds its token-minting mutex across
+/// bound into 900 s for a relay authentication. `kax-forwarder` holds its token-minting mutex across
 /// that call, so one unreachable relay would have blocked every other caller needing a credential for
 /// fifteen minutes. Latency-critical control traffic needs its own failure bound.
 ///
 /// **The split is on the method, and this test uses a `PUT` for the transfer case deliberately.**
 /// The first version selected on body size with a 1 MiB threshold, which the field then falsified:
-/// `cadre.ui-studio`'s package is 1,011,995 bytes — 36 KB under the line — so it was classified as
+/// `kax.ui-studio`'s package is 1,011,995 bytes — 36 KB under the line — so it was classified as
 /// control traffic, kept the 30 s bound, and timed out while every other plugin published. There is
 /// no size that does not have some real package just under it; the method has no such edge.
 #[tokio::test(start_paused = true)]

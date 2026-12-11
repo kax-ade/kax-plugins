@@ -7,7 +7,7 @@ import { LEGACY_STORAGE_DIR, STORAGE_DIR, migrateLegacyStore } from "./storage.m
 
 const roots = [];
 async function workspace() {
-  const root = await mkdtemp(join(tmpdir(), "cadre-asset-storage-"));
+  const root = await mkdtemp(join(tmpdir(), "kax-asset-storage-"));
   roots.push(root);
   return root;
 }
@@ -24,7 +24,7 @@ async function legacyStore(root, project = "proj-1") {
 // "junction" is what Windows can create without privileges; POSIX ignores the type.
 const link = (target, path) => symlink(target, path, "junction");
 
-test("moves a legacy store into .cadre and removes the emptied .dsh", async () => {
+test("moves a legacy store into .kax and removes the emptied .dsh", async () => {
   const root = await workspace();
   await legacyStore(root);
 
@@ -32,7 +32,7 @@ test("moves a legacy store into .cadre and removes the emptied .dsh", async () =
 
   assert.equal(await readFile(join(root, STORAGE_DIR, "index.json"), "utf8"), '{"formatVersion":1,"projects":[]}\n');
   assert.deepEqual(await readdir(join(root, STORAGE_DIR, "projects")), ["proj-1"]);
-  assert.deepEqual(await readdir(root), [".cadre"]);
+  assert.deepEqual(await readdir(root), [".kax"]);
 });
 
 test("is a no-op for a workspace that never had a legacy store", async () => {
@@ -41,7 +41,7 @@ test("is a no-op for a workspace that never had a legacy store", async () => {
   assert.deepEqual(await readdir(root), []);
 });
 
-test("moves into a .cadre/asset-studio the client already created for upload staging", async () => {
+test("moves into a .kax/asset-studio the client already created for upload staging", async () => {
   const root = await workspace();
   await legacyStore(root);
   await mkdir(join(root, STORAGE_DIR, ".import-tmp"), { recursive: true });
@@ -49,7 +49,7 @@ test("moves into a .cadre/asset-studio the client already created for upload sta
   assert.deepEqual(await migrateLegacyStore(root), ["projects", "index.json"]);
 
   assert.deepEqual((await readdir(join(root, STORAGE_DIR))).sort(), [".import-tmp", "index.json", "projects"]);
-  assert.deepEqual(await readdir(root), [".cadre"]);
+  assert.deepEqual(await readdir(root), [".kax"]);
 });
 
 test("leaves the whole legacy store alone when the target already holds either entry", async () => {
@@ -98,10 +98,10 @@ test("does not follow a link planted at the legacy store, and moves nothing that
 
 test("does not follow a link planted at the target", async () => {
   const elsewhere = await workspace();
-  for (const linked of [".cadre", STORAGE_DIR]) {
+  for (const linked of [".kax", STORAGE_DIR]) {
     const root = await workspace();
     await legacyStore(root);
-    if (linked !== ".cadre") await mkdir(join(root, ".cadre"));
+    if (linked !== ".kax") await mkdir(join(root, ".kax"));
     await link(elsewhere, join(root, linked));
 
     assert.deepEqual(await migrateLegacyStore(root), [], linked);

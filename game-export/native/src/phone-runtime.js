@@ -3,9 +3,9 @@
   const win = window;
   const nativePreview = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
     && /^\/[a-f0-9]{32}\//.test(location.pathname);
-  if (win.__cadrePublishedPhoneRuntime || '__studio' in win || '__cadreHiddenRead' in win
-      || nativePreview || location.origin === 'https://cadre-hidden-playtest.invalid') return;
-  win.__cadrePublishedPhoneRuntime = true;
+  if (win.__kaxPublishedPhoneRuntime || '__studio' in win || '__kaxHiddenRead' in win
+      || nativePreview || location.origin === 'https://kax-hidden-playtest.invalid') return;
+  win.__kaxPublishedPhoneRuntime = true;
   // Safari promotes taps to window mouse/click listeners when the document listens.
   document.addEventListener('click', () => {});
   const style = document.createElement('style');

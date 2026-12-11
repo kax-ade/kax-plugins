@@ -1,33 +1,33 @@
 [package]
-name = "cadre-plugin-orchestration"
+name = "kax-plugin-orchestration"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [lib]
-name = "cadre_plugin_orchestration"
+name = "kax_plugin_orchestration"
 path = "src/lib.rs"
 
 [[bin]]
-name = "cadre-plugin-project-coordinator"
-path = "src/bin/cadre-plugin-project-coordinator.rs"
+name = "kax-plugin-project-coordinator"
+path = "src/bin/kax-plugin-project-coordinator.rs"
 
 [[bin]]
-name = "cadre-plugin-game-build"
-path = "src/bin/cadre-plugin-game-build.rs"
+name = "kax-plugin-game-build"
+path = "src/bin/kax-plugin-game-build.rs"
 
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
-cadre-adapter = { path = "../../crates/cadre-adapter" }
-cadre-daemon = { path = "../../crates/cadre-daemon" }
-cadre-daemon-support = { path = "../../crates/cadre-daemon-support" }
-cadre-fs = { path = "../../crates/cadre-fs" }
-cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../studio-common" }
-cadre-process.workspace = true
-cadre-protocol.workspace = true
+kax-adapter = { path = "../../crates/kax-adapter" }
+kax-daemon = { path = "../../crates/kax-daemon" }
+kax-daemon-support = { path = "../../crates/kax-daemon-support" }
+kax-fs = { path = "../../crates/kax-fs" }
+kax-plugin-sdk.workspace = true
+kax-plugin-studio-common = { path = "../studio-common" }
+kax-process.workspace = true
+kax-protocol.workspace = true
 futures.workspace = true
 png = "0.18"
 same-file = "1"

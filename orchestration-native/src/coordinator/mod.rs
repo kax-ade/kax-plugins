@@ -40,8 +40,7 @@ impl DirectoryIdentity {
         }
         #[cfg(windows)]
         {
-            let id =
-                cadre_daemon_support::win_fs::physical_identity(&canonical).map_err(message)?;
+            let id = kax_daemon_support::win_fs::physical_identity(&canonical).map_err(message)?;
             if !id.is_dir {
                 return Err("The project directory is unavailable.".into());
             }
@@ -213,7 +212,7 @@ impl Project {
                 || t.model
                     .as_ref()
                     .is_some_and(|m| m.is_empty() || m.len() > 256)
-                || t.branch != format!("cadre/thread/{}", t.id.simple())
+                || t.branch != format!("kax/thread/{}", t.id.simple())
             {
                 return Err("Invalid committed coordinator thread; no state was replaced.".into());
             }
@@ -275,14 +274,14 @@ fn message(error: impl std::fmt::Display) -> String {
 
 pub(crate) fn strip_verbatim_path(path: &Path) -> PathBuf {
     path.to_str()
-        .map(cadre_fs::paths::strip_verbatim)
+        .map(kax_fs::paths::strip_verbatim)
         .map(PathBuf::from)
         .unwrap_or_else(|| path.to_path_buf())
 }
 
 pub(crate) fn tool_path(path: &Path) -> Result<String> {
     let raw = path.to_str().ok_or("Path is not valid UTF-8.")?;
-    Ok(cadre_fs::paths::strip_verbatim(raw))
+    Ok(kax_fs::paths::strip_verbatim(raw))
 }
 
 pub(crate) fn join_relative(base: &Path, relative: &str) -> PathBuf {

@@ -19,7 +19,7 @@ test("lang detection requires an executed read of the incoming query", () => {
 });
 
 test("capture failure closes its server and leaves no pretend reference", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "cadre-capture-"));
+  const dir = await mkdtemp(join(tmpdir(), "kax-capture-"));
   try {
     const target = join(dir, "frame.png");
     await writeFile(join(dir, "index.html"), "<h1>Game</h1>");

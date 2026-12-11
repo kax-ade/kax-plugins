@@ -1,12 +1,12 @@
 :root {
   /*
-   * No palette of its own. CADRE writes its resolved design tokens onto this document's <html> as
+   * No palette of its own. KAX writes its resolved design tokens onto this document's <html> as
    * inline custom properties (`followHostTheme` in frame-runtime, from the init's `tokens` and every
-   * `cadre-plugin-bridge.tokens` push), and an inline property beats every rule in this file. So
+   * `kax-plugin-bridge.tokens` push), and an inline property beats every rule in this file. So
    * the frame paints with the host's real palette and follows its theme while open.
    *
    * What is below is only the floor for a host that sends no tokens: the platform's own system
-   * colours, so such a frame is legible rather than a copy of some CADRE palette that drifts.
+   * colours, so such a frame is legible rather than a copy of some KAX palette that drifts.
    */
   color-scheme: light dark;
   --background: Canvas;

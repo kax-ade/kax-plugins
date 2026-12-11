@@ -4,7 +4,7 @@ import {extname} from 'node:path';
 import {CatalogueStore} from './catalogue.mjs';
 import {object,parseJSON} from './json.mjs';
 import {toolboxOperations,operationKind,generationFields} from './toolbox-operations.mjs';
-const INDEX='.cadre/toolbox/index.json',LIMIT=4*1024*1024,MAX=64;
+const INDEX='.kax/toolbox/index.json',LIMIT=4*1024*1024,MAX=64;
 const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
 const fail=message=>{throw new Error(message);};
 const operations=toolboxOperations.map(([id])=>id);
@@ -24,7 +24,7 @@ export class ToolboxStore extends CatalogueStore {
   const ids=new Set();
   for(const [position,request] of value.requests.entries()){uid(request.id);if(ids.has(request.id))fail('Duplicate Toolbox request.');ids.add(request.id);this.validateDraft(root,request,false);if(request.retryOf!==null){uid(request.retryOf);if(!value.requests.slice(0,position).some(item=>item.id===request.retryOf))fail('Invalid Toolbox retry ancestry.');}if(!Number.isSafeInteger(request.createdAt))fail('Invalid Toolbox request date.');}
   ids.clear();let total=0;
-  for(const result of value.results){uid(result.id);if(ids.has(result.id))fail('Duplicate Toolbox result.');ids.add(result.id);text(result.name,'result name',160);text(result.source,'source path',512);const kind=media(result.source);if(result.kind!==kind||!['reference','asset'].includes(result.placement)||!Number.isSafeInteger(result.size)||result.size<1||result.size>LIMIT||!Number.isSafeInteger(result.createdAt))fail('Invalid Toolbox result metadata.');total+=result.size;version(result.fingerprint);if(result.fingerprint===null||result.path!==`.cadre/toolbox/results/${result.id}${extname(result.source).toLowerCase()}`)fail('Invalid Toolbox snapshot path.');if(result.parent!==null)uid(result.parent);if(result.requestId!==null){uid(result.requestId);if(!value.requests.some(request=>request.id===result.requestId))fail('Invalid Toolbox request ancestry.');}}
+  for(const result of value.results){uid(result.id);if(ids.has(result.id))fail('Duplicate Toolbox result.');ids.add(result.id);text(result.name,'result name',160);text(result.source,'source path',512);const kind=media(result.source);if(result.kind!==kind||!['reference','asset'].includes(result.placement)||!Number.isSafeInteger(result.size)||result.size<1||result.size>LIMIT||!Number.isSafeInteger(result.createdAt))fail('Invalid Toolbox result metadata.');total+=result.size;version(result.fingerprint);if(result.fingerprint===null||result.path!==`.kax/toolbox/results/${result.id}${extname(result.source).toLowerCase()}`)fail('Invalid Toolbox snapshot path.');if(result.parent!==null)uid(result.parent);if(result.requestId!==null){uid(result.requestId);if(!value.requests.some(request=>request.id===result.requestId))fail('Invalid Toolbox request ancestry.');}}
   if(total>64*1024*1024)fail('Toolbox snapshots exceed the 64 MiB budget.');
   for(const [position,result] of value.results.entries())if(result.parent&&!value.results.slice(0,position).some(item=>item.id===result.parent&&item.kind===result.kind))fail('Invalid Toolbox version ancestry.');
   return {file,value};
@@ -42,7 +42,7 @@ export class ToolboxStore extends CatalogueStore {
    if(live){const doc=this.source(root,'things'),row=doc.rows.find(item=>item.id===input.thingId);if(doc.file.version!==input.thingsVersion||!row)fail('The target things changed. Refresh before saving or handing off.');if(row.final===true||row.state==='final')fail('Final things are excluded from generation requests.');if(row.kind!==operationKind(input.operation))fail('Choose a thing compatible with this operation.');}
   }else if(input.thingId!==''||input.thingsVersion!==null)fail('Reference-only requests cannot target a thing.');
  }
- saveIndex(root,index){this.ensureDirectory(root,'.cadre/toolbox');this.replace(root,index.file,json(index.value));}
+ saveIndex(root,index){this.ensureDirectory(root,'.kax/toolbox');this.replace(root,index.file,json(index.value));}
  read(input={},canWrite=false){
   const game=text(input.game??'','game folder',512),root=this.root(game),manifest=this.manifest(root).manifest,index=this.index(root,manifest.id),doc=this.source(root,'things');
   const offset=input.offset??0;if(!Number.isInteger(offset)||offset<0||offset>MAX)fail('Choose a valid Toolbox page.');
@@ -76,8 +76,8 @@ export class ToolboxStore extends CatalogueStore {
   const requestId=input.requestId==null?null:uid(input.requestId);if(requestId!==null&&!index.value.requests.some(item=>item.id===uid(requestId)))fail('Choose a saved request in this game.');
   if(index.value.results.reduce((sum,item)=>sum+item.size,0)+source.bytes.length>64*1024*1024)fail('The Toolbox snapshot budget is 64 MiB.');
   if(kind==='model'){const bytes=source.bytes;if(bytes.length<20||bytes.toString('ascii',0,4)!=='glTF'||bytes.readUInt32LE(4)!==2||bytes.readUInt32LE(8)!==bytes.length||bytes.readUInt32LE(16)!==0x4e4f534a)fail('Choose a valid self-contained GLB model.');const length=bytes.readUInt32LE(12);if(length>bytes.length-20)fail('Invalid GLB JSON chunk.');const model=parseJSON(bytes.toString('utf8',20,20+length),LIMIT);for(const item of [...(model.buffers??[]),...(model.images??[])])if(item.uri&&!String(item.uri).startsWith('data:'))fail('GLB models with external sidecar files cannot be snapshotted.');}
-  const id=randomUUID(),path=`.cadre/toolbox/results/${id}${extname(input.path).toLowerCase()}`,result={id,name:input.name||preview(input.path,160),createdAt:Date.now(),kind,source:input.path,path,fingerprint:source.version,size:source.bytes.length,placement:input.placement,parent,requestId};
-  this.ensureDirectory(root,'.cadre/toolbox/results');this.check(root,source);this.replace(root,this.file(root,path,LIMIT),source.bytes);index.value.results.push(result);
+  const id=randomUUID(),path=`.kax/toolbox/results/${id}${extname(input.path).toLowerCase()}`,result={id,name:input.name||preview(input.path,160),createdAt:Date.now(),kind,source:input.path,path,fingerprint:source.version,size:source.bytes.length,placement:input.placement,parent,requestId};
+  this.ensureDirectory(root,'.kax/toolbox/results');this.check(root,source);this.replace(root,this.file(root,path,LIMIT),source.bytes);index.value.results.push(result);
   try{this.saveIndex(root,index);return {recorded:true,result};}catch(error){return {recorded:false,recoveryPath:path,error:error.message};}
  });}
  import(input,canWrite){return this.write(input,canWrite,root=>{

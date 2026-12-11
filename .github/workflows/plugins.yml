@@ -1,11 +1,11 @@
 # Build, test and pack every official plugin; on `main`, publish the new versions to the registry.
 #
-# This repository is `plugins/` of DASHUIBOJI/gear-cadre, which owns the package format, the build
+# This repository is `plugins/` of kax-ade/kax, which owns the package format, the build
 # (`packages/client/scripts/build-plugin-packages.mjs`), the pnpm workspace and lockfile, and the
-# `cadre` CLI that packs and publishes. So the build checks out gear-cadre and puts *this* commit
-# where its `plugins/` goes. `vars.GEAR_CADRE_REF` picks the gear-cadre ref (default `main`).
+# `kax` CLI that packs and publishes. So the build checks out kax and puts *this* commit
+# where its `plugins/` goes. `vars.KAX_REF` picks the kax ref (default `main`).
 #
-# The org's self-hosted runners, like every gear-cadre job, since 2026-09-28: the org's budget for
+# The org's self-hosted runners, like every kax job, since 2026-09-28: the org's budget for
 # GitHub-hosted minutes ran out, which left this workflow unable to start at all. The trade, made
 # by the owner: those machines persist between jobs, so a pull request's own code runs where a
 # later publish runs. What limits it: the repository is private (only org members open PRs), no
@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       # Trusted publishing, for the last step: the registry verifies this workflow's GitHub OIDC
-      # token and maps this repository to the `cadre` publisher; no registry credential is stored.
+      # token and maps this repository to the `kax` publisher; no registry credential is stored.
       # A pull request's run can mint one too, and the registry refuses it by event
       # (`pull_request`/`pull_request_target`), whatever the ref.
       id-token: write
@@ -44,49 +44,49 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       # A sparse checkout another job left in this runner's shared working copy would make ours
-      # sparse too (gear-cadre's ci.yml runs the same recovery first). Both repositories' paths.
+      # sparse too (kax's ci.yml runs the same recovery first). Both repositories' paths.
       - name: Undo a sparse checkout an earlier job left in this workspace
         working-directory: ${{ github.workspace }}
         run: |
-          for dir in . gear-cadre gear-cadre/plugins plugins; do
+          for dir in . kax kax/plugins plugins; do
             if [ -f "$dir/.git/config" ]; then git config --file "$dir/.git/config" --unset-all core.sparseCheckout || true; fi
           done
 
-      # gear-cadre is private, and this job's GITHUB_TOKEN reads only this repository.
-      - name: A credential that can read gear-cadre is configured
+      # kax is private, and this job's GITHUB_TOKEN reads only this repository.
+      - name: A credential that can read kax is configured
         env:
-          HAS_TOKEN: ${{ secrets.GEAR_CADRE_READ_TOKEN != '' }}
+          HAS_TOKEN: ${{ secrets.KAX_READ_TOKEN != '' }}
         run: |
           if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::error::Set the secret GEAR_CADRE_READ_TOKEN: a token with contents:read on DASHUIBOJI/gear-cadre (see README, 'CI access to gear-cadre')."
+            echo "::error::Set the secret KAX_READ_TOKEN: a token with contents:read on kax-ade/kax (see README, 'CI access to kax')."
             exit 1
           fi
 
       # `persist-credentials: false` on both checkouts: the steps below run this commit's own code
       # (tests, the build, the release script), and a token left in `.git/config` is readable by it.
-      - name: Check out gear-cadre
+      - name: Check out kax
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: DASHUIBOJI/gear-cadre
-          ref: ${{ vars.GEAR_CADRE_REF || 'main' }}
-          token: ${{ secrets.GEAR_CADRE_READ_TOKEN }}
-          path: gear-cadre
+          repository: kax-ade/kax
+          ref: ${{ vars.KAX_REF || 'main' }}
+          token: ${{ secrets.KAX_READ_TOKEN }}
+          path: kax
           submodules: false
           persist-credentials: false
 
-      # Into the path gear-cadre's `plugins/` occupies. checkout empties the path first, so this
-      # works whether gear-cadre still tracks its own copy there or holds a submodule gitlink.
+      # Into the path kax's `plugins/` occupies. checkout empties the path first, so this
+      # works whether kax still tracks its own copy there or holds a submodule gitlink.
       # Full history, for the version check's merge base.
-      - name: Check out this commit as gear-cadre/plugins
+      - name: Check out this commit as kax/plugins
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: gear-cadre/plugins
+          path: kax/plugins
           fetch-depth: 0
           persist-credentials: false
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with:
-          package_json_file: gear-cadre/package.json
+          package_json_file: kax/package.json
           # Self-hosted runners sharing a home must not replace each other's pnpm executable.
           dest: ${{ runner.temp }}/pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
@@ -94,11 +94,11 @@ jobs:
         with:
           node-version: '22'
           cache: pnpm
-          cache-dependency-path: gear-cadre/pnpm-lock.yaml
+          cache-dependency-path: kax/pnpm-lock.yaml
 
       - name: Every changed plugin raised its version
         if: github.event_name == 'pull_request'
-        working-directory: gear-cadre
+        working-directory: kax
         # Checkout uses GitHub's PR merge commit. Its first parent is the exact base.
         run: node plugins/scripts/release.mjs check-versions HEAD^1
 
@@ -109,69 +109,69 @@ jobs:
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
-          workspaces: gear-cadre/crates
+          workspaces: kax/crates
           save-if: 'false'
 
-      - name: Build the cadre CLI
-        working-directory: gear-cadre/crates
-        run: cargo build -p cadre-cli --locked
+      - name: Build the kax CLI
+        working-directory: kax/crates
+        run: cargo build -p kax-cli --locked
 
       - name: Test and lint native Rust plugins
-        working-directory: gear-cadre/plugins
+        working-directory: kax/plugins
         run: |
           cargo fmt --all -- --check
           cargo test --workspace
           cargo clippy --workspace --all-targets -- -D warnings
 
-      # Not --frozen-lockfile: gear-cadre's lockfile describes the plugins as gear-cadre pins them,
-      # and a plugin PR here may change a dependency before gear-cadre's bump carries the matching
+      # Not --frozen-lockfile: kax's lockfile describes the plugins as kax pins them,
+      # and a plugin PR here may change a dependency before kax's bump carries the matching
       # lockfile change. That bump PR is where the lockfile is frozen and reviewed.
       - name: Install
-        working-directory: gear-cadre
+        working-directory: kax
         run: pnpm install --no-frozen-lockfile
 
-      # The plugins import workspace packages by their built output (`@cadre/protocol`'s `dist/`),
+      # The plugins import workspace packages by their built output (`@kax/protocol`'s `dist/`),
       # so those build first. `{dir}^...` selects the dependencies of every package under the
       # directory (the braces matter: pnpm ignores `^...` on a bare path glob). The UI Studio editor
       # is listed too because its host frame imports the editor's build output.
       - name: Build what the plugins depend on
-        working-directory: gear-cadre
+        working-directory: kax
         run: pnpm --filter "{./plugins/**}^..." --filter ./plugins/ui-studio/editor run --if-present build
 
       - name: Plugin tests
-        working-directory: gear-cadre
+        working-directory: kax
         run: pnpm --filter "./plugins/**" run --if-present test
 
       # Browser measurement is explicit: generic plugin tests need no system Chrome. The
       # provisioned Chromium exercises the same production CDP/viewport/probe path. Local
       # test:chrome defaults to installed Google Chrome; no missing-browser skip is permitted.
       - name: Provision the Phone Check browser
-        working-directory: gear-cadre
-        run: pnpm --filter @cadre/phone-check-plugin exec playwright-core install chromium
+        working-directory: kax
+        run: pnpm --filter @kax/phone-check-plugin exec playwright-core install chromium
 
       - name: Phone Check browser measurement tests
-        working-directory: gear-cadre
+        working-directory: kax
         env:
-          CADRE_PHONE_CHECK_TEST_CHANNEL: chromium
-        run: pnpm --filter @cadre/phone-check-plugin test:chrome
+          KAX_PHONE_CHECK_TEST_CHANNEL: chromium
+        run: pnpm --filter @kax/phone-check-plugin test:chrome
 
       - name: Build and pack every target
         id: pack
-        working-directory: gear-cadre
+        working-directory: kax
         env:
-          CADRE_BIN: ${{ github.workspace }}/gear-cadre/crates/target/debug/cadre
+          KAX_BIN: ${{ github.workspace }}/kax/crates/target/debug/kax
           OUT_DIR: ${{ github.workspace }}/out
         run: node plugins/scripts/release.mjs pack
 
       # In this job rather than a second one, so nothing has to cross an artifact: on `main` only,
-      # and only once a registry exists (the repository variable CADRE_REGISTRY_URL).
+      # and only once a registry exists (the repository variable KAX_REGISTRY_URL).
       - name: Publish new versions
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CADRE_REGISTRY_URL != ''
-        working-directory: gear-cadre
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.KAX_REGISTRY_URL != ''
+        working-directory: kax
         env:
-          CADRE_BIN: ${{ github.workspace }}/gear-cadre/crates/target/debug/cadre
+          KAX_BIN: ${{ github.workspace }}/kax/crates/target/debug/kax
           OUT_DIR: ${{ github.workspace }}/out
-          CADRE_REGISTRY_URL: ${{ vars.CADRE_REGISTRY_URL }}
+          KAX_REGISTRY_URL: ${{ vars.KAX_REGISTRY_URL }}
         run: node plugins/scripts/release.mjs publish
 
       # These archives are for inspection, including after a publishing failure.

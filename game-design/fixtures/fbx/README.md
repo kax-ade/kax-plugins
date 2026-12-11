@@ -16,7 +16,7 @@ blender --background --python make-fixture.py
 The two FBX files differ only in embedded versus exact sibling checker.png
 resource handling. Public Three.js0.185.1 FBXLoader and GLTFExporter produced
 the converted GLB in a dedicated opaque-origin browser worker. Both Chromium
-and WebKit produced self-contained textured skinned GLBs accepted by Cadre's
+and WebKit produced self-contained textured skinned GLBs accepted by Kax's
 model parser and offline Sword Attack retargeting. Their PNG encoders produce
 slightly different GLB bytes; neither result is a cross-browser byte oracle.
 These procedural models prove this narrow path, not general FBX fidelity.

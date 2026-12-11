@@ -1,12 +1,12 @@
 //! The MCP servers `claude` would load on its own in a working directory — read from the CLI's own
-//! files, merged by the CLI's own rules, so a CADRE session can carry them on `--mcp-config`.
+//! files, merged by the CLI's own rules, so a KAX session can carry them on `--mcp-config`.
 //!
 //! # Why this exists
 //!
 //! The SDK adapter passes `--setting-sources=` (empty) so that a `~/.claude/settings.json` cannot
 //! ungate every tool; measured against `claude` 2.1.251, that same flag also excludes user-scope
 //! `~/.claude.json` servers *and* a project `.mcp.json`. The one switch gates two unrelated things.
-//! Rather than widen it, CADRE reads what the CLI would have read and hands it over explicitly.
+//! Rather than widen it, KAX reads what the CLI would have read and hands it over explicitly.
 //! `docs/superpowers/specs/2026-09-03-mcp-parity-design.md` is the design; every rule below was
 //! measured on this machine's real files, and the fixtures in the tests are copies of them.
 //!
@@ -284,7 +284,7 @@ pub fn ambient_mcp_servers(
     out
 }
 
-/// Lay `session` (CADRE's own `SpawnArgs.mcpServers`) over `ambient`: the session's entry wins a
+/// Lay `session` (KAX's own `SpawnArgs.mcpServers`) over `ambient`: the session's entry wins a
 /// name, whole — the position `--mcp-config` was measured to take against the CLI's own files.
 #[must_use]
 pub fn merge_session_over(
@@ -359,7 +359,7 @@ fn read_object(
 /// 42`, a URL with no `type` — is passed through, because the CLI validates `--mcp-config` entries
 /// itself and, since 2.1.219, *skips* an invalid one and reports it in `system/init`'s
 /// `mcp_server_errors` (which the normalizer turns into a `failed` roster row) rather than refusing
-/// to start. Validating here would make CADRE's idea of a valid server the one that counts, and
+/// to start. Validating here would make KAX's idea of a valid server the one that counts, and
 /// the vendor's is the one that does; the spawn does not fail either way. (An independent review
 /// proposed the stricter check; rejected on that measurement.)
 fn server_entries(
@@ -490,7 +490,7 @@ fn matching_brace(after: &str) -> Option<usize> {
     None
 }
 
-/// The user's home, resolved as `cadre_daemon_support::home::home_dir` does — restated here rather
+/// The user's home, resolved as `kax_daemon_support::home::home_dir` does — restated here rather
 /// than depended on, because that crate's tree is the store's and this crate keeps its
 /// dependencies few (see `Cargo.toml`'s header). Ten lines, and the fence below keeps them equal.
 fn home_dir(env: &BTreeMap<String, String>) -> PathBuf {

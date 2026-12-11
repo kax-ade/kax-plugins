@@ -1,4 +1,4 @@
-import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@cadre/plugin-frame-runtime";
+import type { PluginPanelDocumentMsg, PluginPanelRow, PluginPanelSection } from "@kax/plugin-frame-runtime";
 import { searchWasExhaustive, type Commit, type PullRequest, type RemoteInfo, type RepoSummary, type ReviewContribution } from "./contract.js";
 
 const label = (key: string, values?: Record<string, string | number | boolean>) => ({ message: `summary.git.${key}`, ...(values === undefined ? {} : { values }) });
@@ -19,7 +19,7 @@ export interface NativeGitState {
   forgeUnavailable?: boolean;
 }
 
-/** Data only: CADRE owns the components, folds, overflow, theme, language, and link gestures. */
+/** Data only: KAX owns the components, folds, overflow, theme, language, and link gestures. */
 export function gitPanelDocument(state: NativeGitState, actionForPath?: (path: string) => string): PluginPanelDocumentMsg {
   const refresh = { id: "refresh", label: label("refresh") };
   if (state.loading) return { version: 1, blocks: [{ kind: "group", id: "git", title: label("groupTitle"), layout: "flat", refresh, sections: [{ kind: "section", id: "branch", title: label("branchTitle"), heading: "hidden", empty: label("loading") }] }] };

@@ -27,7 +27,7 @@ export function renderNativeBuild(main: HTMLElement, observation: NativeObservat
   if (screen === "Morning") {
     const section = el("section"); section.setAttribute("aria-label", "Observed morning report");
     const body = morningReport(report, observation.observedAt), download = el("button", "Export observed report"); download.type = "button";
-    download.onclick = () => { const url = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" })), link = el("a"); link.href = url; link.download = `cadre-build-${r.id}.txt`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0); };
+    download.onclick = () => { const url = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" })), link = el("a"); link.href = url; link.download = `kax-build-${r.id}.txt`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0); };
     section.append(el("h3", "Morning report · observed facts"), el("p", "This observed-time report has no inferred run start date. Exporting it starts no work and grants no execution authority."), download, el("pre", body)); main.append(section);
   }
 }

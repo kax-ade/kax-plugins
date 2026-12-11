@@ -1,5 +1,5 @@
 /**
- * `cadre.unreal-test`: the editor's automation tests, run headlessly as logged runs.
+ * `kax.unreal-test`: the editor's automation tests, run headlessly as logged runs.
  *
  *   UnrealEditor-Cmd <project> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty"
  *     -ReportExportPath=<run>/report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput

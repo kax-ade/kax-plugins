@@ -1,4 +1,4 @@
-export const PLUGIN_ID = "cadre.game-build", EDITOR_ID = "cadre.game-build.editor";
+export const PLUGIN_ID = "kax.game-build", EDITOR_ID = "kax.game-build.editor";
 export const MAX_ENTRIES = 100, MAX_RUNS = 24, MAX_LIBRARY_BYTES = 4 * 1024 * 1024, MAX_INPUT_BYTES = MAX_LIBRARY_BYTES;
 export type Kind = "flow" | "skill" | "recipe" | "lesson";
 export type Entry = {
@@ -16,7 +16,7 @@ export type PackagedSkill = { pluginId: string; pluginName: string; version: str
 export const BUILTIN: Entry = { id: "builtin-playable", kind: "flow", title: "Playable change", enabled: true, category: "build",
   body: "Read the project instructions and identify the smallest playable change that serves the request. Make the change in small steps. Run the relevant checks and try the player interaction. Report what changed, what was checked, and any remaining defect.",
   focuses: { puzzle: "Make the rules, legal actions and feedback understandable before adding more content.", action: "Check input response, camera readability and feedback during movement.", simulation: "Check that state changes are observable and repeatable, and that the player can understand their consequences." } };
-/** Original starter techniques, written for Cadre rather than imported from the reference product. */
+/** Original starter techniques, written for Kax rather than imported from the reference product. */
 export const BUILTIN_RECIPES: Entry[] = [
   { id: "builtin-input-feedback", kind: "recipe", title: "Trace missing action feedback", enabled: true, check: "input-feedback", tags: ["input", "feedback", "action", "response"],
     body: "Reproduce one specific player action. Follow its input event to the game-state change and then to the visible or audible response. Verify each link separately, fix the first missing link, and repeat the same action with the intended control scheme." },

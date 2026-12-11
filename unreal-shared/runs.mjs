@@ -1,10 +1,10 @@
 /**
  * Logged runs: the shape every long Unreal operation takes (issue #15, "UE's long operations are
- * the point of CADRE"). A build, a cook or a test pass is **started**, returns at once with a run,
+ * the point of KAX"). A build, a cook or a test pass is **started**, returns at once with a run,
  * and is then **polled** -- its state, and its log from a byte cursor -- until it is done. Nothing
  * here blocks for the length of the operation.
  *
- * A run is a directory, `<workspace>/.cadre/unreal/runs/<runId>/`:
+ * A run is a directory, `<workspace>/.kax/unreal/runs/<runId>/`:
  *
  *   meta.json        what to run and why -- written once, here, before the runner starts
  *   status.json      the runner's pid and the tool's, once it is running   (runner.mjs writes)
@@ -62,13 +62,13 @@ async function readJson(path) {
 /** The runs directory of a workspace, created with a `.gitignore` so nothing in it is committed. */
 export async function runsDir(workspace, { create = false } = {}) {
   const root = await workspaceRoot(workspace);
-  const base = join(root, ".cadre", "unreal");
+  const base = join(root, ".kax", "unreal");
   const dir = join(base, "runs");
   if (create) {
     await mkdir(join(base, "locks"), { recursive: true });
     await mkdir(dir, { recursive: true });
     const ignore = join(base, ".gitignore");
-    if (!existsSync(ignore)) await writeFile(ignore, "# Written by the CADRE Unreal plugins: build logs and run state.\n*\n");
+    if (!existsSync(ignore)) await writeFile(ignore, "# Written by the KAX Unreal plugins: build logs and run state.\n*\n");
   }
   return dir;
 }
@@ -291,7 +291,7 @@ export async function startRun(workspace, options) {
       ...(doneMarker ? { doneMarker } : {}),
       details: { ...(details ?? {}), ...(exclusive ? { exclusive } : {}) },
     });
-    const helper = process.env.CADRE_PLUGIN_JOB_HELPER;
+    const helper = process.env.KAX_PLUGIN_JOB_HELPER;
     const protectedRunner = typeof helper === "string" && helper.length > 0;
     // Native owns the hold until this exact detached runner exits, even if this service or the
     // daemon restarts. Existing result/cancel/lock semantics stay with runner.mjs.

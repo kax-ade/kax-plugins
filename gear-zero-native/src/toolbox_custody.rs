@@ -41,7 +41,7 @@ pub(crate) fn check(workspace: &Path, params: &Value) -> Result<(), StudioError>
     ] {
         check_directory_identity(path, &expected[key])?;
     }
-    let manifest = native_files::read(&canonical, &relative.join(".cadre-game.json"), 128 * 1024)?;
+    let manifest = native_files::read(&canonical, &relative.join(".kax-game.json"), 128 * 1024)?;
     if expected["manifestSha256"] != crate::gear_zero_api::digest(&manifest) {
         return Err(changed());
     }
@@ -68,7 +68,7 @@ fn check_directory_identity(path: &Path, identity: &Value) -> Result<(), StudioE
     #[cfg(windows)]
     {
         let physical =
-            cadre_daemon_support::win_fs::physical_identity(path).map_err(|_| changed())?;
+            kax_daemon_support::win_fs::physical_identity(path).map_err(|_| changed())?;
         if !physical.is_dir {
             return Err(changed());
         }
@@ -103,7 +103,7 @@ mod tests {
         };
         #[cfg(windows)]
         let (dev, ino) = {
-            let id = cadre_daemon_support::win_fs::physical_identity(root).unwrap();
+            let id = kax_daemon_support::win_fs::physical_identity(root).unwrap();
             (id.volume.to_string(), id.file_id.to_string())
         };
         json!({"expectedToolboxCustody":{"game":"","workspace":root.to_str().unwrap(),"workspaceIdentity":{"dev":dev,"ino":ino},"gameIdentity":{"dev":dev,"ino":ino},"manifestSha256":crate::gear_zero_api::digest(b"manifest")}})
@@ -114,14 +114,14 @@ mod tests {
         let root = temp.path().join("game");
         std::fs::create_dir(&root).unwrap();
         let root = root.canonicalize().unwrap();
-        std::fs::write(root.join(".cadre-game.json"), b"manifest").unwrap();
+        std::fs::write(root.join(".kax-game.json"), b"manifest").unwrap();
         let params = expected(&root);
         check(&root, &params).unwrap();
-        std::fs::write(root.join(".cadre-game.json"), b"changed").unwrap();
+        std::fs::write(root.join(".kax-game.json"), b"changed").unwrap();
         assert!(check(&root, &params).is_err());
         std::fs::rename(&root, temp.path().join("old")).unwrap();
         std::fs::create_dir(&root).unwrap();
-        std::fs::write(root.join(".cadre-game.json"), b"manifest").unwrap();
+        std::fs::write(root.join(".kax-game.json"), b"manifest").unwrap();
         assert!(check(&root, &params).is_err());
     }
 }

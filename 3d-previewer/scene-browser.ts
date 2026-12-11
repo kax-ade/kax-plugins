@@ -1,4 +1,4 @@
-import type { CadreBridge } from "@cadre/plugin-frame-runtime";
+import type { KaxBridge } from "@kax/plugin-frame-runtime";
 import type { ViewerFile } from "./contract.js";
 import type { SceneRef, SceneNode, ScenePreview, SceneEnvelope, AssetCategory } from "./scene-contract.js";
 
@@ -40,7 +40,7 @@ export class SceneBrowser {
   private canWrite = false;
   private isolated = false;
   private sending = false;
-  constructor(private bridge: CadreBridge, private stage: HTMLElement, private preview: (file: ViewerFile) => Promise<boolean>, private resetPreview: () => void = () => undefined) {
+  constructor(private bridge: KaxBridge, private stage: HTMLElement, private preview: (file: ViewerFile) => Promise<boolean>, private resetPreview: () => void = () => undefined) {
     this.host.className = "scene-assets";
     this.host.hidden = true;
     const title = element("strong", "Godot 场景资产");

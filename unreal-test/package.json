@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/unreal-test-plugin",
+  "name": "@kax/unreal-test-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",

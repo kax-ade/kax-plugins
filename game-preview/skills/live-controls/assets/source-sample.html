@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Cadre cooperative simulation sample</title>
+<html lang="en"><meta charset="utf-8"><title>Kax cooperative simulation sample</title>
 <style>html,body{margin:0;background:#12202b;color:#fff;font:16px system-ui}canvas{width:100%;height:auto;display:block}p{margin:12px}</style>
 <canvas width="640" height="360" aria-label="Cooperative sample game"></canvas>
-<p>Cadre cooperative sample. Use the player’s Live controls. Apply is temporary; explicit source save requires the matching authored file.</p>
+<p>Kax cooperative sample. Use the player’s Live controls. Apply is temporary; explicit source save requires the matching authored file.</p>
 <script type="module">
 import {createLiveRuntime} from './live-runtime.mjs';
 const canvas=document.querySelector('canvas'), drawing=canvas.getContext('2d');
@@ -22,7 +22,7 @@ runtime=createLiveRuntime({
 runtime.save('progress',{level:3});
 const unrelated={note:'preserved'};
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')runtime.suspend();});
-window.cadreGame={version:1,ready:true,controls:runtime,
+window.kaxGame={version:1,ready:true,controls:runtime,
   state(){return {steps,position,saved:runtime.getSave('progress'),unrelated,simulation:runtime.describe().simulation};},
   input(action){if(action.kind==='key'&&action.key==='ArrowRight')pressed=action.pressed;},
 };

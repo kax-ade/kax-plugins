@@ -2,14 +2,14 @@
 //!
 //! Gemini CLI is Node software distributed through npm, which is exactly the case the shared
 //! resolver has to get right: `npm i -g @google/gemini-cli` puts a `gemini.cmd` on a Windows
-//! `PATH` and no executable image. `cadre_adapter::path_search::resolve_vendor_command` already
-//! knows which spawn methods can run one, already knows `CADRE_*_PATH` overrides the search, and
+//! `PATH` and no executable image. `kax_adapter::path_search::resolve_vendor_command` already
+//! knows which spawn methods can run one, already knows `KAX_*_PATH` overrides the search, and
 //! already prepares the diagnosis for the bare-spawn last resort. This module supplies four
-//! strings and a [`cadre_adapter::path_search::SpawnVia`], and nothing else.
+//! strings and a [`kax_adapter::path_search::SpawnVia`], and nothing else.
 //!
 //! **There is no Node-locating logic here and there must never be.** Zed's approach — system Node
 //! via `which`, semver-gated, else download v24 into the data dir — is recorded in the design as
-//! the reference implementation of a problem CADRE does not have. We never run a bridge, so we
+//! the reference implementation of a problem KAX does not have. We never run a bridge, so we
 //! never need a runtime: we spawn the command the user installed, and if npm's shim is the only
 //! thing on `PATH` the resolver says so in a sentence naming both fixes.
 //!
@@ -31,22 +31,22 @@
 //!   invocation this repository does not make.
 //!
 //! ACP is stdio, so [`resolve_gemini_command`] asks for
-//! [`cadre_adapter::path_search::SpawnVia::StdProcess`] and the `.cmd` resolves. The refusal that
+//! [`kax_adapter::path_search::SpawnVia::StdProcess`] and the `.cmd` resolves. The refusal that
 //! remains belongs to `pty` mode rather than to any vendor: `portable_pty` quotes by the ordinary
 //! `argv` rules, so a quote in an argument would reach `cmd.exe` as a command. `SpawnVia` carries
 //! that measurement in full.
 //!
-//! `crates/cadre-acp/tests/live_acp.rs` now runs against the npm install itself — the
+//! `crates/kax-acp/tests/live_acp.rs` now runs against the npm install itself — the
 //! purpose-built launcher `.exe` an earlier run needed is gone, and with it the last part of this
 //! crate's Windows story that was not the user's own install.
 
-use cadre_adapter::path_search::{
+use kax_adapter::path_search::{
     resolve_vendor_command, PathSearchDeps, ResolvedCommand, SpawnVia, VendorCommand,
 };
-use cadre_adapter::AdapterAvailability;
+use kax_adapter::AdapterAvailability;
 
-/// The override, spelled like `CADRE_CLAUDE_PATH` and `CADRE_CODEX_PATH` before it.
-pub const GEMINI_PATH_ENV: &str = "CADRE_GEMINI_PATH";
+/// The override, spelled like `KAX_CLAUDE_PATH` and `KAX_CODEX_PATH` before it.
+pub const GEMINI_PATH_ENV: &str = "KAX_GEMINI_PATH";
 
 /// The command, as the user installed it.
 pub const GEMINI_COMMAND: &str = "agy";
@@ -75,17 +75,16 @@ pub fn resolve_gemini_command(deps: &PathSearchDeps) -> Result<ResolvedCommand, 
 }
 
 /// The process-wide `gemini` probe, so the registry can advertise "this machine can run gemini"
-/// separately from "CADRE supports gemini".
+/// separately from "KAX supports gemini".
 ///
 /// A bare-spawn last resort is reported as **unavailable** with the prepared reason, exactly as
 /// Codex's probe does: on a machine where the walk found nothing, a bare spawn is overwhelmingly
 /// "no such program", and the alternative is advertising an install that is not there.
 #[must_use]
-pub fn gemini_availability() -> &'static cadre_adapter::AvailabilityProbe {
-    static PROBE: std::sync::OnceLock<cadre_adapter::AvailabilityProbe> =
-        std::sync::OnceLock::new();
+pub fn gemini_availability() -> &'static kax_adapter::AvailabilityProbe {
+    static PROBE: std::sync::OnceLock<kax_adapter::AvailabilityProbe> = std::sync::OnceLock::new();
     PROBE.get_or_init(|| {
-        cadre_adapter::AvailabilityProbe::new(|| {
+        kax_adapter::AvailabilityProbe::new(|| {
             let resolved = resolve_gemini_command(&PathSearchDeps::host())?;
             match resolved.lookup_failure {
                 Some(reason) => Err(reason),
@@ -95,7 +94,7 @@ pub fn gemini_availability() -> &'static cadre_adapter::AvailabilityProbe {
     })
 }
 
-/// This machine's answer, for [`cadre_adapter::AgentAdapter::probe`].
+/// This machine's answer, for [`kax_adapter::AgentAdapter::probe`].
 #[must_use]
 pub fn probe() -> AdapterAvailability {
     gemini_availability().check()
@@ -104,11 +103,11 @@ pub fn probe() -> AdapterAvailability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cadre_adapter::path_search::Platform;
+    use kax_adapter::path_search::Platform;
     use std::collections::{BTreeMap, HashSet};
 
     /// Deps over a fixed set of "files that exist", so a Windows walk is assertable from a Linux
-    /// CI box. `cadre-adapter`'s own helper is crate-private, and the struct is public precisely
+    /// CI box. `kax-adapter`'s own helper is crate-private, and the struct is public precisely
     /// so a consumer can build one.
     fn fake(platform: Platform, path_var: &str, files: &[&str]) -> PathSearchDeps {
         let owned: HashSet<String> = files

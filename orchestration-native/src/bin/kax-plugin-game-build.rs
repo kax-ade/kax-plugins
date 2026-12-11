@@ -1,28 +1,28 @@
-//! Native Rust plugin worker for `cadre.game-build` (`provides: ["cadre.game-build.funding"]`).
+//! Native Rust plugin worker for `kax.game-build` (`provides: ["kax.game-build.funding"]`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_plugin_orchestration::asset_studio::StudioAuthorizer;
-use cadre_plugin_orchestration::build_execution::router::Router;
-use cadre_plugin_orchestration::plugins::ServicePlugin;
-use cadre_plugin_orchestration::{ipc_shim, BusSessionClient, SessionHub};
-use cadre_plugin_sdk::{
+use kax_plugin_orchestration::asset_studio::StudioAuthorizer;
+use kax_plugin_orchestration::build_execution::router::Router;
+use kax_plugin_orchestration::plugins::ServicePlugin;
+use kax_plugin_orchestration::{ipc_shim, BusSessionClient, SessionHub};
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
 use serde_json::{json, Value};
 
-const PLUGIN_ID: &str = "cadre.game-build";
-const PROVIDES_ID: &str = "cadre.game-build.funding";
-const DEFAULT_CONTRIBUTION: &str = "cadre.game-build.execution-service";
+const PLUGIN_ID: &str = "kax.game-build";
+const PROVIDES_ID: &str = "kax.game-build.funding";
+const DEFAULT_CONTRIBUTION: &str = "kax.game-build.execution-service";
 
 fn config_dir() -> PathBuf {
-    std::env::var_os("CADRE_CONFIG_DIR")
-        .or_else(|| std::env::var_os("CADRE_DAEMON_STATE_DIR"))
+    std::env::var_os("KAX_CONFIG_DIR")
+        .or_else(|| std::env::var_os("KAX_DAEMON_STATE_DIR"))
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("cadre-config"))
+        .unwrap_or_else(|| std::env::temp_dir().join("kax-config"))
 }
 
 struct GameBuildPlugin {
@@ -41,9 +41,9 @@ impl GameBuildPlugin {
         );
         #[cfg(any(target_os = "macos", windows))]
         let router = router.with_bus_proofs(
-            cadre_plugin_orchestration::build_execution::proofs::HiddenReceiptStore::new(&cfg),
+            kax_plugin_orchestration::build_execution::proofs::HiddenReceiptStore::new(&cfg),
             Arc::clone(&bus),
-            Arc::new(cadre_plugin_orchestration::providers::ProvidersStore::new(
+            Arc::new(kax_plugin_orchestration::providers::ProvidersStore::new(
                 cfg,
             )),
         );
@@ -53,9 +53,9 @@ impl GameBuildPlugin {
 
     async fn handle_funding_bus_call(&self, req: &CallRequest) -> Result<Value, PluginError> {
         let caller = req.caller_plugin.as_deref();
-        if caller != Some("cadre.gear-zero-assets") {
+        if caller != Some("kax.gear-zero-assets") {
             return Err(PluginError::forbidden(
-                "cadre.game-build.funding is restricted to cadre.gear-zero-assets",
+                "kax.game-build.funding is restricted to kax.gear-zero-assets",
             ));
         }
         match req.method.as_str() {
@@ -249,7 +249,7 @@ impl NativePlugin for GameBuildPlugin {
         self.router
             .handle_authorized(
                 call,
-                Arc::clone(&reply_ctx) as Arc<dyn cadre_fs::ReplyContext>,
+                Arc::clone(&reply_ctx) as Arc<dyn kax_fs::ReplyContext>,
                 generation,
             )
             .await;
@@ -279,7 +279,7 @@ impl NativePlugin for GameBuildPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(GameBuildPlugin::new()).await {
-        eprintln!("[cadre-plugin-game-build] fatal: {err}");
+        eprintln!("[kax-plugin-game-build] fatal: {err}");
         std::process::exit(1);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/gear-zero-sync-plugin",
+  "name": "@kax/gear-zero-sync-plugin",
   "version": "0.6.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "./arcade": "./arcade-browser.ts"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*",
+    "@kax/plugin-frame-runtime": "workspace:*",
     "playwright-core": "1.63.0",
     "pngjs": "7.0.0"
   },

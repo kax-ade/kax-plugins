@@ -1,18 +1,18 @@
 [package]
-name = "cadre-plugin-prompt-enhance"
+name = "kax-plugin-prompt-enhance"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [[bin]]
-name = "cadre-plugin-prompt-enhance"
+name = "kax-plugin-prompt-enhance"
 path = "src/main.rs"
 
 [dependencies]
 async-trait.workspace = true
-cadre-plugin-sdk.workspace = true
-cadre-protocol.workspace = true
+kax-plugin-sdk.workspace = true
+kax-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

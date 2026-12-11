@@ -1,4 +1,4 @@
-//! Shared microkernel primitives for extracted native CADRE studio/engine plugins.
+//! Shared microkernel primitives for extracted native KAX studio/engine plugins.
 
 #[cfg(feature = "godot")]
 pub mod godot_discovery;
@@ -17,11 +17,11 @@ pub mod toolbox_custody;
 
 use std::path::{Path, PathBuf};
 
-use cadre_plugin_sdk::{CallRequest, PluginError};
+use kax_plugin_sdk::{CallRequest, PluginError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Structured studio error preserving wire parity with `cadred::asset_studio::StudioError`.
+/// Structured studio error preserving wire parity with `kaxd::asset_studio::StudioError`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StudioError {
     pub code: String,
@@ -103,13 +103,13 @@ pub fn require_local_owner(
     Ok(())
 }
 
-/// Return the plugin state directory injected by `cadred` (`CADRE_PLUGIN_STATE_DIR`).
+/// Return the plugin state directory injected by `kaxd` (`KAX_PLUGIN_STATE_DIR`).
 #[must_use]
 pub fn state_dir() -> PathBuf {
-    std::env::var_os("CADRE_PLUGIN_STATE_DIR")
+    std::env::var_os("KAX_PLUGIN_STATE_DIR")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("cadre-plugin-state"))
+        .unwrap_or_else(|| std::env::temp_dir().join("kax-plugin-state"))
 }
 
 const ALLOWED_SERVICE_ENV_NAMES: &[&str] = &[

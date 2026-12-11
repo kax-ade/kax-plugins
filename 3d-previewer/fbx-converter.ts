@@ -1,4 +1,4 @@
-import workerSource from "./fbx-converter.worker.mjs?cadre-worker-source";
+import workerSource from "./fbx-converter.worker.mjs?kax-worker-source";
 
 export type FbxSnapshot = {
   gameId:string; path:string; sourceVersion:string; size:number;

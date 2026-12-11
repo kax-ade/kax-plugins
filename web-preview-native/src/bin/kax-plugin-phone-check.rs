@@ -1,9 +1,9 @@
-//! Native Rust plugin worker for `cadre.phone-check`.
+//! Native Rust plugin worker for `kax.phone-check`.
 //!
-//! Serves both the UI contribution (`cadre.phone-check.service`) and the internal
-//! inter-plugin ServiceBus contract (`cadre.phone-check.playtest@1`).
+//! Serves both the UI contribution (`kax.phone-check.service`) and the internal
+//! inter-plugin ServiceBus contract (`kax.phone-check.playtest@1`).
 
-use cadre_plugin_sdk::serve;
+use kax_plugin_sdk::serve;
 
 #[cfg(any(target_os = "macos", windows))]
 mod desktop {
@@ -11,20 +11,20 @@ mod desktop {
     use std::sync::{Arc, OnceLock};
 
     use async_trait::async_trait;
-    use cadre_plugin_sdk::{
+    use kax_plugin_sdk::{
         CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
     };
-    use cadre_plugin_studio_common::{state_dir, StudioError};
-    use cadre_plugin_web_preview::asset_studio::StudioAuthorizer;
-    use cadre_plugin_web_preview::ipc_shim;
-    use cadre_plugin_web_preview::node_runtime::NodeRuntimeStore;
-    use cadre_plugin_web_preview::plugins::packages::ServiceEntry;
-    use cadre_plugin_web_preview::web_preview::hidden_playtest::{Router, Store};
+    use kax_plugin_studio_common::{state_dir, StudioError};
+    use kax_plugin_web_preview::asset_studio::StudioAuthorizer;
+    use kax_plugin_web_preview::ipc_shim;
+    use kax_plugin_web_preview::node_runtime::NodeRuntimeStore;
+    use kax_plugin_web_preview::plugins::packages::ServiceEntry;
+    use kax_plugin_web_preview::web_preview::hidden_playtest::{Router, Store};
     use serde_json::json;
 
-    const PLUGIN_ID: &str = "cadre.phone-check";
-    const SERVICE_ID: &str = "cadre.phone-check.service";
-    const PLAYTEST_SERVICE_ID: &str = "cadre.phone-check.playtest";
+    const PLUGIN_ID: &str = "kax.phone-check";
+    const SERVICE_ID: &str = "kax.phone-check.service";
+    const PLAYTEST_SERVICE_ID: &str = "kax.phone-check.playtest";
 
     pub struct PhoneCheckPlugin {
         router: OnceLock<Router>,
@@ -43,15 +43,15 @@ mod desktop {
             if let Some(router) = self.router.get() {
                 return Ok(router);
             }
-            let config_dir = std::env::var_os("CADRE_CONFIG_DIR")
+            let config_dir = std::env::var_os("KAX_CONFIG_DIR")
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(state_dir);
             let store = Store::new(&config_dir);
-            let machine = std::env::var("CADRE_MACHINE_ID").unwrap_or_else(|_| "local".into());
-            let locate: cadre_plugin_web_preview::asset_studio::supervisor::ServiceLocator =
+            let machine = std::env::var("KAX_MACHINE_ID").unwrap_or_else(|_| "local".into());
+            let locate: kax_plugin_web_preview::asset_studio::supervisor::ServiceLocator =
                 Arc::new(|| {
-                    let pkg = std::env::var_os("CADRE_PLUGIN_PACKAGE_DIR")
+                    let pkg = std::env::var_os("KAX_PLUGIN_PACKAGE_DIR")
                         .filter(|v| !v.is_empty())
                         .map(PathBuf::from)?;
                     let script = pkg.join("service").join("browser-dependencies.mjs");
@@ -77,7 +77,7 @@ mod desktop {
                 return;
             }
             if let Ok(res) = ctx
-                .call_service("cadre.runtime", "node.resolve", json!({}))
+                .call_service("kax.runtime", "node.resolve", json!({}))
                 .await
             {
                 if let Some(path) = res.value.get("path").and_then(|v| v.as_str()) {
@@ -121,7 +121,7 @@ mod desktop {
             }
             if req.method.starts_with("playtest.") {
                 // Only kernel-authorized inter-plugin callers (never webview UI frames)
-                // may invoke the internal `cadre.phone-check.playtest@1` surface.
+                // may invoke the internal `kax.phone-check.playtest@1` surface.
                 if req.caller_plugin.is_none() || req.caller.contribution_id.is_some() {
                     return Err(PluginError::new(
                         "DENIED:internal-only",
@@ -129,7 +129,7 @@ mod desktop {
                     ));
                 }
                 if req.method == "playtest.postbuild.trigger"
-                    && req.caller_plugin.as_deref() != Some("cadre.game-preview")
+                    && req.caller_plugin.as_deref() != Some("kax.game-preview")
                 {
                     return Err(PluginError::new(
                         "DENIED:caller-not-allowed",
@@ -143,7 +143,7 @@ mod desktop {
                 return Ok(CallResponse::json(value));
             }
             let (call, reply_ctx) =
-                ipc_shim::from_request(PLUGIN_ID, "cadre.phone-check.editor", &req);
+                ipc_shim::from_request(PLUGIN_ID, "kax.phone-check.editor", &req);
             let generation = router.generation();
             let value = router
                 .answer(&call, &reply_ctx, generation)
@@ -165,7 +165,7 @@ mod desktop {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod unsupported {
     use async_trait::async_trait;
-    use cadre_plugin_sdk::{
+    use kax_plugin_sdk::{
         CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
     };
 
@@ -181,11 +181,11 @@ mod unsupported {
     impl NativePlugin for PhoneCheckPlugin {
         fn info(&self) -> PluginManifestInfo {
             PluginManifestInfo {
-                plugin_id: "cadre.phone-check".into(),
+                plugin_id: "kax.phone-check".into(),
                 plugin_version: env!("CARGO_PKG_VERSION").into(),
                 services: vec![
-                    "cadre.phone-check.service".into(),
-                    "cadre.phone-check.playtest".into(),
+                    "kax.phone-check.service".into(),
+                    "kax.phone-check.playtest".into(),
                 ],
                 hooks: Vec::new(),
             }

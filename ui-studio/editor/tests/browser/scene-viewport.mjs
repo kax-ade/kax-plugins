@@ -38,7 +38,7 @@ const report = []
 console.log(`Scene viewport evidence: ${output}`)
 try {
   for (const width of [365, 600, 1280]) {
-    // Keep the browser wide: the Cadre buddy pane resizes independently of it.
+    // Keep the browser wide: the Kax buddy pane resizes independently of it.
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const errors = []; page.on('pageerror', error => errors.push(error.message))
     await page.goto(`http://127.0.0.1:${server.address().port}`)

@@ -1,5 +1,5 @@
 /**
- * `cadre.unreal-content-audit`: ship-blocking content defects -- oversized and unstreamable
+ * `kax.unreal-content-audit`: ship-blocking content defects -- oversized and unstreamable
  * textures, meshes with one LOD for many triangles, long uncompressed sounds, leftover redirectors,
  * and assets nothing references -- found by **the editor's own reading** of the project.
  *
@@ -7,7 +7,7 @@
  * `unreal-shared/editor-script.mjs`): it reads the asset registry and writes a JSON report into the
  * run's directory. The read tools answer from the newest finished audit, so an agent asks about
  * textures, then about references, without starting the editor twice. `.uasset` is never parsed here
- * (gear-cadre-plugins#15); fixing redirectors is the engine's own `ResavePackages -fixupredirects`.
+ * (kax-plugins#15); fixing redirectors is the engine's own `ResavePackages -fixupredirects`.
  */
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

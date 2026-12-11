@@ -1,5 +1,5 @@
 import { translator, viewLocale, type Translate } from "../gear-zero-shared/i18n.js";
-import { randomId } from "@cadre/plugin-frame-runtime";
+import { randomId } from "@kax/plugin-frame-runtime";
 import type { HelpRequest, State } from "./contract.js";
 import { createAvatar } from "@dicebear/core";
 import * as adventurer from "@dicebear/adventurer";
@@ -105,7 +105,7 @@ export class HelpView {
         <div id="work" hidden><p class="muted">${this.t("房主可以随时收回房间。协助期间的消息仅用于沟通，不会启动 AI。")}</p>
           <details open><summary>${this.t("房间对话与附件")}</summary><div id="messages" style="max-height:360px;overflow:auto;white-space:pre-wrap"></div></details>
           <label>${this.t("给房主留言")}<textarea id="message" rows="3" maxlength="4000"></textarea></label><button id="send">${this.t("发送留言")}</button>
-          <div id="download-form"><h2>${this.t("导入新项目")}</h2><label>${this.t("下载到已有工作目录")}<select id="parent"></select></label><p id="roots-hint" class="muted"></p><label>${this.t("新目录名称")}<input id="name" maxlength="100" /></label><button id="download" class="primary">${this.t("下载并在 Cadre 打开")}</button></div>
+          <div id="download-form"><h2>${this.t("导入新项目")}</h2><label>${this.t("下载到已有工作目录")}<select id="parent"></select></label><p id="roots-hint" class="muted"></p><label>${this.t("新目录名称")}<input id="name" maxlength="100" /></label><button id="download" class="primary">${this.t("下载并在 Kax 打开")}</button></div>
           <p id="project-status" role="status"></p><p id="project-error" role="alert"></p><pre id="project-path"></pre>
           <div class="toolbar"><button id="project-open" hidden>${this.t("打开本地项目")}</button><button id="resume" hidden>${this.t("继续 / 重试任务")}</button><button id="recover" hidden>${this.t("恢复中断的本地写回")}</button><button id="forget" hidden>${this.t("重新下载到新目录（保留原文件）")}</button></div>
           <p id="upload-hint" class="muted" hidden>${this.t("在本地项目修改代码，然后通过本插件的交付面板回传源码与试玩。确认回传完成后，在这里填写说明并归还。")}</p>
@@ -266,7 +266,7 @@ export class HelpView {
       for (const path of roots.items) { const option = this.root.ownerDocument.createElement("option"); option.value = path; option.textContent = path; select.append(option); }
       if (roots.items.includes(previous)) select.value = previous;
     }
-    this.el("roots-hint").textContent = roots.items.length ? this.t("将在所选目录内创建独立项目，不覆盖已有文件。") : this.t("请先在 Cadre 添加一个本地工作目录，作为源码下载的位置。");
+    this.el("roots-hint").textContent = roots.items.length ? this.t("将在所选目录内创建独立项目，不覆盖已有文件。") : this.t("请先在 Kax 添加一个本地工作目录，作为源码下载的位置。");
     this.el<HTMLButtonElement>("download").disabled = !roots.items.length;
     this.el<HTMLButtonElement>("complete").disabled = true;
     let project: Reply;

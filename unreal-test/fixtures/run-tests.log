@@ -1,11 +1,11 @@
-LogCsvProfiler: Display: Metadata set : commandline="" D:\Projects\CadreProbe\CadreProbe.uproject -ExecCmds="Automation RunTests CadreProbe" -ReportExportPath=D:\Projects\probe-run\report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput -TestExit="Automation Test Queue Empty"""
+LogCsvProfiler: Display: Metadata set : commandline="" D:\Projects\KaxProbe\KaxProbe.uproject -ExecCmds="Automation RunTests KaxProbe" -ReportExportPath=D:\Projects\probe-run\report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput -TestExit="Automation Test Queue Empty"""
 LogPluginManager: Mounting Engine plugin AutomationUtils
-LogInit: Command Line: -ExecCmds="Automation RunTests CadreProbe" -ReportExportPath=D:\Projects\probe-run\report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput -TestExit="Automation Test Queue Empty"
+LogInit: Command Line: -ExecCmds="Automation RunTests KaxProbe" -ReportExportPath=D:\Projects\probe-run\report -unattended -nopause -nullrhi -nosplash -NoSound -stdout -FullStdOutLogOutput -TestExit="Automation Test Queue Empty"
 LogDevObjectVersion:   Dev-Automation (0DF73D61-A23F-47EA-B727-89E90C41499A): 1
 [2026.10.19-18.33.32:387][  0]Cmd: MAP LOAD FILE="../../../Engine/Content/Maps/Entry.umap" TEMPLATE=0 SHOWPROGRESS=1 FEATURELEVEL=4
 [2026.10.19-18.33.32:423][  0]Cmd: MAP CHECKDEP NOCLEARLOG
-[2026.10.19-18.33.34:653][  0]Cmd: Automation RunTests CadreProbe
-[2026.10.19-18.33.34:653][  0]Automation: RunTests='CadreProbe' Queued.
+[2026.10.19-18.33.34:653][  0]Cmd: Automation RunTests KaxProbe
+[2026.10.19-18.33.34:653][  0]Automation: RunTests='KaxProbe' Queued.
 [2026.10.19-18.33.34:836][  1]LogEngineAutomationLatentCommand: FWaitForInteractiveFrameRate: FApp::CanEverRender() == false. Passing wait immediately.
 [2026.10.19-18.33.34:836][  2]LogAutomationCommandLine: Display: Ready to start automation
 [2026.10.19-18.33.39:850][599]LogAutomationWorker: Received FindWorkersMessage from D0330128468FA2F6705537A4B05A7A21
@@ -15,30 +15,30 @@ LogDevObjectVersion:   Dev-Automation (0DF73D61-A23F-47EA-B727-89E90C41499A): 1
 [2026.10.19-18.33.39:886][600]LogAutomationWorker: Set 4847 tests to D0330128468FA2F6705537A4B05A7A21
 [2026.10.19-18.33.39:886][600]LogAutomationController: Received RequestTestsReplyCompleteMessage from 5A172F20430F1D51F607F1839197E7FC
 [2026.10.19-18.33.39:889][600]LogAutomationController: 4847 tests available on 5A172F20430F1D51F607F1839197E7FC
-[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: Found 2 automation tests based on 'CadreProbe'
-[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: 	CadreProbe.Math.AddPasses
-[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: 	CadreProbe.Math.DeliberateFailure
+[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: Found 2 automation tests based on 'KaxProbe'
+[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: 	KaxProbe.Math.AddPasses
+[2026.10.19-18.33.39:907][600]LogAutomationCommandLine: Display: 	KaxProbe.Math.DeliberateFailure
 [2026.10.19-18.33.39:908][600]LogAutomationController: Sending StopTests to 5A172F20430F1D51F607F1839197E7FC
 [2026.10.19-18.33.39:909][600]LogAutomationController: Display: Loading results html template...
 [2026.10.19-18.33.39:952][600]LogAutomationController: Display: Successfully wrote html results file!
 [2026.10.19-18.33.39:952][600]LogAutomationController: Sending StartTestSession to 5A172F20430F1D51F607F1839197E7FC
-[2026.10.19-18.33.39:952][600]LogAutomationController: Display: Clearing D:/Projects/CadreProbe/Saved/Automation/Logs/ and D:/Projects/CadreProbe/Saved/Automation/Tmp/
+[2026.10.19-18.33.39:952][600]LogAutomationController: Display: Clearing D:/Projects/KaxProbe/Saved/Automation/Logs/ and D:/Projects/KaxProbe/Saved/Automation/Tmp/
 [2026.10.19-18.33.39:952][600]AutomationTestingLog: -----Test Run 3----
 [2026.10.19-18.33.39:953][600]LogAutomationController: Sending RunTest AddPasses to 5A172F20430F1D51F607F1839197E7FC
-[2026.10.19-18.33.39:953][601]LogAutomationController: Display: Test Started. Name={AddPasses} Path={CadreProbe.Math.AddPasses}
+[2026.10.19-18.33.39:953][601]LogAutomationController: Display: Test Started. Name={AddPasses} Path={KaxProbe.Math.AddPasses}
 [2026.10.19-18.33.39:954][601]LogAutomationWorker: Received StopTests from D0330128468FA2F6705537A4B05A7A21
 [2026.10.19-18.33.39:954][601]LogAutomationWorker: Received StartTestSession from D0330128468FA2F6705537A4B05A7A21
 [2026.10.19-18.33.39:954][601]LogAutomationWorker: Received RunTests AddPasses from D0330128468FA2F6705537A4B05A7A21
-[2026.10.19-18.33.39:962][602]LogAutomationController: Display: Test Completed. Result={Success} Name={AddPasses} Path={CadreProbe.Math.AddPasses}
-[2026.10.19-18.33.39:962][602]LogAutomationController: BeginEvents: CadreProbe.Math.AddPasses
-[2026.10.19-18.33.39:962][602]LogAutomationController: EndEvents: CadreProbe.Math.AddPasses
+[2026.10.19-18.33.39:962][602]LogAutomationController: Display: Test Completed. Result={Success} Name={AddPasses} Path={KaxProbe.Math.AddPasses}
+[2026.10.19-18.33.39:962][602]LogAutomationController: BeginEvents: KaxProbe.Math.AddPasses
+[2026.10.19-18.33.39:962][602]LogAutomationController: EndEvents: KaxProbe.Math.AddPasses
 [2026.10.19-18.33.39:962][602]LogAutomationController: Sending RunTest DeliberateFailure to 5A172F20430F1D51F607F1839197E7FC
-[2026.10.19-18.33.39:962][603]LogAutomationController: Display: Test Started. Name={DeliberateFailure} Path={CadreProbe.Math.DeliberateFailure}
+[2026.10.19-18.33.39:962][603]LogAutomationController: Display: Test Started. Name={DeliberateFailure} Path={KaxProbe.Math.DeliberateFailure}
 [2026.10.19-18.33.39:970][603]LogAutomationWorker: Received RunTests DeliberateFailure from D0330128468FA2F6705537A4B05A7A21
-[2026.10.19-18.33.40:002][605]LogAutomationController: Error: Test Completed. Result={Fail} Name={DeliberateFailure} Path={CadreProbe.Math.DeliberateFailure}
-[2026.10.19-18.33.40:002][605]LogAutomationController: BeginEvents: CadreProbe.Math.DeliberateFailure
-[2026.10.19-18.33.40:002][605]LogAutomationController: Error: Expected '2 + 3 should be 6 (deliberately wrong)' to be 6, but it was 5. [D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\ProbeTests.cpp(25)]
-[2026.10.19-18.33.40:002][605]LogAutomationController: EndEvents: CadreProbe.Math.DeliberateFailure
+[2026.10.19-18.33.40:002][605]LogAutomationController: Error: Test Completed. Result={Fail} Name={DeliberateFailure} Path={KaxProbe.Math.DeliberateFailure}
+[2026.10.19-18.33.40:002][605]LogAutomationController: BeginEvents: KaxProbe.Math.DeliberateFailure
+[2026.10.19-18.33.40:002][605]LogAutomationController: Error: Expected '2 + 3 should be 6 (deliberately wrong)' to be 6, but it was 5. [D:\Projects\KaxProbe\Source\KaxProbe\Private\Tests\ProbeTests.cpp(25)]
+[2026.10.19-18.33.40:002][605]LogAutomationController: EndEvents: KaxProbe.Math.DeliberateFailure
 [2026.10.19-18.33.40:003][605]LogAutomationController: Display: Exporting Automation Report to D:\Projects\probe-run\report.
 [2026.10.19-18.33.40:003][605]LogAutomationController: Writing reports to D:\Projects\probe-run\report...
 [2026.10.19-18.33.40:003][605]LogAutomationController: Display: Converting results to json object...

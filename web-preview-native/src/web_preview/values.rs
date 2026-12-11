@@ -115,7 +115,7 @@ struct Source(#[serde(deserialize_with = "unique_map")] BTreeMap<String, Group>)
 struct Group {
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     name: Option<String>,
     #[serde(deserialize_with = "unique_map")]
@@ -133,42 +133,42 @@ struct Metadata {
     value: Value,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     name: Option<String>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     unit: Option<String>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     note: Option<String>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     when: Option<String>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     min: Option<f64>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     max: Option<f64>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     step: Option<f64>,
     #[serde(
         default,
-        deserialize_with = "cadre_protocol::serde_support::optional_non_null"
+        deserialize_with = "kax_protocol::serde_support::optional_non_null"
     )]
     choices: Option<Vec<String>>,
 }

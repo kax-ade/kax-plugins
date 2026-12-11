@@ -11,7 +11,7 @@ All three findings were triaged against source:
 
 - Plugin gitlink still named the G15 base: expected before committing this paired change; resolved
   by committing the plugin and pinning that exact commit in the host PR. A clean checkout must
-  resolve `@cadre/game-build-plugin/board`.
+  resolve `@kax/game-build-plugin/board`.
 - Report could be replaced during async project registration: confirmed. Host draft setup now
   invokes a freshness callback immediately before its draft write, and rechecks authority/occupied
   draft after it. Regression changes/deletes the report during setup and proves no draft commits.

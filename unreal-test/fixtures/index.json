@@ -27,7 +27,7 @@
 	"tests": [
 		{
 			"testDisplayName": "AddPasses",
-			"fullTestPath": "CadreProbe.Math.AddPasses",
+			"fullTestPath": "KaxProbe.Math.AddPasses",
 			"tags": [],
 			"state": "Success",
 			"deviceInstance": [
@@ -42,7 +42,7 @@
 		},
 		{
 			"testDisplayName": "DeliberateFailure",
-			"fullTestPath": "CadreProbe.Math.DeliberateFailure",
+			"fullTestPath": "KaxProbe.Math.DeliberateFailure",
 			"tags": [],
 			"state": "Fail",
 			"deviceInstance": [
@@ -59,7 +59,7 @@
 						"context": "",
 						"artifact": "00000000000000000000000000000000"
 					},
-					"filename": "D:\\Projects\\CadreProbe\\Source\\CadreProbe\\Private\\Tests\\ProbeTests.cpp",
+					"filename": "D:\\Projects\\KaxProbe\\Source\\KaxProbe\\Private\\Tests\\ProbeTests.cpp",
 					"lineNumber": 25,
 					"timestamp": "2026.10.19-18.33.39"
 				}

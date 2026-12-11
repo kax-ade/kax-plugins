@@ -25,7 +25,7 @@ pub(super) async fn run(
     mut cancel: watch::Receiver<bool>,
 ) -> Result<(), String> {
     let temporary = tempfile::Builder::new()
-        .prefix("cadre-native-playtest-")
+        .prefix("kax-native-playtest-")
         .tempdir()
         .map_err(err)?;
     for (name, source) in [
@@ -49,7 +49,7 @@ pub(super) async fn run(
         .map_err(err)?,
     )
     .map_err(err)?;
-    let mut command = cadre_process::tokio_command(node);
+    let mut command = kax_process::tokio_command(node);
     command
         .arg(temporary.path().join("browser.mjs"))
         .arg(temporary.path().join("config.json"))

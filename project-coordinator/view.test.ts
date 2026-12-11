@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { CoordinatorView } from "./view.js";
 import type { Project, Thread } from "./model.js";
 function setup(project: Project) {
-  const dom = new JSDOM("<!doctype html><body></body>", { url: "https://cadre.test" });
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "https://kax.test" });
   for (const key of ["window", "document", "HTMLElement", "HTMLTextAreaElement"] as const) Object.defineProperty(globalThis, key, { configurable: true, value: key === "window" ? dom.window : key === "document" ? dom.window.document : dom.window[key] });
   const calls: { method: string; params: unknown }[] = [];
   const bridge = { connect: async () => {}, call: async (method: string, params: unknown) => { calls.push({ method, params }); if (method === "nested.inspect") return { ok: true, value: { classification: "none", detail: "No nested snapshot was reviewed.", backups: [] } }; return { ok: true, value: method === "thread.list" ? project : project.threads[0] }; } };
@@ -12,7 +12,7 @@ function setup(project: Project) {
   return { dom, calls, view, bridge };
 }
 function thread(extra: Partial<Thread> = {}): Thread {
-  return { id: "thread-1", title: "Improve movement", revision: 7, phase: "ready", branch: "cadre/thread/abc", worktree: "/private/worktree", vendor: "codex", notes: [], turns: [{ id: "turn-1", prompt: "Improve movement", before: "a".repeat(40), after: "b".repeat(40), changed: ["player.gd"], outcome: "checkpointed-after-stop" }], ...extra };
+  return { id: "thread-1", title: "Improve movement", revision: 7, phase: "ready", branch: "kax/thread/abc", worktree: "/private/worktree", vendor: "codex", notes: [], turns: [{ id: "turn-1", prompt: "Improve movement", before: "a".repeat(40), after: "b".repeat(40), changed: ["player.gd"], outcome: "checkpointed-after-stop" }], ...extra };
 }
 const button = (text: string) => [...document.querySelectorAll("button")].find(node => node.textContent === text)!;
 function checkAssertion(text: string): void { const label = [...document.querySelectorAll("label")].find(node => node.textContent?.startsWith(text))!; const checkbox = label.querySelector("input")!; checkbox.checked = true; checkbox.dispatchEvent(new window.Event("change", { bubbles: true })); }
@@ -80,7 +80,7 @@ test("bounded binary JSON histories render through the production bridge envelop
 
 test("declining host confirmation leaves the known current state editable", async () => {
   const {view,bridge}=setup({threads:[thread()]}); const original=bridge.call;
-  bridge.call=async(method,params)=>{if(method==="thread.resolve") throw new Error("this call needs a confirmation in CADRE's own interface"); return original(method,params);};
+  bridge.call=async(method,params)=>{if(method==="thread.resolve") throw new Error("this call needs a confirmation in KAX's own interface"); return original(method,params);};
   await view.start(); await click("Improve movement · ready"); await click("Resolve thread");
   assert.equal(button("Resolve thread").disabled,false); assert.equal(document.querySelector("textarea")!.disabled,false); view.dispose();
 });
@@ -104,7 +104,7 @@ test("nested adoption displays exact frozen commits and requires separate consen
   await view.start(); await click("Review nested repositories");
   assert.match(document.body.textContent!, /cccccccccccccccccccccccccccccccccccccccc/);
   assert.match(document.body.textContent!, /bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
-  assert.match(document.body.textContent!, /\.git.cadre-backup/);
+  assert.match(document.body.textContent!, /\.git.kax-backup/);
   assert.equal(calls.some(c => c.method === "nested.accept"), false);
   assert.equal(button("Accept this nested snapshot").disabled, true); await click("Accept this nested snapshot");
   assert.equal(calls.some(c => c.method === "nested.accept"), false);
@@ -115,7 +115,7 @@ test("nested adoption displays exact frozen commits and requires separate consen
 
 test("interrupted nested landing shows recovery paths and only explicit verified reconciliation", async () => {
   const { view, bridge, calls } = setup({ threads: [] }); const original = bridge.call;
-  const inspection = { snapshot: { id: "snapshot-2", phase: "index-converted", before: "a".repeat(40), branch: "refs/heads/main", commit: "c".repeat(40), worktree: "/frozen", repositories: [], intent: { source: "d".repeat(40), originalIndex: "/private/original.index", originalIndexSha256: "e".repeat(64) } }, classification: "manual-recovery-required", detail: "Inspect owner edits", backups: [["game", "/project/game/.git.cadre-backup", "/project/game/.git.cadre-backup"]] };
+  const inspection = { snapshot: { id: "snapshot-2", phase: "index-converted", before: "a".repeat(40), branch: "refs/heads/main", commit: "c".repeat(40), worktree: "/frozen", repositories: [], intent: { source: "d".repeat(40), originalIndex: "/private/original.index", originalIndexSha256: "e".repeat(64) } }, classification: "manual-recovery-required", detail: "Inspect owner edits", backups: [["game", "/project/game/.git.kax-backup", "/project/game/.git.kax-backup"]] };
   bridge.call = async (method, params) => { if (method === "nested.inspect") return { ok: true, value: inspection }; if (method === "nested.reconcile") { calls.push({ method, params }); return { ok: true, value: inspection }; } return original(method, params); };
   await view.start(); assert.match(document.body.textContent!, /\/private\/original.index/);
   assert.match(document.body.textContent!, /never restores, resets or replays/);

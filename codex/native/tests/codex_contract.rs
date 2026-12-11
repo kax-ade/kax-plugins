@@ -1,7 +1,7 @@
 //! The Codex schema conformance gate: does `CONTRACT` still agree with `codex app-server`'s own
 //! description of its protocol?
 //!
-//! `cadre_provider_codex::codex_app_server::contract` carries the design and the six parameters Spec A
+//! `kax_provider_codex::codex_app_server::contract` carries the design and the six parameters Spec A
 //! required to be settled. This file is the machinery, and the two tests are deliberately unequal:
 //!
 //! - [`the_contract_still_matches_the_recorded_schema`] runs everywhere, needs **no `codex`**, and
@@ -9,10 +9,10 @@
 //! - [`the_installed_codex_still_matches_the_snapshot`] is `#[ignore]`d, runs the real generator,
 //!   and is **the only thing here that can notice the vendor moving**.
 //!
-//! Refresh the snapshot with a `codex` on `PATH` (or `CADRE_CODEX_PATH` set):
+//! Refresh the snapshot with a `codex` on `PATH` (or `KAX_CODEX_PATH` set):
 //!
 //! ```text
-//! CADRE_CODEX_SCHEMA_BLESS=1 cargo test -p cadre-adapter --test codex_contract -- --ignored
+//! KAX_CODEX_SCHEMA_BLESS=1 cargo test -p kax-adapter --test codex_contract -- --ignored
 //! ```
 //!
 //! It writes `tests/fixtures/codex-schema/snapshot.json`, whose diff is exactly the modelled
@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use cadre_provider_codex::codex_app_server::contract::{
+use kax_provider_codex::codex_app_server::contract::{
     At, Claim, Finding, FindingCode, MethodSpec, Provenance, Role, Shape, Use, CONTRACT,
     GENERATOR_COMMAND, KNOWN_DIVERGENCES, RECORDED_AGAINST,
 };
@@ -33,7 +33,7 @@ use serde_json::{json, Map, Value};
 // ---------------------------------------------------------------------------------------------
 //
 // **Why a projection rather than the schema itself.** The generator emits ~1.5 MiB across 39 files
-// and 176 methods; fully resolving just the 18 methods CADRE models still comes to 269 KiB, most of
+// and 176 methods; fully resolving just the 18 methods KAX models still comes to 269 KiB, most of
 // it sub-schemas nothing here reads. Checking that in would make the reviewable artifact — the diff
 // on a refresh — unreadable, which is the failure mode that gets a gate ignored.
 //
@@ -146,7 +146,7 @@ fn evaluate(contract: &[MethodSpec], snapshot: &Value) -> Vec<Finding> {
                     method,
                     FindingCode::UnmodelledMethod,
                     role_name.clone(),
-                    "in the schema, not modelled by CADRE",
+                    "in the schema, not modelled by KAX",
                 ));
             }
         }
@@ -197,14 +197,14 @@ fn evaluate_claim(spec: &MethodSpec, claim: &Claim, paths: &Map<String, Value>) 
     if let Some(needed) = claim.shape.json_type() {
         // **The rule is different in each direction**, and collapsing the two is a false green.
         //
-        // A field CADRE *reads* must be *only* the type it reads: a widening from `string` to
+        // A field KAX *reads* must be *only* the type it reads: a widening from `string` to
         // `string | object` is breaking, because `as_str()` on the new object silently yields
         // `None` and the transcript loses the value without an error. So every type the schema
         // allows must be one this code copes with. `null` is exempt — it is how this generator
         // spells "optional", every read site here already treats absent and null alike, and firing
         // on it would make the gate noise.
         //
-        // A field CADRE *writes* only needs the type it writes to be *among* those allowed: a
+        // A field KAX *writes* only needs the type it writes to be *among* those allowed: a
         // widened field still accepts the narrow value we send.
         //
         // An empty type set means the schema names no `type` at that node. Not evidence either
@@ -261,7 +261,7 @@ fn evaluate_claim(spec: &MethodSpec, claim: &Claim, paths: &Map<String, Value>) 
     findings
 }
 
-/// Every required property of an object CADRE authors must be written by some claim.
+/// Every required property of an object KAX authors must be written by some claim.
 ///
 /// This is the check that catches a *missing* field, which no per-claim check can: nothing in
 /// `CONTRACT` mentions `permissions`, and that silence is precisely the defect.
@@ -291,7 +291,7 @@ fn evaluate_authored(spec: &MethodSpec, at: At, objects: &Map<String, Value>) ->
             at.as_str(),
             format!(
                 "the schema makes this object a union of {} alternatives, so `required` has no \
-                 single answer; CONTRACT must name which variant CADRE writes",
+                 single answer; CONTRACT must name which variant KAX writes",
                 entry["alternatives"]
             ),
         )];
@@ -326,8 +326,8 @@ fn evaluate_authored(spec: &MethodSpec, at: At, objects: &Map<String, Value>) ->
 /// Normalisation, stated once so the gate's comparison unit is not folklore:
 ///
 /// 1. `$ref` is **resolved**, never compared. A shared `definitions` entry therefore matters only
-///    where a modelled method reaches it — a change to `NetworkPolicyAmendment` is not CADRE's
-///    problem unless CADRE reads it.
+///    where a modelled method reaches it — a change to `NetworkPolicyAmendment` is not KAX's
+///    problem unless KAX reads it.
 /// 2. `oneOf` / `anyOf` are **alternatives**; `allOf` is a **conjunction**; and constraints written
 ///    beside a combinator are merged into every alternative rather than dropped. Getting this wrong
 ///    is a false green rather than noise, so [`Alternative`] does it structurally: a node becomes a
@@ -407,7 +407,7 @@ fn extract(dir: &Path, contract: &[MethodSpec]) -> Result<Value, String> {
                 Some((node, defs)) => {
                     let mut walk = Walk::new(&defs);
                     let mut alternatives = walk.alternatives(&node);
-                    // CADRE writes params/results as objects. A nullable object has
+                    // KAX writes params/results as objects. A nullable object has
                     // one authored shape; null carries no object requirements.
                     if spec.role.authors(at)
                         && alternatives.iter().any(|a| {
@@ -818,7 +818,7 @@ fn the_contract_still_matches_the_recorded_schema() {
         .collect();
     assert!(
         unexcused.is_empty(),
-        "the codex app-server schema no longer supports what CADRE claims:\n{}",
+        "the codex app-server schema no longer supports what KAX claims:\n{}",
         unexcused
             .iter()
             .map(|f| format!(
@@ -855,7 +855,7 @@ fn the_contract_still_matches_the_recorded_schema() {
 /// could check; the alternative to reading the source is trusting a human to update two lists in
 /// step, which is exactly the failure `CONTRACT` exists to prevent.
 ///
-/// **Stated limit:** it matches `namespace/method` shapes only. The three slash-less methods CADRE
+/// **Stated limit:** it matches `namespace/method` shapes only. The three slash-less methods KAX
 /// speaks — `initialize`, `initialized` and `error` — are indistinguishable from any other short
 /// string literal and are covered by being in `CONTRACT` already, not by this scan. Every method
 /// codex has added since 0.133 is namespaced, so the shape that matters is the one caught.
@@ -937,7 +937,7 @@ fn the_snapshot_and_the_contract_name_the_same_build() {
 #[test]
 fn an_unmodelled_method_is_additive_and_a_missing_one_is_not() {
     // The distinction the gate lives on, over a snapshot small enough to read. Codex ships 176
-    // methods to CADRE's 18: if the first case were fatal the gate would be red the day it was
+    // methods to KAX's 18: if the first case were fatal the gate would be red the day it was
     // written, and if the second were not it would be a no-op.
     let contract = &CONTRACT[..1]; // `initialize`, a ClientRequest.
     let mut snapshot = json!({
@@ -965,7 +965,7 @@ fn an_unmodelled_method_is_additive_and_a_missing_one_is_not() {
             .filter(|f| f.code == FindingCode::UnmodelledMethod)
             .count(),
         2,
-        "the two methods CADRE does not model must be counted, not ignored"
+        "the two methods KAX does not model must be counted, not ignored"
     );
 
     snapshot["unionMethods"]["ClientRequest"] = json!(["thread/fork"]);
@@ -1367,9 +1367,9 @@ fn a_claim_the_snapshot_has_no_evidence_for_is_stale_rather_than_absent() {
 #[test]
 #[ignore = "runs `codex app-server generate-json-schema`; needs a codex install"]
 fn the_installed_codex_still_matches_the_snapshot() {
-    let executable = std::env::var("CADRE_CODEX_PATH").unwrap_or_else(|_| "codex".to_string());
+    let executable = std::env::var("KAX_CODEX_PATH").unwrap_or_else(|_| "codex".to_string());
     let out = tempfile::tempdir().expect("a temp dir");
-    let status = cadre_process::command(&executable)
+    let status = kax_process::command(&executable)
         .args(["app-server", "generate-json-schema", "--out"])
         .arg(out.path())
         .status()
@@ -1381,7 +1381,7 @@ fn the_installed_codex_still_matches_the_snapshot() {
 
     let fresh = extract(out.path(), CONTRACT).expect("the generated schema to be extractable");
 
-    if std::env::var("CADRE_CODEX_SCHEMA_BLESS").is_ok_and(|v| v == "1") {
+    if std::env::var("KAX_CODEX_SCHEMA_BLESS").is_ok_and(|v| v == "1") {
         let path = snapshot_path();
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("the fixture directory");
         let mut text = serde_json::to_string_pretty(&fresh).expect("serialisable");
@@ -1417,6 +1417,6 @@ fn the_installed_codex_still_matches_the_snapshot() {
     assert_eq!(
         fresh, recorded,
         "the installed codex's schema differs from the snapshot — re-run with \
-         CADRE_CODEX_SCHEMA_BLESS=1 and bump contract::RECORDED_AGAINST"
+         KAX_CODEX_SCHEMA_BLESS=1 and bump contract::RECORDED_AGAINST"
     );
 }

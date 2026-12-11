@@ -1,40 +1,40 @@
 [package]
-name = "cadre-plugin-gear-zero"
+name = "kax-plugin-gear-zero"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [lib]
-name = "cadre_plugin_gear_zero"
+name = "kax_plugin_gear_zero"
 path = "src/lib.rs"
 
 [[bin]]
-name = "cadre-plugin-gear-zero-sync"
-path = "src/bin/cadre-plugin-gear-zero-sync.rs"
+name = "kax-plugin-gear-zero-sync"
+path = "src/bin/kax-plugin-gear-zero-sync.rs"
 
 [[bin]]
-name = "cadre-plugin-gear-zero-help"
-path = "src/bin/cadre-plugin-gear-zero-help.rs"
+name = "kax-plugin-gear-zero-help"
+path = "src/bin/kax-plugin-gear-zero-help.rs"
 
 [[bin]]
-name = "cadre-plugin-gear-zero-assets"
-path = "src/bin/cadre-plugin-gear-zero-assets.rs"
+name = "kax-plugin-gear-zero-assets"
+path = "src/bin/kax-plugin-gear-zero-assets.rs"
 
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
-cadre-adapter = { path = "../../crates/cadre-adapter" }
-cadre-archive = { path = "../../crates/cadre-archive" }
-cadre-daemon = { path = "../../crates/cadre-daemon" }
-cadre-daemon-support = { path = "../../crates/cadre-daemon-support" }
-cadre-fs = { path = "../../crates/cadre-fs" }
-cadre-plugin-orchestration = { path = "../orchestration-native" }
-cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../studio-common", features = ["custody", "owned-child"] }
-cadre-process.workspace = true
-cadre-protocol.workspace = true
-cadre-transport = { path = "../../crates/cadre-transport" }
+kax-adapter = { path = "../../crates/kax-adapter" }
+kax-archive = { path = "../../crates/kax-archive" }
+kax-daemon = { path = "../../crates/kax-daemon" }
+kax-daemon-support = { path = "../../crates/kax-daemon-support" }
+kax-fs = { path = "../../crates/kax-fs" }
+kax-plugin-orchestration = { path = "../orchestration-native" }
+kax-plugin-sdk.workspace = true
+kax-plugin-studio-common = { path = "../studio-common", features = ["custody", "owned-child"] }
+kax-process.workspace = true
+kax-protocol.workspace = true
+kax-transport = { path = "../../crates/kax-transport" }
 flate2 = "1"
 futures.workspace = true
 httparse = "1.10.1"

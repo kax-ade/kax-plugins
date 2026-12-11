@@ -58,9 +58,9 @@ pub(crate) async fn run(
     timeout: Duration,
 ) -> io::Result<Exit> {
     let home = tempfile::Builder::new()
-        .prefix("cadre-preview-build-home-")
+        .prefix("kax-preview-build-home-")
         .tempdir()?;
-    let mut command = cadre_process::tokio_command_in_directory(&plan.executable, root)?;
+    let mut command = kax_process::tokio_command_in_directory(&plan.executable, root)?;
     command
         .args(plan.manager.args())
         .env_clear()

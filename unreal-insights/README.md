@@ -1,7 +1,7 @@
 # Unreal Insights
 
 Unreal Insights traces (`.utrace`) turned into something an agent can reason about for "why is this
-level slow" (gear-cadre-plugins#15, Tier 3): a frame-time series with its hitches, the hottest
+level slow" (kax-plugins#15, Tier 3): a frame-time series with its hitches, the hottest
 functions, and a regression delta between two traces.
 
 ## Tools
@@ -15,7 +15,7 @@ functions, and a regression delta between two traces.
 | `hot_functions` | read | Timers by exclusive/inclusive time or count, with per-frame cost |
 | `frame_times` | read | Average, p50/p90/p95/p99, max, fps, and hitches worst first |
 | `compare_traces` | read | Per-function change in ms per frame; regressions, improvements, one-offs |
-| `capture_trace` | write | Run the game on a map for N seconds with `-trace=`, into `Saved/Profiling/Cadre` |
+| `capture_trace` | write | Run the game on a map for N seconds with `-trace=`, into `Saved/Profiling/Kax` |
 | `cancel_trace_run` | write | Stop an analysis or capture |
 
 ## How

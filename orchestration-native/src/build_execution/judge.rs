@@ -1,9 +1,9 @@
 //! Native capture custody and a single isolated, tool-free vision appraisal.
 //! Captures are application facts; scores and explanations are model opinions about those facts.
 use super::model::{text, Result};
-use cadre_daemon as dm;
-use cadre_protocol::generated::{EventKind, Vendor};
 use futures::StreamExt as _;
+use kax_daemon as dm;
+use kax_protocol::generated::{EventKind, Vendor};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
@@ -481,7 +481,7 @@ impl Runner {
             "expectedProviderVersion": record.provider_version,
             "strictToolFree": true,
         });
-        let call = ctx.call_service("cadre.inference", "ephemeral.turn", params);
+        let call = ctx.call_service("kax.inference", "ephemeral.turn", params);
         let resp = tokio::select! {
             biased;
             res = tokio::time::timeout(TIMEOUT + Duration::from_secs(15), call) => {

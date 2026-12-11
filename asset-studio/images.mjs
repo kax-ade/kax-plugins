@@ -4,7 +4,7 @@ import { SaxesParser } from 'saxes';
 import { newSprite, compositeFrame } from './pixel/editor.js';
 import { parseAseprite, serializeAseprite, validateSpriteDimensions } from './pixel/ase-codec.js';
 const fail = (code, message) => { throw Object.assign(new Error(message), { code, recoverable: true }); };
-const LOOP_TAG = '__cadre_animation_loop__';
+const LOOP_TAG = '__kax_animation_loop__';
 const SVG_ELEMENTS = new Set('svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textPath title desc linearGradient radialGradient stop clipPath mask pattern marker filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence style'.split(' '));
 export function validateSvg(bytes) {
   if (bytes.length > 20 * 1024 * 1024) fail('TOO_LARGE', 'SVG exceeds the 20 MiB rendering limit.');

@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-content-audit",
+  "id": "kax.unreal-content-audit",
   "name": "Unreal Content Audit",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Find ship-blocking content defects in an Unreal Engine project -- oversized or unstreamable textures, meshes with one LOD, long uncompressed sounds, leftover redirectors, assets nothing references -- by asking the editor's own asset registry in a headless run.",
   "permissions": [
@@ -26,7 +26,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-content-audit.service",
+      "id": "kax.unreal-content-audit.service",
       "name": "Unreal Content Audit",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",

@@ -1,7 +1,7 @@
 //! `claude_host` — the Claude driver, over the Node Agent SDK host.
 //!
 //! This is the replacement for [`crate::claude`], which drove the vendor's control protocol from
-//! Rust with the deleted `cadre-claude-sdk`. That crate owned an undocumented, unversioned wire and carried a
+//! Rust with the deleted `kax-claude-sdk`. That crate owned an undocumented, unversioned wire and carried a
 //! permanent maintenance tax; this driver owns none of it, because the vendor's own SDK does the
 //! speaking
 //! (`docs/superpowers/plans/2026-10-02-node-claude-agent-sdk-migration.md`).
@@ -9,18 +9,18 @@
 //! # The shape
 //!
 //! ```text
-//! cadred ──cadre_plugin_ipc frames──▶ node packages/claude-host ──Agent SDK──▶ the machine's claude
+//! kaxd ──kax_plugin_ipc frames──▶ node packages/claude-host ──Agent SDK──▶ the machine's claude
 //! ```
 //!
 //! The host is spawned and framed exactly as a plugin Node service is — the same
-//! [`cadre_adapter::jsonrpc::Transport`], the same length-prefixed frames, the same supervised-child
+//! [`kax_adapter::jsonrpc::Transport`], the same length-prefixed frames, the same supervised-child
 //! lifecycle. What differs per vendor is one enum and a mapping.
 //!
 //! # What this module deliberately does not do
 //!
 //! **It does not resolve the `claude` executable**, and it does not resolve Node. Both are injected
-//! ([`ClaudeHostAdapter::new`]), because both answers already live one layer up: `cadred` owns
-//! `node_runtime.rs`, and `crate::claude::executable` owns the `claude` search, `CADRE_CLAUDE_PATH`
+//! ([`ClaudeHostAdapter::new`]), because both answers already live one layer up: `kaxd` owns
+//! `node_runtime.rs`, and `crate::claude::executable` owns the `claude` search, `KAX_CLAUDE_PATH`
 //! and the npm-shim refusal. A driver that re-derived either would be a second answer to a question
 //! that must have one — which is the defect that killed the packaged engine once already.
 //!
@@ -41,15 +41,15 @@ pub use session::ClaudeHostSession;
 /// **How the `claude` this driver resolves is started**: by the Agent SDK inside the host, with
 /// Node's `child_process.spawn` and no shell. Every resolution made on this driver's behalf —
 /// the adapter's, and the daemon's report when the host script is missing — goes through this one
-/// constant, so it cannot drift back to [`cadre_adapter::path_search::SpawnVia::StdProcess`]: that would
+/// constant, so it cannot drift back to [`kax_adapter::path_search::SpawnVia::StdProcess`]: that would
 /// hand the SDK npm's `claude.cmd`, which Node refuses with `spawn EINVAL` (#1367).
-pub const CLAUDE_SPAWN: cadre_adapter::path_search::SpawnVia =
-    cadre_adapter::path_search::SpawnVia::NodeChildProcess;
+pub const CLAUDE_SPAWN: kax_adapter::path_search::SpawnVia =
+    kax_adapter::path_search::SpawnVia::NodeChildProcess;
 
 #[cfg(test)]
 mod tests {
     use super::CLAUDE_SPAWN;
-    use cadre_adapter::path_search::Platform;
+    use kax_adapter::path_search::Platform;
 
     #[test]
     fn the_host_never_resolves_a_batch_shim_on_windows() {

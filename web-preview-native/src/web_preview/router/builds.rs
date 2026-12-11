@@ -24,7 +24,7 @@ impl Router {
                 .ok_or_else(bad_params)?
                 .remove("exactSource");
             exact_keys(&check, &["directory", "entry"])?;
-            if call.contribution_id != "cadre.game-preview.editor" {
+            if call.contribution_id != "kax.game-preview.editor" {
                 return Err(owner_required());
             }
             let workspace = self
@@ -92,7 +92,7 @@ impl Router {
             exact_keys(params, &["runId"])?;
             // Ordinary frame calls, including unknown-method service forwards,
             // never reach command execution. Main-only Tauri uses this marker.
-            if call.contribution_id != "cadre.game-preview.service"
+            if call.contribution_id != "kax.game-preview.service"
                 || ctx
                     .identity()
                     .is_none_or(|identity| identity.user_id != NATIVE_ID)
@@ -143,7 +143,7 @@ impl Router {
         };
         exact_keys(params, &keys)?;
         let id = text(params, "buildId")?;
-        if call.contribution_id != "cadre.game-preview.editor" {
+        if call.contribution_id != "kax.game-preview.editor" {
             return Err(owner_required());
         }
         let job = {

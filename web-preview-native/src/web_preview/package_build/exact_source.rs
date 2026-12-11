@@ -16,8 +16,8 @@ async fn git(root: &File, args: &[&str], limit: usize) -> StudioResult<Vec<u8>> 
     let program = "git";
     #[cfg(not(windows))]
     let program = "/usr/bin/git";
-    let mut command = cadre_process::tokio_command_in_directory(program, root)
-        .map_err(|e| fail(e.to_string()))?;
+    let mut command =
+        kax_process::tokio_command_in_directory(program, root).map_err(|e| fail(e.to_string()))?;
     command
         .args(["--no-pager", "--no-optional-locks"])
         .args(args)
@@ -146,7 +146,7 @@ impl Checkout {
             return Err(fail("The exact source commit changed after review."));
         }
         let temporary = tempfile::Builder::new()
-            .prefix("cadre-exact-build-")
+            .prefix("kax-exact-build-")
             .tempdir()
             .map_err(|e| fail(e.to_string()))?;
         let destination = temporary.path().join("source");

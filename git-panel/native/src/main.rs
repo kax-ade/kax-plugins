@@ -1,8 +1,8 @@
-//! Native Rust plugin worker for `cadre.git-panel` (`provides: ["cadre.vcs@1"]`).
+//! Native Rust plugin worker for `kax.git-panel` (`provides: ["kax.vcs@1"]`).
 //!
 //! Serves per-file VCS status (`fileStatus`) as well as full session Git inspection (`summary`,
 //! `diff`, `remote`), reading session commit attribution exclusively through the kernel
-//! `cadre.history` service on the `ServiceBus`.
+//! `kax.history` service on the `ServiceBus`.
 
 pub mod file_status;
 pub mod git_view;
@@ -11,18 +11,18 @@ pub mod session_commits;
 use std::path::Path;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
 };
-use cadre_protocol::generated::{SessionHistoryEvent, VcsDiffCmd, VcsRemoteCmd, VcsSummaryCmd};
+use kax_protocol::generated::{SessionHistoryEvent, VcsDiffCmd, VcsRemoteCmd, VcsSummaryCmd};
 use serde_json::{json, Value};
 
 use git_view::GitView;
 use session_commits::{committed_shas, SessionEvidence};
 
-const PLUGIN_ID: &str = "cadre.git-panel";
-const SERVICE_ID: &str = "cadre.git-panel.status";
-const PROVIDES_ID: &str = "cadre.vcs";
+const PLUGIN_ID: &str = "kax.git-panel";
+const SERVICE_ID: &str = "kax.git-panel.status";
+const PROVIDES_ID: &str = "kax.vcs";
 
 struct GitPanelPlugin {
     view: GitView,
@@ -37,7 +37,7 @@ impl GitPanelPlugin {
 
     async fn read_session_evidence(&self, ctx: &PluginContext) -> Option<SessionEvidence> {
         let reply = ctx
-            .call_service("cadre.history", "session.events", json!({}))
+            .call_service("kax.history", "session.events", json!({}))
             .await
             .ok()?;
         if reply.value.get("available").and_then(Value::as_bool) != Some(true) {
@@ -153,7 +153,7 @@ impl NativePlugin for GitPanelPlugin {
             }
             other => Err(PluginError::new(
                 "UNKNOWN_METHOD",
-                format!("cadre.git-panel has no method `{other}`"),
+                format!("kax.git-panel has no method `{other}`"),
             )),
         }
     }
@@ -162,7 +162,7 @@ impl NativePlugin for GitPanelPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(GitPanelPlugin::new()).await {
-        eprintln!("cadre-plugin-git-panel exited with error: {err}");
+        eprintln!("kax-plugin-git-panel exited with error: {err}");
         std::process::exit(1);
     }
 }

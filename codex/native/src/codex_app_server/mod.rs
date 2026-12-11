@@ -17,7 +17,7 @@
 //! knows and produces nothing for a shape it does not, exactly as the TypeScript does. A vendor that
 //! renames `item/completed` makes a mirror go quiet; it does not make the session fail. That is a
 //! deliberate choice on a stream whose schema is not versioned, and it is the same one
-//! [`cadre_adapter::claude::wire`]'s "Parsing posture" section argues for at greater length.
+//! [`kax_adapter::claude::wire`]'s "Parsing posture" section argues for at greater length.
 
 pub mod adapter;
 pub mod contract;
@@ -31,11 +31,11 @@ pub use contract::{Finding, FindingCode, MethodSpec, CONTRACT, KNOWN_DIVERGENCES
 pub use normalize::normalize_app_server_notification;
 
 /*
-  `client` and `protocol` moved to [`cadre_adapter::jsonrpc`] when the Claude host needed the same
+  `client` and `protocol` moved to [`kax_adapter::jsonrpc`] when the Claude host needed the same
   correlation layer (migration plan Task 4). They are re-exported here rather than removed so the
   Codex module keeps its own surface and its callers do not have to know where the generic half
   lives — the move was about ownership, not about changing what this module offers.
 */
-pub use cadre_adapter::jsonrpc::{
+pub use kax_adapter::jsonrpc::{
     is_approval_method, JsonRpcClient, JsonRpcMessage, Transport, APPROVAL_METHODS,
 };

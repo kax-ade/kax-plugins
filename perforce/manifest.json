@@ -1,9 +1,9 @@
 {
-  "id": "cadre.perforce",
+  "id": "kax.perforce",
   "name": "Perforce",
   "version": "0.3.1",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "A session's Perforce context: the workspace and stream it is in, the changelist this chat is bound to and what is opened in it, other pending changelists, shelves, and the locks that stop two people editing one binary asset.",
   "permissions": [
@@ -71,14 +71,14 @@
       "labels": {
         "zh-CN": "变更列表描述前缀"
       },
-      "placeholder": "[cadre]",
+      "placeholder": "[kax]",
       "description": "Put in front of the description of a changelist this plugin creates, so a person can tell which ones came from an agent."
     }
   ],
   "contributions": [
     {
       "kind": "panelSection",
-      "id": "cadre.perforce.summary",
+      "id": "kax.perforce.summary",
       "title": "Perforce",
       "panel": "summary",
       "sizeHint": "full",
@@ -94,7 +94,7 @@
     },
     {
       "kind": "service",
-      "id": "cadre.perforce.service",
+      "id": "kax.perforce.service",
       "name": "Perforce",
       "scope": {
         "min": "project",

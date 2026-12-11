@@ -4,22 +4,22 @@
 //! `#[ignore]`d because it runs the real CLI (which connects to every server to report health, so
 //! it takes seconds and touches the network). Run it on a machine with `claude` installed:
 //!
-//!   cargo test -p cadre-adapter --test live_mcp_parity -- --ignored --nocapture
+//!   cargo test -p kax-adapter --test live_mcp_parity -- --ignored --nocapture
 //!
 //! It compares **names**, which is what parity is about — `claude mcp list` prints one
 //! `name: command - status` line per server it would load, from every scope including plugins,
 //! and that is exactly the set this crate must hand a session on `--mcp-config`.
 //!
 //! Two deliberate exclusions on the CLI side of the comparison: claude.ai connectors (not a file;
-//! they load in a CADRE session anyway) and servers `disabledMcpServers` names (the CLI lists them
+//! they load in a KAX session anyway) and servers `disabledMcpServers` names (the CLI lists them
 //! greyed out; a session does not load them). Neither appears on this machine, so the comparison is
 //! exact here; on a machine where they do, the assertion message says which side has what.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use cadre_provider_claude::claude::ambient_mcp::RealFiles;
-use cadre_provider_claude::claude::{ambient_mcp_servers, ClaudeHome};
+use kax_provider_claude::claude::ambient_mcp::RealFiles;
+use kax_provider_claude::claude::{ambient_mcp_servers, ClaudeHome};
 
 #[test]
 #[ignore = "runs the real Claude Code CLI, which connects to every configured MCP server"]
@@ -33,7 +33,7 @@ fn the_reader_names_the_servers_claude_mcp_list_names() {
         .cloned()
         .collect();
 
-    let output = cadre_process::command(if cfg!(windows) {
+    let output = kax_process::command(if cfg!(windows) {
         "claude.cmd"
     } else {
         "claude"
@@ -42,7 +42,7 @@ fn the_reader_names_the_servers_claude_mcp_list_names() {
     .current_dir(&cwd)
     .output()
     .or_else(|_| {
-        cadre_process::command("claude")
+        kax_process::command("claude")
             .args(["mcp", "list"])
             .current_dir(&cwd)
             .output()
@@ -67,7 +67,7 @@ fn the_reader_names_the_servers_claude_mcp_list_names() {
     );
     assert_eq!(
         ours, theirs,
-        "\nthe reader and the CLI disagree for {}:\n  only CADRE reads: {:?}\n  only the CLI lists: {:?}\nCLI output:\n{text}",
+        "\nthe reader and the CLI disagree for {}:\n  only KAX reads: {:?}\n  only the CLI lists: {:?}\nCLI output:\n{text}",
         cwd.display(),
         ours.difference(&theirs).collect::<Vec<_>>(),
         theirs.difference(&ours).collect::<Vec<_>>(),

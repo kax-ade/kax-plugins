@@ -1,11 +1,11 @@
 /**
- * `cadre.unreal-live`: drive a **running** Unreal editor -- list and spawn actors, set their
+ * `kax.unreal-live`: drive a **running** Unreal editor -- list and spawn actors, set their
  * properties, take a viewport screenshot, play in editor and read what the play logged, run Python --
- * the way `cadre.godot-play` drives Godot (gear-cadre-plugins#15, Tier 4).
+ * the way `kax.godot-play` drives Godot (kax-plugins#15, Tier 4).
  *
  * The editor side is the engine's own **Python Remote Execution** (`remote.mjs`), not a compiled
  * plugin: nothing is built or installed into the project. Each call writes a request file, has the
- * editor run `editor/cadre_live.py` on it, and reads the response file it writes -- the protocol has
+ * editor run `editor/kax_live.py` on it, and reads the response file it writes -- the protocol has
  * no framing, so what crosses the socket is a one-line command and the work travels in files.
  *
  * Only an editor whose project is one of this workspace's is ever spoken to: discovery reports every
@@ -27,7 +27,7 @@ import { fail, fencedMkdir, inside, listProjects, resolveProject, toWorkspaceRel
 import { discover as discoverEditors, runCommand } from "./remote.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const HELPER = join(HERE, "editor", "cadre_live.py");
+const HELPER = join(HERE, "editor", "kax_live.py");
 const REMOTE_EXECUTION_INI = "-ini:Engine:[/Script/PythonScriptPlugin.PythonScriptPluginSettings]:bRemoteExecution=True";
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const LOG_PAGE = 64 * 1024;
@@ -82,7 +82,7 @@ const pyString = (text) => JSON.stringify(text);
 async function call(request, op, args = {}, { timeoutMs = 30_000 } = {}) {
   const { project, editor } = await editorFor(request);
   const root = await workspaceRoot(request.workspace);
-  const dir = await fencedMkdir(request.workspace, ".cadre/unreal/live");
+  const dir = await fencedMkdir(request.workspace, ".kax/unreal/live");
   const id = randomBytes(6).toString("hex");
   const req = join(dir, `req-${id}.json`);
   const res = join(dir, `res-${id}.json`);
@@ -91,7 +91,7 @@ async function call(request, op, args = {}, { timeoutMs = 30_000 } = {}) {
     const command = [
       "import runpy, sys",
       `sys.argv = [${pyString(HELPER)}, ${pyString(req)}, ${pyString(res)}]`,
-      `runpy.run_path(${pyString(HELPER)}, run_name="__cadre_live__")`,
+      `runpy.run_path(${pyString(HELPER)}, run_name="__kax_live__")`,
     ].join("\n");
     const answer = await transport.runCommand(editor.nodeId, command, { timeoutMs });
     if (!answer.success) fail("EDITOR_ERROR", `The editor could not run the request: ${String(answer.result).trim().split(/\r?\n/).slice(-3).join(" ")}`);
@@ -285,7 +285,7 @@ export const handlers = {
     const width = size(p.width, 1280, 7680);
     const height = size(p.height, 720, 4320);
     const project = await resolveProject(request.workspace, p.projectId);
-    const shots = await fencedMkdir(request.workspace, toWorkspaceRelative(await workspaceRoot(request.workspace), join(project.dir, "Saved", "CadreLive")));
+    const shots = await fencedMkdir(request.workspace, toWorkspaceRelative(await workspaceRoot(request.workspace), join(project.dir, "Saved", "KaxLive")));
     const file = join(shots, `${name}.png`);
     const camera = { focus: typeof p.focus === "string" ? p.focus : undefined, location: vector(p.location, "location"), rotation: vector(p.rotation, "rotation") };
     const { root } = await call(request, "screenshot", { width, height, file, ...camera });

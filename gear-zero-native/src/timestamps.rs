@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use cadre_daemon_support::timestamps::format_utc_millis;
+use kax_daemon_support::timestamps::format_utc_millis;
 use time::{macros::format_description, UtcDateTime};
 
 pub(crate) fn now_nanos() -> i64 {

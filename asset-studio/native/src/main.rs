@@ -1,4 +1,4 @@
-//! Hybrid native Rust plugin worker for `cadre.asset-studio`.
+//! Hybrid native Rust plugin worker for `kax.asset-studio`.
 //!
 //! Runs Codex native image generation (`nativeImages.*`), download token minting/redemption,
 //! and 256 KiB binary chunk streaming (`ServiceChunk` -> `plugin.asset-studio.download.chunk`)
@@ -9,15 +9,15 @@ pub mod native_images;
 pub mod native_process;
 pub mod tokens;
 
-pub use cadre_plugin_studio_common::native_files;
-pub use cadre_plugin_studio_common::{StudioError, StudioResult};
+pub use kax_plugin_studio_common::native_files;
+pub use kax_plugin_studio_common::{StudioError, StudioResult};
 
 pub mod toolbox_custody {
-    pub use cadre_plugin_studio_common::toolbox_custody::check;
+    pub use kax_plugin_studio_common::toolbox_custody::check;
 }
 
 pub mod gear_zero_api {
-    pub use cadre_plugin_studio_common::sha256_hex as digest;
+    pub use kax_plugin_studio_common::sha256_hex as digest;
 }
 
 use std::path::{Path, PathBuf};
@@ -25,19 +25,19 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
-use cadre_plugin_studio_common::node_supervisor::NodeServiceSupervisor;
-use cadre_plugin_studio_common::{sha256_hex, state_dir};
+use kax_plugin_studio_common::node_supervisor::NodeServiceSupervisor;
+use kax_plugin_studio_common::{sha256_hex, state_dir};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use tokens::{DownloadToken, DownloadTokens, ServiceFacts, TokenCaller};
 
-const PLUGIN_ID: &str = "cadre.asset-studio";
-const SERVICE_ID: &str = "cadre.asset-studio.service";
+const PLUGIN_ID: &str = "kax.asset-studio";
+const SERVICE_ID: &str = "kax.asset-studio.service";
 const DOWNLOAD_CHUNK_TYPE: &str = "plugin.asset-studio.download.chunk";
 const DOWNLOAD_CHUNK_BYTES: usize = 256 * 1024;
 const SERVICE_READ_BYTES: u64 = 4 * 1024 * 1024;
@@ -129,7 +129,7 @@ impl StudioConfig {
                 }
             }
         }
-        std::fs::read_to_string(daemon_state.join("cadre.asset-studio.json"))
+        std::fs::read_to_string(daemon_state.join("kax.asset-studio.json"))
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default()
@@ -168,7 +168,7 @@ struct AssetStudioPlugin {
 
 impl AssetStudioPlugin {
     fn new() -> Self {
-        let daemon_state = std::env::var_os("CADRE_DAEMON_STATE_DIR")
+        let daemon_state = std::env::var_os("KAX_DAEMON_STATE_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(state_dir);
@@ -183,7 +183,7 @@ impl AssetStudioPlugin {
 
     async fn resolve_credential(&self, ctx: &PluginContext, profile: &str) -> Option<String> {
         if let Ok(reply) = ctx
-            .call_service("cadre.credentials", "plugin.secrets", json!({}))
+            .call_service("kax.credentials", "plugin.secrets", json!({}))
             .await
         {
             if let Some(key) = reply
@@ -199,7 +199,7 @@ impl AssetStudioPlugin {
         if !profile.is_empty() {
             if let Ok(reply) = ctx
                 .call_service(
-                    "cadre.credentials",
+                    "kax.credentials",
                     "provider.credential",
                     json!({ "profile": profile }),
                 )
@@ -263,7 +263,7 @@ impl AssetStudioPlugin {
         op: &str,
         params: Value,
         blob: Vec<u8>,
-    ) -> StudioResult<cadre_plugin_studio_common::node_supervisor::NodeServiceReply> {
+    ) -> StudioResult<kax_plugin_studio_common::node_supervisor::NodeServiceReply> {
         toolbox_custody::check(Path::new(&req.workspace), &params)?;
         let config = StudioConfig::read(&self.daemon_state, &req.caller.settings);
         let configured_secret = self
@@ -533,7 +533,7 @@ impl Drop for AssetStudioPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(AssetStudioPlugin::new()).await {
-        eprintln!("cadre-plugin-asset-studio exited with error: {err}");
+        eprintln!("kax-plugin-asset-studio exited with error: {err}");
         std::process::exit(1);
     }
 }

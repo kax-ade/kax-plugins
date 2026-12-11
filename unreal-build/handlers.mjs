@@ -1,5 +1,5 @@
 /**
- * `cadre.unreal-build`: UnrealBuildTool and `RunUAT BuildCookRun`, run headlessly as logged runs.
+ * `kax.unreal-build`: UnrealBuildTool and `RunUAT BuildCookRun`, run headlessly as logged runs.
  *
  * A start method returns a run at once; the build goes on in a detached runner
  * (`unreal-shared/runner.mjs`) and is read back with `run.status`, `run.errors` and `run.log`.
@@ -52,7 +52,7 @@ async function start(request, { kind, label, tool, args, project, engine, detail
   const run = await startRun(request.workspace, {
     kind, label, projectId: project.id, command: spec.command, args: spec.args, argv0: spec.argv0, windowsVerbatimArguments: spec.windowsVerbatimArguments,
     cwd: project.dir, exclusive: `project:${project.id}`,
-    env: toolEnvironment({ UE_CADRE_RUN: "1" }),
+    env: toolEnvironment({ UE_KAX_RUN: "1" }),
     details: { engineRoot: engine.root, engineVersion: engine.version, ...details },
   });
   return { run, next: `Poll unreal_build__build_status with runId ${run.id} every 20-60 seconds; read unreal_build__build_errors when it finishes. Do not start it again while it runs.` };
@@ -133,7 +133,7 @@ export const handlers = {
     // workspace-relative directory -- never anywhere a caller could point outside it. Created one
     // component at a time, each checked, so a link halfway down cannot make one outside.
     if (p.archiveDirectory !== undefined && typeof p.archiveDirectory !== "string") fail("INVALID_PARAMS", "archiveDirectory is a workspace-relative directory.");
-    const archiveRel = p.archiveDirectory ?? `${toWorkspaceRelative(project.root, project.dir)}/Saved/CadrePackages/${platform}-${configuration}`.replace(/^\.\//, "");
+    const archiveRel = p.archiveDirectory ?? `${toWorkspaceRelative(project.root, project.dir)}/Saved/KaxPackages/${platform}-${configuration}`.replace(/^\.\//, "");
     const archive = await fencedMkdir(request.workspace, archiveRel);
     const args = [...uatBase(project, platform, configuration), "-build", "-cook", "-stage", "-pak", "-archive", `-archivedirectory=${archive}`, ...maps(p.maps)];
     if (p.shipping === true || configuration === "Shipping") args.push("-prereqs", "-distribution");

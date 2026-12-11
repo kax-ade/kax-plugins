@@ -1,4 +1,4 @@
-"""Cadre fixed mesh tools. No user script, add-on or .blend is loaded."""
+"""Kax fixed mesh tools. No user script, add-on or .blend is loaded."""
 import json
 import math
 import os
@@ -45,7 +45,7 @@ def thumbnail(objects):
     scene.render.image_settings.file_format = 'PNG'
     scene.render.film_transparent = False
     scene.render.filepath = os.path.abspath('thumbnail.png')
-    world = bpy.data.worlds.new('Cadre thumbnail world')
+    world = bpy.data.worlds.new('Kax thumbnail world')
     world.color = (0.04, 0.05, 0.07)
     if getattr(world, 'node_tree', None) is not None:
         nodes = world.node_tree.nodes
@@ -56,18 +56,18 @@ def thumbnail(objects):
         out = nodes.new('ShaderNodeOutputWorld')
         world.node_tree.links.new(bg.outputs[0], out.inputs[0])
     scene.world = world
-    camera_data = bpy.data.cameras.new('Cadre thumbnail camera')
-    camera = bpy.data.objects.new('Cadre thumbnail camera', camera_data)
+    camera_data = bpy.data.cameras.new('Kax thumbnail camera')
+    camera = bpy.data.objects.new('Kax thumbnail camera', camera_data)
     scene.collection.objects.link(camera)
     camera.location = center + Vector((1.55, -1.8, 1.2)).normalized() * (extent * 2.4)
     camera.rotation_euler = (center - camera.location).to_track_quat('-Z', 'Y').to_euler()
     camera_data.lens = 52
     scene.camera = camera
-    light_data = bpy.data.lights.new('Cadre thumbnail key', 'AREA')
+    light_data = bpy.data.lights.new('Kax thumbnail key', 'AREA')
     light_data.energy = 900
     light_data.shape = 'DISK'
     light_data.size = extent * 2
-    light = bpy.data.objects.new('Cadre thumbnail key', light_data)
+    light = bpy.data.objects.new('Kax thumbnail key', light_data)
     scene.collection.objects.link(light)
     light.location = center + Vector((1.2, -1.4, 2.0)).normalized() * (extent * 2)
     light.rotation_euler = (center - light.location).to_track_quat('-Z', 'Y').to_euler()
@@ -105,7 +105,7 @@ def main():
         if ratio >= 1.0:
             raise RuntimeError('The target must be below the original triangle count.')
         for obj in objects:
-            modifier = obj.modifiers.new('Cadre simplify', 'DECIMATE')
+            modifier = obj.modifiers.new('Kax simplify', 'DECIMATE')
             modifier.ratio = ratio
             with bpy.context.temp_override(object=obj, active_object=obj):
                 bpy.ops.object.modifier_apply(modifier=modifier.name)
@@ -132,7 +132,7 @@ def main():
             raise RuntimeError('The requested scale is outside the fixed tool limit.')
         # One parent preserves mesh transforms and relative placement. Blender is Z-up;
         # its glTF exporter converts the result back to glTF Y-up.
-        pivot = bpy.data.objects.new('Cadre fit', None)
+        pivot = bpy.data.objects.new('Kax fit', None)
         bpy.context.scene.collection.objects.link(pivot)
         for obj in list(bpy.context.scene.objects):
             if obj != pivot and obj.parent is None:

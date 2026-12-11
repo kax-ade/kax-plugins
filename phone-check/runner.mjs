@@ -63,7 +63,7 @@ export function installProbe() {
     longest = 0;
     return out;
   };
-  Object.defineProperty(window, "__cadrePhoneRead", {
+  Object.defineProperty(window, "__kaxPhoneRead", {
     value: read,
     writable: false,
     configurable: false,
@@ -126,7 +126,7 @@ export async function measure(chromium, frozen, options, signal) {
       serviceWorkers: "block",
       acceptDownloads: false,
     });
-    const origin = "https://cadre-phone-check.invalid";
+    const origin = "https://kax-phone-check.invalid";
     await context.route("**/*", async (route) => {
       let url;
       try {
@@ -190,7 +190,7 @@ export async function measure(chromium, frozen, options, signal) {
     let previous = await metric(),
       previousAt = performance.now();
     const start = previousAt;
-    await page.evaluate(() => window.__cadrePhoneRead());
+    await page.evaluate(() => window.__kaxPhoneRead());
     const steps = Math.ceil(options.durationMs / 1000);
     for (let step = 0; step < steps; step++) {
       alive();
@@ -207,7 +207,7 @@ export async function measure(chromium, frozen, options, signal) {
       await page.waitForTimeout(Math.max(0, due - performance.now()));
       alive();
       const [reading, worked, heap] = await Promise.all([
-        page.evaluate(() => window.__cadrePhoneRead()),
+        page.evaluate(() => window.__kaxPhoneRead()),
         metric(),
         cdp.send("Runtime.getHeapUsage").catch(() => null),
       ]);

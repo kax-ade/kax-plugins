@@ -42,7 +42,7 @@ fn phone_runtime_is_early_exact_reviewed_idempotent_and_source_is_unchanged() {
     archive.file.read_to_end(&mut bytes).unwrap();
     assert_eq!(
         archive.review.sha256,
-        cadre_plugin_studio_common::sha256_hex(&bytes)
+        kax_plugin_studio_common::sha256_hex(&bytes)
     );
     assert_eq!(archive.review.zip_bytes, bytes.len() as u64);
     let first_sha = archive.review.sha256.clone();
@@ -77,7 +77,7 @@ fn unsafe_ambiguous_or_owned_pages_skip_with_visible_warning_and_exact_bytes() {
         "<html><head></head><body><script><!--escaped</script></body></html>",
         "text<html><head></head><body></body></html>",
         "<!--><html><head></head><body></body></html>",
-        "<html><head></head><body><script data-cadre-phone-runtime></script></body></html>",
+        "<html><head></head><body><script data-kax-phone-runtime></script></body></html>",
     ] {
         fs::write(root.path().join("index.html"), html).unwrap();
         let before = files(capture(root.path()));
@@ -87,7 +87,7 @@ fn unsafe_ambiguous_or_owned_pages_skip_with_visible_warning_and_exact_bytes() {
     }
     let html = "<html><head></head><body></body></html>";
     fs::write(root.path().join("index.html"), html).unwrap();
-    for name in [SCRIPT, "CADRE-PHONE-RUNTIME.JS"] {
+    for name in [SCRIPT, "KAX-PHONE-RUNTIME.JS"] {
         fs::write(root.path().join(name), "project-owned").unwrap();
         let before = files(capture(root.path()));
         let archive = apply(capture(root.path()), &cancel).unwrap();

@@ -32,8 +32,8 @@ export async function fixtureHumanoid(){
  const inverse=[];
  for(const world of worlds){const turn=inverseTurn(world.turn),x=turnVector(turn,[1,0,0]),y=turnVector(turn,[0,1,0]),z=turnVector(turn,[0,0,1]),offset=turnVector(turn,world.at.map(value=>-value));inverse.push(...x,0,...y,0,...z,0,...offset,1);}
  doc.skins[0].inverseBindMatrices=accessor(inverse,16,'MAT4');doc.skins[0].skeleton=0;
- doc.materials=[{name:'Cadre mannequin',pbrMetallicRoughness:{baseColorFactor:[.18,.57,.88,1],metallicFactor:0,roughnessFactor:.75}}];
- doc.meshes=[{name:'Cadre rigid skin mannequin',primitives:[{attributes:{POSITION:position,NORMAL:normal,JOINTS_0:joint,WEIGHTS_0:weight},material:0}]}];
+ doc.materials=[{name:'Kax mannequin',pbrMetallicRoughness:{baseColorFactor:[.18,.57,.88,1],metallicFactor:0,roughnessFactor:.75}}];
+ doc.meshes=[{name:'Kax rigid skin mannequin',primitives:[{attributes:{POSITION:position,NORMAL:normal,JOINTS_0:joint,WEIGHTS_0:weight},material:0}]}];
  doc.nodes.push({name:'Mannequin',mesh:0,skin:0});doc.scene=0;doc.scenes=[{nodes:[0,52]}];
  return encodeModel(doc,Buffer.concat(parts));
 }

@@ -1,13 +1,13 @@
 //! Codex's sub-agents as `subagent` events, from the child threads' own notifications and the
 //! parent's `collabAgentToolCall` items.
 //!
-//! A Codex sub-agent is a real thread. What CADRE learns about it arrives in two places and has to
+//! A Codex sub-agent is a real thread. What KAX learns about it arrives in two places and has to
 //! be joined: the **child's** own stream (`thread/started` with its nickname, role and depth,
 //! `turn/*`, `item/*`, `thread/tokenUsage/updated`, `thread/closed`) and the **parent's**
 //! `collabAgentToolCall` item, which is the only place the brief and the spawning call are named,
 //! and whose `agentsStates` is the parent's view of each child's status. The router in
 //! `adapter.rs` sends each notification to the matching half; this keeps one
-//! `cadre_protocol::generated::SubagentData` per child and emits it whole whenever it changes.
+//! `kax_protocol::generated::SubagentData` per child and emits it whole whenever it changes.
 //!
 //! It also knows each child's **active turn**, which is what makes a per-agent Stop possible here:
 //! `turn/interrupt` on a child's thread is always accepted by the app-server (the direct-input
@@ -18,11 +18,11 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use cadre_protocol::generated::{EventKind, SubagentData, SubagentStatus};
-use cadre_protocol::lifecycle::truncate_subagent_prompt;
+use kax_protocol::generated::{EventKind, SubagentData, SubagentStatus};
+use kax_protocol::lifecycle::truncate_subagent_prompt;
 use serde_json::Value;
 
-use cadre_adapter::types::NormalizedEvent;
+use kax_adapter::types::NormalizedEvent;
 
 #[derive(Debug)]
 struct Child {

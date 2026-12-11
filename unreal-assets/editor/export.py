@@ -1,12 +1,12 @@
-# CADRE unreal-assets: run inside the editor -- the Python commandlet, or the editor off screen with a
+# KAX unreal-assets: run inside the editor -- the Python commandlet, or the editor off screen with a
 # renderer when asked for one (see unreal-shared/editor-script.mjs).
 #
 # Exports each asset it is given with the editor's own exporters: the glTF exporter plugin for
 # GLB/glTF, the FBX exporters through an AssetExportTask, the PNG exporter for textures. The handler
-# has already chosen every output path (inside the project's Saved/CadreExports); this script writes
+# has already chosen every output path (inside the project's Saved/KaxExports); this script writes
 # only there, and saves no package.
 #
-# Parameters arrive in the file named by CADRE_UE_IN; the answer goes to CADRE_UE_OUT, rewritten after
+# Parameters arrive in the file named by KAX_UE_IN; the answer goes to KAX_UE_OUT, rewritten after
 # every asset so a run that dies halfway still says what it finished.
 import json
 import os
@@ -16,7 +16,7 @@ import traceback
 
 import unreal
 
-with open(os.environ["CADRE_UE_IN"], encoding="utf-8") as f:
+with open(os.environ["KAX_UE_IN"], encoding="utf-8") as f:
     params = json.load(f)
 
 EDITOR = params.get("mode") == "editor"
@@ -26,7 +26,7 @@ results = []
 
 
 def write_output():
-    with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
+    with open(os.environ["KAX_UE_OUT"], "w", encoding="utf-8") as f:
         json.dump({"mode": "editor" if EDITOR else "commandlet", "materialsBaked": BAKE, "assets": results}, f, indent=1)
 
 
@@ -176,14 +176,14 @@ def export_one(item):
 try:
     items = params.get("items") or []
     for i, item in enumerate(items):
-        print("CADRE_PROGRESS %d/%d %s" % (i, len(items), item["asset"]), flush=True)
+        print("KAX_PROGRESS %d/%d %s" % (i, len(items), item["asset"]), flush=True)
         results.append(export_one(item))
         write_output()
-    print("CADRE_PROGRESS %d/%d done" % (len(items), len(items)), flush=True)
+    print("KAX_PROGRESS %d/%d done" % (len(items), len(items)), flush=True)
     write_output()
     # Written last: the run's work is done, whatever the editor's exit code says after this -- the
     # editor off screen has been seen to crash in its own shutdown (0xC0000005) after quit_editor.
-    open(os.environ["CADRE_UE_DONE"], "w").close()
+    open(os.environ["KAX_UE_DONE"], "w").close()
 finally:
     if EDITOR:
         unreal.SystemLibrary.quit_editor()

@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PluginPanelDocument } from "@cadre/protocol/plugin-panel";
+import { PluginPanelDocument } from "@kax/protocol/plugin-panel";
 import { perforceDocument } from "./document.ts";
 
 /** Every `summary.perforce.*` key in a document, so a test asserts *which* state drew. */
@@ -160,7 +160,7 @@ test("every state is a document the host's schema accepts", () => {
 });
 
 test("every key any state emits is in the client's en and zh-CN catalogs", async () => {
-  // The host draws a key it has no string for as the raw key. The catalogs live in gear-cadre, which
+  // The host draws a key it has no string for as the raw key. The catalogs live in kax, which
   // this repository is always checked out inside (`plugins/`), in CI as well as locally.
   const { summary: en } = await import("../../packages/client/src/i18n/catalogs/en/summary.ts");
   const { summary: zh } = await import("../../packages/client/src/i18n/catalogs/zh-CN/summary.ts");

@@ -1,18 +1,18 @@
 /**
- * Where a workspace's Asset Studio projects live when CADRE is the host, and how a store the
+ * Where a workspace's Asset Studio projects live when KAX is the host, and how a store the
  * upstream package wrote under its own convention gets there.
  *
  * The upstream `ProjectRepository` defaults to `.dsh/asset-studio/` -- the DSH product's
- * dot-directory. Hosted inside CADRE that put a second product's directory in every workspace the
- * plugin touched, beside the `.cadre/` the client already uses for upload staging. The package now
- * takes the store's directory as an option, so CADRE names its own and moves what an earlier
+ * dot-directory. Hosted inside KAX that put a second product's directory in every workspace the
+ * plugin touched, beside the `.kax/` the client already uses for upload staging. The package now
+ * takes the store's directory as an option, so KAX names its own and moves what an earlier
  * build left behind.
  */
 import { lstat, mkdir, readdir, rename, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Relative to the workspace, and inside the same `.cadre/` the client stages uploads under. */
-export const STORAGE_DIR = join(".cadre", "asset-studio");
+/** Relative to the workspace, and inside the same `.kax/` the client stages uploads under. */
+export const STORAGE_DIR = join(".kax", "asset-studio");
 /** The upstream default, which builds before 2026-09-03 wrote to. */
 export const LEGACY_STORAGE_DIR = join(".dsh", "asset-studio");
 
@@ -39,7 +39,7 @@ async function removeIfEmpty(path) {
 }
 
 /**
- * Move a legacy `.dsh/asset-studio/` store into `.cadre/asset-studio/` and report which entries
+ * Move a legacy `.dsh/asset-studio/` store into `.kax/asset-studio/` and report which entries
  * (`projects`, `index.json`) moved. `[]` means there was nothing to move, or nothing it was safe
  * to move; the caller opens the new location either way.
  *
@@ -47,11 +47,11 @@ async function removeIfEmpty(path) {
  * an index beside someone else's projects directory hides or misattributes every project -- so a
  * target that already holds either entry is a newer store, and the legacy one is left where it is
  * for the user to inspect rather than clobbered, spliced or discarded. A target directory holding
- * neither is fine: the client creates `.cadre/asset-studio/.import-tmp/` before the first upload,
+ * neither is fine: the client creates `.kax/asset-studio/.import-tmp/` before the first upload,
  * possibly before this service has run once.
  *
  * Nothing on either side is followed through a link. `lstat` everywhere: a symlink planted at
- * `.dsh`, `.dsh/asset-studio`, `.cadre` or `.cadre/asset-studio` would let a rename carry the store
+ * `.dsh`, `.dsh/asset-studio`, `.kax` or `.kax/asset-studio` would let a rename carry the store
  * out of the workspace before the upstream repository's own checks ever ran, and a legacy
  * `index.json` that is itself a link would become the live index of the new store. Any of those
  * means no migration.
@@ -71,10 +71,10 @@ export async function migrateLegacyStore(workspace, { rename: move = rename } = 
   if (legacyProjects === undefined && legacyIndex === undefined) return [];
   if ((legacyProjects !== undefined && legacyProjects !== "dir") || (legacyIndex !== undefined && legacyIndex !== "file")) return [];
 
-  const cadreRoot = join(workspace, ".cadre");
+  const kaxRoot = join(workspace, ".kax");
   const target = join(workspace, STORAGE_DIR);
-  const cadreKind = await kindOf(cadreRoot);
-  if (cadreKind !== undefined && cadreKind !== "dir") return [];
+  const kaxKind = await kindOf(kaxRoot);
+  if (kaxKind !== undefined && kaxKind !== "dir") return [];
   const targetKind = await kindOf(target);
   if (targetKind !== undefined && targetKind !== "dir") return [];
   if ((await kindOf(join(target, "projects"))) !== undefined || (await kindOf(join(target, "index.json"))) !== undefined) return [];

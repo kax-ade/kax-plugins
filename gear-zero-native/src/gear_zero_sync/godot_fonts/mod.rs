@@ -1,6 +1,6 @@
 //! Optimize fonts only in the disposable build copy, before Godot imports it.
 #[cfg(windows)]
-use cadre_daemon_support::win_fs;
+use kax_daemon_support::win_fs;
 use regex::Regex;
 #[cfg(unix)]
 use rustix::fs::{openat, renameat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags};
@@ -685,7 +685,7 @@ fn replace(
         return Err(invalid("font changed before replacement"));
     }
     let (dir, name) = parent(root, &entry.path)?;
-    let temporary = format!(".cadre-font-{}", uuid::Uuid::new_v4().simple());
+    let temporary = format!(".kax-font-{}", uuid::Uuid::new_v4().simple());
     let fd = openat(
         &dir,
         &temporary,

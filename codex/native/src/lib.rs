@@ -1,7 +1,7 @@
-//! Native Rust agent-provider plugin for Codex (`cadre.codex`).
+//! Native Rust agent-provider plugin for Codex (`kax.codex`).
 //!
-//! Owns the Codex app-server live driver (`codex_app_server`) moved out of `cadre-adapter` so core
-//! `cadred` no longer compiles or links it directly.
+//! Owns the Codex app-server live driver (`codex_app_server`) moved out of `kax-adapter` so core
+//! `kaxd` no longer compiles or links it directly.
 
 #![forbid(unsafe_code)]
 

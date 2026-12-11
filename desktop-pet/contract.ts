@@ -1,5 +1,5 @@
 /**
- * The Desktop Pet plugin's contract with the CADRE client: what the host answers over the bridge
+ * The Desktop Pet plugin's contract with the KAX client: what the host answers over the bridge
  * and which sprite cell each pose lives in. Shared by the frame (`browser.ts`) and the host
  * (`packages/client/src/plugins/desktopPetBridge.ts`) so neither can drift from the other.
  *
@@ -7,8 +7,8 @@
  * bridge methods are answered in the page and `plugin.call` is never sent for it.
  */
 
-export const DESKTOP_PET_PLUGIN_ID = "cadre.desktop-pet";
-export const DESKTOP_PET_WIDGET_CONTRIBUTION = "cadre.desktop-pet.widget";
+export const DESKTOP_PET_PLUGIN_ID = "kax.desktop-pet";
+export const DESKTOP_PET_WIDGET_CONTRIBUTION = "kax.desktop-pet.widget";
 
 /** The frame asks these; every one is a read of local UI state, so none requires write access. */
 export const PET_STATE = "pet.state";
@@ -31,7 +31,7 @@ export interface PetExtent {
 /** What the agent behind the active session is doing, as far as the pet cares. */
 export type PetMood = "sleeping" | "idle" | "working" | "thinking" | "waiting" | "error";
 
-/** What the person using CADRE is doing in the host page. */
+/** What the person using KAX is doing in the host page. */
 export type PetActivity = "idle" | "typing" | "viewing";
 
 export interface PetState {

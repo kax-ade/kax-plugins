@@ -18,10 +18,10 @@
 
 详见 [协助流程](ASSISTANCE.md)。本轮端到端验收仅限专用 Staging 测试账号和测试游戏，不进行 Production 晋级。
 
-验证：`pnpm --filter @cadre/gear-zero-help-plugin test`；在配套 Cadre 中执行 `gear_zero_sync` Rust 测试与 `plugin-gear-zero-*.spec.ts` GUI 测试。源码共享目录只在编译时使用，产物不依赖另一个已安装包。
+验证：`pnpm --filter @kax/gear-zero-help-plugin test`；在配套 Kax 中执行 `gear_zero_sync` Rust 测试与 `plugin-gear-zero-*.spec.ts` GUI 测试。源码共享目录只在编译时使用，产物不依赖另一个已安装包。
 
 ## 界面语言
 
-支持 English 和简体中文，打开面板时跟随 Gear Cadre 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
+支持 English 和简体中文，打开面板时跟随 Kax 的语言设置。切换语言后重新打开面板即可生效。游戏名称、对话、代码和构建日志保留原文。商店与标签页使用固定英文名称，启动按钮统一为 **Open**。
 
 Production uses `https://gearzero.ai`; Legacy production remains selectable at `https://zero.alayalab.ai`. Credentials are isolated by origin and are never copied automatically.

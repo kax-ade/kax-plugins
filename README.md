@@ -1,26 +1,26 @@
-# gear-cadre-plugins
+# kax-plugins
 
-The official CADRE plugins: `cadre.asset-studio`, `cadre.3d-previewer`, `cadre.ui-studio`,
-`cadre.godot-play`, `cadre.desktop-pet`, `cadre.zero-theme`, the Gear Zero plugins
-(`cadre.gear-zero-sync`, `cadre.gear-zero-assets`, `cadre.gear-zero-help`), and the Unreal Engine
-plugins (`cadre.unreal-project`, `cadre.unreal-build`, `cadre.unreal-test`), plus the shared frame
+The official KAX plugins: `kax.asset-studio`, `kax.3d-previewer`, `kax.ui-studio`,
+`kax.godot-play`, `kax.desktop-pet`, `kax.zero-theme`, the Gear Zero plugins
+(`kax.gear-zero-sync`, `kax.gear-zero-assets`, `kax.gear-zero-help`), and the Unreal Engine
+plugins (`kax.unreal-project`, `kax.unreal-build`, `kax.unreal-test`), plus the shared frame
 runtime (`frame-runtime/`), Gear Zero capture code (`gear-zero-shared/`) and Unreal code
 (`unreal-shared/`) they build against.
 
 History up to the split was carried over from `plugins/` in
-[AlayaGear/gear-cadre](https://github.com/AlayaGear/gear-cadre) with `git subtree split`.
+[kax-ade/kax](https://github.com/kax-ade/kax) with `git subtree split`.
 
-## How this repository relates to gear-cadre
+## How this repository relates to kax
 
-This repository **is** gear-cadre's `plugins/` directory, moved out. gear-cadre still owns
-everything that defines a plugin package and builds one: the manifest schema (`@cadre/protocol`),
+This repository **is** kax's `plugins/` directory, moved out. kax still owns
+everything that defines a plugin package and builds one: the manifest schema (`@kax/protocol`),
 the build (`packages/client/scripts/build-plugin-packages.mjs`), the pnpm workspace and lockfile,
-and the `cadre plugin pack|publish` CLI. So:
+and the `kax plugin pack|publish` CLI. So:
 
-- **gear-cadre builds its bundled plugins from here**, pinned to a commit, and ships them inside the
-  desktop app. Moving that pin is a gear-cadre PR. Later the pin becomes a list of registry versions.
-- **CI here builds against gear-cadre.** `.github/workflows/plugins.yml` checks out gear-cadre
-  (`vars.GEAR_CADRE_REF`, default `main`) and puts this commit where its `plugins/` goes.
+- **kax builds its bundled plugins from here**, pinned to a commit, and ships them inside the
+  desktop app. Moving that pin is a kax PR. Later the pin becomes a list of registry versions.
+- **CI here builds against kax.** `.github/workflows/plugins.yml` checks out kax
+  (`vars.KAX_REF`, default `main`) and puts this commit where its `plugins/` goes.
 
 ## Releasing
 
@@ -43,9 +43,9 @@ the built package, not from a list.
 
 Publishing is off until a registry exists. To enable it:
 
-1. Deploy `cadre-registry` (gear-cadre `deploy/`, compose profile `registry`).
-2. Configure it to trust this repository's GitHub OIDC tokens for the `cadre` publisher.
-3. Set the repository variable `CADRE_REGISTRY_URL` (e.g. the relay origin that serves
+1. Deploy `kax-registry` (kax `deploy/`, compose profile `registry`).
+2. Configure it to trust this repository's GitHub OIDC tokens for the `kax` publisher.
+3. Set the repository variable `KAX_REGISTRY_URL` (e.g. the relay origin that serves
    `/registry/v1`). Publishing is the build job's last step (there is no separate job, because the
    org's artifact quota can be full), so a reviewer gate would be a `registry` environment on
    that job; none is configured.
@@ -53,22 +53,22 @@ Publishing is off until a registry exists. To enable it:
 Until then CI still builds, tests and packs everything, and uploads the archives as the
 `plugin-packages` artifact.
 
-### CI access to gear-cadre
+### CI access to kax
 
-gear-cadre is private and the organization has deploy keys disabled, so the `build` job reads it
-with the secret `GEAR_CADRE_READ_TOKEN`: a fine-grained token (or a GitHub App installation token)
-with **Contents: read** on `DASHUIBOJI/gear-cadre` and nothing else. The job's token check fails
+kax is private and the organization has deploy keys disabled, so the `build` job reads it
+with the secret `KAX_READ_TOKEN`: a fine-grained token (or a GitHub App installation token)
+with **Contents: read** on `kax-ade/kax` and nothing else. The job's token check fails
 with that instruction when the secret is missing.
 
 ## Working locally
 
-Check out gear-cadre, put this repository at its `plugins/`, then from the gear-cadre root:
+Check out kax, put this repository at its `plugins/`, then from the kax root:
 
 ```sh
 pnpm install
 pnpm --filter "./plugins/**" run --if-present test
 node packages/client/scripts/build-plugin-packages.mjs          # plugins/*/dist for this machine
-CADRE_BIN=crates/target/debug/cadre node plugins/scripts/release.mjs pack   # every target, into out/
+KAX_BIN=crates/target/debug/kax node plugins/scripts/release.mjs pack   # every target, into out/
 ```
 
 ### Fixed local Blender mesh tools

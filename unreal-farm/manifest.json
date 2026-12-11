@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-farm",
+  "id": "kax.unreal-farm",
   "name": "Unreal Farm",
   "version": "0.2.0",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "description": "Cook, package and build an Unreal Engine project on another machine of the same account. Each tool names a machineId from list_machines and forwards to that machine's Unreal Build service over the relay, so a cook runs on the build box and its log is read back here. Owner only: the other machine acts as this machine's account.",
   "permissions": [
@@ -11,13 +11,13 @@
   ],
   "provides": [
     {
-      "service": "cadre.unreal-farm.service",
+      "service": "kax.unreal-farm.service",
       "version": "1.0.0"
     }
   ],
   "inject": [
     {
-      "service": "cadre.peer",
+      "service": "kax.peer",
       "version": "^1.0.0"
     }
   ],
@@ -28,11 +28,11 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-farm.service",
+      "id": "kax.unreal-farm.service",
       "name": "Unreal Farm Service",
       "scope": { "min": "project", "max": "session" },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-unreal-farm",
+      "entry": "bin/kax-plugin-unreal-farm",
       "methods": [
         { "name": "machines", "access": "read" },
         { "name": "build.start", "access": "write" },
@@ -100,7 +100,7 @@
           "method": "package.start",
           "access": "write",
           "title": "Package on another machine",
-          "description": "Build, cook, stage, pak and archive the game on the named machine with RunUAT BuildCookRun. Returns that machine's run at once. The archive is written inside that machine's workspace (default <project>/Saved/CadrePackages/<Platform>-<Configuration>). Poll build_status, then read build_errors. Owner only.",
+          "description": "Build, cook, stage, pak and archive the game on the named machine with RunUAT BuildCookRun. Returns that machine's run at once. The archive is written inside that machine's workspace (default <project>/Saved/KaxPackages/<Platform>-<Configuration>). Poll build_status, then read build_errors. Owner only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -109,7 +109,7 @@
               "platform": { "type": "string" },
               "configuration": { "type": "string", "enum": ["Debug", "DebugGame", "Development", "Shipping", "Test"] },
               "maps": { "type": "array", "items": { "type": "string" } },
-              "archiveDirectory": { "type": "string", "description": "Where to archive, as a path relative to the workspace on that machine (an absolute path or one leading outside it is refused). Default: <project>/Saved/CadrePackages/<Platform>-<Configuration>." },
+              "archiveDirectory": { "type": "string", "description": "Where to archive, as a path relative to the workspace on that machine (an absolute path or one leading outside it is refused). Default: <project>/Saved/KaxPackages/<Platform>-<Configuration>." },
               "shipping": { "type": "boolean", "description": "Add -distribution and -prereqs. Default: false, but implied by the Shipping configuration." },
               "iterative": { "type": "boolean" },
               "remoteWorkspace": { "type": "string", "description": "The checkout's directory on that machine. See build." }

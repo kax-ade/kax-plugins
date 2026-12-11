@@ -19,6 +19,6 @@ fb=FontBuilder(font=font);fb.isTTF=True;fb.setupMaxp();fb.setupGlyf(glyphs)
 font['post'].formatType=3.0
 for record in font['name'].names:
  if record.nameID in [1,3,4,6,16]:
-  record.string=('CadreCjkTest-Regular' if record.nameID==6 else 'Cadre CJK Test Regular').encode(record.getEncoding())
-font.save(root/'CadreCjkTest-Regular.ttf')
-print('written', (root/'CadreCjkTest-Regular.ttf').stat().st_size,'glyphs',len(glyphs))
+  record.string=('KaxCjkTest-Regular' if record.nameID==6 else 'Kax CJK Test Regular').encode(record.getEncoding())
+font.save(root/'KaxCjkTest-Regular.ttf')
+print('written', (root/'KaxCjkTest-Regular.ttf').stat().st_size,'glyphs',len(glyphs))

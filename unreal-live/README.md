@@ -1,8 +1,8 @@
 # Unreal Live
 
-Drive a **running** Unreal editor the way `cadre.godot-play` drives Godot -- list, spawn and change
+Drive a **running** Unreal editor the way `kax.godot-play` drives Godot -- list, spawn and change
 actors, take viewport screenshots, play in editor and read what it logged, run console commands and
-Python (gear-cadre-plugins#15, Tier 4). This is what turns the kit from tooling *around* Unreal into
+Python (kax-plugins#15, Tier 4). This is what turns the kit from tooling *around* Unreal into
 an agent working *inside* the editor a person has open.
 
 ## Tools
@@ -17,7 +17,7 @@ an agent working *inside* the editor a person has open.
 | `set_actor` | write | Transform, label, and properties -- on the actor or `Component.Property` |
 | `delete_actors` | write | By label or name |
 | `save_level` / `open_level` | write | The project's own levels (`/Game`, its plugins) |
-| `screenshot` | write | The level viewport to `Saved/CadreLive/<name>.png`, optionally framing an actor |
+| `screenshot` | write | The level viewport to `Saved/KaxLive/<name>.png`, optionally framing an actor |
 | `start_play` / `stop_play` | write | Play in editor; stop returns the errors and warnings it logged |
 | `editor_log` | read | The editor's log from a cursor, a page at a time |
 | `console_command` | write | One console command, in the game during play |
@@ -32,8 +32,8 @@ an agent working *inside* the editor a person has open.
   Discovery is a UDP multicast ping on 239.0.0.1:6766 with TTL 0 (never off the host); for a
   command the editor connects back to a TCP socket this service opens, runs one command, answers one
   result.
-- **Each call** writes a request file under the workspace's `.cadre/unreal/live/`, has the editor run
-  `editor/cadre_live.py` on it (by `runpy`, a one-line command -- the protocol has no framing and the
+- **Each call** writes a request file under the workspace's `.kax/unreal/live/`, has the editor run
+  `editor/kax_live.py` on it (by `runpy`, a one-line command -- the protocol has no framing and the
   editor parses one message per tick, so nothing large crosses the socket), and reads the response
   file the script writes; both are deleted after. About 110 ms a call on UE 5.7.
 - **Only this workspace's editors.** Discovery hears every editor on the host; a call goes only to

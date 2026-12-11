@@ -3,8 +3,8 @@ use crate::{
     asset_studio::{StudioAuthorizer, StudioError, StudioResult},
     godot_play::projects,
 };
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{PluginCall, Role};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{PluginCall, Role};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-pub const PLUGIN_ID: &str = "cadre.3d-previewer";
+pub const PLUGIN_ID: &str = "kax.3d-previewer";
 /// The 3D Previewer's Godot helper, staged by `build.rs` from `plugins/`. **Empty** in a daemon
 /// built without the private plugins submodule (#740), and a scene preview is then refused.
 const HELPER: &str = include_str!("../../scene-assets.gd");
@@ -123,7 +123,7 @@ fn read_json(path: &Path) -> StudioResult<Value> {
     serde_json::from_slice(&std::fs::read(path).map_err(io)?).map_err(io)
 }
 fn directory(root: &Path, relative: &str) -> StudioResult<PathBuf> {
-    // Check each existing component before creating a descendant (including .cadre symlinks).
+    // Check each existing component before creating a descendant (including .kax symlinks).
     let root = root.canonicalize().map_err(io)?;
     let mut path = root.clone();
     for component in Path::new(relative).components() {
@@ -201,7 +201,7 @@ impl Router {
         };
         #[cfg(windows)]
         let physical = {
-            let id = cadre_daemon_support::win_fs::physical_identity(root).map_err(io)?;
+            let id = kax_daemon_support::win_fs::physical_identity(root).map_err(io)?;
             (id.volume, id.file_id)
         };
         #[cfg(not(any(unix, windows)))]
@@ -237,7 +237,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.3d-previewer.editor" | "cadre.3d-previewer.service"
+                "kax.3d-previewer.editor" | "kax.3d-previewer.service"
             )
             || !(METHODS.contains(&call.method.as_str())
                 || crate::blender_tools::METHODS.contains(&call.method.as_str()))
@@ -338,7 +338,7 @@ impl Router {
             };
             #[cfg(windows)]
             let physical = {
-                let id = cadre_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
+                let id = kax_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
                 (id.volume, id.file_id)
             };
             #[cfg(not(any(unix, windows)))]
@@ -356,7 +356,7 @@ impl Router {
                 return self.0.programs.reset(&p);
             }
             if call.method == "blender.program.install" {
-                if call.contribution_id != "cadre.3d-previewer.editor" {
+                if call.contribution_id != "kax.3d-previewer.editor" {
                     return Err(error(
                         "Install official Blender from its owner-confirmed program controls.",
                     ));
@@ -667,7 +667,7 @@ impl Router {
                     #[cfg(windows)]
                     {
                         let id =
-                            cadre_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
+                            kax_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
                         if (id.volume, id.file_id) != physical {
                             return Err(error(
                                 "The workspace directory changed during Blender export.",
@@ -743,7 +743,7 @@ impl Router {
                 }
                 #[cfg(windows)]
                 {
-                    let now = cadre_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
+                    let now = kax_daemon_support::win_fs::physical_identity(&root).map_err(io)?;
                     if (now.volume, now.file_id) != physical {
                         return Err(error(
                             "The workspace directory changed during Blender execution.",
@@ -770,7 +770,7 @@ impl Router {
                 "Binary .scn scenes are listed but cannot yet be extracted; save as .tscn in Godot",
             ));
         }
-        let storage = directory(&root, ".cadre/scene-assets")?;
+        let storage = directory(&root, ".kax/scene-assets")?;
         let source_key = hash(format!("{project_id}/{scene}").as_bytes());
         let group_file = storage.join(format!("groups-{source_key}.json"));
         let mut groups = if group_file.exists() {
@@ -847,10 +847,10 @@ impl Router {
             return Ok(json!({"groups":groups}));
         }
         let key = hash(format!("{}:{fingerprint}:{nodes}", hash(HELPER.as_bytes())).as_bytes());
-        let relative = format!(".cadre/scene-assets/cache/{key}");
+        let relative = format!(".kax/scene-assets/cache/{key}");
         let cache = directory(&root, &relative)?;
         if !cache.join("manifest.json").exists() || !cache.join("preview.glb").exists() {
-            let jobs = directory(&root, ".cadre/scene-assets/jobs")?;
+            let jobs = directory(&root, ".kax/scene-assets/jobs")?;
             let job = jobs.join(uuid::Uuid::new_v4().to_string());
             std::fs::create_dir(&job).map_err(io)?;
             let _cleanup = Cleanup(job.clone());
@@ -865,7 +865,7 @@ impl Router {
                 serde_json::to_vec(&json!({"scene":scene,"nodes":nodes,"output":job}))
                     .map_err(io)?,
             )?;
-            let config = crate::paths::read_plugin_config(&self.0.state, "cadre.godot-play");
+            let config = crate::paths::read_plugin_config(&self.0.state, "kax.godot-play");
             let (engine, _) =
                 projects::engine(config.get("godotPath").and_then(Value::as_str)).await?;
             // Only the private project is imported; original scripts, autoloads and editor plugins never enter it.
@@ -944,7 +944,7 @@ impl Router {
     ) -> StudioResult<()> {
         let log_path = job.join("worker.log");
         let log = std::fs::File::create(&log_path).map_err(io)?;
-        let mut child = cadre_process::tokio_command(engine)
+        let mut child = kax_process::tokio_command(engine)
             .args(["--headless", "--path"])
             .arg(job)
             .args(args)
@@ -998,7 +998,7 @@ impl crate::plugins::ServicePlugin for Router {
         }
         let result = (|| {
             if is_relay_connection(ctx.connection_id())
-                || call.contribution_id != "cadre.3d-previewer.editor"
+                || call.contribution_id != "kax.3d-previewer.editor"
             {
                 return Err(error(
                     "Only the originating local Blender tab may cancel its installation.",
@@ -1302,7 +1302,7 @@ mod tests {
         cancelled: bool,
         method: &str,
     ) -> StudioError {
-        use cadre_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
+        use kax_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
         struct Sessions;
         impl crate::asset_studio::SessionWorkspaces for Sessions {
             fn cwd_of(&self, _: &str) -> Option<String> {
@@ -1314,11 +1314,11 @@ mod tests {
             fn connection_id(&self) -> &str {
                 &self.0
             }
-            fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+            fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
         }
         let root = tempfile::tempdir().unwrap();
         let path =
-            cadre_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
+            kax_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
         let authorizer = FsAuthorizer::new(
             Arc::new(move || vec![FsRootGrant::new("game", FsRootKind::Project, &path)]),
             Arc::new(move |_| Some(role)),
@@ -1329,8 +1329,8 @@ mod tests {
         );
         crate::plugins::ServicePlugin::set_enabled(&router, true);
         let ws =
-            cadre_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
-        let call: PluginCall = serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"cadre.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":ws},"method":method,"params":{"executable":if cfg!(windows) { r"C:\does\not\exist\blender.exe" } else { "/does/not/exist/Blender" }}})).unwrap();
+            kax_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
+        let call: PluginCall = serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"kax.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":ws},"method":method,"params":{"executable":if cfg!(windows) { r"C:\does\not\exist\blender.exe" } else { "/does/not/exist/Blender" }}})).unwrap();
         router
             .answer(
                 &call,
@@ -1456,11 +1456,11 @@ mod tests {
         fn connection_id(&self) -> &str {
             "local-program"
         }
-        fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+        fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
     }
     #[cfg(target_os = "macos")]
     fn program_fixture() -> (tempfile::TempDir, Router, Arc<AtomicBool>) {
-        use cadre_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
+        use kax_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
         struct Sessions;
         impl crate::asset_studio::SessionWorkspaces for Sessions {
             fn cwd_of(&self, _: &str) -> Option<String> {
@@ -1495,7 +1495,7 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     fn program_call(root: &Path, method: &str, params: Value) -> PluginCall {
-        serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"cadre.3d-previewer.editor","instanceId":"program-tab","context":{"machineId":"m","workspacePath":root.canonicalize().unwrap()},"method":method,"params":params})).unwrap()
+        serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"kax.3d-previewer.editor","instanceId":"program-tab","context":{"machineId":"m","workspacePath":root.canonicalize().unwrap()},"method":method,"params":params})).unwrap()
     }
     #[cfg(target_os = "macos")]
     async fn ask_program(
@@ -1789,10 +1789,10 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    #[ignore = "requires explicit CADRE_TEST_BLENDER_PROGRAM official Blender path"]
+    #[ignore = "requires explicit KAX_TEST_BLENDER_PROGRAM official Blender path"]
     async fn real_blender_program_choice_round_trip() {
         let engine = PathBuf::from(
-            std::env::var_os("CADRE_TEST_BLENDER_PROGRAM").expect("set official Blender path"),
+            std::env::var_os("KAX_TEST_BLENDER_PROGRAM").expect("set official Blender path"),
         );
         let (root, router, _) = program_fixture();
         let saved = ask_program(
@@ -1823,10 +1823,10 @@ mod tests {
     /// Explicit external-runtime check; never pretend a fake process proves Blender integration.
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    #[ignore = "requires CADRE_TEST_BLENDER and CADRE_TEST_BLENDER_GLB; see Blender review"]
+    #[ignore = "requires KAX_TEST_BLENDER and KAX_TEST_BLENDER_GLB; see Blender review"]
     async fn real_blender_executes_a_fixed_job_through_the_scene_router() {
         use base64::Engine;
-        use cadre_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
+        use kax_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
         struct Sessions;
         impl crate::asset_studio::SessionWorkspaces for Sessions {
             fn cwd_of(&self, _: &str) -> Option<String> {
@@ -1838,10 +1838,10 @@ mod tests {
             fn connection_id(&self) -> &str {
                 "local-real-blender"
             }
-            fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+            fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
         }
-        let executable = std::env::var("CADRE_TEST_BLENDER").expect("set CADRE_TEST_BLENDER");
-        let fixture = std::env::var("CADRE_TEST_BLENDER_GLB").expect("set CADRE_TEST_BLENDER_GLB");
+        let executable = std::env::var("KAX_TEST_BLENDER").expect("set KAX_TEST_BLENDER");
+        let fixture = std::env::var("KAX_TEST_BLENDER_GLB").expect("set KAX_TEST_BLENDER_GLB");
         let original = std::fs::read(fixture).unwrap();
         let expected = hash(&original);
         let directory = tempfile::tempdir().unwrap();
@@ -1858,7 +1858,7 @@ mod tests {
             root.join("state"),
         );
         crate::plugins::ServicePlugin::set_enabled(&router, true);
-        let mut call: PluginCall = serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"cadre.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":root},"method":"blender.run","params":{"executable":executable,"operation":"fit","height":1.5,"turn":90,"path":"assets/source.glb","expectedGameId":"real-blender-game","expectedVersion":expected}})).unwrap();
+        let mut call: PluginCall = serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"kax.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":root},"method":"blender.run","params":{"executable":executable,"operation":"fit","height":1.5,"turn":90,"path":"assets/source.glb","expectedGameId":"real-blender-game","expectedVersion":expected}})).unwrap();
         let result = router
             .answer(&call, &Wire, 1, Arc::new(AtomicBool::new(false)))
             .await
@@ -1947,9 +1947,9 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    #[ignore = "requires CADRE_TEST_BLENDER and CADRE_TEST_BLENDER_GLB; see Blender review"]
+    #[ignore = "requires KAX_TEST_BLENDER and KAX_TEST_BLENDER_GLB; see Blender review"]
     async fn real_blender_retained_save_exports_through_router_after_restart() {
-        use cadre_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
+        use kax_fs::{FsAuthorizer, FsRootGrant, FsRootKind};
         struct Sessions(String);
         impl crate::asset_studio::SessionWorkspaces for Sessions {
             fn cwd_of(&self, session: &str) -> Option<String> {
@@ -1961,10 +1961,10 @@ mod tests {
             fn connection_id(&self) -> &str {
                 "local-real-blender"
             }
-            fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+            fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
         }
-        let executable = std::env::var("CADRE_TEST_BLENDER").expect("set CADRE_TEST_BLENDER");
-        let fixture = std::env::var("CADRE_TEST_BLENDER_GLB").expect("set CADRE_TEST_BLENDER_GLB");
+        let executable = std::env::var("KAX_TEST_BLENDER").expect("set KAX_TEST_BLENDER");
+        let fixture = std::env::var("KAX_TEST_BLENDER_GLB").expect("set KAX_TEST_BLENDER_GLB");
         let original = std::fs::read(fixture).unwrap();
         let expected = hash(&original);
         let directory = tempfile::tempdir().unwrap();
@@ -2028,7 +2028,7 @@ mod tests {
         .unwrap();
         router.0.editors.poll().unwrap();
         router.0.editors.poll().unwrap();
-        let mut call:PluginCall=serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"cadre.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":root,"sessionId":"blender-chat"},"method":"blender.editor.history","params":{"expectedGameId":"real-blender-game"}})).unwrap();
+        let mut call:PluginCall=serde_json::from_value(json!({"type":"plugin.call","pluginId":PLUGIN_ID,"contributionId":"kax.3d-previewer.editor","instanceId":"tab","context":{"machineId":"m","workspacePath":root,"sessionId":"blender-chat"},"method":"blender.editor.history","params":{"expectedGameId":"real-blender-game"}})).unwrap();
         let saved = router
             .answer(&call, &Wire, 1, Arc::new(AtomicBool::new(false)))
             .await
@@ -2118,7 +2118,7 @@ mod tests {
 
     /// The helper is staged from `plugins/` by `build.rs`. With the submodule checked out it must be
     /// the real script, byte for byte; it is empty only in a daemon built without the plugins, and
-    /// never where `CADRE_REQUIRE_PLUGINS=1` (every CI workflow that fetches them) was set (#740).
+    /// never where `KAX_REQUIRE_PLUGINS=1` (every CI workflow that fetches them) was set (#740).
     #[test]
     fn the_scene_helper_is_the_plugins_script_whenever_plugins_are_checked_out() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scene-assets.gd");
@@ -2132,7 +2132,7 @@ mod tests {
             }
             Err(_) => {
                 assert!(
-                    std::env::var("CADRE_REQUIRE_PLUGINS").as_deref() != Ok("1"),
+                    std::env::var("KAX_REQUIRE_PLUGINS").as_deref() != Ok("1"),
                     "plugins/ is required here and is missing"
                 );
                 assert!(
@@ -2140,7 +2140,7 @@ mod tests {
                     "no plugins/, yet a helper was compiled in"
                 );
                 eprintln!(
-                    "[cadre] plugins/ is not checked out, so the scene helper is empty; \
+                    "[kax] plugins/ is not checked out, so the scene helper is empty; \
                      with access, run: git submodule update --init plugins"
                 );
             }
@@ -2211,11 +2211,11 @@ mod tests {
     }
     #[test]
     #[cfg(unix)]
-    fn cache_does_not_follow_an_external_cadre_directory() {
+    fn cache_does_not_follow_an_external_kax_directory() {
         let root = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(outside.path(), root.path().join(".cadre")).unwrap();
-        assert!(directory(root.path(), ".cadre/scene-assets").is_err());
+        std::os::unix::fs::symlink(outside.path(), root.path().join(".kax")).unwrap();
+        assert!(directory(root.path(), ".kax/scene-assets").is_err());
         assert!(!outside.path().join("scene-assets").exists());
     }
     #[test]
@@ -2235,11 +2235,11 @@ mod tests {
             .is_symlink());
     }
     #[tokio::test]
-    #[ignore = "requires local Godot; run explicitly with CADRE_SCENE_GODOT_BIN"]
+    #[ignore = "requires local Godot; run explicitly with KAX_SCENE_GODOT_BIN"]
     async fn real_godot_extracts_geometry_materials_and_original_paths_without_scripts() {
         // Run when explicitly exercising the local Godot integration; CI does not ship Godot.
-        let engine = std::env::var("CADRE_SCENE_GODOT_BIN")
-            .expect("Set CADRE_SCENE_GODOT_BIN to run this explicit integration test");
+        let engine = std::env::var("KAX_SCENE_GODOT_BIN")
+            .expect("Set KAX_SCENE_GODOT_BIN to run this explicit integration test");
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("project.godot"), "config_version=5\n").unwrap();
         let source = "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://danger.gd\" id=\"1\"]\n[sub_resource type=\"StandardMaterial3D\" id=\"mat\"]\nalbedo_color = Color(0.1,0.6,0.2,1)\n[sub_resource type=\"BoxMesh\" id=\"box\"]\n[node name=\"World\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n[node name=\"KeyChest\" type=\"StaticBody3D\" parent=\".\"]\n[node name=\"Lid\" type=\"MeshInstance3D\" parent=\"KeyChest\"]\nmesh = SubResource(\"box\")\nmaterial_override = SubResource(\"mat\")\n";
@@ -2259,7 +2259,7 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        let output = cadre_process::tokio_command(engine)
+        let output = kax_process::tokio_command(engine)
             .args(["--headless", "--path"])
             .arg(job.path())
             .args(["--script", "res://scene-assets.gd", "--"])
@@ -2287,7 +2287,7 @@ mod tests {
         assert!(json["nodes"].as_array().unwrap().iter().any(|n| {
             n["name"]
                 .as_str()
-                .is_some_and(|n| n.starts_with("CadreNode_"))
+                .is_some_and(|n| n.starts_with("KaxNode_"))
         }));
         assert!(
             json["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][1]

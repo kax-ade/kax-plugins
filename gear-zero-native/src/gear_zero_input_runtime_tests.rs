@@ -2,10 +2,10 @@
 use super::*;
 use crate::gear_zero_assets::input_routes;
 use crate::gear_zero_input::{Controller, Selection};
-use cadre_daemon::input_provenance::InputObserver;
-use cadre_daemon::testing::{seq_ids, FakeAdapter, FakeAdapterOptions};
-use cadre_daemon::{AdapterRegistry, Deps, SessionManager};
-use cadre_protocol::generated::{ClientCommand, EventKind};
+use kax_daemon::input_provenance::InputObserver;
+use kax_daemon::testing::{seq_ids, FakeAdapter, FakeAdapterOptions};
+use kax_daemon::{AdapterRegistry, Deps, SessionManager};
+use kax_protocol::generated::{ClientCommand, EventKind};
 
 struct Native {
     f: Fixture,
@@ -37,14 +37,14 @@ impl Native {
         let subscription = manager.on_event(move |event| out.lock().unwrap().push(event));
         let root = f.sessions.0.lock().unwrap()["chat-one"].clone();
         let command:ClientCommand=serde_json::from_value(json!({"type":"session.spawn","machineId":"local","vendor":"claude","cwd":root,"args":{"adapterId":"message-native"}})).unwrap();
-        let ctx = cadre_daemon::ReplyContext {
+        let ctx = kax_daemon::ReplyContext {
             connection_id: "local-generation-test".into(),
-            identity: Some(cadre_protocol::generated::Viewer {
+            identity: Some(kax_protocol::generated::Viewer {
                 user_id: "owner".into(),
                 name: "Owner".into(),
                 avatar: None,
             }),
-            ..cadre_daemon::ReplyContext::direct()
+            ..kax_daemon::ReplyContext::direct()
         };
         manager.handle(command, &ctx).await;
         assert!(
@@ -61,12 +61,12 @@ impl Native {
             .values()
             .cloned()
             .collect::<Vec<_>>();
-        let fs = Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
+        let fs = Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
                 .projects(move || {
                     projects
                         .iter()
-                        .map(|root| cadre_fs::RootSource::new("project", root.clone()))
+                        .map(|root| kax_fs::RootSource::new("project", root.clone()))
                         .collect()
                 })
                 .build(),
@@ -79,8 +79,8 @@ impl Native {
         #[cfg(any(unix, windows))]
         {
             let builds = crate::build_execution::router::Router::local(
-                cadre_plugin_orchestration::asset_studio::StudioAuthorizer::new(
-                    Arc::new(cadre_plugin_orchestration::asset_studio::ManagerSessions(
+                kax_plugin_orchestration::asset_studio::StudioAuthorizer::new(
+                    Arc::new(kax_plugin_orchestration::asset_studio::ManagerSessions(
                         manager.clone().into(),
                     )),
                     fs,
@@ -140,8 +140,8 @@ impl Native {
         let agent = self.adapter.last_session().unwrap();
         agent
             .queue()
-            .push(cadre_daemon::NormalizedEvent::new(kind, data));
-        agent.queue().push(cadre_daemon::NormalizedEvent::new(
+            .push(kax_daemon::NormalizedEvent::new(kind, data));
+        agent.queue().push(kax_daemon::NormalizedEvent::new(
             EventKind::Status,
             json!({"phase":"message-funding-barrier","marker":marker}),
         ));
@@ -152,14 +152,14 @@ impl Native {
         self.manager
             .handle(
                 command,
-                &cadre_daemon::ReplyContext {
+                &kax_daemon::ReplyContext {
                     connection_id: "local-generation-test".into(),
-                    identity: Some(cadre_protocol::generated::Viewer {
+                    identity: Some(kax_protocol::generated::Viewer {
                         user_id: "owner".into(),
                         name: "Owner".into(),
                         avatar: None,
                     }),
-                    ..cadre_daemon::ReplyContext::direct()
+                    ..kax_daemon::ReplyContext::direct()
                 },
             )
             .await;
@@ -311,7 +311,7 @@ async fn pending_steer_is_not_accepted_until_the_native_provider_consumes_it() {
         })
         .next_back()
         .unwrap();
-    n.event(EventKind::Status,json!({"phase":cadre_protocol::lifecycle::STEER_DELIVERED_PHASE,cadre_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
+    n.event(EventKind::Status,json!({"phase":kax_protocol::lifecycle::STEER_DELIVERED_PHASE,kax_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
     n.accepted().await;
     n.f.submit("message_request_0001").await.unwrap();
 }
@@ -341,7 +341,7 @@ async fn newer_message_refund_restores_only_the_original_retained_purse() {
     n.ordinary("invalidate old").await;
     n.send("new reviewed message", 20, false).await;
     n.event(EventKind::Status, json!({"phase":"result"})).await;
-    cadre_daemon::testing::flush_queue_now(&n.manager, "chat-one").await;
+    kax_daemon::testing::flush_queue_now(&n.manager, "chat-one").await;
     let new = n.accepted().await;
     assert_ne!(old, new);
     n.f.cloud.refund.store(true, Ordering::SeqCst);
@@ -454,7 +454,7 @@ async fn reenable_cannot_activate_the_pre_disable_pending_default() {
         .unwrap();
     n.f.router.set_enabled(false);
     n.f.router.set_enabled(true);
-    n.event(EventKind::Status, json!({"phase":cadre_protocol::lifecycle::STEER_DELIVERED_PHASE,cadre_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
+    n.event(EventKind::Status, json!({"phase":kax_protocol::lifecycle::STEER_DELIVERED_PHASE,kax_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
     tokio::time::timeout(Duration::from_secs(3), async {
         loop {
             if n.inputs.review("chat-one", "reviewed words").is_ok() {
@@ -591,7 +591,7 @@ async fn pending_revoke(generation_route: bool) {
         })
         .next_back()
         .unwrap();
-    n.event(EventKind::Status, json!({"phase":cadre_protocol::lifecycle::STEER_DELIVERED_PHASE,cadre_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
+    n.event(EventKind::Status, json!({"phase":kax_protocol::lifecycle::STEER_DELIVERED_PHASE,kax_protocol::lifecycle::STEER_ID_KEY:queued[0].id})).await;
     tokio::time::timeout(Duration::from_secs(3), async {
         loop {
             if n.host(input_routes::STATUS, json!({})).await.unwrap()["receipt"]["id"]

@@ -1,15 +1,15 @@
-# CADRE unreal-datatable: refill the DataTable assets imported from one CSV or JSON file.
+# KAX unreal-datatable: refill the DataTable assets imported from one CSV or JSON file.
 #
 # Run inside the editor's Python commandlet. The tables are found by the asset registry's
 # AssetImportData tag (the source file each was imported from), refilled with the engine's own CSV or
-# JSON reader -- the same code the editor's Reimport runs -- and saved. Parameters in CADRE_UE_IN,
-# the answer in CADRE_UE_OUT.
+# JSON reader -- the same code the editor's Reimport runs -- and saved. Parameters in KAX_UE_IN,
+# the answer in KAX_UE_OUT.
 import json
 import os
 
 import unreal
 
-with open(os.environ["CADRE_UE_IN"], encoding="utf-8") as f:
+with open(os.environ["KAX_UE_IN"], encoding="utf-8") as f:
     params = json.load(f)
 
 source = os.path.normcase(os.path.abspath(params["file"]))
@@ -81,12 +81,12 @@ for asset in registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engi
         "saved": bool(saved),
     })
 
-with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
+with open(os.environ["KAX_UE_OUT"], "w", encoding="utf-8") as f:
     json.dump({"file": params["file"], "tables": tables}, f)
 failed = [t["path"] for t in tables if not (t["filled"] and t["saved"])]
 if failed:
     # The run must not read as succeeded when an asset kept its old rows.
     raise RuntimeError("not refilled and saved: " + ", ".join(failed))
 # Written last: the run's work is done, whatever the editor's exit code says after this.
-if os.environ.get("CADRE_UE_DONE"):
-    open(os.environ["CADRE_UE_DONE"], "w").close()
+if os.environ.get("KAX_UE_DONE"):
+    open(os.environ["KAX_UE_DONE"], "w").close()

@@ -1,6 +1,6 @@
 # Game Build
 
-Enable this optional machine-level plugin in Cadre's Plugin Store. Create/import a flow, choose an existing project, work request and optional genre focus, then freeze a prepared snapshot. Review its exact prompt and open an unsent build chat. Choose the provider/model and press Send in the normal composer to start work. The machine-level library prepares work without starting a model. The separate project/session **Run Game Build** editor uses the native daemon execution service described below.
+Enable this optional machine-level plugin in Kax's Plugin Store. Create/import a flow, choose an existing project, work request and optional genre focus, then freeze a prepared snapshot. Review its exact prompt and open an unsent build chat. Choose the provider/model and press Send in the normal composer to start work. The machine-level library prepares work without starting a model. The separate project/session **Run Game Build** editor uses the native daemon execution service described below.
 
 Flows are editable Markdown instructions with quick/build categories and named genre focuses. Copy the built-in starting flow to customize it. Skills accepts SKILL.md or a folder containing that file and up to 31 Markdown references; scripts and hidden/traversal paths are refused. Read/edit imported references in the skill editor. Enabled user skills, filtered by engine when specified, are frozen into prompts prepared here; these switches do not change a vendor's global skills. Packaged skills are read from the machine and their individual switches affect the actual native loader for future chats, require an updated daemon and machine-owner permission, and preserve existing session copies. Plugin enablement and dependency checks still apply.
 
@@ -10,7 +10,7 @@ The host origin saves the library in IndexedDB, scoped to connection, machine an
 
 Switching editors retains unsaved work for explicit restoration or discard. Resolve the retained draft before replacing another dirty editor. Recovery of an item removed in another tab becomes a new item when saved. Genre focus names and instructions use separate fields, preserving multiline instructions; duplicate names after trimming are refused. Item and snapshot deletion require confirmation inside the plugin frame. Export covers the saved library; save current and recovered edits before exporting or closing.
 
-The implementation is independent of Gear Zero's proprietary source and seed payloads. Its starter instructions and recipes were written for Cadre.
+The implementation is independent of Gear Zero's proprietary source and seed payloads. Its starter instructions and recipes were written for Kax.
 
 ## Run Game Build
 

@@ -1,15 +1,15 @@
 // Build, pack and (optionally) publish every official plugin.
 //
-// This repository is `plugins/` of DASHUIBOJI/gear-cadre, which owns the package format and its
+// This repository is `plugins/` of kax-ade/kax, which owns the package format and its
 // tooling: `packages/client/scripts/build-plugin-packages.mjs` builds `plugins/<dir>/dist/`, and
-// `cadre plugin pack` / `cadre plugin publish` archive and upload one. So this script runs from a
-// gear-cadre checkout with this repository checked out as its `plugins/` (see
+// `kax plugin pack` / `kax plugin publish` archive and upload one. So this script runs from a
+// kax checkout with this repository checked out as its `plugins/` (see
 // .github/workflows/plugins.yml), and it never re-implements either tool.
 //
 //   node plugins/scripts/release.mjs pack      build for every target, write out/*.tgz + index.json
 //   node plugins/scripts/release.mjs publish   upload what `pack` wrote that the registry lacks
 //
-// Environment: CADRE_BIN (the `cadre` binary), OUT_DIR (default `out`), CADRE_REGISTRY_URL
+// Environment: KAX_BIN (the `kax` binary), OUT_DIR (default `out`), KAX_REGISTRY_URL
 // (required for `publish`; `pack` uses it only to report what is already published).
 //
 // # Platforms
@@ -23,11 +23,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const ROOT = process.cwd(); // the gear-cadre checkout
+const ROOT = process.cwd(); // the kax checkout
 const PLUGINS = join(ROOT, "plugins");
 const OUT = resolve(process.env.OUT_DIR ?? "out");
-const CADRE = process.env.CADRE_BIN ?? "cadre";
-const REGISTRY = (process.env.CADRE_REGISTRY_URL ?? "").replace(/\/+$/, "");
+const KAX = process.env.KAX_BIN ?? "kax";
+const REGISTRY = (process.env.KAX_REGISTRY_URL ?? "").replace(/\/+$/, "");
 
 /** The desktop app's shipped targets (DESIGN.md / the alpha EPIC), as `--target` triple → wire `PluginPlatform`. */
 const TARGETS = [
@@ -73,7 +73,7 @@ function build(triple, extraEnv = {}) {
 function packInto(entries, pkg, platform) {
   const { id, version } = pkg.manifest;
   const file = `${id}-${version}-${platform}.tgz`;
-  run(CADRE, ["plugin", "pack", pkg.dist, "--out", join(OUT, file)]);
+  run(KAX, ["plugin", "pack", pkg.dist, "--out", join(OUT, file)]);
   entries.push({ id, version, platform, file });
 }
 
@@ -102,7 +102,7 @@ function pack() {
   // Rebuilding for another target rebuilds Node native-addon packages (`sharp`); native Rust
   // plugins are compiled on each platform's own runner rather than cross-linked on Linux.
   for (const [triple, platform] of nodeNative.size ? others : []) {
-    build(triple, { CADRE_NATIVE_PLUGINS_ALLOW_FOREIGN_SKIP: "1" });
+    build(triple, { KAX_NATIVE_PLUGINS_ALLOW_FOREIGN_SKIP: "1" });
     for (const pkg of builtPackages()) if (nodeNative.has(pkg.manifest.id)) packInto(entries, pkg, platform);
   }
   // A source package the build did not produce would simply be absent from the release.
@@ -140,7 +140,7 @@ const WINDOW_MS = 61_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function publish() {
-  if (!REGISTRY) throw new Error("CADRE_REGISTRY_URL is not set");
+  if (!REGISTRY) throw new Error("KAX_REGISTRY_URL is not set");
   const entries = JSON.parse(readFileSync(join(OUT, "index.json"), "utf8"));
   // When each upload was *attempted*: a sliding window, so a run of lookups or skips can never
   // push a burst of attempts inside one minute the way a fixed window reset would.
@@ -166,7 +166,7 @@ async function publish() {
     const argv = ["plugin", "publish", join(OUT, entry.file), "--platform", entry.platform, "--registry", REGISTRY, "--github-oidc"];
     await beforeAttempt();
     try {
-      run(CADRE, argv);
+      run(KAX, argv);
     } catch (first) {
       console.log(`retrying ${entry.id} ${entry.version} (${entry.platform}) after the rate-limit window`);
       await sleep(WINDOW_MS);
@@ -177,7 +177,7 @@ async function publish() {
       } else {
         await beforeAttempt();
         try {
-          run(CADRE, argv);
+          run(KAX, argv);
         } catch {
           throw first;
         }
@@ -239,7 +239,7 @@ function sourcePackageDirs() {
 
 /**
  * Whether package `pkg` is built from shared directory `shared`: its package.json depends on the
- * shared directory's own package (`frame-runtime` → `@cadre/plugin-frame-runtime`), or one of its
+ * shared directory's own package (`frame-runtime` → `@kax/plugin-frame-runtime`), or one of its
  * source files names the directory (`gear-zero-shared`, copied into each service that imports it).
  */
 function usesShared(pkg, shared) {

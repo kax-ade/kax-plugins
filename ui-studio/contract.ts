@@ -1,10 +1,10 @@
 /**
- * The UI Studio plugin's contract with the CADRE client -- the part the manifest's service
+ * The UI Studio plugin's contract with the KAX client -- the part the manifest's service
  * declaration (`manifest.json`, enforced by the daemon's generic Node router,
- * `crates/cadred/src/plugins/node_service.rs`), the host-side bridge
+ * `crates/kaxd/src/plugins/node_service.rs`), the host-side bridge
  * (`packages/client/src/plugins/uiStudioBridge.ts`) and the frame (`browser.tsx`) all agree on.
  *
- * Not in `@cadre/protocol` on purpose: `plugin.call`'s `params` and `result` are opaque there, and a
+ * Not in `@kax/protocol` on purpose: `plugin.call`'s `params` and `result` are opaque there, and a
  * plugin's own vocabulary is the plugin's, not the wire's. What is pinned here is what the *host*
  * has to check: the endpoint allowlist, which endpoints mutate the project, and the shape of the
  * envelope a call's params ride in.
@@ -12,14 +12,14 @@
  * # Endpoints, not methods
  *
  * The upstream package (`ui-studio`) speaks DSH's RPC dialect: one channel
- * (`/ui-studio`) and an `endpoint` string per operation. CADRE's `plugin.call` has a `method`
+ * (`/ui-studio`) and an `endpoint` string per operation. KAX's `plugin.call` has a `method`
  * per call, so the endpoint *is* the method -- the daemon's allowlist is this list, verbatim, as
  * the `methods[].name` entries of `manifest.json`'s service contribution.
  */
 
-export const UI_STUDIO_PLUGIN_ID = "cadre.ui-studio";
-export const UI_STUDIO_EDITOR_CONTRIBUTION = "cadre.ui-studio.editor";
-export const UI_STUDIO_SERVICE_CONTRIBUTION = "cadre.ui-studio.service";
+export const UI_STUDIO_PLUGIN_ID = "kax.ui-studio";
+export const UI_STUDIO_EDITOR_CONTRIBUTION = "kax.ui-studio.editor";
+export const UI_STUDIO_SERVICE_CONTRIBUTION = "kax.ui-studio.service";
 
 /** Every endpoint the upstream host handles, from its `apply()`'s `rpc.handle` dispatch. */
 export const UI_STUDIO_METHODS = [
@@ -97,7 +97,7 @@ export type UiStudioCallParams = { payload: Record<string, unknown> } | { blobId
 export const UI_STUDIO_INLINE_PARAMS_BYTES = 48 * 1024;
 
 /**
- * The most JSON one call or one answer may carry, either way: `cadre_plugin_ipc`'s `MAX_JSON_BYTES`,
+ * The most JSON one call or one answer may carry, either way: `kax_plugin_ipc`'s `MAX_JSON_BYTES`,
  * the frame between the daemon and the service. The bridge itself would carry 32 MiB, but a payload
  * the daemon cannot frame is refused here, before it is staged, with a message that says why --
  * rather than after a round trip as the daemon's generic `REQUEST_TOO_LARGE`.

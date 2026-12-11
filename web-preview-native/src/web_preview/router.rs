@@ -9,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, FsRequester, ReplyContext};
-use cadre_protocol::generated::{PluginCall, PluginContextRef, Role};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, FsRequester, ReplyContext};
+use kax_protocol::generated::{PluginCall, PluginContextRef, Role};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 
@@ -21,7 +21,7 @@ use crate::asset_studio::{StudioAuthorizer, StudioError, StudioResult, Workspace
 
 mod builds;
 
-pub const PLUGIN_ID: &str = "cadre.game-preview";
+pub const PLUGIN_ID: &str = "kax.game-preview";
 const METHODS: &[&str] = &[
     "inspect",
     "pace.inspect",
@@ -45,7 +45,7 @@ const METHODS: &[&str] = &[
     "values.prepare",
     "values.save",
 ];
-const NATIVE_ID: &str = "cadre-game-preview-native";
+const NATIVE_ID: &str = "kax-game-preview-native";
 const IO_DEADLINE: Duration = Duration::from_secs(15);
 
 #[derive(Clone)]
@@ -286,7 +286,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.game-preview.editor" | "cadre.game-preview.service"
+                "kax.game-preview.editor" | "kax.game-preview.service"
             )
             || !METHODS.contains(&call.method.as_str())
         {
@@ -478,7 +478,7 @@ impl Router {
                 || ctx
                     .identity()
                     .is_none_or(|identity| identity.user_id != NATIVE_ID)
-                || call.contribution_id != "cadre.game-preview.service"
+                || call.contribution_id != "kax.game-preview.service"
             {
                 return Err(StudioError::denied(
                     "native-required",

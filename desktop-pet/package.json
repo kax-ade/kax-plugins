@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/desktop-pet-plugin",
+  "name": "@kax/desktop-pet-plugin",
   "version": "0.1.4",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "./contract": "./contract.ts"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "files": [
     "manifest.json",

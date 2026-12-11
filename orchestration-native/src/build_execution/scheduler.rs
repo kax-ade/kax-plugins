@@ -6,7 +6,7 @@ use super::{
 };
 use crate::build_runs::{self, ActiveClock, Change, Outcome, WaitReason};
 use crate::coordinator::{git, Create};
-use cadre_fs::ReplyContext;
+use kax_fs::ReplyContext;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -125,7 +125,7 @@ pub(super) fn continuous() -> Result<Duration> {
     }
     #[cfg(windows)]
     {
-        cadre_daemon_support::win_job::continuous_uptime().map_err(err)
+        kax_daemon_support::win_job::continuous_uptime().map_err(err)
     }
 }
 impl Router {
@@ -390,7 +390,7 @@ impl Router {
                 match task.role {
                     TaskRole::Lead => {
                         let thread = task.thread.as_ref().ok_or("Missing lead worktree.")?;
-                        let plan: Plan = read_json(&thread.worktree, ".cadre-build-plan.json")?;
+                        let plan: Plan = read_json(&thread.worktree, ".kax-build-plan.json")?;
                         plan.validate()?;
                         // Publish the stable owner decision only after its active interval is
                         // durably paused; clock checkpoints must not immediately stale approval.
@@ -412,7 +412,7 @@ impl Router {
                                 .as_ref()
                                 .ok_or("Missing review worktree.")?
                                 .worktree,
-                            ".cadre-build-review.json",
+                            ".kax-build-review.json",
                         )?;
                         review.validate(record.plan.as_ref().ok_or("No approved plan.")?)?;
                         let head =
@@ -611,7 +611,7 @@ impl Router {
                         .nested()
                         .pending(&record.root.canonical)?
                     {
-                        self.mutate(services, id, |record| record.event("Owner approval is required for the first nested landing. Original files and .git metadata remain intact; explicit landing will preserve .git.cadre-backup and track the nested files in the parent.")).await?;
+                        self.mutate(services, id, |record| record.event("Owner approval is required for the first nested landing. Original files and .git metadata remain intact; explicit landing will preserve .git.kax-backup and track the nested files in the parent.")).await?;
                     }
                     self.charge(services, id, &budget, &mut baseline, false, None)
                         .await?;
@@ -751,7 +751,7 @@ fn read_json<T: serde::de::DeserializeOwned>(root: &Path, name: &str) -> Result<
     }
     #[cfg(windows)]
     {
-        let bytes = cadre_daemon_support::win_fs::read_bounded(root, Path::new(name), 128_000)
+        let bytes = kax_daemon_support::win_fs::read_bounded(root, Path::new(name), 128_000)
             .map_err(err)?;
         serde_json::from_slice(&bytes).map_err(err)
     }
@@ -763,9 +763,9 @@ fn lead_prompt(record: &Record, role: TaskRole) -> Result<String> {
     }).collect::<Vec<_>>();
     let digest=serde_json::to_string(&serde_json::json!({"run":record.id,"ownerRequest":record.request.prompt,"workedMs":record.worked_ms,"totalMs":record.request.total_ms,"approvedPlan":record.plan,"tasks":record.tasks.iter().map(|task|serde_json::json!({"id":task.id,"role":task.role,"part":task.part.as_ref().map(|part|&part.id),"phase":task.phase})).collect::<Vec<_>>(),"checks":checks,"firstPassing":record.first_passing,"latestPassing":record.latest_passing,"integration":record.integration.as_ref().map(|thread|serde_json::json!({"worktree":thread.worktree,"acceptedBase":thread.base}))})).map_err(err)?;
     let instruction = if role == TaskRole::Lead {
-        "You are the build lead. Plan only; do not modify game files or spawn workers yourself. Write .cadre-build-plan.json as {summary:string,outcomes:string[],parts:[{id:string,title:string,prompt:string,owns:string[],outcomes:string[]}]}. Use 1–16 required outcomes and parts, and at most 16 KiB for the entire JSON plan. Each required outcome needs a part. owns must be disjoint relative ASCII exact file names or directories ending '/', without traversal, .git, or patterns. The owner will review this plan before worker dispatch. All workers must commit their work. Do not claim configured checks, gameplay, visual judge scores or landing occurred."
+        "You are the build lead. Plan only; do not modify game files or spawn workers yourself. Write .kax-build-plan.json as {summary:string,outcomes:string[],parts:[{id:string,title:string,prompt:string,owns:string[],outcomes:string[]}]}. Use 1–16 required outcomes and parts, and at most 16 KiB for the entire JSON plan. Each required outcome needs a part. owns must be disjoint relative ASCII exact file names or directories ending '/', without traversal, .git, or patterns. The owner will review this plan before worker dispatch. All workers must commit their work. Do not claim configured checks, gameplay, visual judge scores or landing occurred."
     } else {
-        "You are a fresh build lead reviewing the durable digest and this exact integration revision. Do not modify or commit game files, run checks, or spawn workers. Write .cadre-build-review.json as {complete:boolean,summary:string,repairs:[{partId:string,prompt:string}]}. Inspect every approved required outcome. Repairs may use only the named part's existing ownership seams; never expand them. Request repairs for unfinished parts or defects with concrete evidence. complete may be true only when every required outcome is implemented and no repairs remain. Configured daemon check results are evidence of those commands only; gameplay/visual judge scores remain unmeasured. Prior stopped inputs will not be replayed."
+        "You are a fresh build lead reviewing the durable digest and this exact integration revision. Do not modify or commit game files, run checks, or spawn workers. Write .kax-build-review.json as {complete:boolean,summary:string,repairs:[{partId:string,prompt:string}]}. Inspect every approved required outcome. Repairs may use only the named part's existing ownership seams; never expand them. Request repairs for unfinished parts or defects with concrete evidence. complete may be true only when every required outcome is implemented and no repairs remain. Configured daemon check results are evidence of those commands only; gameplay/visual judge scores remain unmeasured. Prior stopped inputs will not be replayed."
     };
     let prompt = format!("{instruction}\n\nDurable build digest:\n{digest}");
     if prompt.len() > 64_000 {

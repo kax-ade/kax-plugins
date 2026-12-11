@@ -37,7 +37,7 @@ async function settle(runId) {
 
 /** A finished export whose output is a recorded one, its files written where it says. */
 async function recordedExport(name, { through = fx.workspace } = {}) {
-  const out = join(through, "Game", "Saved", "CadreExports");
+  const out = join(through, "Game", "Saved", "KaxExports");
   const output = JSON.parse((await readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8")).replaceAll("{OUT}", out.replaceAll("\\", "/")));
   await mkdir(out, { recursive: true });
   for (const entry of output.assets) if (entry.ok) await writeFile(entry.file, Buffer.alloc(entry.bytes));
@@ -75,17 +75,17 @@ test("find_assets: Content/ and the project's plugins, by substring and folder; 
 
 test("export_assets: the commandlet by default; the editor off screen, without XGE, for renderer", async () => {
   const { run, outDir, next } = await call("assets.export", { assets: ["/Game/Props/SM_Chair.SM_Chair", "/Game/Props/Old/SM_Chair"] });
-  assert.equal(outDir, "Game/Saved/CadreExports");
+  assert.equal(outDir, "Game/Saved/KaxExports");
   assert.match(next, /unreal_assets__export_status/);
   const meta = await runMeta(fx, run.id);
   const args = plain(meta);
   assert.ok(args.includes("-run=pythonscript") && args.includes("-nullrhi"));
   assert.ok(args.some((a) => a.startsWith("-script=") && a.endsWith("export.py")));
-  const input = JSON.parse(await readFile(meta.env.CADRE_UE_IN, "utf8"));
+  const input = JSON.parse(await readFile(meta.env.KAX_UE_IN, "utf8"));
   assert.equal(input.mode, "commandlet");
   assert.deepEqual(input.items.map((i) => [i.asset, i.format, i.base.replaceAll("\\", "/").split("/").slice(-4).join("/")]), [
-    ["/Game/Props/SM_Chair", "glb", "Game/Saved/CadreExports/SM_Chair"],
-    ["/Game/Props/Old/SM_Chair", "glb", "Game/Saved/CadreExports/SM_Chair-2"],
+    ["/Game/Props/SM_Chair", "glb", "Game/Saved/KaxExports/SM_Chair"],
+    ["/Game/Props/Old/SM_Chair", "glb", "Game/Saved/KaxExports/SM_Chair-2"],
   ]);
   await settle(run.id);
 
@@ -94,7 +94,7 @@ test("export_assets: the commandlet by default; the editor off screen, without X
   assert.ok(bakedArgs.some((a) => a.startsWith("-ExecutePythonScript=") && a.endsWith("export.py")));
   assert.ok(bakedArgs.includes("-RenderOffScreen") && bakedArgs.includes("-noxgeshadercompile"));
   assert.ok(!bakedArgs.includes("-nullrhi") && !bakedArgs.includes("-run=pythonscript"));
-  assert.equal(JSON.parse(await readFile((await runMeta(fx, baked.run.id)).env.CADRE_UE_IN, "utf8")).mode, "editor");
+  assert.equal(JSON.parse(await readFile((await runMeta(fx, baked.run.id)).env.KAX_UE_IN, "utf8")).mode, "editor");
   await settle(baked.run.id);
 });
 
@@ -112,7 +112,7 @@ test("the export directory is never created through a link out of the workspace"
     await mkdir(outside);
     await mkdir(join(f2.workspace, "Game", "Saved"), { recursive: true });
     let linked = true;
-    await symlink(outside, join(f2.workspace, "Game", "Saved", "CadreExports"), "junction").catch(() => { linked = false; });
+    await symlink(outside, join(f2.workspace, "Game", "Saved", "KaxExports"), "junction").catch(() => { linked = false; });
     if (!linked) return;
     await assert.rejects(handlers["assets.export"](request(f2, "assets.export", { assets: ["/Game/x"] })), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
   } finally {
@@ -127,7 +127,7 @@ test("export_result and list_exports: what was written, what was refused and why
   assert.equal(result.materialsBaked, false);
   assert.match(result.note, /renderer: true/);
   const byAsset = Object.fromEntries(result.assets.map((a) => [a.asset, a]));
-  assert.equal(byAsset["/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"].file, "Game/Saved/CadreExports/SKM_Manny_Simple.glb");
+  assert.equal(byAsset["/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"].file, "Game/Saved/KaxExports/SKM_Manny_Simple.glb");
   assert.equal(byAsset["/Game/Audit/Textures/T_Huge"].format, "png");
   assert.match(byAsset["/Game/Data/DT_ProbeItems"].error, /no glTF export/);
   assert.equal(byAsset["/Game/Nope/Missing"].file, undefined);
@@ -139,7 +139,7 @@ test("export_result and list_exports: what was written, what was refused and why
   assert.equal(fbxResult.note, undefined, "no baking note when nothing was glTF");
 
   const { files } = await call("exports.list", {});
-  const glb = files.find((f) => f.file === "Game/Saved/CadreExports/SKM_Manny_Simple.glb");
+  const glb = files.find((f) => f.file === "Game/Saved/KaxExports/SKM_Manny_Simple.glb");
   assert.equal(glb.asset, "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
   assert.equal(glb.class, "SkeletalMesh");
   assert.equal(files.find((f) => f.file.endsWith("SM_NoLOD.fbx")).asset, "/Game/Audit/Meshes/SM_NoLOD");
@@ -154,9 +154,9 @@ test("an editor that names its exports through a link to the workspace: still th
     await recordedExport("export-glb.json", { through: link });
     const result = await call("export.result", {});
     const glb = result.assets.find((a) => a.asset === "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
-    assert.equal(glb.file, "Game/Saved/CadreExports/SKM_Manny_Simple.glb");
+    assert.equal(glb.file, "Game/Saved/KaxExports/SKM_Manny_Simple.glb");
     const { files } = await call("exports.list", {});
-    assert.equal(files.find((f) => f.file === "Game/Saved/CadreExports/SKM_Manny_Simple.glb").asset, "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
+    assert.equal(files.find((f) => f.file === "Game/Saved/KaxExports/SKM_Manny_Simple.glb").asset, "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
   } finally {
     await rm(link, { force: true });
   }
@@ -166,7 +166,7 @@ test("an export target or listed entry that is a link out of the workspace is re
   const outside = join(fx.root, "outside-exports");
   await mkdir(outside, { recursive: true });
   await writeFile(join(outside, "Secret.glb"), "not yours");
-  const out = join(fx.workspace, "Game", "Saved", "CadreExports");
+  const out = join(fx.workspace, "Game", "Saved", "KaxExports");
   await mkdir(out, { recursive: true });
   let linked = true;
   await symlink(outside, join(out, "SM_Linked"), "junction").catch(() => { linked = false; });

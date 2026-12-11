@@ -1,7 +1,7 @@
-import { CadreBridge, followHostTheme } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, followHostTheme } from "@kax/plugin-frame-runtime";
 import { CoordinatorView } from "./view.js";
 import "./style.css";
-const bridge = new CadreBridge({ label: "Project Coordinator" });
+const bridge = new KaxBridge({ label: "Project Coordinator" });
 let followsTheme = false;
 const view = new CoordinatorView(document.body, {
   connect: async () => { await bridge.connect(); if (!followsTheme) { followHostTheme(bridge); followsTheme = true; } },

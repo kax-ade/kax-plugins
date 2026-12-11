@@ -5,7 +5,7 @@ modules and their dependencies, plugins, and config, read from `.uproject`, `Sou
 `Source/*.Target.cs`, `Plugins/**/*.uplugin` and `Config/*.ini`, and checked against the engine the
 project builds with. Nothing here runs the editor, compiles, or writes a file.
 
-It is the first of the Unreal plugins (gear-cadre-plugins#15) because every other one, and every
+It is the first of the Unreal plugins (kax-plugins#15) because every other one, and every
 agent question about the project, needs it: an agent that guesses at module names writes
 `PublicDependencyModuleNames` entries that fail a twenty-minute build; one that can look a name up
 does not. The package also ships the **`unreal-cpp` skill** -- the UHT, module and include rules
@@ -30,7 +30,7 @@ The agent sees each as `unreal_project__<name>`. All are read-only.
 `projectId` is the `.uproject`'s workspace-relative path; it may be omitted when the workspace
 holds one project. Every path a caller names is fenced to the workspace on its real path (a link
 pointing outside is refused), because `data:files` is not served (`PluginPermission` in
-`@cadre/protocol`).
+`@kax/protocol`).
 
 ## How it reads
 

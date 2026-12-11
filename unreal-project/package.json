@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/unreal-project-plugin",
+  "name": "@kax/unreal-project-plugin",
   "version": "0.1.2",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
   },
   "files": ["manifest.json", "icon.svg", "service.mjs", "handlers.mjs", "browser.ts", "view.ts", "skills", "README.md"],
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

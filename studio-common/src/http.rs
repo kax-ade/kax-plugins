@@ -1,6 +1,6 @@
-//! The `fetch` `cadre-archive` refuses to link, supplied where that crate says it belongs.
+//! The `fetch` `kax-archive` refuses to link, supplied where that crate says it belongs.
 //!
-//! `cadre-archive/src/http.rs` makes an explicit trade: the archive crate takes an
+//! `kax-archive/src/http.rs` makes an explicit trade: the archive crate takes an
 //! [`HttpTransport`] rather than bringing its own client, because "the daemon already needs an HTTP
 //! client for the relay uplink; making the archive path bring its own would mean two connection
 //! pools, two TLS backends and two sets of proxy/CA settings that can disagree". This file is that
@@ -19,7 +19,7 @@
 //! # `https://`, and what is still refused
 //!
 //! This file used to refuse `https://` outright, because nothing in the workspace linked a TLS
-//! stack. `cadre-transport`'s `tls` module is now that stack, and this transport follows it: the
+//! stack. `kax-transport`'s `tls` module is now that stack, and this transport follows it: the
 //! `TcpStream` below is wrapped in a `tokio_rustls::TlsConnector` built from
 //! `TlsPolicy::resolve()`. Four things about how, each of them a line that module's header asks for:
 //!
@@ -32,7 +32,7 @@
 //!    for it; every later one reuses the same `Arc<ClientConfig>`, which
 //!    `the_trust_decision_is_resolved_once_and_reused` asserts by pointer.
 //! 2. **No second policy type, no second root loader, no second `ClientConfig` builder.** That is
-//!    the whole reason `tls.rs` lives in `cadre-transport` rather than in either client, and this
+//!    the whole reason `tls.rs` lives in `kax-transport` rather than in either client, and this
 //!    crate's manifest records it beside the dependency.
 //! 3. **The refusals are the property being kept, not removed.** A scheme that is not `http(s)` is
 //!    still refused by name; a configured proxy is refused by name (new here — see below); a trust
@@ -50,7 +50,7 @@
 //! the same class of defect as downgrading `https://` to `http://` — it works on the networks where
 //! the direct route happens to be open and produces an unexplained hang everywhere else — and the
 //! relay uplink and the archive both run on machines behind corporate proxies. So the check
-//! `cadre-transport` already applies to `wss://` applies here too.
+//! `kax-transport` already applies to `wss://` applies here too.
 //!
 //! The proxy check takes a WebSocket URL, so this transport maps `http` to `ws` and `https`
 //! to `wss`. It uses the same parsed authority that the TCP connection will dial.
@@ -58,8 +58,8 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
-use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
-use cadre_transport::tls::{
+use kax_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+use kax_transport::tls::{
     refuse_unreachable_url_with, EnvProxyConfig, ProxyConfig, TlsError, TlsPolicy, TrustDecision,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader};
@@ -133,7 +133,7 @@ const REQUEST_CEILING: std::time::Duration = std::time::Duration::from_secs(7200
 /// A separate policy from the transfer window, and the distinction is the point. An earlier version
 /// of this change applied the idle window to *every* request, which turned a 30 s bound into 900 s for
 /// a relay authentication — and the forwarder holds its token-minting mutex across that call
-/// (`cadre-forwarder/src/rest.rs`), so one unreachable relay would have blocked every other caller
+/// (`kax-forwarder/src/rest.rs`), so one unreachable relay would have blocked every other caller
 /// needing a credential for **fifteen minutes**. Latency-critical control traffic needs a bound sized
 /// for its own failure mode, not for a 12 MB upload.
 ///
@@ -284,7 +284,7 @@ pub struct DaemonHttpTransport {
     resolved: OnceLock<Result<TrustDecision, TlsError>>,
     /// Injected so the proxy refusal is testable without mutating the process environment —
     /// `std::env::set_var` is racy across the threads a `#[tokio::test]` runs on and is `unsafe`
-    /// from the 2024 edition. Same seam, and the same reason, as `cadre_transport::tls`'s.
+    /// from the 2024 edition. Same seam, and the same reason, as `kax_transport::tls`'s.
     proxies: Arc<dyn ProxyConfig + Send + Sync>,
     https_connect_proxy: bool,
 }
@@ -358,7 +358,7 @@ struct Target {
 
 /// Headers this transport generates itself. A caller supplying one of them would produce a
 /// duplicate, and duplicate `content-length` / `transfer-encoding` is request smuggling rather than
-/// a cosmetic problem. Nothing in `cadre-archive` sets any of these, so a hit here is a bug in the
+/// a cosmetic problem. Nothing in `kax-archive` sets any of these, so a hit here is a bug in the
 /// caller and is reported as one instead of being silently deduplicated.
 const GENERATED_HEADERS: [&str; 4] = ["host", "connection", "content-length", "transfer-encoding"];
 
@@ -426,7 +426,7 @@ fn refuse_proxied(target: &Target, proxies: &dyn ProxyConfig) -> Result<(), Stri
 fn proxy_refusal(error: TlsError) -> String {
     match error {
         TlsError::ProxyUnsupported { host, variable, .. } => format!(
-            "{host} must be reached through the proxy in {variable}, and cadred's HTTP \
+            "{host} must be reached through the proxy in {variable}, and kaxd's HTTP \
              transport has no proxy support: it dials the origin directly. Unset {variable}, or \
              add {host} to NO_PROXY if the direct route is intended."
         ),
@@ -480,7 +480,7 @@ impl HttpTransport for DaemonHttpTransport {
         // request *is*, where size is only a guess about it.
         //
         // A size threshold was the first attempt and it was wrong in the field: 1 MiB classified
-        // `cadre.ui-studio`'s 1,011,995-byte package as control traffic — under the line by 36 KB —
+        // `kax.ui-studio`'s 1,011,995-byte package as control traffic — under the line by 36 KB —
         // so it kept the 30 s bound and timed out at ~50 KB/s, on the one run where everything else
         // published. Any threshold has that shape: some legitimate package sits just under it.
         let transfer = request.method.eq_ignore_ascii_case("PUT");
@@ -576,7 +576,7 @@ fn may_follow(location: &str, was_secure: bool) -> bool {
 
 /// One exchange's answer, plus the one response header a caller above this file needs.
 ///
-/// `HttpResponse` is `cadre-archive`'s and carries a status and a body only, which is everything
+/// `HttpResponse` is `kax-archive`'s and carries a status and a body only, which is everything
 /// the archive API needs. Following a redirect needs `Location`, so rather than widening a type
 /// three crates share -- and inviting every caller to read arbitrary headers off it -- the header
 /// is pulled out here, where the head is already parsed, and offered to the one method that
@@ -2129,7 +2129,7 @@ mod tests {
         )
         .await;
         let transport = DaemonHttpTransport::with_policy(
-            // The escape hatch `cadre_transport::tls` provides, and the only one there is:
+            // The escape hatch `kax_transport::tls` provides, and the only one there is:
             // verification stays fully on, this test's CA is simply also trusted.
             TlsPolicy::platform()
                 .trusting_additional_root_pem(&ca_pem)

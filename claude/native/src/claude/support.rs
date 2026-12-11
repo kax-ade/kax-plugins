@@ -4,23 +4,23 @@
 //! driver that spoke the control protocol itself. That driver is gone (the Node host and the
 //! vendor's Agent SDK replace it), but these are not driver code: the new
 //! [`crate::claude_host`] driver and the PTY adapter both read them, and the question translation
-//! is the only implementation of `AskUserQuestion` CADRE has.
+//! is the only implementation of `AskUserQuestion` KAX has.
 //!
-//! Kept in one file rather than scattered because they are one subject — **how CADRE talks to a
+//! Kept in one file rather than scattered because they are one subject — **how KAX talks to a
 //! `claude` process, minus the protocol** — and because a reader looking for "what happened to the
 //! old adapter" should find the answer here rather than in five places.
 
 use std::collections::BTreeSet;
 
-use cadre_protocol::generated::EventKind;
+use kax_protocol::generated::EventKind;
 use serde_json::json;
 
-pub use cadre_adapter::claude::claude_availability;
+pub use kax_adapter::claude::claude_availability;
 
 /// Stamp each row of an `mcp_status` roster with where its server was declared.
 ///
 /// The normalizer cannot do this: it sees the frame and not the spawn request. The rule is by name
-/// — a server CADRE named in `SpawnArgs.mcpServers` is `session`, anything else the CLI reports is
+/// — a server KAX named in `SpawnArgs.mcpServers` is `session`, anything else the CLI reports is
 /// `vendor`. Under this adapter's `--setting-sources=` the second set is *usually* empty (measured:
 /// user-scope `~/.claude.json` servers and a project `.mcp.json` are both excluded by it), but not
 /// always — claude.ai connectors load independently of setting sources, and `cliArgs` may carry a
@@ -28,9 +28,9 @@ pub use cadre_adapter::claude::claude_availability;
 ///
 /// Any event that is not a roster passes through untouched.
 pub(crate) fn stamp_mcp_origin(
-    mut event: cadre_adapter::types::NormalizedEvent,
+    mut event: kax_adapter::types::NormalizedEvent,
     session_mcp: &BTreeSet<String>,
-) -> cadre_adapter::types::NormalizedEvent {
+) -> kax_adapter::types::NormalizedEvent {
     if event.kind != EventKind::McpStatus {
         return event;
     }
@@ -56,12 +56,12 @@ pub(crate) const ASK_USER_QUESTION: &str = "AskUserQuestion";
 /// One question as the vendor asked it, kept so an answer can be translated back.
 ///
 /// **The labels are why this is retained.** The vendor's `answers` map is keyed by question *text*
-/// and valued by option *label*, and CADRE's wire carries synthetic ids for both — so without the
+/// and valued by option *label*, and KAX's wire carries synthetic ids for both — so without the
 /// asked shape an answer is a list of ids with nothing to resolve them against. `permission_request`
 /// needs no equivalent because `allow`/`deny` carries no reference to anything in the ask.
 #[derive(Clone, Debug)]
 pub(crate) struct AskedQuestion {
-    /// CADRE's synthetic id, `q0`, `q1`, …
+    /// KAX's synthetic id, `q0`, `q1`, …
     id: String,
     /// The vendor's question text, which is the key its `answers` map uses.
     text: String,
@@ -83,7 +83,7 @@ struct AskedOption {
 ///
 /// The original is kept rather than reconstructed from the parsed form. An answer is delivered as
 /// the whole input with `answers` added, and rebuilding it from what this translation understood
-/// would silently drop any field the vendor adds that CADRE does not read yet — turning a forward-
+/// would silently drop any field the vendor adds that KAX does not read yet — turning a forward-
 /// compatible payload into a lossy one at exactly the boundary that must not be.
 #[derive(Clone, Debug)]
 pub(crate) struct AskedQuestions {
@@ -98,7 +98,7 @@ pub(crate) struct AskedQuestions {
 /// to answer and cannot — and the vendor renaming a field would reach a user as a blank box rather
 /// than as an error naming the field.
 ///
-/// Measured shape (`crates/cadre-claude-sdk/tests/live_questions.rs`, deleted in #1182):
+/// Measured shape (`crates/kax-claude-sdk/tests/live_questions.rs`, deleted in #1182):
 ///
 /// ```json
 /// { "questions": [ { "question": "Which auth method should we use?",
@@ -227,7 +227,7 @@ pub(crate) fn agent_question_data(request_id: &str, asked: &AskedQuestions) -> s
         "requestId": request_id,
         "vendorTool": ASK_USER_QUESTION,
         "questions": questions,
-        // The vendor carries free text per question in `annotations`; CADRE's card has one box.
+        // The vendor carries free text per question in `annotations`; KAX's card has one box.
         "allowNotes": true,
     })
 }
@@ -235,14 +235,14 @@ pub(crate) fn agent_question_data(request_id: &str, asked: &AskedQuestions) -> s
 /// Build the vendor's `updated_input` for an answered question.
 ///
 /// Every value here was measured against a live CLI rather than read off the tool schema; see
-/// `crates/cadre-claude-sdk/tests/live_questions.rs` (deleted in #1182, readable in git history).
+/// `crates/kax-claude-sdk/tests/live_questions.rs` (deleted in #1182, readable in git history).
 ///
-/// - `answers` is keyed by question **text** and valued by option **label**. CADRE's synthetic ids
+/// - `answers` is keyed by question **text** and valued by option **label**. KAX's synthetic ids
 ///   never leave this function.
 /// - A `multi_select` answer is a JSON **array**. A pre-joined string also works and the CLI passes
 ///   it through verbatim, but the values are the vendor's own labels: one containing a comma —
 ///   `"OAuth, SAML"` is ordinary text for a model to write — is indistinguishable from two
-///   selections once joined, and no delimiter CADRE picks is safe against text CADRE does not
+///   selections once joined, and no delimiter KAX picks is safe against text KAX does not
 ///   author. The array has none to collide with, and the CLI joins it for display itself.
 /// - `notes` land on the **first** question's annotation, and the model is shown them inline with
 ///   that question's answer, so this is a visible attribution rather than a neutral delivery
@@ -250,7 +250,7 @@ pub(crate) fn agent_question_data(request_id: &str, asked: &AskedQuestions) -> s
 pub(crate) fn answered_input(
     original: &serde_json::Value,
     asked: &AskedQuestions,
-    answer: &cadre_adapter::contract::QuestionAnswer<'_>,
+    answer: &kax_adapter::contract::QuestionAnswer<'_>,
 ) -> serde_json::Value {
     let mut answers = serde_json::Map::new();
     for item in answer.answers {
@@ -309,7 +309,7 @@ mod tests {
     /// The measured `AskUserQuestion` input, as one ask.
     ///
     /// Field-for-field what a live CLI sent on 2026-09-04 (see
-    /// `cadre-claude-sdk/tests/live_questions.rs`, deleted in #1182), including the absence of any
+    /// `kax-claude-sdk/tests/live_questions.rs`, deleted in #1182), including the absence of any
     /// `preview` — an invented one here would make the translation look proven against a shape the
     /// vendor does not actually send.
     fn measured_ask() -> serde_json::Value {
@@ -347,31 +347,31 @@ mod tests {
     fn an_answer_is_keyed_by_question_text_and_valued_by_label() {
         let asked = asked_questions(&measured_ask()["input"]).expect("parses");
         let items = [
-            cadre_adapter::contract::QuestionAnswerItem {
+            kax_adapter::contract::QuestionAnswerItem {
                 question_id: "q0",
                 option_ids: &["q0o0"],
                 other: None,
             },
-            cadre_adapter::contract::QuestionAnswerItem {
+            kax_adapter::contract::QuestionAnswerItem {
                 question_id: "q1",
                 option_ids: &["q1o0", "q1o1"],
                 other: None,
             },
         ];
-        let answer = cadre_adapter::contract::QuestionAnswer {
+        let answer = kax_adapter::contract::QuestionAnswer {
             answered: true,
             answers: &items,
             notes: Some("prefer PKCE"),
         };
         let out = answered_input(&asked.input, &asked, &answer);
 
-        // Keyed by the vendor's question text. CADRE's synthetic ids never leave the adapter.
+        // Keyed by the vendor's question text. KAX's synthetic ids never leave the adapter.
         assert_eq!(
             out["answers"]["Which auth method should we use?"],
             json!("OAuth")
         );
         // **An array, not a joined string.** Measured: both are accepted, and the array is chosen
-        // because a label containing a comma — the vendor's text, not CADRE's — is
+        // because a label containing a comma — the vendor's text, not KAX's — is
         // indistinguishable from two selections once joined.
         assert_eq!(
             out["answers"]["Which features should be enabled?"],
@@ -397,12 +397,12 @@ mod tests {
             "options": [{ "label": "OAuth, SAML" }, { "label": "JWT" }],
         }] });
         let asked = asked_questions(&input).expect("parses");
-        let items = [cadre_adapter::contract::QuestionAnswerItem {
+        let items = [kax_adapter::contract::QuestionAnswerItem {
             question_id: "q0",
             option_ids: &["q0o0"],
             other: None,
         }];
-        let answer = cadre_adapter::contract::QuestionAnswer {
+        let answer = kax_adapter::contract::QuestionAnswer {
             answered: true,
             answers: &items,
             notes: None,
@@ -419,12 +419,12 @@ mod tests {
             "options": [{ "label": "SSO" }, { "label": "MFA" }],
         }] });
         let asked = asked_questions(&input).expect("parses");
-        let items = [cadre_adapter::contract::QuestionAnswerItem {
+        let items = [kax_adapter::contract::QuestionAnswerItem {
             question_id: "q0",
             option_ids: &["q0o0"],
             other: Some("and SCIM via Okta"),
         }];
-        let answer = cadre_adapter::contract::QuestionAnswer {
+        let answer = kax_adapter::contract::QuestionAnswer {
             answered: true,
             answers: &items,
             notes: None,

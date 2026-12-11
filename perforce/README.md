@@ -1,12 +1,12 @@
-# Perforce (`cadre.perforce`)
+# Perforce (`kax.perforce`)
 
 A session's Perforce context, as a section of its **Summary** panel — and, more usefully, as a set
 of tools an agent can call.
 
-It is the second consumer of the plugin panel API after `cadre.git-panel`, and the first one whose
+It is the second consumer of the plugin panel API after `kax.git-panel`, and the first one whose
 data comes from its **own service** rather than from `plugin.data.*`. That is not a shortcut: the
 `plugin.data.vcs.*` family is answered by running `git` in the daemon
-(`crates/cadred/src/git_view.rs`) and has no Perforce arm behind it. A plugin that read it would be
+(`crates/kaxd/src/git_view.rs`) and has no Perforce arm behind it. A plugin that read it would be
 reading git's answer about a Perforce tree.
 
 ## What it shows, and nothing else
@@ -28,15 +28,15 @@ broken tool as an empty changelist, which is the same class of mistake the git p
 
 This is the part that needed a daemon change, and the part worth understanding.
 
-A Perforce client workspace is one directory tree, and CADRE runs **several chats in one checkout**
+A Perforce client workspace is one directory tree, and KAX runs **several chats in one checkout**
 — that is what a multi-agent control plane is for. Their `p4 opened` lists are shared. A binding
 keyed by directory would therefore say "this checkout is on CL 4792" and be wrong for every chat
 but the first, so the panel would lie about which changelist the work in front of you lands in.
 
 So the binding is keyed by **session id**. The daemon already knew which session a call was for
-(`crates/cadred/src/plugins/node_service.rs`) but dropped it before the child; it now passes it as
+(`crates/kaxd/src/plugins/node_service.rs`) but dropped it before the child; it now passes it as
 `body.sessionId`. The service stores `{ sessionId: { change, boundAt } }` in
-`.cadre/perforce/bindings.json` — beside the other CADRE plugin data, in the workspace the daemon
+`.kax/perforce/bindings.json` — beside the other KAX plugin data, in the workspace the daemon
 authorised, written atomically and bounded (256 bindings, 30 days).
 
 A call with **no** session (a project-level call) gets no binding rather than a shared one. A
@@ -46,7 +46,7 @@ substituting one would be worse than reporting none.
 ## The connection is resolved here, not inherited
 
 The daemon spawns a plugin service with `env_clear()` and an OS-minimum allowlist
-(`crates/cadred/src/asset_studio/supervisor.rs`). `P4PORT`, `P4USER`, `P4CLIENT` and `P4PASSWD` are
+(`crates/kaxd/src/asset_studio/supervisor.rs`). `P4PORT`, `P4USER`, `P4CLIENT` and `P4PASSWD` are
 **not** on it, and should not be: that allowlist is what stops a plugin reading the machine's
 provider keys, and widening it for one tool widens it for all of them.
 
@@ -77,7 +77,7 @@ shape and `severity >= 3` is what fails a call.
 
 ## Tools
 
-Every service method is also an agent tool (`mcp__cadre__perforce__<name>`), so the model and the
+Every service method is also an agent tool (`mcp__kax__perforce__<name>`), so the model and the
 panel run the same code:
 
 | tool | access | what it does |

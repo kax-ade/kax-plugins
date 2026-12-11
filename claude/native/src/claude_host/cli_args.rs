@@ -12,7 +12,7 @@
 //! A record cannot say everything an array can. A repeated key, a short flag, a positional and the
 //! end-of-options marker have no spelling in it. When the array contains one of those the **whole
 //! spawn is refused**, naming the token: forwarding the rest would run a command line the caller did
-//! not ask for. That is the rule `cadre_protocol::binding::reserved_cli_flag` already applies to a
+//! not ask for. That is the rule `kax_protocol::binding::reserved_cli_flag` already applies to a
 //! reserved flag, and it is applied here for the same reason.
 //!
 //! # What the record does not keep
@@ -151,7 +151,7 @@ fn refusal(token: &str, why: &str) -> String {
     )
 }
 
-/// `claude` flags that let the CLI **approve tool calls itself**, so CADRE's `canUseTool` gate is
+/// `claude` flags that let the CLI **approve tool calls itself**, so KAX's `canUseTool` gate is
 /// never asked about them (#893).
 ///
 /// Not reserved: DESIGN.md §10 leaves them to the binding owner, and refusing them would break a
@@ -160,10 +160,10 @@ fn refusal(token: &str, why: &str) -> String {
 /// so the resolved-mode report (`session.rs`'s `gate_disabled_report`) never fires for it.
 ///
 /// `--allow-dangerously-skip-permissions` is absent on purpose: it makes bypass *available* to a
-/// later mode switch, and every mode switch on this path is CADRE's own.
+/// later mode switch, and every mode switch on this path is KAX's own.
 ///
 /// Restored from the deleted control-protocol driver (`fe2c71c3^`,
-/// `crates/cadre-adapter/src/claude/adapter.rs`), which emitted this report and whose port dropped it.
+/// `crates/kax-adapter/src/claude/adapter.rs`), which emitted this report and whose port dropped it.
 const SELF_APPROVING_CLI_FLAGS: &[&str] = &[
     "--allowedTools",
     "--allowed-tools",
@@ -220,7 +220,7 @@ pub fn self_approving_cli_args_message(args: &Map<String, Value>) -> Option<Stri
     }
     Some(format!(
         "this Claude session was started with {} in its CLI arguments, which lets the CLI approve \
-         some tool calls itself; CADRE does not see or gate those",
+         some tool calls itself; KAX does not see or gate those",
         flags.join(", ")
     ))
 }

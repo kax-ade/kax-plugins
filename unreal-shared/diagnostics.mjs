@@ -1,7 +1,7 @@
 /**
  * Structured diagnostics out of an UnrealBuildTool / AutomationTool / editor log.
  *
- * This is `cadre.unreal-build`'s deliverable (issue #15): 40,000 lines of `LogCompile` is not
+ * This is `kax.unreal-build`'s deliverable (issue #15): 40,000 lines of `LogCompile` is not
  * something a person or a model reads usefully, so the log is reduced to records --
  * `{ severity, kind, file, line, column, code, message }` -- with the context a fix needs (the
  * source snippet the compiler printed, its `note:` lines, the include chain) attached to the error

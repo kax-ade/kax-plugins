@@ -1,16 +1,16 @@
 {
-  "id": "cadre.claude",
+  "id": "kax.claude",
   "name": "Claude",
   "version": "1.0.1",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Run Claude Code chats on this machine, and read the sessions it starts in a terminal.",
   "permissions": [],
   "contributions": [
     {
       "kind": "agentProvider",
-      "id": "cadre.claude.provider",
+      "id": "kax.claude.provider",
       "version": "^1.0.0",
       "provider": {
         "providerId": "claude",
@@ -25,7 +25,7 @@
             "mode": "sdk",
             "enabled": true,
             "runtime": "native",
-            "entry": "bin/cadre-provider-claude"
+            "entry": "bin/kax-provider-claude"
           },
           {
             "id": "claude-pty",
@@ -41,7 +41,7 @@
         ],
         "executable": {
           "command": "claude",
-          "envVar": "CADRE_CLAUDE_PATH"
+          "envVar": "KAX_CLAUDE_PATH"
         },
         "installUrl": "https://docs.claude.com/en/docs/claude-code/setup",
         "loginCommand": "claude auth login",

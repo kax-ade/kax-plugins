@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/game-build-plugin",
+  "name": "@kax/game-build-plugin",
   "version": "0.3.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "test": "node --import tsx --test model.test.ts view.test.ts execution-view.test.ts board.test.ts board-view.test.ts native-board.test.ts proof-model.test.ts proof-view.test.ts"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
     "jsdom": "^24.0.0"

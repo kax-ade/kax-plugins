@@ -1,8 +1,8 @@
-//! Native Rust agent-provider plugin for Claude (`cadre.claude`).
+//! Native Rust agent-provider plugin for Claude (`kax.claude`).
 //!
 //! Owns the Claude Agent SDK host driver (`claude_host`) and live session helpers (`ambient_mcp`,
-//! `subagents`, `usage`, `AskUserQuestion` translation) moved out of `cadre-adapter` so core
-//! `cadred` no longer compiles or links them directly.
+//! `subagents`, `usage`, `AskUserQuestion` translation) moved out of `kax-adapter` so core
+//! `kaxd` no longer compiles or links them directly.
 
 #![forbid(unsafe_code)]
 

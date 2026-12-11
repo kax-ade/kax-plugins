@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-assets",
+  "id": "kax.unreal-assets",
   "name": "Unreal Assets",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Export an Unreal Engine project's meshes, skeletal meshes, animations, materials and levels to GLB, glTF or FBX -- and textures to PNG -- with the editor's own exporters, so they open in the 3D Asset Studio. The editor reads the assets; this plugin parses and writes no .uasset itself.",
   "permissions": ["storage"],
@@ -24,7 +24,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-assets.service",
+      "id": "kax.unreal-assets.service",
       "name": "Unreal Assets",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",
@@ -63,7 +63,7 @@
           "method": "assets.export",
           "access": "write",
           "title": "Export assets for viewing",
-          "description": "Export assets with the editor's own exporters into the project's Saved/CadreExports/, where the 3D Asset Studio lists them: static and skeletal meshes, animations (with their preview mesh), materials (on a preview mesh) and levels to glb (default), gltf or fbx; textures always to png. Returns a run at once; poll export_status, then export_result. Without renderer the editor starts headless in seconds, but materials are not baked (glTF carries only what textures give directly) and skeletal-mesh or animation FBX is refused; renderer: true starts the editor off screen (about half a minute) and bakes materials. Prefer glb for viewing: FBX does not carry its textures.",
+          "description": "Export assets with the editor's own exporters into the project's Saved/KaxExports/, where the 3D Asset Studio lists them: static and skeletal meshes, animations (with their preview mesh), materials (on a preview mesh) and levels to glb (default), gltf or fbx; textures always to png. Returns a run at once; poll export_status, then export_result. Without renderer the editor starts headless in seconds, but materials are not baked (glTF carries only what textures give directly) and skeletal-mesh or animation FBX is refused; renderer: true starts the editor off screen (about half a minute) and bakes materials. Prefer glb for viewing: FBX does not carry its textures.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -111,7 +111,7 @@
           "method": "exports.list",
           "access": "read",
           "title": "Exported files",
-          "description": "The files in the project's Saved/CadreExports/, newest first, each with the asset and run that wrote it. Read only.",
+          "description": "The files in the project's Saved/KaxExports/, newest first, each with the asset and run that wrote it. Read only.",
           "inputSchema": {
             "type": "object",
             "properties": {

@@ -1,15 +1,15 @@
 # Unreal Assets
 
 An Unreal Engine project's assets exported to GLB, glTF or FBX by **the editor's own exporters**, so
-they can be looked at in the existing 3D Asset Studio (`cadre.3d-previewer`) rather than a second
-renderer (gear-cadre-plugins#15, Tier 2). The editor reads the assets; nothing here parses or writes a `.uasset` itself.
+they can be looked at in the existing 3D Asset Studio (`kax.3d-previewer`) rather than a second
+renderer (kax-plugins#15, Tier 2). The editor reads the assets; nothing here parses or writes a `.uasset` itself.
 
 ## Tools
 
 | Tool | Access | What |
 | --- | --- | --- |
 | `find_assets` | read | Asset paths from the files under `Content/` (and the project's plugins'), by name or folder |
-| `export_assets` | write | Export up to 50 assets into `Saved/CadreExports/`; a run to poll |
+| `export_assets` | write | Export up to 50 assets into `Saved/KaxExports/`; a run to poll |
 | `export_status` | read | The run's state, last lines, errors |
 | `export_result` | read | Per asset: class, file and size, or why it was refused |
 | `list_exports` | read | The exported files, newest first, with the asset that wrote each |
@@ -30,7 +30,7 @@ Anything else is refused per asset, with its class, and the rest of the call goe
 
 ## How
 
-- **Where files go.** `<Project>/Saved/CadreExports/<AssetName>.<ext>`, flat: inside the workspace,
+- **Where files go.** `<Project>/Saved/KaxExports/<AssetName>.<ext>`, flat: inside the workspace,
   so the 3D Asset Studio's own workspace scan lists them (no change to that plugin), and under
   `Saved/`, which source control ignores. glTF gets `<AssetName>/<AssetName>.gltf`, because its
   buffers and images sit beside it. Two assets of one name in one call become `Name`, `Name-2`. The

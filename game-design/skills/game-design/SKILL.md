@@ -3,7 +3,7 @@ name: game-design
 description: Read and maintain a game's file-backed design when working on its rules, art direction, values, languages, leaderboard plans or visual references.
 ---
 
-Use `cadre_game_design__read_design` to read the current `.cadre-game.json`, its `NOTES.md`,
+Use `kax_game_design__read_design` to read the current `.kax-game.json`, its `NOTES.md`,
 `data/values.json`, and reference image paths. If the registered repository contains the game,
 pass its relative subfolder. Ordinary file reads see the same saved edits.
 
@@ -18,7 +18,7 @@ are targets, not evidence that translations exist. Leaderboards are authoring pl
 published service. Values are project data whose use depends on the game's own code. Do not
 claim a runtime update or publication merely because a design file was saved.
 
-For saved asset work, `cadre_game_design__read_toolbox` reads eight game-scoped request/result records per page; `cadre_game_design__read_toolbox_request` reads a full draft by ID. Drafts and retries are not executed jobs. Revalidate input bytes, game identity, thing fingerprint and Final state before execution; use the explicit Toolbox chat handoff. Reference-only work stays outside shipping assets until a separately confirmed import. Open the owning studio for its live quote, consent and actual job history. Never infer provider availability, generation or runtime integration from a shelf entry.
+For saved asset work, `kax_game_design__read_toolbox` reads eight game-scoped request/result records per page; `kax_game_design__read_toolbox_request` reads a full draft by ID. Drafts and retries are not executed jobs. Revalidate input bytes, game identity, thing fingerprint and Final state before execution; use the explicit Toolbox chat handoff. Reference-only work stays outside shipping assets until a separately confirmed import. Open the owning studio for its live quote, consent and actual job history. Never infer provider availability, generation or runtime integration from a shelf entry.
 
 For existing skinned GLB models at the game root, inspect with `inspect_game_model`, search
 `search_model_actions`, then review explicit joint indices, root displacement scale and current

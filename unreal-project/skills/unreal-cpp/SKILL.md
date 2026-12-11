@@ -1,6 +1,6 @@
 ---
 name: unreal-cpp
-description: Use when writing or changing C++ in an Unreal Engine project -- UCLASS/USTRUCT/UENUM/UFUNCTION/UPROPERTY, GENERATED_BODY, Build.cs module dependencies, includes, or *_API exports -- or when an Unreal build fails in UnrealHeaderTool, the compiler or the linker. Covers the reflection rules UHT enforces, how to add a module dependency safely, and the change-build-test loop with the CADRE Unreal tools.
+description: Use when writing or changing C++ in an Unreal Engine project -- UCLASS/USTRUCT/UENUM/UFUNCTION/UPROPERTY, GENERATED_BODY, Build.cs module dependencies, includes, or *_API exports -- or when an Unreal build fails in UnrealHeaderTool, the compiler or the linker. Covers the reflection rules UHT enforces, how to add a module dependency safely, and the change-build-test loop with the KAX Unreal tools.
 ---
 
 # Unreal C++ that builds the first time

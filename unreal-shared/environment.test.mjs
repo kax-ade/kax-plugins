@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { toolEnvironment, windowsDefaults } from "./environment.mjs";
 
 // What the daemon's allowlist passes a Node service on Windows (`ALLOWED_ENV_NAMES` in
-// crates/cadred/src/asset_studio/supervisor.rs), and nothing else.
+// crates/kaxd/src/asset_studio/supervisor.rs), and nothing else.
 const ALLOWLISTED = {
   PATH: "C:\\Windows\\system32;C:\\Windows",
   USERPROFILE: "C:\\Users\\dev",

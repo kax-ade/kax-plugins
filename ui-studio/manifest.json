@@ -1,9 +1,9 @@
 {
-  "id": "cadre.ui-studio",
+  "id": "kax.ui-studio",
   "name": "UI Studio",
-  "version": "0.6.0-cadre.12",
+  "version": "0.6.0-kax.12",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Browse Godot game assets, edit layouts, and export an implementation task. Indexing and static editing do not run project scripts. Runtime capture runs the game's scripts only after you explicitly trust it.",
   "permissions": [
@@ -16,7 +16,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.ui-studio.editor",
+      "id": "kax.ui-studio.editor",
       "title": "UI Studio",
       "entry": "frame/ui-studio.editor.html",
       "scope": {
@@ -26,7 +26,7 @@
     },
     {
       "kind": "service",
-      "id": "cadre.ui-studio.service",
+      "id": "kax.ui-studio.service",
       "name": "UI Studio Service",
       "scope": {
         "min": "project",

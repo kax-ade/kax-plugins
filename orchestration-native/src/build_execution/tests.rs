@@ -181,7 +181,7 @@ async fn argv_checks_record_real_exit_timeout_output_and_tracked_mutation() {
     use std::time::Duration;
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
-        let output = cadre_process::command("git")
+        let output = kax_process::command("git")
             .args(args)
             .current_dir(dir.path())
             .output()
@@ -245,7 +245,7 @@ async fn argv_checks_record_real_exit_timeout_output_and_tracked_mutation() {
     .unwrap();
     assert!(descendant_result.passed());
     let child_pid = std::fs::read_to_string(dir.path().join("child.pid")).unwrap();
-    let observation = cadre_process::command("/bin/ps")
+    let observation = kax_process::command("/bin/ps")
         .args(["-p", child_pid.trim(), "-o", "stat="])
         .output()
         .unwrap();
@@ -322,7 +322,7 @@ async fn argv_checks_record_real_exit_timeout_output_and_tracked_mutation_window
     use std::time::Duration;
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
-        let output = cadre_process::command("git")
+        let output = kax_process::command("git")
             .args(args)
             .current_dir(dir.path())
             .output()
@@ -397,7 +397,7 @@ async fn argv_checks_record_real_exit_timeout_output_and_tracked_mutation_window
         .unwrap()
         .trim()
         .to_owned();
-    let probe = cadre_process::command("powershell")
+    let probe = kax_process::command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -516,7 +516,7 @@ fn authority_replacement_and_linked_records_do_not_reuse_the_old_runtime_lock() 
         drop(store);
         let retained = root.path().join("retained-authority");
         std::fs::rename(&authority, &retained).unwrap();
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .args([
                 "/C",
                 "mklink",

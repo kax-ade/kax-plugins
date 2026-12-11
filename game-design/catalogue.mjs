@@ -5,7 +5,7 @@ import { DesignStore } from './store.mjs';
 import { parseJSON, object } from './json.mjs';
 import { imageInfo } from './images.mjs';
 const RECEIPT_LIMIT=32768;
-const MAX_FILE=4*1024*1024, PAGE=2, STAGING='.cadre/catalogue-imports', TRASH='.cadre/asset-trash', BASELINE='.cadre/asset-catalogue.json';
+const MAX_FILE=4*1024*1024, PAGE=2, STAGING='.kax/catalogue-imports', TRASH='.kax/asset-trash', BASELINE='.kax/asset-catalogue.json';
 const SOURCES={things:'data/things.json',needs:'data/needs.json',assets:'assets.json'};
 const KINDS=['image','model','sound','music','video','other'];
 const EXTENSIONS=new Set(['.png','.jpg','.jpeg','.webp','.gif','.svg','.ase','.aseprite','.glb','.gltf','.bin','.fbx','.obj','.stl','.ply','.blend','.wav','.mp3','.ogg','.flac','.m4a','.mp4','.webm','.hdr','.exr','.ktx2']);
@@ -43,7 +43,7 @@ export class CatalogueStore extends DesignStore {
  baselineFile(root){const file=this.utf8(root,BASELINE,256*1024);if(file.text===null)return {file,value:null};const value=parseJSON(file.text);if(!object(value)||value.version!==1||typeof value.gameId!=='string'||!object(value.files)||Object.keys(value.files).length>512)fail('The saved file baseline is invalid or unsupported.');for(const [path,hash] of Object.entries(value.files)){relative(path);if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))fail('The saved file baseline has an invalid fingerprint.');}return {file,value};}
  walk(root,start,visit,warnings,limits){
   const walk=(path,depth)=>{if(depth>12){warnings.push(`${path}: directory-depth limit reached.`);return;}let entries;try{this.path(root,path,true);entries=readdirSync(join(root,path),{withFileTypes:true});}catch(error){if(error.code!=='ENOENT')warnings.push(`${path||'.'}: ${error.message}`);return;}
-   entries.sort((a,b)=>a.name.localeCompare(b.name));for(const entry of entries){if(++limits.entries>2048){warnings.push('Directory-entry limit reached.');return;}if(['.git','.cadre','node_modules','target','dist','build','.godot'].includes(entry.name))continue;const next=path?`${path}/${entry.name}`:entry.name;
+   entries.sort((a,b)=>a.name.localeCompare(b.name));for(const entry of entries){if(++limits.entries>2048){warnings.push('Directory-entry limit reached.');return;}if(['.git','.kax','node_modules','target','dist','build','.godot'].includes(entry.name))continue;const next=path?`${path}/${entry.name}`:entry.name;
     if(entry.isSymbolicLink()){warnings.push(`${next}: linked paths were skipped.`);continue;}if(entry.isDirectory()){if(!start&&['assets','public/assets','references'].includes(next))continue;walk(next,depth+1);}else if(entry.isFile())visit(next);else warnings.push(`${next}: non-regular file was skipped.`);
    }
   };walk(start,0);
@@ -56,7 +56,7 @@ export class CatalogueStore extends DesignStore {
    catch(error){warnings.push(`${path}: ${error.message}`);files.push({path,kind:kind(path),size:null,mtime:null,version:null,code:[]});}
   },warnings,limits);
   const assetComplete=warnings.length===0,sourceWarnings=[];let sourceCount=0,sourceBytes=0;
-  const visitSource=path=>{if(Object.values(SOURCES).includes(path)||path==='.cadre-game.json'||!CODE.has(extname(path).toLowerCase()))return;
+  const visitSource=path=>{if(Object.values(SOURCES).includes(path)||path==='.kax-game.json'||!CODE.has(extname(path).toLowerCase()))return;
    if(++sourceCount>512){if(!sourceWarnings.includes('Source-file limit reached.'))sourceWarnings.push('Source-file limit reached.');return;}
    try{const remaining=4*1024*1024-sourceBytes;if(remaining<=0)throw new Error('Source-text total limit reached.');const file=this.utf8(root,path,Math.min(128*1024,remaining));sourceBytes+=file.bytes?.length??0;
     for(const asset of files){if(asset.code.length>=3)continue;const local=posix.relative(posix.dirname(path),asset.path),aliases=[asset.path,'./'+asset.path,local,local.startsWith('.')?local:'./'+local];if(asset.path.startsWith('public/'))aliases.push(asset.path.slice(7),'./'+asset.path.slice(7),'/'+asset.path.slice(7));if(aliases.some(alias=>['"',"'",'`'].some(quote=>file.text?.includes(quote+alias+quote))))asset.code.push(path);}
@@ -159,7 +159,7 @@ export class CatalogueStore extends DesignStore {
   catch(error){if(!sheetSaved)throw error;return {attached:false,path,metadataPath:metadataSaved?metadataPath:null,version,descriptor,error:error.message};}
  });}
  baseline(input,canWrite){return this.write(input,canWrite,root=>{
-  this.identity(root,input.expectedGameId);const current=this.snapshot(input.game??''),loaded=this.baselineFile(root);if(loaded.file.version!==input.expectedVersion||current.fileVersion!==input.expectedFiles)fail('The baseline or asset files changed. Refresh before recording.');if(!current.assetComplete)fail('The asset scan is incomplete. A baseline was not recorded.');if(loaded.value&&loaded.value.gameId!==input.expectedGameId)fail('The baseline game identity changed.');const value={...loaded.value,version:1,gameId:input.expectedGameId,recordedAt:Date.now(),files:Object.fromEntries(current.files.map(file=>[file.path,file.version]))};this.ensureDirectory(root,'.cadre');this.replace(root,loaded.file,json(value));return {recorded:true};
+  this.identity(root,input.expectedGameId);const current=this.snapshot(input.game??''),loaded=this.baselineFile(root);if(loaded.file.version!==input.expectedVersion||current.fileVersion!==input.expectedFiles)fail('The baseline or asset files changed. Refresh before recording.');if(!current.assetComplete)fail('The asset scan is incomplete. A baseline was not recorded.');if(loaded.value&&loaded.value.gameId!==input.expectedGameId)fail('The baseline game identity changed.');const value={...loaded.value,version:1,gameId:input.expectedGameId,recordedAt:Date.now(),files:Object.fromEntries(current.files.map(file=>[file.path,file.version]))};this.ensureDirectory(root,'.kax');this.replace(root,loaded.file,json(value));return {recorded:true};
  });}
  importReceipt(root,uploadId,gameId){token(uploadId);const path=`${STAGING}/${uploadId}`,file=this.utf8(root,`${path}/receipt.json`,RECEIPT_LIMIT);if(!file.text)fail('The import receipt is missing.');const value=parseJSON(file.text,RECEIPT_LIMIT);if(!object(value)||value.version!==1||value.id!==uploadId||value.gameId!==gameId||!Number.isSafeInteger(value.size)||value.size<1||value.size>MAX_FILE||!Number.isSafeInteger(value.received)||value.received<0||value.received>value.size||!Array.isArray(value.parts)||value.parts.length>256||value.parts.some((part,index)=>part!==`part-${String(index).padStart(3,'0')}`)||!object(value.digests)||Object.keys(value.digests).length!==value.parts.length||value.parts.some(part=>!object(value.digests[part])||!Number.isSafeInteger(value.digests[part].size)||value.digests[part].size<1||value.digests[part].size>24576||typeof value.digests[part].fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(value.digests[part].fingerprint)))fail('The import receipt is invalid or belongs to another game.');return {path,file,value};}
  importBegin(input,canWrite){return this.write(input,canWrite,root=>{

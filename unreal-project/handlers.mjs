@@ -1,5 +1,5 @@
 /**
- * `cadre.unreal-project`: an Unreal project's ground truth, read as text.
+ * `kax.unreal-project`: an Unreal project's ground truth, read as text.
  *
  * Every other Unreal plugin and every agent question starts here (issue #15): an agent that guesses
  * at module names writes `PublicDependencyModuleNames` entries that fail a twenty-minute build; one

@@ -143,7 +143,7 @@ impl Store {
             let name = path
                 .file_name()
                 .ok_or("Missing build execution record filename.")?;
-            cadre_daemon_support::win_fs::write_atomic(
+            kax_daemon_support::win_fs::write_atomic(
                 &self.directory,
                 Path::new(name),
                 &bytes,
@@ -186,7 +186,7 @@ fn private_dir_canonical(path: &Path) -> Result<PathBuf> {
     private(&dir, true)?;
     #[cfg(windows)]
     {
-        cadre_daemon_support::win_fs::final_path(&dir).map_err(error)
+        kax_daemon_support::win_fs::final_path(&dir).map_err(error)
     }
     #[cfg(not(windows))]
     {
@@ -204,12 +204,12 @@ fn private(file: &File, directory: bool) -> Result<()> {
     }
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::handle_identity(file).map_err(error)?;
+        let id = kax_daemon_support::win_fs::handle_identity(file).map_err(error)?;
         if id.is_reparse_point {
             return Err("Build authority must not use reparse points.".into());
         }
         if !directory {
-            cadre_daemon_support::win_fs::ensure_disk_file(file).map_err(error)?;
+            kax_daemon_support::win_fs::ensure_disk_file(file).map_err(error)?;
             if id.is_dir || id.links != 1 {
                 return Err("Build authority must use real regular files without links.".into());
             }

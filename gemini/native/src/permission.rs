@@ -1,4 +1,4 @@
-//! CADRE's `allow`/`deny` × `once`/`session` resolved against ACP's offered *options*.
+//! KAX's `allow`/`deny` × `once`/`session` resolved against ACP's offered *options*.
 //!
 //! Follows `docs/superpowers/specs/2026-08-17-permission-translation-matrix.md` §4.3–§4.4, which
 //! already worked this out. The three findings that shape every function here:
@@ -8,9 +8,9 @@
 //!    "send `allow_always`" has already mis-modelled the protocol.
 //! 2. **The option set is the agent's to define.** An agent may offer one option, or four, or
 //!    names nobody has seen. A client cannot choose something that was not offered — so a
-//!    decision CADRE can express is not necessarily a decision this request can carry.
+//!    decision KAX can express is not necessarily a decision this request can carry.
 //! 3. **`cancelled` is an outcome, not a denial.** It reports that a pending question died with a
-//!    turn CADRE itself cancelled. It is never the answer to "the user said no".
+//!    turn KAX itself cancelled. It is never the answer to "the user said no".
 //!
 //! # The resolution policy, stated because the matrix demands one
 //!
@@ -20,10 +20,10 @@
 //! - **First match in the agent's own order.** Several options may share a `kind` (nothing forbids
 //!   two `allow_once` options with different names), and the agent listed them in some order. That
 //!   order is the only signal there is, and taking the first is the only choice that does not
-//!   invent a preference — CADRE has no basis to prefer the agent's third `allow_once` over its
+//!   invent a preference — KAX has no basis to prefer the agent's third `allow_once` over its
 //!   first.
 //! - **No cross-kind fallback for `allow`.** If a `session`-scoped allow is asked for and no
-//!   `allow_always` was offered, CADRE **refuses** rather than sending `allow_once`. Downgrading
+//!   `allow_always` was offered, KAX **refuses** rather than sending `allow_once`. Downgrading
 //!   would record a standing permission in the audit trail that was never applied — the exact
 //!   failure `AgentSession::session_scoped_approvals` exists to prevent, and the one measured on
 //!   Codex's legacy dialect.
@@ -36,7 +36,7 @@
 //! # The loss rule for `session`, stated as unknown rather than guessed (§4.4)
 //!
 //! v1 describes `allow_always` as "Allow this operation and remember the choice" and says nothing
-//! about *for how long*, and `kind` is a hint besides. CADRE's `session` is bounded by
+//! about *for how long*, and `kind` is a hint besides. KAX's `session` is bounded by
 //! construction. So `session → allow_always` may be a **widening** — the agent may remember
 //! forever — and v1 gives no way to find out. That is recorded here as unspecified rather than
 //! resolved in either direction, because both readings are guesses and one of them silently grants
@@ -45,9 +45,9 @@
 use agent_client_protocol::schema::v1::{
     PermissionOption, PermissionOptionId, PermissionOptionKind,
 };
-use cadre_adapter::ApprovalScope;
+use kax_adapter::ApprovalScope;
 
-/// The `optionId` CADRE will send, plus what was lost getting there.
+/// The `optionId` KAX will send, plus what was lost getting there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
     /// The option to name in `{"outcome":"selected","optionId":…}`.
@@ -78,7 +78,7 @@ impl SelectionRefusal {
     pub fn message(&self) -> String {
         match self {
             Self::NoSuchOption { wanted } => format!(
-                "this agent offered no {wanted} option for that request, so CADRE has no reply \
+                "this agent offered no {wanted} option for that request, so KAX has no reply \
                  that would mean it. The choices are the agent's to define, and it did not define \
                  this one."
             ),
@@ -86,9 +86,9 @@ impl SelectionRefusal {
     }
 }
 
-/// Resolve a CADRE decision against the options this request offered.
+/// Resolve a KAX decision against the options this request offered.
 ///
-/// `allow` plus a [`ApprovalScope`] is CADRE's whole vocabulary; the agent's `options` is the
+/// `allow` plus a [`ApprovalScope`] is KAX's whole vocabulary; the agent's `options` is the
 /// whole of what can be said back. See the module header for the policy and its fallbacks.
 ///
 /// # Errors
@@ -134,7 +134,7 @@ pub fn select(
 
 /// Can *this* request honour `scope: session` — i.e. did the agent offer an `allow_always`?
 ///
-/// **The per-request answer `crates/cadre-adapter/src/contract.rs` left room for.** That module
+/// **The per-request answer `crates/kax-adapter/src/contract.rs` left room for.** That module
 /// documents `SessionCapability::SessionScopedApprovals { request_id }` as carrying an id every
 /// implementation ignores, and names ACP as the reason it must eventually stop being ignored: "an
 /// ACP agent's answer depends on whether *this* request offered an `allow_always` option — the
@@ -146,9 +146,9 @@ pub fn offers_session_scope(options: &[PermissionOption]) -> bool {
         .any(|option| option.kind == PermissionOptionKind::AllowAlways)
 }
 
-/// The offered options as CADRE's `permission_request` payload carries them.
+/// The offered options as KAX's `permission_request` payload carries them.
 ///
-/// A client that cannot see the menu cannot choose from it, and §4.3 records that CADRE's event
+/// A client that cannot see the menu cannot choose from it, and §4.3 records that KAX's event
 /// (`{requestId, tool, input}` in all three existing adapters) has no place for one. The **typed**
 /// field is Spec B's to add; this emits the same key and shape so the two meet rather than
 /// collide, and so an ACP permission is answerable in the meantime.
@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn each_cadre_decision_picks_the_option_that_means_it() {
+    fn each_kax_decision_picks_the_option_that_means_it() {
         let menu = full_menu();
         assert_eq!(
             select(&menu, true, ApprovalScope::Once)
@@ -215,7 +215,7 @@ mod tests {
         );
     }
 
-    /// **The `deny` × `session` cell.** CADRE's model allows it; ACP has `reject_always`. It is
+    /// **The `deny` × `session` cell.** KAX's model allows it; ACP has `reject_always`. It is
     /// answered as an ordinary denial: the narrow refusal is preferred whenever it exists, because
     /// a standing denial nobody asked for is still a decision nobody made.
     #[test]

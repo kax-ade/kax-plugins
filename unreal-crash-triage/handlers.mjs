@@ -1,5 +1,5 @@
 /**
- * `cadre.unreal-crash-triage`: a project's crash reports (`Saved/Crashes/`), reduced to what a fix
+ * `kax.unreal-crash-triage`: a project's crash reports (`Saved/Crashes/`), reduced to what a fix
  * needs -- the frames that are in the project's own code, symbolized to function, file and line --
  * and grouped by signature so thirty reports of one bug read as one bug with thirty occurrences.
  *

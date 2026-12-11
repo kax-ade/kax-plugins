@@ -1,5 +1,5 @@
 import type { PbrEnvironment } from "./contract.js";
-export const SYNTHETIC_ROOT = "/__cadre_pbr/";
+export const SYNTHETIC_ROOT = "/__kax_pbr/";
 type PbrSpec = {
   model: string;
   autoRotate?: boolean;
@@ -54,7 +54,7 @@ export function installImageSourceBridge(fetchResource: typeof fetch): () => voi
     const raw = String(value);
     let synthetic: boolean;
     try {
-      const base = raw.startsWith("/") ? "https://cadre.invalid" : location.href;
+      const base = raw.startsWith("/") ? "https://kax.invalid" : location.href;
       synthetic = new URL(raw, base).pathname.startsWith(SYNTHETIC_ROOT);
     } catch {
       original.set!.call(this, raw);

@@ -6,6 +6,6 @@
 [2026.10.19-18.34.58:581][601]LogAutomationCommandLine: Display: 	'Audio.Metasound.AutomatedNodeTest.Bind.AbsoluteValue.Abs.Float v1.0'
 [2026.10.19-18.34.58:581][601]LogAutomationCommandLine: Display: 	'Audio.Metasound.AutomatedNodeTest.Bind.AbsoluteValue.Abs.Int32 v1.0'
 [2026.10.19-18.34.58:581][601]LogAutomationCommandLine: Display: 	'Audio.Metasound.AutomatedNodeTest.Bind.AbsoluteValue.Abs.Time v1.0'
-[2026.10.19-18.34.58:612][601]LogAutomationCommandLine: Display: 	'CadreProbe.Math.AddPasses'
-[2026.10.19-18.34.58:612][601]LogAutomationCommandLine: Display: 	'CadreProbe.Math.DeliberateFailure'
+[2026.10.19-18.34.58:612][601]LogAutomationCommandLine: Display: 	'KaxProbe.Math.AddPasses'
+[2026.10.19-18.34.58:612][601]LogAutomationCommandLine: Display: 	'KaxProbe.Math.DeliberateFailure'
 [2026.10.19-18.34.58:626][601]LogAutomationCommandLine: Display: 	'System.Core.Misc.StringConvertTests'

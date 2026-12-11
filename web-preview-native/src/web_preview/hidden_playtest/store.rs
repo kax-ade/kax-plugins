@@ -410,9 +410,9 @@ pub(super) fn private_dir(path: &Path) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(err(e)),
         }
-        let dir = cadre_daemon_support::win_fs::open_dir_handle(path).map_err(err)?;
-        let final_path = cadre_daemon_support::win_fs::final_path(&dir).map_err(err)?;
-        cadre_daemon_support::owner_only::apply_owner_only_acl(&final_path)?;
+        let dir = kax_daemon_support::win_fs::open_dir_handle(path).map_err(err)?;
+        let final_path = kax_daemon_support::win_fs::final_path(&dir).map_err(err)?;
+        kax_daemon_support::owner_only::apply_owner_only_acl(&final_path)?;
     }
     Ok(())
 }
@@ -448,8 +448,8 @@ pub(super) fn private_open(path: &Path, create: bool) -> Result<File> {
             .and_then(|n| n.to_str())
             .ok_or("Invalid native private file name.")?;
         let file =
-            cadre_daemon_support::win_fs::open_private_file(parent, name, create).map_err(err)?;
-        let id = cadre_daemon_support::win_fs::handle_identity(&file).map_err(err)?;
+            kax_daemon_support::win_fs::open_private_file(parent, name, create).map_err(err)?;
+        let id = kax_daemon_support::win_fs::handle_identity(&file).map_err(err)?;
         if id.is_dir || id.is_reparse_point || id.links != 1 {
             return Err("Invalid native private file.".into());
         }
@@ -501,16 +501,16 @@ impl Quota {
     pub fn inherit(&self, command: &mut tokio::process::Command) -> Result<()> {
         let mut files = vec![&self._workspace, &self._slot];
         files.extend(self.receipt.iter());
-        cadre_process::inherit_custody_files(command, &files).map_err(err)
+        kax_process::inherit_custody_files(command, &files).map_err(err)
     }
     pub fn acquire(root: &str) -> Result<Self> {
         #[cfg(unix)]
         let base = PathBuf::from("/private/tmp").join(format!(
-            "cadre-hidden-playtests-{}",
+            "kax-hidden-playtests-{}",
             rustix::process::geteuid().as_raw()
         ));
         #[cfg(windows)]
-        let base = std::env::temp_dir().join("cadre-hidden-playtests");
+        let base = std::env::temp_dir().join("kax-hidden-playtests");
         private_dir(&base)?;
         let workspace = private_open(
             &base.join(format!("workspace-{}.lock", hex(root.as_bytes()))),
@@ -751,7 +751,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().to_string_lossy().into_owned();
         let quota = Quota::acquire(&root).unwrap();
-        let mut command = cadre_process::tokio_command("/bin/cat");
+        let mut command = kax_process::tokio_command("/bin/cat");
         command
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null());
@@ -768,9 +768,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires explicit Node/Playwright/Chrome paths and exclusive browser lease"]
     async fn native_browser_lifecycle_persists_pngs_inputs_and_releases_cancelled_custody() {
-        let node = std::env::var("CADRE_HIDDEN_TEST_NODE").expect("CADRE_HIDDEN_TEST_NODE");
-        let package =
-            std::env::var("CADRE_HIDDEN_TEST_PACKAGE").expect("CADRE_HIDDEN_TEST_PACKAGE");
+        let node = std::env::var("KAX_HIDDEN_TEST_NODE").expect("KAX_HIDDEN_TEST_NODE");
+        let package = std::env::var("KAX_HIDDEN_TEST_PACKAGE").expect("KAX_HIDDEN_TEST_PACKAGE");
         let temp = tempfile::tempdir().unwrap();
         let (store, receipt, capture) = fixture(temp.path());
         let root = receipt.scope.project_root.clone();

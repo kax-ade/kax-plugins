@@ -1,6 +1,6 @@
 //! Fixed-origin Studio API. No browser impersonation, redirects, or paid-call retries.
 use super::{fail, Result};
-use cadre_archive::{HttpRequest, HttpTransport};
+use kax_archive::{HttpRequest, HttpTransport};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
@@ -33,7 +33,7 @@ impl Client {
         mut headers: Vec<(String, String)>,
     ) -> Result<Value> {
         headers.extend([
-            ("user-agent".into(), "Cadre/Tripo-membership".into()),
+            ("user-agent".into(), "Kax/Tripo-membership".into()),
             ("content-type".into(), "application/json".into()),
         ]);
         let request = HttpRequest {
@@ -481,7 +481,7 @@ impl Download for crate::http::DaemonHttpTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cadre_archive::{HttpRequest, HttpResponse};
+    use kax_archive::{HttpRequest, HttpResponse};
     use std::sync::Mutex;
 
     struct UploadCloud(Mutex<Vec<HttpRequest>>);
@@ -490,7 +490,7 @@ mod tests {
         async fn send(
             &self,
             request: HttpRequest,
-        ) -> std::result::Result<HttpResponse, cadre_archive::ArchiveError> {
+        ) -> std::result::Result<HttpResponse, kax_archive::ArchiveError> {
             let is_put = request.method == "PUT";
             self.0.lock().unwrap().push(request);
             let body = if is_put {

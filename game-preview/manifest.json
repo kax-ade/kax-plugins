@@ -1,24 +1,24 @@
 {
-  "id": "cadre.game-preview",
+  "id": "kax.game-preview",
   "name": "Game Preview",
   "version": "0.2.0",
-  "engines": { "cadre": ">=0.2.19" },
+  "engines": { "kax": ">=0.2.19" },
   "description": "Inspect and play an immutable public web export inside the local Mac desktop. Shows source changes and requires explicit reload. Build scripts run only after explicit host approval. Includes a bounded, untrusted input tape for explicit record and replay. Separately confirm headless Godot pacing measurements on a private project copy.",
   "permissions": [],
   "icon": { "glyph": "play", "tone": "sky" },
   "inject": [
-    { "service": "cadre.sessions", "version": "^1.0.0" },
-    { "service": "cadre.phone-check.playtest", "version": "^1.0.0", "optional": true }
+    { "service": "kax.sessions", "version": "^1.0.0" },
+    { "service": "kax.phone-check.playtest", "version": "^1.0.0", "optional": true }
   ],
   "skills": [{"name": "live-controls"}],
   "contributions": [
-    { "kind": "editor", "id": "cadre.game-preview.editor", "title": "Game Preview", "entry": "frame/game-preview.editor.html", "frame": "native", "scope": { "min": "project", "max": "session" } },
+    { "kind": "editor", "id": "kax.game-preview.editor", "title": "Game Preview", "entry": "frame/game-preview.editor.html", "frame": "native", "scope": { "min": "project", "max": "session" } },
     {
       "kind": "service",
-      "id": "cadre.game-preview.service",
+      "id": "kax.game-preview.service",
       "name": "Game Preview Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-game-preview",
+      "entry": "bin/kax-plugin-game-preview",
       "scope": { "min": "project", "max": "session" },
       "methods": [
         { "name": "inspect", "access": "read" },

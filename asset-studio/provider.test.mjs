@@ -45,7 +45,7 @@ async function provider(t, { delayMs = 0, status = 200 } = {}) {
 const NO_NETWORK = `data:text/javascript,globalThis.fetch=async(url)=>{process.stderr.write("FETCH "+url+"\\n");throw new TypeError("network disabled in this test");};`;
 
 async function service(t, { offline = false, stderr = [], activity } = {}) {
-  const workspace = await mkdtemp(join(tmpdir(), 'cadre-2d-provider-'));
+  const workspace = await mkdtemp(join(tmpdir(), 'kax-2d-provider-'));
   const child = spawn(process.execPath, [...(offline ? ['--import', NO_NETWORK] : []), 'service.mjs'], { cwd: import.meta.dirname, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stderr.on('data', (chunk) => stderr.push(String(chunk)));
   let incoming = Buffer.alloc(0), id = 0; const pending = new Map();

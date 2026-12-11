@@ -1,21 +1,21 @@
 [package]
-name = "cadre-plugin-godot-play"
+name = "kax-plugin-godot-play"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "cadre-plugin-godot-play"
+name = "kax-plugin-godot-play"
 path = "src/main.rs"
 
 [dependencies]
 async-trait.workspace = true
-cadre-daemon-support.workspace = true
-cadre-plugin-sdk.workspace = true
-cadre-plugin-studio-common = { path = "../../studio-common", features = ["godot", "owned-child"] }
-cadre-process.workspace = true
-cadre-protocol.workspace = true
+kax-daemon-support.workspace = true
+kax-plugin-sdk.workspace = true
+kax-plugin-studio-common = { path = "../../studio-common", features = ["godot", "owned-child"] }
+kax-process.workspace = true
+kax-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"

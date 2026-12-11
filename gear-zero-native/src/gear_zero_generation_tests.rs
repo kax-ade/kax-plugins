@@ -1,8 +1,8 @@
 //! Native fake-server tests: no provider request or production billing is performed.
 use super::*;
 use crate::gear_zero_operations as operations;
-use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
-use cadre_protocol::generated::{DaemonEvent, PluginContextRef};
+use kax_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+use kax_protocol::generated::{DaemonEvent, PluginContextRef};
 #[path = "gear_zero_input_runtime_tests.rs"]
 mod input_runtime;
 const SERVER: &str = "http://127.0.0.1:8082";
@@ -17,13 +17,13 @@ struct Wire {
     agent: bool,
     active: Arc<AtomicBool>,
 }
-static OWNER: std::sync::LazyLock<cadre_fs::CallerIdentity> =
-    std::sync::LazyLock::new(|| cadre_fs::CallerIdentity {
+static OWNER: std::sync::LazyLock<kax_fs::CallerIdentity> =
+    std::sync::LazyLock::new(|| kax_fs::CallerIdentity {
         user_id: "owner".into(),
         name: "Owner".into(),
     });
 impl ReplyContext for Wire {
-    fn identity(&self) -> Option<&cadre_fs::CallerIdentity> {
+    fn identity(&self) -> Option<&kax_fs::CallerIdentity> {
         Some(&OWNER)
     }
     fn connection_id(&self) -> &str {
@@ -111,7 +111,7 @@ impl Fixture {
     async fn with_roots(extra: Vec<std::path::PathBuf>) -> Self {
         let machine = if extra.is_empty() { "local" } else { "machine" }.to_owned();
         let dir = tempfile::tempdir().unwrap();
-        let root = cadre_fs::paths::strip_verbatim(
+        let root = kax_fs::paths::strip_verbatim(
             &extra
                 .first()
                 .cloned()
@@ -124,7 +124,7 @@ impl Fixture {
             .chain(
                 extra
                     .into_iter()
-                    .map(|path| cadre_fs::paths::strip_verbatim(&path.to_string_lossy())),
+                    .map(|path| kax_fs::paths::strip_verbatim(&path.to_string_lossy())),
             )
             .collect::<Vec<_>>();
         let sessions = Arc::new(Sessions::default());
@@ -132,12 +132,12 @@ impl Fixture {
             ("chat-one".into(), root.clone()),
             ("chat-two".into(), root.clone()),
         ]);
-        let fs = Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
+        let fs = Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
                 .projects(move || {
                     roots
                         .iter()
-                        .map(|root| cadre_fs::RootSource::new("project", root.clone()))
+                        .map(|root| kax_fs::RootSource::new("project", root.clone()))
                         .collect()
                 })
                 .build(),
@@ -180,7 +180,7 @@ impl Fixture {
         PluginCall {
             r#type: PluginCall::TYPE.into(),
             plugin_id: PLUGIN_ID.into(),
-            contribution_id: "cadre.gear-zero-assets.editor".into(),
+            contribution_id: "kax.gear-zero-assets.editor".into(),
             instance_id: Some("generation".into()),
             request_id: Some("rpc".into()),
             method: method.into(),
@@ -458,7 +458,7 @@ async fn ended_agent_registration_cannot_admit_after_native_wallet_wait() {
                 "generation.submit",
                 json!({"requestId":"request_00000001","prompt":"sprite","expectedCoinCost":10}),
             );
-            call.contribution_id = "cadre.gear-zero-assets.service".into();
+            call.contribution_id = "kax.gear-zero-assets.service".into();
             f.router
                 .answer_with_phase(
                     &call,
@@ -502,12 +502,12 @@ async fn a_grant_cannot_confirm_stale_spent_or_held_disclosures() {
 #[tokio::test]
 async fn actual_manager_session_cwd_overrides_supplied_workspace_and_missing_chat_is_refused() {
     use crate::asset_studio::SessionWorkspaces;
-    use cadre_protocol::generated::{SessionStatus, Vendor};
+    use kax_protocol::generated::{SessionStatus, Vendor};
     let root = tempfile::tempdir().unwrap();
     let expected =
-        cadre_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
+        kax_fs::paths::strip_verbatim(&root.path().canonicalize().unwrap().to_string_lossy());
     let registry = Arc::new(crate::adapters::create_adapter_registry());
-    let manager = cadre_daemon::SessionManager::new(cadre_daemon::Deps::new(registry));
+    let manager = kax_daemon::SessionManager::new(kax_daemon::Deps::new(registry));
     manager.register_deferred_mirror(
         "native-chat",
         "local",
@@ -524,9 +524,9 @@ async fn actual_manager_session_cwd_overrides_supplied_workspace_and_missing_cha
     let sessions = crate::asset_studio::ManagerSessions(manager);
     assert_eq!(sessions.cwd_of("native-chat"), Some(expected.clone()));
     let registered = expected.clone();
-    let fs = Arc::new(cadre_fs::FsAuthorizer::new(
-        cadre_fs::FsRootSources::new()
-            .projects(move || vec![cadre_fs::RootSource::new("project", registered.clone())])
+    let fs = Arc::new(kax_fs::FsAuthorizer::new(
+        kax_fs::FsRootSources::new()
+            .projects(move || vec![kax_fs::RootSource::new("project", registered.clone())])
             .build(),
         Arc::new(|_| Some(Role::Owner)),
     ));
@@ -673,7 +673,7 @@ impl ReplyContext for BuildAgent<'_> {
     fn connection_id(&self) -> &str {
         "local-generation-build-agent"
     }
-    fn identity(&self) -> Option<&cadre_fs::CallerIdentity> {
+    fn identity(&self) -> Option<&kax_fs::CallerIdentity> {
         Some(&OWNER)
     }
     fn agent_session(&self) -> Option<&str> {
@@ -686,7 +686,7 @@ impl ReplyContext for BuildAgent<'_> {
 impl Fixture {
     async fn build_agent(&self, session: &str, method: &str, params: Value) -> Result<Value> {
         let mut call = self.call(session, method, params);
-        call.contribution_id = "cadre.gear-zero-assets.service".into();
+        call.contribution_id = "kax.gear-zero-assets.service".into();
         self.router
             .answer_with_phase(
                 &call,

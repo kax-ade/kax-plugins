@@ -1,40 +1,41 @@
-//! Native Rust plugin worker for `cadre.gear-zero-sync`.
+//! Native Rust plugin worker for `kax.gear-zero-help`.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cadre_plugin_gear_zero::asset_studio::StudioAuthorizer;
-use cadre_plugin_gear_zero::gear_zero_sync::Router;
-use cadre_plugin_gear_zero::plugins::ServicePlugin;
-use cadre_plugin_gear_zero::{default_state_dir, ipc_shim, BusClient};
-use cadre_plugin_sdk::{
+use kax_plugin_gear_zero::asset_studio::StudioAuthorizer;
+use kax_plugin_gear_zero::gear_zero_sync::Router;
+use kax_plugin_gear_zero::plugins::ServicePlugin;
+use kax_plugin_gear_zero::{default_state_dir, ipc_shim, BusClient};
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
 
-const PLUGIN_ID: &str = "cadre.gear-zero-sync";
-const DEFAULT_CONTRIBUTION: &str = "cadre.gear-zero-sync.service";
+const PLUGIN_ID: &str = "kax.gear-zero-help";
+const DEFAULT_CONTRIBUTION: &str = "kax.gear-zero-help.service";
 
-struct GearZeroSyncPlugin {
+struct GearZeroHelpPlugin {
     bus: Arc<BusClient>,
     router: Router,
 }
 
-impl GearZeroSyncPlugin {
+impl GearZeroHelpPlugin {
     fn new() -> Self {
         let bus = Arc::new(BusClient::new());
-        let router = Router::new(StudioAuthorizer::bus(Arc::clone(&bus)), default_state_dir());
+        let sync = Router::new(StudioAuthorizer::bus(Arc::clone(&bus)), default_state_dir());
+        let router = sync.help_router();
         router.set_enabled(true);
         Self { bus, router }
     }
 }
 
 #[async_trait]
-impl NativePlugin for GearZeroSyncPlugin {
+impl NativePlugin for GearZeroHelpPlugin {
     fn info(&self) -> PluginManifestInfo {
         PluginManifestInfo {
             plugin_id: PLUGIN_ID.to_owned(),
-            plugin_version: "0.7.0".to_owned(),
+            plugin_version: "0.5.0".to_owned(),
             services: vec![PLUGIN_ID.to_owned()],
             hooks: Vec::new(),
         }
@@ -53,7 +54,7 @@ impl NativePlugin for GearZeroSyncPlugin {
         self.router
             .handle_authorized(
                 call,
-                Arc::clone(&reply_ctx) as Arc<dyn cadre_fs::ReplyContext>,
+                Arc::clone(&reply_ctx) as Arc<dyn kax_fs::ReplyContext>,
                 generation,
             )
             .await;
@@ -84,8 +85,8 @@ impl NativePlugin for GearZeroSyncPlugin {
 
 #[tokio::main]
 async fn main() {
-    if let Err(err) = serve(GearZeroSyncPlugin::new()).await {
-        eprintln!("[cadre-plugin-gear-zero-sync] fatal: {err}");
+    if let Err(err) = serve(GearZeroHelpPlugin::new()).await {
+        eprintln!("[kax-plugin-gear-zero-help] fatal: {err}");
         std::process::exit(1);
     }
 }

@@ -1,9 +1,9 @@
 {
-  "id": "cadre.gear-zero-assets",
+  "id": "kax.gear-zero-assets",
   "name": "Gear Zero Assets",
   "version": "0.6.0",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "description": "Browse permitted Gear Zero assets, inspect your coin wallet, explicitly buy assets at a reviewed price, and import originals.",
   "permissions": [
@@ -11,20 +11,20 @@
   ],
   "inject": [
     {
-      "service": "cadre.authz",
+      "service": "kax.authz",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.sessions",
+      "service": "kax.sessions",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.tripo.coin-gate",
+      "service": "kax.tripo.coin-gate",
       "version": "^1.0.0",
       "optional": true
     },
     {
-      "service": "cadre.game-build.funding",
+      "service": "kax.game-build.funding",
       "version": "^1.0.0",
       "optional": true
     }
@@ -32,7 +32,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.gear-zero-assets.editor",
+      "id": "kax.gear-zero-assets.editor",
       "title": "Asset Library",
       "entry": "frame/gear-zero-assets.editor.html",
       "scope": {
@@ -42,10 +42,10 @@
     },
     {
       "kind": "service",
-      "id": "cadre.gear-zero-assets.service",
+      "id": "kax.gear-zero-assets.service",
       "name": "Gear Zero Assets Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-gear-zero-assets",
+      "entry": "bin/kax-plugin-gear-zero-assets",
       "scope": {
         "min": "machine",
         "max": "session"
@@ -74,18 +74,18 @@
         { "name": "assets.read", "access": "write" },
         { "name": "assets.reveal", "access": "write" },
         { "name": "assets.import", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.allowance.quote", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.allowance.confirm", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.purchase.quote", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.purchase.confirm", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.automatic.status", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.automatic.quote", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.automatic.confirm", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.automatic.disable", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.message.status", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.message.quote", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.message.confirm", "access": "write" },
-        { "name": "cadre-plugin-bridge.gearZero.message.revoke", "access": "write" }
+        { "name": "kax-plugin-bridge.gearZero.allowance.quote", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.allowance.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.purchase.quote", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.purchase.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.automatic.status", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.automatic.quote", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.automatic.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.automatic.disable", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.message.status", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.message.quote", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.message.confirm", "access": "write" },
+        { "name": "kax-plugin-bridge.gearZero.message.revoke", "access": "write" }
       ],
       "tools": [
         {

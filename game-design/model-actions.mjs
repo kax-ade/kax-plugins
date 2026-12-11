@@ -6,7 +6,7 @@ import { applyLibrary, libraryMapping, listLibrary, motionLibrary } from './mode
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
 const fail=message=>{throw new Error(message);};
-const HISTORY='.cadre/model-action-versions.json';
+const HISTORY='.kax/model-action-versions.json';
 function historyBytes(value){const bytes=json(value);if(bytes.length>256*1024)fail('The retained model history exceeds 256 KiB. Existing files were kept.');return bytes;}
 function modelPath(path){if(typeof path!=='string'||!path.endsWith('.glb')||path.length>512||!/^(?:assets|public\/assets)\//.test(path))fail('Choose a GLB model in assets or public/assets.');return path;}
 function expected(file,version){if(!file.bytes||typeof version!=='string'||file.version!==version)fail('The model or catalogue changed. Refresh and review again.');}
@@ -49,7 +49,7 @@ export class ModelActionsStore extends CatalogueStore {
   const entry={id:randomUUID(),status:'prepared',thing:input.keepSeparate===true?'':row.id,before:target.path,beforeVersion:target.version,after:path,afterVersion:hash,source:source.path,sourceVersion:source.version,mode:input.mode??'exact',clips:input.mode==='library'?input.actions:input.clips,rootMotionScale:input.rootMotionScale??1,createdAt:new Date().toISOString()};history.data.entries.push(entry);
   const preparedBytes=historyBytes(history.data);
   this.ensureDirectory(root,'assets/imported/models');if(output.bytes){if(output.version!==hash)fail('A retained model version has conflicting bytes.');}else this.replace(root,output,result);
-  this.ensureDirectory(root,'.cadre');this.replace(root,history.file,preparedBytes);const prepared=this.file(root,HISTORY,256*1024);if(prepared.version!==sha(preparedBytes))fail('The prepared model history changed on disk. Existing files were kept.');
+  this.ensureDirectory(root,'.kax');this.replace(root,history.file,preparedBytes);const prepared=this.file(root,HISTORY,256*1024);if(prepared.version!==sha(preparedBytes))fail('The prepared model history changed on disk. Existing files were kept.');
   // A crash between these writes leaves a prepared receipt and immutable output for inspection.
   // The whole things document is CAS checked; no script/code reference is rewritten.
   this.check(root,target);operation.check();this.check(root,things.file);if(input.keepSeparate!==true){if(row.look?.file!==undefined)row.look={...row.look,file:path};if(row.file!==undefined)row.file=path;this.replace(root,things.file,json(things.value));}
@@ -65,7 +65,7 @@ export class ModelActionsStore extends CatalogueStore {
   const hash=source.version,path=`assets/imported/models/${hash}.glb`,output=this.file(root,path,4*1024*1024);
   const entry={id:randomUUID(),status:'prepared',thing:row.id,before:`assets/imported/models/${target.version}.glb`,originalPath:target.path,beforeVersion:target.version,after:path,afterVersion:hash,source:source.path,sourceVersion:source.version,operation:'blender-edit',...(correlation?{blenderResultId:input.blenderResultId,blenderIntentId:input.blenderIntentId}:{}),createdAt:new Date().toISOString()};history.data.entries.push(entry);const preparedBytes=historyBytes(history.data);
   this.ensureDirectory(root,'assets/imported/models');const original=this.file(root,entry.before,4*1024*1024);if(original.bytes){if(original.version!==target.version)fail('Conflicting immutable original model bytes.');}else this.replace(root,original,target.bytes);if(output.path===original.path){/* The same verified digest needs only one retained file. */}else if(output.bytes){if(output.version!==hash)fail('Conflicting immutable model bytes.');}else this.replace(root,output,source.bytes);
-  this.ensureDirectory(root,'.cadre');this.replace(root,history.file,preparedBytes);const prepared=this.file(root,HISTORY,256*1024);if(prepared.version!==sha(preparedBytes))fail('The prepared model history changed. Imported asset kept.');
+  this.ensureDirectory(root,'.kax');this.replace(root,history.file,preparedBytes);const prepared=this.file(root,HISTORY,256*1024);if(prepared.version!==sha(preparedBytes))fail('The prepared model history changed. Imported asset kept.');
   this.check(root,target);this.check(root,source);if(row.look?.file!==undefined)row.look={...row.look,file:path};if(row.file!==undefined)row.file=path;this.replace(root,things.file,json(things.value));entry.status='applied';this.replace(root,prepared,historyBytes(history.data));return {id:entry.id,path,version:hash,status:entry.status};
  });}
  rollbackModel(input,canWrite){return this.write(input,canWrite,root=>{

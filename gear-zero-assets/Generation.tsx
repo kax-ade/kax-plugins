@@ -60,7 +60,7 @@ function GenerationPurse({request,onChange,onBusy}:{request:Request;onChange:()=
     <button disabled={busy||!a||a.limit>=200} onClick={()=>void action(()=>request("generation.grant",{limit:Math.min(200,a!.limit+50)}))}>Review +50 coins</button>
     <button disabled={busy||!state} onClick={()=>void action(()=>request("generation.revoke",{accountId:state!.accountId}))}>Revoke allowance</button></div></>:null}
     <div className="filters"><button disabled={busy} onClick={()=>void action(async()=>undefined)}>Refresh allowance and jobs</button></div>
-    <p>Revoking prevents new admission. Already admitted requests may still charge. Interrupted submissions retain their reservation; Cadre never submits them again automatically. Only a matching server-confirmed refund restores it.</p>
+    <p>Revoking prevents new admission. Already admitted requests may still charge. Interrupted submissions retain their reservation; Kax never submits them again automatically. Only a matching server-confirmed refund restores it.</p>
     <label>Text-only image prompt<textarea aria-label="Image generation prompt" value={prompt} disabled={busy} maxLength={4000} onChange={e=>setPrompt(e.target.value)}/></label>
     <button className="primary" disabled={busy||!permitted||!quote||(!a!.unlimited&&a!.remaining<quote.cost)||!prompt.trim()} onClick={()=>{const id=crypto.randomUUID().replaceAll("-","");void action(()=>request("generation.submit",{requestId:id,prompt,expectedCoinCost:quote!.cost}));}}>{busy ? "Working…" : quote ? `Generate image · ${quote.cost} coins` : "Generation price unavailable"}</button>
     <small>One text-only image. Prices are checked again before submission. Each click starts different work. Read an existing request below to check progress.</small>

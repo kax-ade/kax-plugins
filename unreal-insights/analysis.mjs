@@ -1,6 +1,6 @@
 /**
  * What an agent can reason about in a trace, computed from **Insights' own exports** -- the trace
- * viewer is not reimplemented and `.utrace` is never read here (gear-cadre-plugins#15):
+ * viewer is not reimplemented and `.utrace` is never read here (kax-plugins#15):
  *
  * - `TimingInsights.ExportTimingEvents -timers=<frame scope>`: one row per frame, so a frame-time
  *   series, its percentiles, and its hitches;

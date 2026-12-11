@@ -1,7 +1,7 @@
 import { Unzlib } from 'fflate';
 
 export const FBX_LIMIT = 4 * 1024 * 1024;
-export const FBX_CONVERTER = 'cadre-three-0.185.1-v1';
+export const FBX_CONVERTER = 'kax-three-0.185.1-v1';
 const fail = message => { throw new Error(message); };
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const inheritedNames = new Set([...Object.getOwnPropertyNames(Object.prototype),'prototype']);

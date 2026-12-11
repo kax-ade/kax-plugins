@@ -23,7 +23,7 @@ Asset Studio keeps generated art in **projects** in this chat's workspace. Every
 5. **Stay until it lands.** Keep polling every generation you started until it is `completed`,
    `failed`, `interrupted` or `cancelled` before you end your turn (report `interrupted` as a
    failure: the service restarted and that generation will never finish). Do not reply "it is
-   generating" and stop: CADRE learns a generation's status only from your `operation_status`
+   generating" and stop: KAX learns a generation's status only from your `operation_status`
    calls, so a turn that ends early leaves the person asking whether the image is done, and their
    background-tasks list shows it as stuck. If a generation is still running after about ten
    minutes, say so and stop polling.

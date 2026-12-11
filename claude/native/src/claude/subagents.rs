@@ -7,7 +7,7 @@
 //! `forwardSubagentText`, its text) were normalized as the parent's. Now:
 //!
 //! - each task frame about an **agent** becomes one `subagent` event, a complete snapshot
-//!   (`cadre_protocol::generated::SubagentData`) the reader keeps the newest of per `subagentId`;
+//!   (`kax_protocol::generated::SubagentData`) the reader keeps the newest of per `subagentId`;
 //! - every event produced from a frame that ran inside a subagent is tagged with that agent's id
 //!   ([`SUBAGENT_ID_KEY`]), which keeps it out of the parent's transcript and lifecycle and hands
 //!   it to the subagent's panel;
@@ -27,11 +27,11 @@
 use std::collections::HashMap;
 
 use crate::claude::wire::{ContentBlock, Message, SystemMessage};
-use cadre_protocol::generated::{EventKind, SubagentData, SubagentStatus};
-use cadre_protocol::lifecycle::{truncate_subagent_prompt, SUBAGENT_ID_KEY};
+use kax_protocol::generated::{EventKind, SubagentData, SubagentStatus};
+use kax_protocol::lifecycle::{truncate_subagent_prompt, SUBAGENT_ID_KEY};
 use serde_json::{json, Value};
 
-use cadre_adapter::types::NormalizedEvent;
+use kax_adapter::types::NormalizedEvent;
 
 /// The tools that spawn a subagent: `Agent`, and `Task` on builds that predate the rename.
 const SPAWN_TOOLS: &[&str] = &["Agent", "Task"];
@@ -219,7 +219,7 @@ impl SubagentTracker {
             }
             "background_tasks_changed" => {
                 // A level, used only to learn that an agent is now in the background: pruning on it
-                // could end an agent whose edge has not arrived (`cadre-claude-sdk/src/tasks.rs`,
+                // could end an agent whose edge has not arrived (`kax-claude-sdk/src/tasks.rs`,
                 // deleted in #1182, recorded why).
                 let listed = extra.get("tasks").and_then(Value::as_array)?;
                 let mut out = Vec::new();

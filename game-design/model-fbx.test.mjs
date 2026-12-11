@@ -9,16 +9,16 @@ import { parseModel, encodeModel } from './model-glb.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const fixture = name => readFileSync(new URL(`./fixtures/fbx/${name}`,import.meta.url));
 function project(t, name = 'humanoid-embedded.fbx') {
-  const root = mkdtempSync(join(tmpdir(),'cadre-fbx-')); t.after(() => rmSync(root,{recursive:true,force:true}));
+  const root = mkdtempSync(join(tmpdir(),'kax-fbx-')); t.after(() => rmSync(root,{recursive:true,force:true}));
   mkdirSync(join(root,'assets')); mkdirSync(join(root,'data'));
-  writeFileSync(join(root,'.cadre-game.json'),JSON.stringify({version:1,id:'game',title:'Game',engine:'web',notes:'NOTES.md',references:[]}));
+  writeFileSync(join(root,'.kax-game.json'),JSON.stringify({version:1,id:'game',title:'Game',engine:'web',notes:'NOTES.md',references:[]}));
   writeFileSync(join(root,'assets/person.fbx'),fixture(name)); writeFileSync(join(root,'assets/checker.png'),fixture('checker.png'));
   writeFileSync(join(root,'data/things.json'),'original catalogue bytes');
   return {root,store:new FbxModelStore(root)};
 }
 function proposal(store) {
   const source = store.sourceFbx({path:'assets/person.fbx'}), bytes = fixture('humanoid-converted.glb');
-  return {path:source.path,expectedGameId:source.gameId,expectedSourceVersion:source.sourceVersion,expectedResources:source.resources.map(({path,version})=>({path,version})),converterVersion:'cadre-three-0.185.1-v1',base64:bytes.toString('base64'),size:bytes.length,sha256:hash(bytes)};
+  return {path:source.path,expectedGameId:source.gameId,expectedSourceVersion:source.sourceVersion,expectedResources:source.resources.map(({path,version})=>({path,version})),converterVersion:'kax-three-0.185.1-v1',base64:bytes.toString('base64'),size:bytes.length,sha256:hash(bytes)};
 }
 test('explicit conversion import creates a separate immutable rig and deterministic receipt without changing source/catalogue',t => {
   const {root,store}=project(t), input=proposal(store), before=readFileSync(join(root,input.path));
@@ -72,11 +72,11 @@ test('import receipts remain discoverable after navigation/restart and changed r
 
 test('a full receipt directory refuses a new import before publishing an asset, while existing imports remain idempotent',t => {
   const {root,store} = project(t), input = proposal(store);
-  mkdirSync(join(root,'.cadre/fbx-imports'),{recursive:true});
-  for(let i=0;i<128;i++) writeFileSync(join(root,'.cadre/fbx-imports',`retained-${i}`),'retained');
+  mkdirSync(join(root,'.kax/fbx-imports'),{recursive:true});
+  for(let i=0;i<128;i++) writeFileSync(join(root,'.kax/fbx-imports',`retained-${i}`),'retained');
   assert.throws(() => store.importFbx(input,true),/128-entry limit/);
   assert.equal(existsSync(join(root,'assets/imported')),false);
-  rmSync(join(root,'.cadre/fbx-imports/retained-0'));
+  rmSync(join(root,'.kax/fbx-imports/retained-0'));
   const first = store.importFbx(input,true);
   assert.deepEqual(store.importFbx(input,true),first);
 });

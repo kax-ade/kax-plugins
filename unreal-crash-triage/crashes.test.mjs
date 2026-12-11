@@ -24,7 +24,7 @@ test("the context: what is read, and the identifiers that never are", async () =
 
 test("frames: the Windows module+offset form and the symbolized Linux/macOS form", async () => {
   const frames = parseCallStack(parseCrashContext(await fixture("access-violation.runtime-xml")).PCallStack);
-  assert.deepEqual(frames[0], { module: "UnrealEditor-CadreProbe", base: frames[0].base, offset: "0x4188" });
+  assert.deepEqual(frames[0], { module: "UnrealEditor-KaxProbe", base: frames[0].base, offset: "0x4188" });
   assert.equal(frames.at(-1).module, "ntdll");
   const linux = parseCallStack("0x00007f3a1c2b4d10 libUnrealEditor-Game.so!AGameActor::Tick(float) [/work/Game/Source/Game/Private/GameActor.cpp:42]\n0x00007f3a libc.so.6!__libc_start_main()");
   assert.deepEqual(linux[0], { module: "libUnrealEditor-Game", function: "AGameActor::Tick(float)", file: "/work/Game/Source/Game/Private/GameActor.cpp", line: 42, symbolized: true });
@@ -64,7 +64,7 @@ async function fakePe(path, timestamp) {
 let dir;
 // Resolved: the code answers with real paths, and a temp directory can sit behind a link (macOS's
 // `/var`), which would make every path the tests expect differ from the one they get.
-before(async () => { dir = await realpath(await mkdtemp(join(tmpdir(), "cadre-crash-"))); });
+before(async () => { dir = await realpath(await mkdtemp(join(tmpdir(), "kax-crash-"))); });
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 test("only a binary that is the one that crashed is symbolized", async () => {
@@ -128,7 +128,7 @@ test("the tools over a project's Saved/Crashes, end to end, without a leaked ide
   const project = join(workspace, "Game");
   await mkdir(join(project, "Binaries", "Win64"), { recursive: true });
   await writeFile(join(project, "Game.uproject"), JSON.stringify({ FileVersion: 3, EngineAssociation: "", Modules: [{ Name: "Game" }] }));
-  const dll = join(project, "Binaries", "Win64", "UnrealEditor-CadreProbe.dll");
+  const dll = join(project, "Binaries", "Win64", "UnrealEditor-KaxProbe.dll");
   await fakePe(dll, 0x6ad68bce);
   for (const [name, kind] of [["UECC-Windows-AAAA_0000", "access-violation"], ["UECC-Windows-BBBB_0000", "assert"], ["UECC-Windows-CCCC_0000", "python"]]) {
     const crashDir = join(project, "Saved", "Crashes", name);
@@ -142,7 +142,7 @@ test("the tools over a project's Saved/Crashes, end to end, without a leaked ide
   const listed = await call("crash.list");
   assert.equal(listed.crashes.length, 3);
   const av = listed.crashes.find((c) => c.id === "UECC-Windows-AAAA_0000");
-  assert.equal(av.projectFrames, 2, "the minidump ties UnrealEditor-CadreProbe to the project's binary");
+  assert.equal(av.projectFrames, 2, "the minidump ties UnrealEditor-KaxProbe to the project's binary");
   const python = listed.crashes.find((c) => c.id === "UECC-Windows-CCCC_0000");
   assert.match(python.firstFrame, /make_materials\.py:\d+ in main -- SpecError/);
   const explained = await call("crash.explain", { crashId: "UECC-Windows-AAAA_0000" });

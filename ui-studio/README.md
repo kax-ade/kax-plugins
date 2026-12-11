@@ -1,4 +1,4 @@
-# UI Studio in Gear Cadre
+# UI Studio in Kax
 
 UI Studio reads Godot project assets, opens existing layouts, and saves editable designs in the selected game workspace. Original game source files remain unchanged until the user sends an exported implementation task to an agent.
 
@@ -11,12 +11,12 @@ Runtime capture executes trusted game code and is not a sandbox. It captures one
 
 ## Source and release
 
-`editor/` contains the maintained upstream editor source and regression tests, imported from the local UI Studio 0.6.0-cadre.8 source. `vendor/` contains the built package used by both the browser frame and the shipped service. Keep those artifacts in sync:
+`editor/` contains the maintained upstream editor source and regression tests, imported from the local UI Studio 0.6.0-kax.8 source. `vendor/` contains the built package used by both the browser frame and the shipped service. Keep those artifacts in sync:
 
 ```sh
 pnpm --filter ui-studio build
-pnpm --dir plugins/ui-studio/editor pack --out ../vendor/ui-studio-0.6.0-cadre.10.tgz
-pnpm --filter @cadre/ui-studio-plugin update ui-studio
+pnpm --dir plugins/ui-studio/editor pack --out ../vendor/ui-studio-0.6.0-kax.10.tgz
+pnpm --filter @kax/ui-studio-plugin update ui-studio
 pnpm --filter ui-studio verify:vendor
 ```
 
@@ -28,7 +28,7 @@ Bump the editor package version and `PLUGIN_VERSION`, the tarball dependency, an
 
 ```sh
 pnpm --filter ui-studio test:all
-pnpm --filter @cadre/client test:e2e
+pnpm --filter @kax/client test:e2e
 UI_STUDIO_GAME_WORKSPACE=/absolute/path/to/godot-games UI_STUDIO_EVIDENCE=/tmp/ui-studio-evidence pnpm --filter ui-studio test:games
 ```
 

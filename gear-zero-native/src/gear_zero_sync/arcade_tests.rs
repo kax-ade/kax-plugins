@@ -1,6 +1,6 @@
 use super::*;
 use crate::plugins::ServicePlugin;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 const SERVER: &str = "http://127.0.0.1:8082";
 struct NoSessions;
 impl crate::asset_studio::SessionWorkspaces for NoSessions {
@@ -15,7 +15,7 @@ impl ReplyContext for Local {
     fn connection_id(&self) -> &str {
         "arcade-local"
     }
-    fn reply(&self, _: cadre_protocol::generated::DaemonEvent) {}
+    fn reply(&self, _: kax_protocol::generated::DaemonEvent) {}
 }
 struct Cloud {
     me: Mutex<Value>,
@@ -71,9 +71,9 @@ fn fixture(root: &Path) -> (Router, Arc<Cloud>, PathBuf, State) {
     let granted = root.to_string_lossy().into_owned();
     let authorizer = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
-                .projects(move || vec![cadre_fs::RootSource::new("arcade", granted.clone())])
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
+                .projects(move || vec![kax_fs::RootSource::new("arcade", granted.clone())])
                 .build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
@@ -359,11 +359,11 @@ fn arcade_admission_fences_help_sync_service_and_legacy_publish() {
     let mut c = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.arcade".into(),
+        contribution_id: "kax.gear-zero-sync.arcade".into(),
         instance_id: None,
         request_id: None,
         method: "arcade.commit".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: None,
@@ -372,14 +372,14 @@ fn arcade_admission_fences_help_sync_service_and_legacy_publish() {
     };
     assert!(r.authorize_method(&c).is_ok());
     for contribution in [
-        "cadre.gear-zero-sync.editor",
-        "cadre.gear-zero-sync.service",
-        "cadre.gear-zero-help.delivery",
+        "kax.gear-zero-sync.editor",
+        "kax.gear-zero-sync.service",
+        "kax.gear-zero-help.delivery",
     ] {
         c.contribution_id = contribution.into();
         assert!(r.authorize_method(&c).is_err());
     }
-    c.contribution_id = "cadre.gear-zero-sync.arcade".into();
+    c.contribution_id = "kax.gear-zero-sync.arcade".into();
     for method in ["publish", "auth.start", "task.start", "project.bind"] {
         c.method = method.into();
         assert!(r.authorize_method(&c).is_err());
@@ -397,11 +397,11 @@ async fn arcade_full_native_dispatch_resolves_trusted_workspace_and_reads_only_u
     let mut call = PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-sync.arcade".into(),
+        contribution_id: "kax.gear-zero-sync.arcade".into(),
         instance_id: None,
         request_id: None,
         method: "arcade.prepare".into(),
-        context: cadre_protocol::generated::PluginContextRef {
+        context: kax_protocol::generated::PluginContextRef {
             machine_id: "local".into(),
             session_id: None,
             workspace_path: Some(root.to_string_lossy().into()),

@@ -1,14 +1,14 @@
 {
-  "id": "cadre.remote-file-manager",
+  "id": "kax.remote-file-manager",
   "name": "Remote File Manager",
   "version": "0.1.0",
-  "engines": { "cadre": ">=0.2.0" },
+  "engines": { "kax": ">=0.2.0" },
   "description": "Browse and select files on a session's machine.",
   "permissions": [],
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.remote-file-manager.editor",
+      "id": "kax.remote-file-manager.editor",
       "title": "Files",
       "entry": "frame/remote-file-manager.editor.html",
       "scope": { "min": "project", "max": "session" }

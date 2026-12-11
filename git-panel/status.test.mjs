@@ -1,4 +1,4 @@
-// The Git plugin's file status (`cadre.vcsStatusProvider@1`, owner 2026-10-21): the porcelain
+// The Git plugin's file status (`kax.vcsStatusProvider@1`, owner 2026-10-21): the porcelain
 // mapping on its own, and once against a real `git` in a scratch repository.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -52,7 +52,7 @@ test("strips a subfolder root's prefix", () => {
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
 
 test("answers for a real checkout, ignored files only when asked, and not for a plain folder", async () => {
-  const repo = await mkdtemp(join(tmpdir(), "cadre-git-status-"));
+  const repo = await mkdtemp(join(tmpdir(), "kax-git-status-"));
   try {
     git(repo, "init", "-q");
     git(repo, "config", "user.email", "t@example.com");
@@ -77,7 +77,7 @@ test("answers for a real checkout, ignored files only when asked, and not for a 
     // A tracked dot-folder is work, not ignored.
     assert.ok(!withIgnored.files.some((f) => f.path.startsWith(".github")));
 
-    const folder = await mkdtemp(join(tmpdir(), "cadre-not-git-"));
+    const folder = await mkdtemp(join(tmpdir(), "kax-not-git-"));
     assert.deepEqual(await fileStatus({ root: folder, ignored: false }), { applies: false });
     await rm(folder, { recursive: true, force: true });
   } finally {

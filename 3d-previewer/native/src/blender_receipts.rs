@@ -90,7 +90,7 @@ pub(super) fn read(path: &Path, limit: usize) -> StudioResult<Vec<u8>> {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| error("Invalid Blender custody file name."))?;
-        cadre_daemon_support::win_fs::open_private_file(parent, name, false).map_err(io)?
+        kax_daemon_support::win_fs::open_private_file(parent, name, false).map_err(io)?
     };
     #[cfg(not(any(unix, windows)))]
     let file = File::open(path).map_err(io)?;
@@ -107,7 +107,7 @@ pub(super) fn read(path: &Path, limit: usize) -> StudioResult<Vec<u8>> {
     }
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::handle_identity(&file).map_err(io)?;
+        let id = kax_daemon_support::win_fs::handle_identity(&file).map_err(io)?;
         if id.is_reparse_point || id.is_dir || id.links != 1 {
             return Err(error("Linked Blender custody files are refused."));
         }
@@ -127,7 +127,7 @@ pub(super) fn write(directory: &Path, path: &Path, bytes: &[u8]) -> StudioResult
         let name = path
             .file_name()
             .ok_or_else(|| error("Invalid Blender custody file name."))?;
-        cadre_daemon_support::win_fs::write_atomic(directory, Path::new(name), bytes, true)
+        kax_daemon_support::win_fs::write_atomic(directory, Path::new(name), bytes, true)
             .map_err(io)
     }
     #[cfg(not(windows))]
@@ -181,7 +181,7 @@ pub(super) fn private_directory(directory: &Path) -> StudioResult<PathBuf> {
     }
     #[cfg(windows)]
     {
-        let id = cadre_daemon_support::win_fs::physical_identity(directory)
+        let id = kax_daemon_support::win_fs::physical_identity(directory)
             .map_err(|_| error("Blender receipt storage is not a private directory."))?;
         if !id.is_dir {
             return Err(error("Blender receipt storage is not a private directory."));
@@ -683,12 +683,12 @@ impl Results {
             rel.push(part);
         }
         let target = root.join(&rel);
-        let id = cadre_daemon_support::win_fs::physical_identity(&target)
+        let id = kax_daemon_support::win_fs::physical_identity(&target)
             .map_err(|_| error("Project binding evidence is invalid or oversized."))?;
         if id.is_dir || id.links != 1 || id.size > limit as u64 {
             return Err(error("Project binding evidence is invalid or oversized."));
         }
-        cadre_daemon_support::win_fs::read_bounded(root, &rel, limit as u64).map_err(io)
+        kax_daemon_support::win_fs::read_bounded(root, &rel, limit as u64).map_err(io)
     }
     #[cfg(not(any(unix, windows)))]
     fn project_metadata(_: &Path, _: &[&str], _: usize) -> StudioResult<Vec<u8>> {
@@ -700,16 +700,13 @@ impl Results {
     /// ambiguous or unreadable journal remains uncertain and never triggers a replay.
     fn binding_outcome(r: &Receipt, root: &Path) -> Value {
         let evidence = (|| -> StudioResult<Value> {
-            let manifest = Self::project_metadata(root, &[".cadre-game.json"], 256 * 1024)?;
+            let manifest = Self::project_metadata(root, &[".kax-game.json"], 256 * 1024)?;
             let game: Value = serde_json::from_slice(&manifest).map_err(io)?;
             if game["id"].as_str() != Some(r.game_id.as_str()) {
                 return Err(error("The game identity changed."));
             }
-            let journal = Self::project_metadata(
-                root,
-                &[".cadre", "model-action-versions.json"],
-                256 * 1024,
-            )?;
+            let journal =
+                Self::project_metadata(root, &[".kax", "model-action-versions.json"], 256 * 1024)?;
             let history: Value = serde_json::from_slice(&journal).map_err(io)?;
             let entries = history["entries"]
                 .as_array()
@@ -1180,7 +1177,7 @@ mod tests {
             let state = tempfile::tempdir().unwrap();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join("assets")).unwrap();
-            let mut doc=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"cadre-fixture"},"nodes":[{"mesh":0}],"meshes":[{"primitives":[{}]}]})).unwrap();
+            let mut doc=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"kax-fixture"},"nodes":[{"mesh":0}],"meshes":[{"primitives":[{}]}]})).unwrap();
             while !doc.len().is_multiple_of(4) {
                 doc.push(b' ');
             }
@@ -1201,10 +1198,7 @@ mod tests {
         }
         fn changed_bytes(&self) -> Vec<u8> {
             let mut bytes = self.bytes.clone();
-            let index = bytes
-                .windows(13)
-                .position(|w| w == b"cadre-fixture")
-                .unwrap();
+            let index = bytes.windows(13).position(|w| w == b"kax-fixture").unwrap();
             bytes[index] = b'C';
             validate(&bytes).unwrap();
             bytes
@@ -1630,17 +1624,17 @@ mod tests {
         let imported = "assets/imported/result.glb";
         let output = format!("assets/imported/models/{sha}.glb");
         std::fs::create_dir_all(f.root.path().join("assets/imported/models")).unwrap();
-        std::fs::create_dir_all(f.root.path().join(".cadre")).unwrap();
+        std::fs::create_dir_all(f.root.path().join(".kax")).unwrap();
         std::fs::write(f.root.path().join(&output), &f.bytes).unwrap();
         std::fs::write(
-            f.root.path().join(".cadre-game.json"),
+            f.root.path().join(".kax-game.json"),
             br#"{"id":"game-one"}"#,
         )
         .unwrap();
         f.edit(&id,|r| { r.status="imported".into(); r.imported_path=Some(imported.into()); r.report=json!({"editor":{"thing":"crate","sourcePath":"assets/source.glb","sourceVersion":r.source_version},"putBack":{"id":uuid::Uuid::new_v4().to_string()}}); });
         let history_id = uuid::Uuid::new_v4().to_string();
         let mut entry = json!({"id":history_id,"status":"prepared","thing":"crate","originalPath":"assets/source.glb","beforeVersion":sha,"after":output,"afterVersion":sha,"source":imported,"sourceVersion":sha,"operation":"blender-edit","blenderResultId":id,"blenderIntentId":Results::receipt(&f.store.directory().unwrap(),&id).unwrap().report["putBack"]["id"]});
-        let journal = f.root.path().join(".cadre/model-action-versions.json");
+        let journal = f.root.path().join(".kax/model-action-versions.json");
         for status in ["prepared", "applied", "rolled-back"] {
             entry["status"] = json!(status);
             std::fs::write(

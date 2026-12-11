@@ -7,7 +7,7 @@ import { isReport } from "./report.mjs";
 /** Project-local reports, matching the Unreal plugins. Never follow a linked storage component. */
 export async function location(workspace, create = false) {
   let dir = await realpath(workspace);
-  for (const part of [".cadre", "phone-check"]) {
+  for (const part of [".kax", "phone-check"]) {
     dir = join(dir, part);
     if (create)
       await mkdir(dir, { mode: 0o700 }).catch((e) => {

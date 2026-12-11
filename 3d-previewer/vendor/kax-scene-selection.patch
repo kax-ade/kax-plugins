@@ -18,8 +18,8 @@
 +      root.traverse(object => { if (object.isMesh) selectable.push(object); });
 +      const nodePath = object => {
 +        for (let node = object; node; node = node.parent) {
-+          if (typeof node.userData?.cadre_node_path === "string") return node.userData.cadre_node_path;
-+          if (/^CadreNode_(?:[0-9a-f]{2})+$/.test(node.name)) return new TextDecoder().decode(Uint8Array.from(node.name.slice(10).match(/../g), hex => parseInt(hex, 16)));
++          if (typeof node.userData?.kax_node_path === "string") return node.userData.kax_node_path;
++          if (/^KaxNode_(?:[0-9a-f]{2})+$/.test(node.name)) return new TextDecoder().decode(Uint8Array.from(node.name.slice(10).match(/../g), hex => parseInt(hex, 16)));
 +        }
 +        return null;
 +      };

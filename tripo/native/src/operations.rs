@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use cadre_plugin_studio_common::{StudioError, StudioResult};
+use kax_plugin_studio_common::{StudioError, StudioResult};
 use serde_json::{json, Value};
 
 const MAX_COINS: u64 = 100_000_000;

@@ -8,8 +8,8 @@
 		<IsStall>false</IsStall>
 		<IsAssert>true</IsAssert>
 		<CrashType>Assert</CrashType>
-		<ErrorMessage>Assertion failed: Sum == 5 [File:D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp] [Line: 32] 
-CadreProbe deliberate check failure: sum was 4
+		<ErrorMessage>Assertion failed: Sum == 5 [File:D:\Projects\KaxProbe\Source\KaxProbe\Private\Tests\CrashTests.cpp] [Line: 32] 
+KaxProbe deliberate check failure: sum was 4
 </ErrorMessage>
 		<CrashReporterMessage />
 		<CrashReporterMessage>Unattended</CrashReporterMessage>
@@ -19,7 +19,7 @@ CadreProbe deliberate check failure: sum was 4
 		<IsPerforceBuild>false</IsPerforceBuild>
 		<IsWithDebugInfo>true</IsWithDebugInfo>
 		<IsSourceDistribution>false</IsSourceDistribution>
-		<GameName>UE-CadreProbe</GameName>
+		<GameName>UE-KaxProbe</GameName>
 		<ExecutableName>UnrealEditor-Cmd</ExecutableName>
 		<BuildConfiguration>Development</BuildConfiguration>
 		<GameSessionID />
@@ -75,7 +75,7 @@ CadreProbe deliberate check failure: sum was 4
 		<MemoryStats.OOMAllocationAlignment>0</MemoryStats.OOMAllocationAlignment>
 		<NumMinidumpFramesToIgnore>6</NumMinidumpFramesToIgnore>
 		<CallStack>UnrealEditor_Core
-UnrealEditor_CadreProbe!FProbeCheckCrashTest::RunTest() [D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp:32]
+UnrealEditor_KaxProbe!FProbeCheckCrashTest::RunTest() [D:\Projects\KaxProbe\Source\KaxProbe\Private\Tests\CrashTests.cpp:32]
 UnrealEditor_Core
 UnrealEditor_Core
 UnrealEditor_AutomationWorker
@@ -93,7 +93,7 @@ ntdll</CallStack>
 		<PCallStack>
 
 UnrealEditor-Core 0x00007ffd75d00000 + 458448 
-UnrealEditor-CadreProbe 0x000001c5c31e0000 + 3a23 
+UnrealEditor-KaxProbe 0x000001c5c31e0000 + 3a23 
 UnrealEditor-Core 0x00007ffd75d00000 + 463b86 
 UnrealEditor-Core 0x00007ffd75d00000 + 46df5f 
 UnrealEditor-AutomationWorker 0x000001c5f1fa0000 + fd61 

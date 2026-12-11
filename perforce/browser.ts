@@ -5,7 +5,7 @@
  * # Where the data comes from
  *
  * Not `plugin.data.vcs.*`: that family is git's -- the daemon answers it with `git` commands
- * (`crates/cadred/src/git_view.rs`) and there is no Perforce arm behind it. So this frame calls its
+ * (`crates/kaxd/src/git_view.rs`) and there is no Perforce arm behind it. So this frame calls its
  * own `service` through the bridge's service forward, the path Godot Play and UI Studio take.
  *
  * # The answer is wrapped, and that is the difference from `plugin.data.*`
@@ -22,7 +22,7 @@
  * is not consent to change a depot.
  */
 
-import { CadreBridge, followHostTheme } from "@cadre/plugin-frame-runtime";
+import { KaxBridge, followHostTheme } from "@kax/plugin-frame-runtime";
 import type { PerforceChange, PerforceChangeRow, PerforceStatus, ServiceEnvelope } from "./contract.js";
 import { perforceDocument, type PerforceAnswers } from "./document.js";
 import "./browser.css";
@@ -32,7 +32,7 @@ const CALL_TIMEOUT_MS = 20_000;
 /** How many of the client's other changelists the section offers to bind to. */
 const OTHER_CHANGES = 12;
 
-const bridge = new CadreBridge({ label: "Perforce", callTimeoutMs: CALL_TIMEOUT_MS });
+const bridge = new KaxBridge({ label: "Perforce", callTimeoutMs: CALL_TIMEOUT_MS });
 
 /** One service method, unwrapped. Rejects on a daemon refusal and on a service error alike. */
 async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {

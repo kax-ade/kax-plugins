@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::time::Duration;
 
-use cadre_plugin_sdk::PluginError;
+use kax_plugin_sdk::PluginError;
 use serde_json::{json, Value};
 
 use crate::{first_line, parse_remote, run, GIT_TIMEOUT};

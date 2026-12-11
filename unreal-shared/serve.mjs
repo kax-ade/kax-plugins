@@ -1,5 +1,5 @@
 /**
- * The handler table every Unreal service hands to `serve` (`cadre-ipc.mjs`).
+ * The handler table every Unreal service hands to `serve` (`kax-ipc.mjs`).
  *
  * `serve` sends an array answer back as `[value, blob]`, so each handler's value is wrapped in a
  * one-element array: an answer that happens to be an array is then never mistaken for that tuple.

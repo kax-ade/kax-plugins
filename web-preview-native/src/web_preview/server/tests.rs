@@ -506,8 +506,8 @@ async fn real_http_serves_the_touch_runtime_and_transformed_html_from_one_frozen
     let html = get(&preview, "index.html", "").await;
     assert!(std::str::from_utf8(split(&html).1)
         .unwrap()
-        .contains("data-cadre-touch-controls"));
-    let runtime = get(&preview, "cadre-touch-controls.js", "").await;
+        .contains("data-kax-touch-controls"));
+    let runtime = get(&preview, "kax-touch-controls.js", "").await;
     let (headers, body) = split(&runtime);
     assert!(headers.contains("Content-Type: text/javascript"));
     assert!(std::str::from_utf8(body)
@@ -518,6 +518,6 @@ async fn real_http_serves_the_touch_runtime_and_transformed_html_from_one_frozen
         "invalid changed project",
     )
     .unwrap();
-    assert_eq!(get(&preview, "cadre-touch-controls.js", "").await, runtime);
+    assert_eq!(get(&preview, "kax-touch-controls.js", "").await, runtime);
     preview.stop().await;
 }

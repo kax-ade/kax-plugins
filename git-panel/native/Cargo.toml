@@ -1,21 +1,21 @@
 [package]
-name = "cadre-plugin-git-panel"
+name = "kax-plugin-git-panel"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "cadre-plugin-git-panel"
+name = "kax-plugin-git-panel"
 path = "src/main.rs"
 
 [dependencies]
 async-trait.workspace = true
-cadre-fs = { path = "../../../crates/cadre-fs" }
-cadre-plugin-sdk.workspace = true
-cadre-process.workspace = true
-cadre-protocol.workspace = true
-cadre-vcs = { path = "../../../crates/cadre-vcs" }
+kax-fs = { path = "../../../crates/kax-fs" }
+kax-plugin-sdk.workspace = true
+kax-process.workspace = true
+kax-protocol.workspace = true
+kax-vcs = { path = "../../../crates/kax-vcs" }
 futures = "0.3"
 serde.workspace = true
 serde_json.workspace = true

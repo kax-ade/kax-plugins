@@ -1,9 +1,9 @@
 {
-  "id": "cadre.zero-theme",
+  "id": "kax.zero-theme",
   "name": "Gear Zero Theme",
   "version": "0.1.0",
-  "engines": { "cadre": ">=0.2.0" },
-  "description": "The Gear Zero look: paper and ink, one blue, hard offset shadows on every raised surface. Recommends Space Grotesk and Space Mono, which CADRE bundles; CJK text falls back to the system font.",
+  "engines": { "kax": ">=0.2.0" },
+  "description": "The Gear Zero look: paper and ink, one blue, hard offset shadows on every raised surface. Recommends Space Grotesk and Space Mono, which KAX bundles; CJK text falls back to the system font.",
   "permissions": [],
   "icon": {
     "glyph": "theme",
@@ -12,7 +12,7 @@
   "contributions": [
     {
       "kind": "theme",
-      "id": "cadre.zero-theme.zero",
+      "id": "kax.zero-theme.zero",
       "name": "Gear Zero",
       "radius": "12px",
       "density": "comfortable",

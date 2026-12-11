@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use cadre_protocol::generated::PluginContextRef;
+use kax_protocol::generated::PluginContextRef;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -13,8 +13,8 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::codec::{self, Message, Variant};
-use cadre_plugin_studio_common::owned_child::OwnedChild;
-use cadre_plugin_studio_common::{StudioError, StudioResult};
+use kax_plugin_studio_common::owned_child::OwnedChild;
+use kax_plugin_studio_common::{StudioError, StudioResult};
 
 const LEASE: Duration = Duration::from_secs(10);
 const LOG_CHUNK_BYTES: usize = 4096;
@@ -271,7 +271,7 @@ impl Run {
             return Ok(None);
         }
         self.log("stdout", "Importing project resources…\n");
-        let mut import = cadre_process::tokio_command(&engine);
+        let mut import = kax_process::tokio_command(&engine);
         import
             .args(["--headless", "--editor", "--import", "--path"])
             .arg(&project)
@@ -296,7 +296,7 @@ impl Run {
             .await
             .map_err(|e| e.to_string())?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
-        let mut command = cadre_process::tokio_command(&engine);
+        let mut command = kax_process::tokio_command(&engine);
         command
             .arg("--path")
             .arg(&project)
@@ -435,7 +435,7 @@ impl Run {
 }
 /// Accept the first connection to `listener` whose client end is held by the Godot process `godot`
 /// or one of its descendants (#995; the why, and the fail-closed choice, are documented on
-/// `cadre_daemon_support::loopback_peer`). Any other loopback client — and any connection the
+/// `kax_daemon_support::loopback_peer`). Any other loopback client — and any connection the
 /// lookup cannot attribute — is dropped and logged, and the listener keeps waiting.
 async fn accept_from(
     listener: &TcpListener,
@@ -443,7 +443,7 @@ async fn accept_from(
     log: impl Fn(&str),
 ) -> io::Result<TcpStream> {
     accept_owned(listener, log, move |peer, address| {
-        cadre_daemon_support::loopback_peer::held_by_tree(godot, peer, address)
+        kax_daemon_support::loopback_peer::held_by_tree(godot, peer, address)
     })
     .await
 }
@@ -694,7 +694,7 @@ mod tests {
         // Stands in for Godot: a child process that connects after the stranger did.
         #[cfg(unix)]
         let mut godot = {
-            let mut cmd = cadre_process::tokio_command("bash");
+            let mut cmd = kax_process::tokio_command("bash");
             cmd.args([
                 "-c",
                 &format!("exec 3<>/dev/tcp/127.0.0.1/{port}; printf godot >&3; read -r _"),
@@ -712,7 +712,7 @@ mod tests {
                  $s.Write($b,0,$b.Length);$s.Flush();\
                  Start-Sleep -Seconds 30"
             );
-            let mut cmd = cadre_process::tokio_command("powershell.exe");
+            let mut cmd = kax_process::tokio_command("powershell.exe");
             cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
                 .stdin(std::process::Stdio::null())
                 .kill_on_drop(true);
@@ -756,7 +756,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn owned_child_terminates_descendant_process_on_kill() {
-        let mut cmd = cadre_process::tokio_command("sh");
+        let mut cmd = kax_process::tokio_command("sh");
         cmd.args(["-c", "sleep 60 & echo $!; wait"])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
@@ -785,7 +785,7 @@ mod tests {
 
         let alive = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let output = cadre_process::tokio_command("ps")
+                let output = kax_process::tokio_command("ps")
                     .args(["-o", "stat=", "-p", &grandchild_pid.to_string()])
                     .stdin(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -810,7 +810,7 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn owned_child_terminates_descendant_process_on_kill() {
-        let mut cmd = cadre_process::tokio_command("powershell.exe");
+        let mut cmd = kax_process::tokio_command("powershell.exe");
         cmd.args([
             "-NoProfile",
             "-NonInteractive",
@@ -843,7 +843,7 @@ mod tests {
 
         let alive = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let check = cadre_process::tokio_command("powershell.exe")
+                let check = kax_process::tokio_command("powershell.exe")
                     .args([
                         "-NoProfile",
                         "-NonInteractive",

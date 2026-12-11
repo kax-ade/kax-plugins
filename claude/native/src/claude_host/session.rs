@@ -10,7 +10,7 @@
 //! # The two ids, and why the caller never sees both
 //!
 //! A permission has the **JSON-RPC id** the host asked on, and the **tool-use id** the CLI
-//! correlates on. `cadred` keys its pending requests by the tool-use id — that is what its
+//! correlates on. `kaxd` keys its pending requests by the tool-use id — that is what its
 //! `trackPendingRequest` has always used and what the client shows — so the mapping is held here,
 //! and `respond_permission` takes the tool-use id and finds the frame id itself.
 //!
@@ -18,7 +18,7 @@
 //!
 //! An approval may arrive minutes later from another person on another machine. Nothing here
 //! expires a pending request: the host holds the SDK promise open and this holds the correlation.
-//! the deleted `cadre-claude-sdk` asserted the same property with a paused clock, and the model proceeding on a
+//! the deleted `kax-claude-sdk` asserted the same property with a paused clock, and the model proceeding on a
 //! decision nobody made is the failure that test existed to prevent.
 //!
 //! # The maps are `std::sync::Mutex`, not tokio's
@@ -34,8 +34,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cadre_protocol::generated::EventKind;
-use cadre_protocol::lifecycle::{
+use kax_protocol::generated::EventKind;
+use kax_protocol::lifecycle::{
     SteerOutcome, INTERRUPTED_TURN_KEY, INTERRUPTED_TURN_STOPPED, INTERRUPTED_TURN_SUPERSEDED,
     STEER_DELIVERED_PHASE, STEER_ID_KEY, STEER_STARTED_TURN_KEY,
 };
@@ -46,9 +46,9 @@ use crate::claude::subagents::SubagentTracker;
 use crate::claude::support::{
     agent_question_data, answered_input, asked_questions, ASK_USER_QUESTION,
 };
-use cadre_adapter::jsonrpc::{ClientHandlers, JsonRpcClient};
-use cadre_adapter::queue::EventSink;
-use cadre_adapter::types::{
+use kax_adapter::jsonrpc::{ClientHandlers, JsonRpcClient};
+use kax_adapter::queue::EventSink;
+use kax_adapter::types::{
     AdapterError, AgentSession, ApprovalDecider, ApprovalScope, NormalizedEvent,
 };
 
@@ -95,7 +95,7 @@ fn permission_request_data(tool_use_id: &str, tool: &str, input: Value) -> Value
 /// dropping it would leave a subagent's tool calls attributed to its **parent** — which is worse
 /// than losing the rows, because it silently rewrites the conversation.
 ///
-/// the deleted `cadre-claude-sdk`'s typed `Message` is what the tracker reads, and it is reached here from the
+/// the deleted `kax-claude-sdk`'s typed `Message` is what the tracker reads, and it is reached here from the
 /// `Value` the host relays, through the same `Inbound::from_value` the crate's own tests use. That
 /// keeps the plan's contract — the host relays values, the normalizer does not change — while
 /// restoring the half of the old pump that lived above it.
@@ -155,13 +155,13 @@ fn observe_native_id(slot: &Mutex<Option<String>>, message: &Value) {
 /// The permission modes under which the CLI answers tool permissions **itself**.
 ///
 /// `bypassPermissions` skips the gate for every tool; `acceptEdits` skips it for the file-editing
-/// ones, which are the tools CADRE most wants a human on. Both mean a `canUseTool` frame that never
+/// ones, which are the tools KAX most wants a human on. Both mean a `canUseTool` frame that never
 /// arrives, which is indistinguishable from a session where nothing needed approval — so both are
 /// reported. `auto` lets the CLI's own classifier approve tool calls, so it answers for itself too.
 ///
 /// **`default` and `plan` are absent deliberately: neither runs a tool without asking.** So is
 /// `dontAsk`, which turns what would have been a prompt into a *denial* rather than an approval —
-/// the report exists for approvals CADRE did not see, and a denial is not one.
+/// the report exists for approvals KAX did not see, and a denial is not one.
 ///
 /// This is a **closed** list, matching the crate this restores rather than a denylist of asking
 /// modes. The distinction is not academic: a denylist would also report a mode a *newer* build
@@ -179,7 +179,7 @@ const UNGATED_PERMISSION_MODES: &[&str] = &["bypassPermissions", "acceptEdits", 
 /// the port would have left a `bypassPermissions` session looking exactly like an ordinary one.
 ///
 /// Read off `permissionMode` on `system/init` — the mode the CLI **resolved**, never the one
-/// requested — because a managed policy can set it whatever flags CADRE passes.
+/// requested — because a managed policy can set it whatever flags KAX passes.
 ///
 /// An `error`, not a status, matching the crate this replaces: a reader has to be able to find it.
 ///
@@ -193,16 +193,16 @@ const UNGATED_PERMISSION_MODES: &[&str] = &["bypassPermissions", "acceptEdits", 
 /// learn to skip. This uses the crate's own closed list. (Raised by an independent review, which
 /// read the vendor's permission docs and reached the same conclusion by a different route.)
 ///
-/// # Except when CADRE asked for it (#1417)
+/// # Except when KAX asked for it (#1417)
 ///
 /// No-approval mode launches the CLI in `bypassPermissions` on purpose, and the CLI reports it on
 /// every turn's `system/init`. Reporting that as a security error would put a red row on every turn
-/// of exactly the sessions whose noise #1417 removed. `cadre_bypassed` is [`VendorBypass::active`]:
-/// the warning stays for a bypass CADRE did not ask for — and for `acceptEdits` / `auto` always.
+/// of exactly the sessions whose noise #1417 removed. `kax_bypassed` is [`VendorBypass::active`]:
+/// the warning stays for a bypass KAX did not ask for — and for `acceptEdits` / `auto` always.
 fn gate_disabled_report(
     message: &Value,
-    cadre_bypassed: bool,
-    cadre_auto: bool,
+    kax_bypassed: bool,
+    kax_auto: bool,
 ) -> Option<NormalizedEvent> {
     /*
       **The discriminator is checked first, and it is not belt-and-braces.** This runs on every
@@ -220,8 +220,8 @@ fn gate_disabled_report(
     // "Approve for me" asks for `auto` on purpose (owner, 2026-10-24), as no-approval mode asks for
     // the bypass: reporting it would put a red row on every turn of the mode the person chose.
     if !UNGATED_PERMISSION_MODES.contains(&mode)
-        || (cadre_bypassed && mode == BYPASS)
-        || (cadre_auto && mode == AUTO)
+        || (kax_bypassed && mode == BYPASS)
+        || (kax_auto && mode == AUTO)
     {
         return None;
     }
@@ -236,7 +236,7 @@ fn gate_disabled_report(
 
 /// What a reader loses under one ungated mode, said precisely.
 ///
-/// **The deleted crate said "CADRE cannot gate them" for all three, and that overstates two of
+/// **The deleted crate said "KAX cannot gate them" for all three, and that overstates two of
 /// them** — carried over faithfully at first, then corrected here. An independent review caught it:
 /// `acceptEdits` auto-approves *file edits* while other tools still reach `canUseTool`, so a reader
 /// told the gate is gone would mis-read what they were looking at. A security message that
@@ -244,15 +244,15 @@ fn gate_disabled_report(
 /// for. The imprecision is now per-mode rather than a blanket sentence.
 fn ungated_consequence(mode: &str) -> &'static str {
     match mode {
-        "bypassPermissions" => "the CLI approves every tool call itself and CADRE cannot gate them",
+        "bypassPermissions" => "the CLI approves every tool call itself and KAX cannot gate them",
         "acceptEdits" => {
-            "the CLI approves file edits itself — the tools CADRE most wants a human on — while \
-             other tools still reach CADRE's gate"
+            "the CLI approves file edits itself — the tools KAX most wants a human on — while \
+             other tools still reach KAX's gate"
         }
         // The classifier's `auto`, and the arm a newer ungated mode would land in. Deliberately
         // general: naming behaviour this build has not measured would be the same overstatement in
         // the other direction.
-        _ => "the CLI approves tool calls itself and CADRE may not be able to gate them",
+        _ => "the CLI approves tool calls itself and KAX may not be able to gate them",
     }
 }
 
@@ -545,10 +545,10 @@ fn mark_interrupted_turn(mut event: NormalizedEvent, mark: &str) -> NormalizedEv
 
 /// The CLI's own name for "approve every tool call without asking".
 pub(super) const BYPASS: &str = "bypassPermissions";
-/// The CLI's own reviewer mode, which CADRE's "Approve for me" asks for.
+/// The CLI's own reviewer mode, which KAX's "Approve for me" asks for.
 pub(super) const AUTO: &str = "auto";
 
-/// Whether the CLI, rather than CADRE's gate, is skipping approvals for this session (#1417).
+/// Whether the CLI, rather than KAX's gate, is skipping approvals for this session (#1417).
 ///
 /// Two facts, because the CLI only lets a session **enter** `bypassPermissions` if it was
 /// launched in it ("the session was not launched with --dangerously-skip-permissions", measured on
@@ -560,7 +560,7 @@ pub struct VendorBypass {
     available: AtomicBool,
     /// The CLI was last told `bypassPermissions` and has not been told otherwise since.
     active: AtomicBool,
-    /// CADRE asked for the CLI's `auto` mode ("Approve for me"): launched in it, or last told it.
+    /// KAX asked for the CLI's `auto` mode ("Approve for me"): launched in it, or last told it.
     auto: AtomicBool,
 }
 
@@ -581,12 +581,12 @@ impl VendorBypass {
         let bypass = mode == Some(BYPASS);
         self.available.store(bypass, Ordering::SeqCst);
         self.active.store(bypass, Ordering::SeqCst);
-        // What CADRE *asked* for, which is what the report below has to tell apart from a mode the
+        // What KAX *asked* for, which is what the report below has to tell apart from a mode the
         // CLI resolved on its own.
         self.auto.store(requested == Some(AUTO), Ordering::SeqCst);
     }
 
-    /// CADRE put this session in the CLI's `auto` mode.
+    /// KAX put this session in the CLI's `auto` mode.
     #[must_use]
     pub fn auto(&self) -> bool {
         self.auto.load(Ordering::SeqCst)
@@ -640,7 +640,7 @@ impl ClaudeHostSession {
     /// apart would mean handing that state out and back, which is how a handler ends up holding a
     /// different map from the session it answers for.
     ///
-    /// `session_mcp` is the set of server names **CADRE** supplied, which is what lets an
+    /// `session_mcp` is the set of server names **KAX** supplied, which is what lets an
     /// `mcp_status` say which servers are the session's and which the CLI brought. That stamping
     /// lived in the old adapter's pump and was dropped when this driver was written; a roster with
     /// no `origin` reads to a client as "we do not know where these came from", which is a
@@ -782,7 +782,7 @@ impl ClaudeHostSession {
                   replaces did: `requiresUserInteraction` is a hint about the control, not a
                   statement about the payload's shape.
 
-                  A question CADRE cannot render degrades to an ordinary permission request rather
+                  A question KAX cannot render degrades to an ordinary permission request rather
                   than becoming an ask nobody can answer — the same fallback the old adapter made,
                   and for the same reason: emitting only an error left the tool call open forever
                   with no command able to retire it.
@@ -803,7 +803,7 @@ impl ClaudeHostSession {
                     }
                     permission_sink.emit(
                         EventKind::Error,
-                        json!({ "message": "this session asked a question CADRE cannot render, so \
+                        json!({ "message": "this session asked a question KAX cannot render, so \
                              it is offered as an ordinary permission request — denying it refuses \
                              the tool call" }),
                     );
@@ -1020,11 +1020,11 @@ impl AgentSession for ClaudeHostSession {
             .remove(request_id);
         /*
           `scope: session` sends `"session"` and nothing else: the host holds the CLI's own suggested
-          rules and passes them to the SDK when the answer asks for them. Sending CADRE's own guess
+          rules and passes them to the SDK when the answer asks for them. Sending KAX's own guess
           would be inventing a rule the vendor never offered, which is how a remembered decision
           stops matching the tool it was meant to cover.
 
-          Written as a literal rather than serializing `ApprovalScope`, which is a CADRE type with no
+          Written as a literal rather than serializing `ApprovalScope`, which is a KAX type with no
           serde derive: the wire spelling of this protocol is the host's, and making a protocol enum
           serialize just to spell two words would couple the two types for no gain.
         */
@@ -1044,7 +1044,7 @@ impl AgentSession for ClaudeHostSession {
     async fn answer_question(
         &self,
         request_id: &str,
-        answer: &cadre_adapter::contract::QuestionAnswer<'_>,
+        answer: &kax_adapter::contract::QuestionAnswer<'_>,
     ) -> Result<(), AdapterError> {
         let asked = self
             .questions
@@ -1086,7 +1086,7 @@ impl AgentSession for ClaudeHostSession {
         /*
           **Into the bypass is recorded before the round trip, and stays recorded if it fails.** A
           control that timed out may still have been applied (a late reply is discarded), and a
-          bypass CADRE believes absent is one a later switch back to asking would not undo. Out of
+          bypass KAX believes absent is one a later switch back to asking would not undo. Out of
           it is recorded only once the CLI said yes. (Raised by an independent review.)
         */
         if mode == BYPASS {
@@ -1109,7 +1109,7 @@ impl AgentSession for ClaudeHostSession {
     ///
     /// **Off** takes the CLI out of its bypass, and an `Err` refuses the switch: approvals a person
     /// turned back on must reach a person. **On** puts it in the bypass only where the CLI allows
-    /// it — a session launched in it. Elsewhere the CLI stays asking and CADRE's gate answers for
+    /// it — a session launched in it. Elsewhere the CLI stays asking and KAX's gate answers for
     /// it; that is a fallback, not a failure, so it succeeds.
     async fn set_approvals_bypassed(&self, bypassed: bool) -> Result<(), AdapterError> {
         if bypassed {
@@ -1117,7 +1117,7 @@ impl AgentSession for ClaudeHostSession {
                 self.set_permission_mode(BYPASS).await?;
             }
         } else if self.bypass.active() || self.bypass.available.load(Ordering::SeqCst) {
-            // Whenever the CLI could be bypassing, not only when CADRE believes it is: a
+            // Whenever the CLI could be bypassing, not only when KAX believes it is: a
             // redundant `default` costs a round trip, a missing one leaves nobody asked.
             self.set_permission_mode("default").await?;
         }
@@ -1205,7 +1205,7 @@ impl AgentSession for ClaudeHostSession {
         Ok(cancelled)
     }
 
-    async fn interrupt(&self) -> Result<cadre_protocol::lifecycle::InterruptOutcome, AdapterError> {
+    async fn interrupt(&self) -> Result<kax_protocol::lifecycle::InterruptOutcome, AdapterError> {
         // No steer may be submitted while the turn is being stopped; see [`Steers::gate`].
         let _gate = self.steers.gate.lock().await;
         // Before the request, because the interrupted turn's `result` can beat the acknowledgement.
@@ -1216,13 +1216,13 @@ impl AgentSession for ClaudeHostSession {
             .await?;
         /*
           `Confirmed`, and the distinction is the SDK's rather than ours: `query.interrupt()`
-          resolves once the CLI has acknowledged, and the deleted `cadre-claude-sdk` reported
+          resolves once the CLI has acknowledged, and the deleted `kax-claude-sdk` reported
           `AlreadyIdle` only when its own `interrupt_receipt_v1` said nothing was running.
 
           **The receipt does exist on this side** — `interrupt()` in the pinned SDK resolves to
           `SDKControlInterruptResponse`, whose `still_queued` lists the commands that survived — and
           the host discards it (`packages/claude-host/src/session.mjs`'s `control`). So
-          `AlreadyIdle` is unavailable because CADRE drops the receipt, not because the vendor withholds
+          `AlreadyIdle` is unavailable because KAX drops the receipt, not because the vendor withholds
           it. Whether `still_queued: []` would *establish* idleness is a separate question this driver
           has not answered: the plugin's own doc says the list covers only uuid-stamped main-thread
           messages, so an empty list does not mean nothing will run. Confirming that is what a future
@@ -1230,7 +1230,7 @@ impl AgentSession for ClaudeHostSession {
           today (it decides whether to wait for a turn to settle), so guessing would be worse than
           the honest `Confirmed`.
         */
-        Ok(cadre_protocol::lifecycle::InterruptOutcome::Confirmed)
+        Ok(kax_protocol::lifecycle::InterruptOutcome::Confirmed)
     }
 
     async fn wait_for_exit(&self) -> Result<(), AdapterError> {
@@ -1270,11 +1270,11 @@ mod auto_report_tests {
     use super::*;
 
     #[test]
-    fn auto_is_reported_unless_cadre_asked_for_it() {
+    fn auto_is_reported_unless_kax_asked_for_it() {
         let init = json!({ "type": "system", "subtype": "init", "permissionMode": "auto" });
         assert!(
             gate_disabled_report(&init, false, false).is_some(),
-            "an auto CADRE did not ask for"
+            "an auto KAX did not ask for"
         );
         assert!(
             gate_disabled_report(&init, false, true).is_none(),
@@ -1319,7 +1319,7 @@ mod tests {
     }
 
     /// **`acceptEdits` does not mean the gate is gone**, and saying so was an overstatement the
-    /// deleted crate made too. It auto-approves file edits while other tools still reach CADRE's
+    /// deleted crate made too. It auto-approves file edits while other tools still reach KAX's
     /// gate — so a reader told the gate is gone would mis-read what they were looking at, and a
     /// security message that overstates is one readers learn to discount.
     #[test]
@@ -1344,7 +1344,7 @@ mod tests {
     /// about. An earlier cut called it an "asking" mode and drew the same conclusion from the wrong
     /// reason; see the constant.
     #[test]
-    fn a_mode_that_asks_cadre_is_not_reported() {
+    fn a_mode_that_asks_kax_is_not_reported() {
         for mode in ["default", "plan", "dontAsk", "manual"] {
             assert!(
                 gate_disabled_report(&init(mode), false, false).is_none(),
@@ -1379,13 +1379,12 @@ mod tests {
     /// A session over a host that reads every frame and answers none.
     fn wedged_session() -> (
         ClaudeHostSession,
-        Arc<cadre_adapter::jsonrpc::ScriptedTransport>,
+        Arc<kax_adapter::jsonrpc::ScriptedTransport>,
     ) {
-        let transport = cadre_adapter::jsonrpc::ScriptedTransport::new(None);
-        let client = JsonRpcClient::new(
-            Arc::clone(&transport) as Arc<dyn cadre_adapter::jsonrpc::Transport>
-        );
-        let (sink, _events) = cadre_adapter::queue::channel();
+        let transport = kax_adapter::jsonrpc::ScriptedTransport::new(None);
+        let client =
+            JsonRpcClient::new(Arc::clone(&transport) as Arc<dyn kax_adapter::jsonrpc::Transport>);
+        let (sink, _events) = kax_adapter::queue::channel();
         let (session, handlers) =
             ClaudeHostSession::new(Arc::clone(&client), sink, "claude".into(), Arc::default());
         client.start(handlers);
@@ -1441,7 +1440,7 @@ mod tests {
     /// change — or a refused interrupt — was taken for a success and the daemon's binding moved
     /// anyway. An independent review found it.
     ///
-    /// The four controls CADRE has are named here individually, deliberately. A fifth added
+    /// The four controls KAX has are named here individually, deliberately. A fifth added
     /// later is **not** covered by this case — the array and the dispatch are both hand-written, so
     /// there is nothing to enumerate (an earlier version of this comment claimed otherwise, which
     /// an independent review corrected). What it does guarantee is that the four that exist are
@@ -1532,14 +1531,13 @@ mod tests {
         ours: &[&str],
     ) -> (
         ClaudeHostSession,
-        Arc<cadre_adapter::jsonrpc::ScriptedTransport>,
-        cadre_adapter::queue::Events,
+        Arc<kax_adapter::jsonrpc::ScriptedTransport>,
+        kax_adapter::queue::Events,
     ) {
-        let transport = cadre_adapter::jsonrpc::ScriptedTransport::new(None);
-        let client = JsonRpcClient::new(
-            Arc::clone(&transport) as Arc<dyn cadre_adapter::jsonrpc::Transport>
-        );
-        let (sink, events) = cadre_adapter::queue::channel();
+        let transport = kax_adapter::jsonrpc::ScriptedTransport::new(None);
+        let client =
+            JsonRpcClient::new(Arc::clone(&transport) as Arc<dyn kax_adapter::jsonrpc::Transport>);
+        let (sink, events) = kax_adapter::queue::channel();
         let names = ours.iter().map(|name| (*name).to_string()).collect();
         let (session, handlers) =
             ClaudeHostSession::new(Arc::clone(&client), sink, "claude".into(), Arc::new(names));
@@ -1552,8 +1550,8 @@ mod tests {
     /// Through the client's handlers rather than by calling the helpers, because every defect these
     /// cases guard was a helper that existed and was correct while the handler never called it.
     async fn relayed(
-        transport: &cadre_adapter::jsonrpc::ScriptedTransport,
-        events: &mut cadre_adapter::queue::Events,
+        transport: &kax_adapter::jsonrpc::ScriptedTransport,
+        events: &mut kax_adapter::queue::Events,
         message: Value,
     ) -> Vec<NormalizedEvent> {
         transport
@@ -1615,7 +1613,7 @@ mod tests {
     /// Answer the next request the session writes with `reply`, optionally feeding `before` first —
     /// a notification the host emits while the request is still pending.
     fn answer_next(
-        transport: &Arc<cadre_adapter::jsonrpc::ScriptedTransport>,
+        transport: &Arc<kax_adapter::jsonrpc::ScriptedTransport>,
         reply: Value,
         before: Option<Value>,
     ) -> tokio::task::JoinHandle<()> {
@@ -1639,7 +1637,7 @@ mod tests {
     /// Interrupt, with the host acknowledging.
     async fn acknowledged_interrupt(
         session: &ClaudeHostSession,
-        transport: &Arc<cadre_adapter::jsonrpc::ScriptedTransport>,
+        transport: &Arc<kax_adapter::jsonrpc::ScriptedTransport>,
     ) {
         let answer = answer_next(transport, json!({ "ok": true }), None);
         session
@@ -1652,7 +1650,7 @@ mod tests {
     /// Send a message, with the host accepting it.
     async fn accepted_send(
         session: &ClaudeHostSession,
-        transport: &Arc<cadre_adapter::jsonrpc::ScriptedTransport>,
+        transport: &Arc<kax_adapter::jsonrpc::ScriptedTransport>,
     ) {
         let answer = answer_next(transport, json!({ "accepted": true }), None);
         session.send("next").await.expect("an accepted send");
@@ -1846,7 +1844,7 @@ mod tests {
     }
 
     /// Everything relayed until the stream goes quiet.
-    async fn drained(events: &mut cadre_adapter::queue::Events) -> Vec<NormalizedEvent> {
+    async fn drained(events: &mut kax_adapter::queue::Events) -> Vec<NormalizedEvent> {
         let mut out = Vec::new();
         while let Ok(Some(event)) =
             tokio::time::timeout(std::time::Duration::from_millis(300), events.recv()).await
@@ -1859,7 +1857,7 @@ mod tests {
     /// The uuid the session sent its `nth` message with, as the CLI echoes it on that turn's
     /// `result` (`user_message_uuid`, measured on `claude 2.1.280`). `null` from a session that
     /// sends none.
-    fn sent_uuid(transport: &cadre_adapter::jsonrpc::ScriptedTransport, nth: usize) -> Value {
+    fn sent_uuid(transport: &kax_adapter::jsonrpc::ScriptedTransport, nth: usize) -> Value {
         transport
             .sent()
             .iter()
@@ -1871,7 +1869,7 @@ mod tests {
 
     /// The `result` the CLI writes for the turn the `nth` message started.
     fn result_of(
-        transport: &cadre_adapter::jsonrpc::ScriptedTransport,
+        transport: &kax_adapter::jsonrpc::ScriptedTransport,
         nth: usize,
         aborted: bool,
     ) -> Value {
@@ -1958,7 +1956,7 @@ mod tests {
     }
 
     /// The uuid the `nth` input frame went out under, steers included.
-    fn input_uuid(transport: &cadre_adapter::jsonrpc::ScriptedTransport, nth: usize) -> Value {
+    fn input_uuid(transport: &kax_adapter::jsonrpc::ScriptedTransport, nth: usize) -> Value {
         sent_uuid(transport, nth)
     }
 
@@ -2351,11 +2349,11 @@ mod tests {
         );
     }
 
-    /// **A bypass CADRE asked for is not a security error (#1417).** No-approval mode launches the
+    /// **A bypass KAX asked for is not a security error (#1417).** No-approval mode launches the
     /// CLI in `bypassPermissions`, and it says so on every turn's `system/init`; a red row per turn
-    /// would replace the noise #1417 removed. A bypass CADRE did *not* ask for is still reported.
+    /// would replace the noise #1417 removed. A bypass KAX did *not* ask for is still reported.
     #[tokio::test]
-    async fn a_bypass_cadre_asked_for_is_not_reported() {
+    async fn a_bypass_kax_asked_for_is_not_reported() {
         let (session, transport, mut events) = relaying_session(&[]);
         session
             .vendor_bypass()
@@ -2491,9 +2489,9 @@ mod tests {
     }
 
     /// A session launched asking cannot enter the CLI's bypass (the CLI refuses it), so turning
-    /// approvals off sends nothing and succeeds: CADRE's gate answers for it instead.
+    /// approvals off sends nothing and succeeds: KAX's gate answers for it instead.
     #[tokio::test]
-    async fn a_session_launched_asking_stays_with_cadres_gate() {
+    async fn a_session_launched_asking_stays_with_kaxs_gate() {
         let (session, transport, _events) = relaying_session(&[]);
         session
             .vendor_bypass()
@@ -2501,7 +2499,7 @@ mod tests {
         session
             .set_approvals_bypassed(true)
             .await
-            .expect("falls back to CADRE's gate");
+            .expect("falls back to KAX's gate");
         session
             .set_approvals_bypassed(false)
             .await
@@ -2574,7 +2572,7 @@ mod tests {
     /// The daemon keeps the session alive until the stream ends - its pump drains the stream, and
     /// only then is the `Session` dropped. The session used to hold a sink of its own "so the
     /// stream stays open", which made that a cycle: the stream could not end until the session
-    /// went, and the session could not go until the stream ended. Every `cadre up` with a live
+    /// went, and the session could not go until the stream ended. Every `kax up` with a live
     /// Claude chat then hung on shutdown, and a host that died on its own left a chat that read
     /// `running` for ever.
     #[tokio::test]

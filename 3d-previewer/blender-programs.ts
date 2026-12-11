@@ -131,7 +131,7 @@ export class BlenderPrograms {
       else if ((info.retainedCount ?? 0) >= 2) this.installStatus.textContent = "Two private installations are retained. Inspect storage before adding another; existing executable paths were kept.";
       else if (info.installed?.executable) this.installStatus.textContent = `Private Blender available: ${info.installed.executable}. Choose its discovered path, then check and remember separately.`;
       else this.installStatus.textContent = this.installSupported
-        ? "Installs the verified official release in Cadre's private storage. No editor launch or remembered-path change."
+        ? "Installs the verified official release in Kax's private storage. No editor launch or remembered-path change."
         : "Private installation needs a local owner connection on an Apple Silicon Mac. Manual installation is available.";
     } catch (error) {
       if (!this.disposed && epoch === this.installationEpoch && !this.installing) { this.installAllowed = false; this.installStatus.textContent = error instanceof Error ? error.message : "Private installation is unavailable. Manual entry is available."; }
@@ -155,7 +155,7 @@ export class BlenderPrograms {
   private async installOfficial() {
     if (this.installRevision === undefined || !this.installAllowed || this.disposed) return;
     ++this.generation; ++this.installationEpoch; this.busy = true; this.installing = true; this.installAdmitted = false; this.cancellingInstall = false; this.refreshDisabled(); this.changed();
-    this.installStatus.textContent = "Review the fixed official release in Cadre's confirmation.";
+    this.installStatus.textContent = "Review the fixed official release in Kax's confirmation.";
     this.installPoll = setInterval(() => { void this.findInstallation(); }, 750);
     try {
       const reply = await this.bridge.call("blender.program.install", { expectedInstall: this.installRevision }, { timeoutMs: 2_420_000 }) as { ok?: boolean; value?: { executable?: unknown; version?: unknown; sha256?: unknown; remembered?: unknown; durabilityWarning?: unknown }; error?: { message?: string } };

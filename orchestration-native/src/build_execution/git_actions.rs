@@ -6,7 +6,7 @@ use super::{
 };
 use crate::build_runs::{self, Change, Outcome};
 use crate::coordinator::{git, Create, Thread};
-use cadre_fs::ReplyContext;
+use kax_fs::ReplyContext;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -109,9 +109,9 @@ impl Router {
             &integration.worktree,
             &[
                 "-c",
-                "user.name=Cadre Build",
+                "user.name=Kax Build",
                 "-c",
-                "user.email=build@cadre.local",
+                "user.email=build@kax.local",
                 "merge",
                 "--no-ff",
                 "--no-edit",
@@ -494,13 +494,13 @@ impl Router {
         let store = services.store.clone();
         let id = original.id;
         let remaining = run.spendable_ms();
-        let requester = cadre_fs::requester_of(ctx);
+        let requester = kax_fs::requester_of(ctx);
         let admission: crate::coordinator::LandingAdmission = Arc::new(move || {
             let record = store.read(id)?;
             if !router.0.enabled.load(Ordering::SeqCst)
                 || router.0.generation.load(Ordering::SeqCst) != generation
                 || router.0.authorizer.role_of(&requester)
-                    != Some(cadre_protocol::generated::Role::Owner)
+                    != Some(kax_protocol::generated::Role::Owner)
                 || record.phase != Phase::ReadyToLand
                 || record.control == Control::Stop
                 || router

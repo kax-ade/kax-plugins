@@ -1,15 +1,15 @@
 {
-  "id": "cadre.game-design",
+  "id": "kax.game-design",
   "name": "Game Design",
   "version": "0.10.1",
   "engines": {
-    "cadre": ">=0.2.0"
+    "kax": ">=0.2.0"
   },
   "description": "Shape a game's project notes, design and reference images, plus asset requirements, descriptions and static usage evidence.",
   "permissions": [],
   "inject": [
     {
-      "service": "cadre.runtime",
+      "service": "kax.runtime",
       "version": "^1.0.0"
     }
   ],
@@ -25,7 +25,7 @@
   "contributions": [
     {
       "kind": "editor",
-      "id": "cadre.game-design.editor",
+      "id": "kax.game-design.editor",
       "title": "Game Design",
       "entry": "frame/game-design.editor.html",
       "scope": {
@@ -35,7 +35,7 @@
     },
     {
       "kind": "editor",
-      "id": "cadre.game-design.assets",
+      "id": "kax.game-design.assets",
       "title": "Game Assets",
       "entry": "frame/game-assets.editor.html",
       "scope": {
@@ -45,7 +45,7 @@
     },
     {
       "kind": "editor",
-      "id": "cadre.game-design.toolbox",
+      "id": "kax.game-design.toolbox",
       "title": "Toolbox",
       "entry": "frame/toolbox.editor.html",
       "scope": {
@@ -55,14 +55,14 @@
     },
     {
       "kind": "service",
-      "id": "cadre.game-design.service",
+      "id": "kax.game-design.service",
       "name": "Game Design files",
       "scope": {
         "min": "project",
         "max": "session"
       },
       "runtime": "native",
-      "entry": "bin/cadre-plugin-game-design",
+      "entry": "bin/kax-plugin-game-design",
       "methods": [
         {
           "name": "film.list",
@@ -311,7 +311,7 @@
           "method": "design.read",
           "access": "read",
           "title": "Read game design",
-          "description": "Read actual game notes, file-backed names, genre, art direction, target languages, leaderboard plans, values and reference paths. The project must have .cadre-game.json. Each file is read separately, not as a multi-file transaction. Read project-owned instructions before changing code; design data does not replace them. Read only.",
+          "description": "Read actual game notes, file-backed names, genre, art direction, target languages, leaderboard plans, values and reference paths. The project must have .kax-game.json. Each file is read separately, not as a multi-file transaction. Read project-owned instructions before changing code; design data does not replace them. Read only.",
           "inputSchema": {
             "type": "object",
             "properties": {

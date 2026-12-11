@@ -63,7 +63,7 @@ const append = (chunk) => {
   written += bytes.length;
   if (chunk.length > room) {
     capped = true;
-    writeSync(log, Buffer.from(`\n[cadre] output.log reached ${LOG_CAP} bytes; later output was not kept.\n`));
+    writeSync(log, Buffer.from(`\n[kax] output.log reached ${LOG_CAP} bytes; later output was not kept.\n`));
   }
 };
 
@@ -114,7 +114,7 @@ try {
     detached: process.platform !== "win32",
   });
 } catch (error) {
-  append(Buffer.from(`[cadre] could not start ${meta.command}: ${error.message}\n`));
+  append(Buffer.from(`[kax] could not start ${meta.command}: ${error.message}\n`));
   finish({ exitCode: null, error: error.message });
   process.exit(0);
 }
@@ -123,7 +123,7 @@ writeJson("status.json", { runnerPid: process.pid, childPid: child.pid ?? null, 
 child.stdout.on("data", append);
 child.stderr.on("data", append);
 child.on("error", (error) => {
-  append(Buffer.from(`[cadre] ${meta.command} failed: ${error.message}\n`));
+  append(Buffer.from(`[kax] ${meta.command} failed: ${error.message}\n`));
   finish({ exitCode: null, error: error.message });
 });
 child.on("close", (code, signal) => finish({ exitCode: code, signal: signal ?? null }));
@@ -159,11 +159,11 @@ cancelWatch = setInterval(() => {
   if (token === undefined || token === handledToken) return;
   handledToken = token;
   stopping = true;
-  append(Buffer.from("\n[cadre] cancel requested; stopping the run.\n"));
+  append(Buffer.from("\n[kax] cancel requested; stopping the run.\n"));
   void stopTree().then((error) => {
     stopping = false;
     if (error === undefined) stopSent = true;
-    else append(Buffer.from(`[cadre] could not stop the run: ${error}\n`));
+    else append(Buffer.from(`[kax] could not stop the run: ${error}\n`));
     // Acknowledged either way, by token, so a reader can tell a refused cancel from a pending one.
     writeJson("cancel-ack.json", { token, at: new Date().toISOString(), ok: error === undefined, ...(error ? { error } : {}) });
   });

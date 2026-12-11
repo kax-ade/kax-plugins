@@ -227,7 +227,7 @@ fn distinct_files_with_canonically_equivalent_names_are_refused() {
 #[test]
 fn real_fifo_is_refused_without_waiting_for_a_writer() {
     let root = fixture();
-    assert!(cadre_process::command("/usr/bin/mkfifo")
+    assert!(kax_process::command("/usr/bin/mkfifo")
         .arg(root.path().join("dist/pipe"))
         .status()
         .unwrap()
@@ -468,13 +468,13 @@ fn touch_controls_transform_only_the_frozen_capture_and_identify_every_served_by
     )
     .unwrap();
     let a = capture(root.path()).unwrap();
-    assert!(contents(&a, "index.html").contains("data-cadre-touch-controls"));
-    assert!(contents(&a, "cadre-touch-controls.js").contains("const layout ="));
+    assert!(contents(&a, "index.html").contains("data-kax-touch-controls"));
+    assert!(contents(&a, "kax-touch-controls.js").contains("const layout ="));
     assert_eq!(
         std::fs::read_to_string(root.path().join("dist/index.html")).unwrap(),
         original
     );
-    assert!(!root.path().join("dist/cadre-touch-controls.js").exists());
+    assert!(!root.path().join("dist/kax-touch-controls.js").exists());
     assert_eq!(a.info.files, a.assets.len());
     let mut bytes = 0;
     for (path, asset) in &a.assets {
@@ -493,7 +493,7 @@ fn touch_controls_transform_only_the_frozen_capture_and_identify_every_served_by
     .unwrap();
     let b = capture(root.path()).unwrap();
     assert_ne!(a.info.revision, b.info.revision);
-    assert!(contents(&a, "cadre-touch-controls.js").contains("ArrowUp"));
+    assert!(contents(&a, "kax-touch-controls.js").contains("ArrowUp"));
 }
 #[test]
 fn touch_nested_entry_invalid_schema_and_reserved_asset_collision_are_checked() {
@@ -513,8 +513,8 @@ fn touch_nested_entry_invalid_schema_and_reserved_asset_collision_are_checked() 
         &AtomicBool::new(false),
     )
     .unwrap();
-    assert!(contents(&a, "game/play.html").contains("../cadre-touch-controls.js"));
-    std::fs::write(root.path().join("dist/CADRE-TOUCH-CONTROLS.JS"), "source").unwrap();
+    assert!(contents(&a, "game/play.html").contains("../kax-touch-controls.js"));
+    std::fs::write(root.path().join("dist/KAX-TOUCH-CONTROLS.JS"), "source").unwrap();
     assert!(from_path(
         root.path(),
         "dist",
@@ -522,7 +522,7 @@ fn touch_nested_entry_invalid_schema_and_reserved_asset_collision_are_checked() 
         &AtomicBool::new(false)
     )
     .is_err());
-    std::fs::remove_file(root.path().join("dist/CADRE-TOUCH-CONTROLS.JS")).unwrap();
+    std::fs::remove_file(root.path().join("dist/KAX-TOUCH-CONTROLS.JS")).unwrap();
     std::fs::write(
         root.path().join("dist/data/touch.json"),
         r#"{"stick":"arrows","script":"project.js"}"#,

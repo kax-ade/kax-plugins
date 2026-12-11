@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/game-design-plugin",
+  "name": "@kax/game-design-plugin",
   "version": "0.9.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "test": "node --import tsx --test notes.test.mjs store.test.mjs service.test.mjs view.test.mjs catalogue.test.mjs catalogue-view.test.mjs model-actions.test.mjs model-retarget.test.mjs model-motion-library.test.mjs model-motion-poses.test.mjs model-fbx-budget.test.mjs model-fbx.test.mjs rig-data.test.mjs rig-store.test.mjs rig-view.test.mjs film-store.test.mjs film-view.test.mjs film-worker.test.mjs toolbox.test.mjs toolbox-view.test.mjs toolbox-shelves-view.test.mjs runtime-boards.test.mjs runtime-board-store.test.mjs runtime-board-view.test.mjs"
   },
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*",
+    "@kax/plugin-frame-runtime": "workspace:*",
     "fflate": "0.8.3",
     "playwright-core": "1.63.0",
     "pngjs": "7.0.0"
@@ -32,7 +32,7 @@
     "store.mjs",
     "notes.mjs",
     "images.mjs",
-    "cadre-ipc.mjs",
+    "kax-ipc.mjs",
     "skills",
     "README.md",
     "json.mjs",

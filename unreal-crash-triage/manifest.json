@@ -1,9 +1,9 @@
 {
-  "id": "cadre.unreal-crash-triage",
+  "id": "kax.unreal-crash-triage",
   "name": "Unreal Crash Triage",
   "version": "0.1.2",
   "engines": {
-    "cadre": ">=0.2.19"
+    "kax": ">=0.2.19"
   },
   "description": "Read an Unreal Engine project's crash reports: the frames in the project's own code, symbolized to function, file and line with llvm-symbolizer, the Python traceback when a script failed, and crashes grouped by signature. Read only.",
   "permissions": [],
@@ -33,7 +33,7 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.unreal-crash-triage.service",
+      "id": "kax.unreal-crash-triage.service",
       "name": "Unreal Crash Triage",
       "scope": { "min": "project", "max": "session" },
       "runtime": "node",

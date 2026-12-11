@@ -1,13 +1,13 @@
 // The frame half of the host → frame theme and locale contract: `init` carries `tokens`, and the host
-// pushes `cadre-plugin-bridge.tokens` / `cadre-plugin-bridge.locale.changed` on the port `init`
-// handed over (gear-cadre `packages/client/src/workbench/pluginBridge.ts`, `PluginBridgeTokens` and
+// pushes `kax-plugin-bridge.tokens` / `kax-plugin-bridge.locale.changed` on the port `init`
+// handed over (kax `packages/client/src/workbench/pluginBridge.ts`, `PluginBridgeTokens` and
 // `PluginBridgeLocale`). A real `MessageChannel` carries the pushes, because the port is the only
 // path a push takes; `window` is the smallest stand-in `connect` reads (a listener and `parent`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MessageChannel } from "node:worker_threads";
 
-const IDENTITY = { pluginId: "cadre.example", contributionId: "cadre.example.editor", instanceId: "instance-1", machineId: "machine-1" };
+const IDENTITY = { pluginId: "kax.example", contributionId: "kax.example.editor", instanceId: "instance-1", machineId: "machine-1" };
 const TOKENS = {
   mode: "dark",
   colors: { background: "#0e0e12", foreground: "#ededf3", card: "#16161c", border: "#26262f", "color-ok": "#4fc07f" },
@@ -23,11 +23,11 @@ test("native panel actions use the granted port and can be unsubscribed", async 
   const { bridge, host } = await connected(t);
   const seen = [];
   const unsubscribe = bridge.onPanelAction((id) => seen.push(id));
-  host.postMessage({ type: "cadre-plugin-bridge.panel.action", id: "refresh" });
+  host.postMessage({ type: "kax-plugin-bridge.panel.action", id: "refresh" });
   await tick();
   assert.deepEqual(seen, ["refresh"]);
   unsubscribe();
-  host.postMessage({ type: "cadre-plugin-bridge.panel.action", id: "commit:abc" });
+  host.postMessage({ type: "kax-plugin-bridge.panel.action", id: "commit:abc" });
   await tick();
   assert.deepEqual(seen, ["refresh"]);
 });
@@ -48,13 +48,13 @@ function fakeWindow() {
 async function connected(t, init = {}) {
   const win = fakeWindow();
   globalThis.window = win;
-  const { CadreBridge } = await import("./index.ts");
-  const bridge = new CadreBridge({ label: "Example", callTimeoutMs: 1000 });
+  const { KaxBridge } = await import("./index.ts");
+  const bridge = new KaxBridge({ label: "Example", callTimeoutMs: 1000 });
   const { port1: frame, port2: host } = new MessageChannel();
   const sent = [];
   host.on("message", (data) => sent.push(data));
   const ready = bridge.connect();
-  win.emit("message", { source: win, data: { type: "cadre-plugin-bridge.init", ...IDENTITY, ...init }, ports: [frame] });
+  win.emit("message", { source: win, data: { type: "kax-plugin-bridge.init", ...IDENTITY, ...init }, ports: [frame] });
   await ready;
   t.after(() => { bridge.dispose(); host.close(); delete globalThis.window; });
   return { bridge, host, sent, win };
@@ -92,7 +92,7 @@ test("a theme push on the granted port reaches onTokens and replaces the getter'
   const seen = [];
   bridge.onTokens((tokens) => seen.push({ tokens, getter: bridge.tokens }));
   const light = { ...TOKENS, mode: "light", colors: { ...TOKENS.colors, background: "#ffffff" } };
-  host.postMessage({ type: "cadre-plugin-bridge.tokens", tokens: light });
+  host.postMessage({ type: "kax-plugin-bridge.tokens", tokens: light });
   await tick();
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].tokens, light);
@@ -105,7 +105,7 @@ test("a locale push reaches onLocale and the getter, so a pane need not be reope
   const { bridge, host } = await connected(t, { locale: "en" });
   const seen = [];
   bridge.onLocale((locale) => seen.push([locale, bridge.locale]));
-  host.postMessage({ type: "cadre-plugin-bridge.locale.changed", locale: "zh-CN" });
+  host.postMessage({ type: "kax-plugin-bridge.locale.changed", locale: "zh-CN" });
   await tick();
   assert.deepEqual(seen, [["zh-CN", "zh-CN"]]);
   assert.equal(bridge.locale, "zh-CN");
@@ -119,10 +119,10 @@ test("unsubscribing stops delivery, and one throwing listener does not starve th
   t.after(() => { console.error = original; });
   bridge.onLocale(() => { throw new Error("listener bug"); });
   const stop = bridge.onLocale((locale) => seen.push(locale));
-  host.postMessage({ type: "cadre-plugin-bridge.locale.changed", locale: "zh-CN" });
+  host.postMessage({ type: "kax-plugin-bridge.locale.changed", locale: "zh-CN" });
   await tick();
   stop();
-  host.postMessage({ type: "cadre-plugin-bridge.locale.changed", locale: "en" });
+  host.postMessage({ type: "kax-plugin-bridge.locale.changed", locale: "en" });
   await tick();
   assert.deepEqual(seen, ["zh-CN"]);
   assert.equal(bridge.locale, "en", "the getter still follows the host after the listener left");
@@ -134,12 +134,12 @@ test("a malformed push is dropped and cannot settle a pending call", async (t) =
   await tick();
   const nonce = sent[0].nonce;
   // A push shape carrying the pending call's nonce must still be read as a push, never as its reply.
-  host.postMessage({ type: "cadre-plugin-bridge.tokens", nonce, tokens: { mode: "sepia" } });
-  host.postMessage({ type: "cadre-plugin-bridge.locale.changed", nonce, locale: "" });
+  host.postMessage({ type: "kax-plugin-bridge.tokens", nonce, tokens: { mode: "sepia" } });
+  host.postMessage({ type: "kax-plugin-bridge.locale.changed", nonce, locale: "" });
   await tick();
   assert.deepEqual(bridge.tokens, TOKENS);
   assert.equal(bridge.locale, "en");
-  host.postMessage({ type: "cadre-plugin-bridge.result", nonce, ...IDENTITY, result: "the real reply" });
+  host.postMessage({ type: "kax-plugin-bridge.result", nonce, ...IDENTITY, result: "the real reply" });
   assert.equal(await answer, "the real reply");
 });
 
@@ -148,11 +148,11 @@ test("a call envelope carries the identity, not the palette or the locale", asyn
   const answer = bridge.call("ping");
   await tick();
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].type, "cadre-plugin-bridge.call");
+  assert.equal(sent[0].type, "kax-plugin-bridge.call");
   for (const [key, value] of Object.entries(IDENTITY)) assert.equal(sent[0][key], value, key);
   for (const key of ["tokens", "locale", "futureInitField"]) assert.equal(key in sent[0], false, `${key} rode along on a call`);
   assert.deepEqual(bridge.identity, IDENTITY);
-  host.postMessage({ type: "cadre-plugin-bridge.result", nonce: sent[0].nonce, ...IDENTITY, result: null });
+  host.postMessage({ type: "kax-plugin-bridge.result", nonce: sent[0].nonce, ...IDENTITY, result: null });
   await answer;
 });
 
@@ -160,13 +160,13 @@ test("connect called twice shares one handshake", async () => {
   const win = fakeWindow();
   globalThis.window = win;
   try {
-    const { CadreBridge } = await import("./index.ts");
-    const bridge = new CadreBridge({ label: "Example" });
+    const { KaxBridge } = await import("./index.ts");
+    const bridge = new KaxBridge({ label: "Example" });
     const first = bridge.connect(), second = bridge.connect();
     assert.equal(first, second);
     assert.equal(win.count("message"), 1, "one listener for the init, not one per caller");
     const { port1, port2 } = new MessageChannel();
-    win.emit("message", { source: win, data: { type: "cadre-plugin-bridge.init", ...IDENTITY }, ports: [port1] });
+    win.emit("message", { source: win, data: { type: "kax-plugin-bridge.init", ...IDENTITY }, ports: [port1] });
     await Promise.all([first, second]);
     assert.equal(win.count("message"), 0);
     bridge.dispose(); port2.close();
@@ -177,13 +177,13 @@ test("a bridge disposed before the host answers is not brought back by a late in
   const win = fakeWindow();
   globalThis.window = win;
   try {
-    const { CadreBridge } = await import("./index.ts");
-    const bridge = new CadreBridge({ label: "Example" });
+    const { KaxBridge } = await import("./index.ts");
+    const bridge = new KaxBridge({ label: "Example" });
     void bridge.connect();
     bridge.dispose();
     assert.equal(win.count("message"), 0, "dispose takes back the init listener");
     const { port1, port2 } = new MessageChannel();
-    win.emit("message", { source: win, data: { type: "cadre-plugin-bridge.init", ...IDENTITY, tokens: TOKENS }, ports: [port1] });
+    win.emit("message", { source: win, data: { type: "kax-plugin-bridge.init", ...IDENTITY, tokens: TOKENS }, ports: [port1] });
     assert.equal(bridge.identity, undefined);
     assert.equal(bridge.tokens, undefined);
     assert.equal(win.count("pagehide"), 0);
@@ -234,12 +234,12 @@ test("followHostTheme paints the init tokens, then every push, until unsubscribe
   const root = fakeRoot();
   const stop = followHostTheme(bridge, root);
   assert.equal(root.props.get("--background"), "#0e0e12");
-  host.postMessage({ type: "cadre-plugin-bridge.tokens", tokens: { ...TOKENS, mode: "light", colors: { background: "#fafafa" } } });
+  host.postMessage({ type: "kax-plugin-bridge.tokens", tokens: { ...TOKENS, mode: "light", colors: { background: "#fafafa" } } });
   await tick();
   assert.equal(root.props.get("--background"), "#fafafa");
   assert.equal(root.classes.has("dark"), false);
   stop();
-  host.postMessage({ type: "cadre-plugin-bridge.tokens", tokens: { ...TOKENS, colors: { background: "#000000" } } });
+  host.postMessage({ type: "kax-plugin-bridge.tokens", tokens: { ...TOKENS, colors: { background: "#000000" } } });
   await tick();
   assert.equal(root.props.get("--background"), "#fafafa");
 });

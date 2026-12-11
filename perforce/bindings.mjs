@@ -3,14 +3,14 @@
  *
  * # The problem this solves
  *
- * A Perforce client workspace is one directory tree, and CADRE lets several chats run in one
+ * A Perforce client workspace is one directory tree, and KAX lets several chats run in one
  * checkout at once — that is what a multi-agent control plane is for. Their edits share one
  * `p4 opened` list. A binding keyed by workspace would therefore say "this checkout is on CL 4792"
  * and be wrong for the second chat the moment the first bound one, which makes the panel lie about
  * which changelist the work in front of you will land in.
  *
  * The daemon tells a node service **which session** called it (`body.sessionId`, see
- * `crates/cadred/src/plugins/node_service.rs`), so the key is that id. A call with no session is a
+ * `crates/kaxd/src/plugins/node_service.rs`), so the key is that id. A call with no session is a
  * project-level call and gets no binding at all rather than a shared one: silently borrowing
  * another chat's changelist is the failure this file exists to prevent.
  *
@@ -25,11 +25,11 @@
  *   (two chats may bind the same one, and every unbound chat shares `default`), so "open in my
  *   changelist" does not mean "mine". Revert is destructive, and it is allowed only for these.
  *
- * # Why a file in `.cadre/`, and why it refuses a symlink
+ * # Why a file in `.kax/`, and why it refuses a symlink
  *
  * A node service is given no state directory, so the workspace the daemon authorised is the only
- * writable place it knows, and `.cadre/` is where every CADRE plugin keeps per-workspace data.
- * A depot can carry a symlink, so a `.cadre` or `.cadre/perforce` that is a link would point these
+ * writable place it knows, and `.kax/` is where every KAX plugin keeps per-workspace data.
+ * A depot can carry a symlink, so a `.kax` or `.kax/perforce` that is a link would point these
  * writes somewhere outside the workspace; each component is checked with `lstat` and a link is
  * refused rather than followed.
  *
@@ -43,8 +43,8 @@
 import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Relative to the workspace, beside the other CADRE plugin data. */
-export const PERFORCE_DIR = join(".cadre", "perforce");
+/** Relative to the workspace, beside the other KAX plugin data. */
+export const PERFORCE_DIR = join(".kax", "perforce");
 export const BINDINGS_FILE = join(PERFORCE_DIR, "bindings.json");
 /** How many chat bindings a workspace keeps. Oldest are dropped past it. */
 export const BINDING_LIMIT = 256;
@@ -157,7 +157,7 @@ export function bindingOf(state, sessionId, { client, server, now = Date.now(), 
  */
 async function checkedStore(workspace) {
   let current = workspace;
-  for (const part of [".cadre", "perforce", "bindings.json"]) {
+  for (const part of [".kax", "perforce", "bindings.json"]) {
     current = join(current, part);
     let info;
     try {

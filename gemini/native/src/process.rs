@@ -1,4 +1,4 @@
-//! Starting the ACP agent through [`cadre_process`], and the process handling that comes with it
+//! Starting the ACP agent through [`kax_process`], and the process handling that comes with it
 //! (#1532).
 //!
 //! # Why this is not `AcpAgent`
@@ -6,11 +6,11 @@
 //! The SDK's [`AcpAgent`](agent_client_protocol::AcpAgent) starts the agent with its own
 //! `std::process::Command::new` and offers no way to change that `Command` before it spawns. On
 //! macOS that spawn hands the agent any socket another daemon thread is halfway through creating
-//! (see `cadre_process`'s crate docs, #1526), and the agent is long-lived, so a loopback listener or
+//! (see `kax_process`'s crate docs, #1526), and the agent is long-lived, so a loopback listener or
 //! an accepted connection caught there stays open for the life of a Gemini session.
 //!
 //! So [`AgentProcess`] takes the same [`AcpAgentConfig`] and does the spawn with
-//! [`cadre_process::tokio_command`], then gives the SDK only the stdio, as a [`Lines`] transport.
+//! [`kax_process::tokio_command`], then gives the SDK only the stdio, as a [`Lines`] transport.
 //! Spawning is the easy half. `AcpAgent`'s `ConnectTo` impl also owns the agent's lifetime, and
 //! everything below restates that behaviour as of `agent-client-protocol` 2.0.0, so that a Gemini
 //! session starts, fails and ends exactly as it did:
@@ -31,7 +31,7 @@
 //! `tracing` events, which nothing in the workspace installs a subscriber for.
 //!
 //! Nothing in this file is copied from the SDK: it is the same behaviour written against tokio's
-//! process and I/O types, which is what `cadre_process::tokio_command` returns.
+//! process and I/O types, which is what `kax_process::tokio_command` returns.
 
 use std::collections::VecDeque;
 
@@ -53,7 +53,7 @@ const STDERR_READ: usize = 8 * 1024;
 /// How long one side of a shutdown waits for the other.
 const GRACE: Duration = Duration::from_secs(1);
 
-/// An ACP agent started through [`cadre_process::tokio_command`]. See the [module docs](self).
+/// An ACP agent started through [`kax_process::tokio_command`]. See the [module docs](self).
 #[derive(Debug)]
 pub(crate) struct AgentProcess {
     config: AcpAgentConfig,
@@ -70,15 +70,15 @@ impl AgentProcess {
         self
     }
 
-    fn sandbox_policy(&self) -> cadre_process::sandbox::Policy {
-        let mut policy = cadre_process::sandbox::Policy::for_cwd(self.cwd.as_deref());
+    fn sandbox_policy(&self) -> kax_process::sandbox::Policy {
+        let mut policy = kax_process::sandbox::Policy::for_cwd(self.cwd.as_deref());
         policy.forward_env = self.config.environment().keys().cloned().collect();
         policy
     }
 
     fn spawn(&self) -> Result<Spawned, Error> {
         let policy = self.sandbox_policy();
-        let mut command = cadre_process::sandbox::tokio_command(self.config.command(), policy)
+        let mut command = kax_process::sandbox::tokio_command(self.config.command(), policy)
             .map_err(Error::into_internal_error)?;
         if let Some(cwd) = &self.cwd {
             command.current_dir(cwd);

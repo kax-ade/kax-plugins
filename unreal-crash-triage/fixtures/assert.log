@@ -16,12 +16,12 @@
 [2026.10.19-21.30.39:038][  0]LogPython: registering <class 'ControlRigWorkflows.workflow_deformation_rig_preset.provider'>
 
 [2026.10.19-21.30.39:040][  0]LogPython: Display: Running start-up script C:/Program Files/Epic Games/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py... took 11.120 ms (total: 25.291 ms)
-[2026.10.19-21.30.39:040][  0]Cmd: Automation RunTests CadreProbeCrash.CheckFails
-[2026.10.19-21.30.39:040][  0]Automation: RunTests='CadreProbeCrash.CheckFails' Queued.
+[2026.10.19-21.30.39:040][  0]Cmd: Automation RunTests KaxProbeCrash.CheckFails
+[2026.10.19-21.30.39:040][  0]Automation: RunTests='KaxProbeCrash.CheckFails' Queued.
 [2026.10.19-21.30.39:240][  1]LogSourceControl: Uncontrolled asset discovery finished in 0.237541 seconds (Found 7584 uncontrolled assets)
 [2026.10.19-21.30.39:306][  1]LogEngineAutomationLatentCommand: FWaitForInteractiveFrameRate: FApp::CanEverRender() == false. Passing wait immediately.
 [2026.10.19-21.30.39:306][  1]LogAutomationCommandLine: Display: Ready to start automation
-[2026.10.19-21.30.39:437][ 15]LogAssetRegistry: Display: Asset registry cache written as 66.8 MiB to D:/Projects/CadreProbe/Intermediate/CachedAssetRegistry_*.bin
+[2026.10.19-21.30.39:437][ 15]LogAssetRegistry: Display: Asset registry cache written as 66.8 MiB to D:/Projects/KaxProbe/Intermediate/CachedAssetRegistry_*.bin
 [2026.10.19-21.30.39:451][ 16]LogEOSSDK: LogEOS: SDK Config Platform Update Request Successful, Time: 2.039460
 [2026.10.19-21.30.39:452][ 16]LogEOSSDK: LogEOSAnalytics: EOS SDK Analytics disabled for route [1].
 [2026.10.19-21.30.39:453][ 16]LogEOSSDK: LogEOS: Updating Product SDK Config, Time: 2.048036
@@ -36,16 +36,16 @@
 [2026.10.19-21.30.44:354][599]LogAutomationWorker: Set 4849 tests to EAEE09C74EC097E93DF8078067DB7BB8
 [2026.10.19-21.30.44:354][599]LogAutomationController: Received RequestTestsReplyCompleteMessage from B89E4B2048B8AEFA7548378DA97FD844
 [2026.10.19-21.30.44:356][599]LogAutomationController: 4849 tests available on B89E4B2048B8AEFA7548378DA97FD844
-[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: Found 1 automation tests based on 'CadreProbeCrash.CheckFails'
-[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: 	CadreProbeCrash.CheckFails
+[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: Found 1 automation tests based on 'KaxProbeCrash.CheckFails'
+[2026.10.19-21.30.44:378][599]LogAutomationCommandLine: Display: 	KaxProbeCrash.CheckFails
 [2026.10.19-21.30.44:378][599]LogAutomationController: Sending StopTests to B89E4B2048B8AEFA7548378DA97FD844
 [2026.10.19-21.30.44:380][599]LogAutomationController: Display: Loading results html template...
 [2026.10.19-21.30.44:381][599]LogAutomationController: Display: Successfully wrote html results file!
 [2026.10.19-21.30.44:381][599]LogAutomationController: Sending StartTestSession to B89E4B2048B8AEFA7548378DA97FD844
-[2026.10.19-21.30.44:381][599]LogAutomationController: Display: Clearing D:/Projects/CadreProbe/Saved/Automation/Logs/ and D:/Projects/CadreProbe/Saved/Automation/Tmp/
+[2026.10.19-21.30.44:381][599]LogAutomationController: Display: Clearing D:/Projects/KaxProbe/Saved/Automation/Logs/ and D:/Projects/KaxProbe/Saved/Automation/Tmp/
 [2026.10.19-21.30.44:381][599]AutomationTestingLog: -----Test Run 3----
 [2026.10.19-21.30.44:382][599]LogAutomationController: Sending RunTest CheckFails to B89E4B2048B8AEFA7548378DA97FD844
-[2026.10.19-21.30.44:382][600]LogAutomationController: Display: Test Started. Name={CheckFails} Path={CadreProbeCrash.CheckFails}
+[2026.10.19-21.30.44:382][600]LogAutomationController: Display: Test Started. Name={CheckFails} Path={KaxProbeCrash.CheckFails}
 [2026.10.19-21.30.44:383][600]LogAutomationWorker: Received StopTests from EAEE09C74EC097E93DF8078067DB7BB8
 [2026.10.19-21.30.44:383][600]LogAutomationWorker: Received StartTestSession from EAEE09C74EC097E93DF8078067DB7BB8
 [2026.10.19-21.30.44:383][600]LogAutomationWorker: Received RunTests CheckFails from EAEE09C74EC097E93DF8078067DB7BB8
@@ -53,8 +53,8 @@
 
 Script Stack (0 frames) :
 
-[2026.10.19-21.30.44:386][600]LogWindows: Error: appError called: Assertion failed: Sum == 5 [File:D:\Projects\CadreProbe\Source\CadreProbe\Private\Tests\CrashTests.cpp] [Line: 32] 
-CadreProbe deliberate check failure: sum was 4
+[2026.10.19-21.30.44:386][600]LogWindows: Error: appError called: Assertion failed: Sum == 5 [File:D:\Projects\KaxProbe\Source\KaxProbe\Private\Tests\CrashTests.cpp] [Line: 32] 
+KaxProbe deliberate check failure: sum was 4
 
 [2026.10.19-21.30.44:386][600]LogWindows: Windows GetLastError: The operation completed successfully. (0)
 

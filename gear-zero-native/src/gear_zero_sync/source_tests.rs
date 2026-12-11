@@ -1,5 +1,5 @@
 use super::*;
-use cadre_archive::{ArchiveError, HttpResponse};
+use kax_archive::{ArchiveError, HttpResponse};
 use std::collections::VecDeque;
 use tokio::time::Duration;
 
@@ -58,8 +58,8 @@ fn fixture(root: &Path, replies: Vec<(u64, Value)>) -> (Router, State, Arc<Cloud
     });
     let auth = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new().build(),
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new().build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
     );

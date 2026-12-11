@@ -13,7 +13,7 @@ function tracedChrome(commands) {
       assert.equal(options.channel, "chrome");
       browser = await chromium.launch({
         ...options,
-        channel: process.env.CADRE_PHONE_CHECK_TEST_CHANNEL ?? options.channel,
+        channel: process.env.KAX_PHONE_CHECK_TEST_CHANNEL ?? options.channel,
       });
       const make = browser.newContext.bind(browser);
       browser.newContext = async (config) => {

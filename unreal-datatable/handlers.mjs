@@ -1,7 +1,7 @@
 /**
- * `cadre.unreal-datatable`: a project's DataTable source files -- CSV and JSON, which Unreal imports
+ * `kax.unreal-datatable`: a project's DataTable source files -- CSV and JSON, which Unreal imports
  * DataTables from and which are text a person or an agent can edit -- with the schema of the row
- * struct they fill, checked cell by cell (gear-cadre-plugins#15, Tier 2).
+ * struct they fill, checked cell by cell (kax-plugins#15, Tier 2).
  *
  * Reading and validating are text; the struct comes from the project's headers (`schema.mjs`).
  * Writing a row edits the file in place (atomically, keeping its quoting and line endings), refusing

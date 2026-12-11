@@ -1,10 +1,10 @@
 /**
- * The Perforce service: the daemon half of `cadre.perforce`.
+ * The Perforce service: the daemon half of `kax.perforce`.
  *
  * # What it is
  *
- * One long-lived child the daemon drives over the `cadre-plugin-ipc` frame on stdin/stdout
- * (`./cadre-ipc.mjs`, the JS half of `crates/cadre-plugin-ipc`). Every method below is also an
+ * One long-lived child the daemon drives over the `kax-plugin-ipc` frame on stdin/stdout
+ * (`./kax-ipc.mjs`, the JS half of `crates/kax-plugin-ipc`). Every method below is also an
  * agent tool, so the same code path answers the panel and the model — there is no second
  * implementation for tools, which is how the two stay in agreement.
  *
@@ -17,7 +17,7 @@
  *   router classified as a write.
  * - `sessionId` — **who** called, at session level. It is an identifier for storage, never an
  *   authority: this service performs no authorisation of its own (see
- *   `cadre_plugin_ipc::ServiceRequest`), and every `p4` command runs against the workspace the
+ *   `kax_plugin_ipc::ServiceRequest`), and every `p4` command runs against the workspace the
  *   daemon chose, not one the caller named.
  *
  * # The connection is this plugin's own business
@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { serve } from "./cadre-ipc.mjs";
+import { serve } from "./kax-ipc.mjs";
 import { P4Error, errorMessage, isAbsent, resolveConnection, runP4, ztagArgs } from "./p4.mjs";
 import { bindingOf, readBindings, updateBindings, withBinding, withOpened } from "./bindings.mjs";
 
@@ -420,7 +420,7 @@ export function handlers() {
    * The facts the daemon framed, gathered in one place.
    *
    * `workspace` and `can_write` sit on the **request**, beside `body`, not inside it -- they are
-   * `cadre_plugin_ipc::ServiceRequest`'s own fields. Reading `can_write` off the body would find
+   * `kax_plugin_ipc::ServiceRequest`'s own fields. Reading `can_write` off the body would find
    * nothing there, and a write guard keyed on that `undefined` would wave a read-only caller
    * through. So both are lifted here and every handler reads them from `body` uniformly.
    *
@@ -448,11 +448,11 @@ export function handlers() {
     if (body.can_write !== true) throw new P4Error("READ_ONLY", "This view is read-only.", { recoverable: false });
   };
   const chat = (body) => {
-    // Every contribution here is session-scoped, so a CADRE that passes the session always sends
+    // Every contribution here is session-scoped, so a KAX that passes the session always sends
     // one; arriving without it means the daemon predates `body.sessionId`. Said that way, because
     // "this call is not for a chat" would send a person looking for the wrong thing.
     if (typeof body.sessionId !== "string" || body.sessionId === "") {
-      throw new P4Error("NO_SESSION", "This CADRE does not tell plugins which chat called, so a changelist cannot be bound to the chat. Update CADRE to use binding, open and revert; the read-only tools still work.", { recoverable: false });
+      throw new P4Error("NO_SESSION", "This KAX does not tell plugins which chat called, so a changelist cannot be bound to the chat. Update KAX to use binding, open and revert; the read-only tools still work.", { recoverable: false });
     }
     return body.sessionId;
   };
@@ -466,7 +466,7 @@ export function handlers() {
 
   return {
     /**
-     * `cadre.vcsStatusProvider@1`: every changed file under the workspace. Opened files (every
+     * `kax.vcsStatusProvider@1`: every changed file under the workspace. Opened files (every
      * changelist in this client), files changed on disk without being opened (`p4 status`), and
      * files waiting on a resolve, which win over both. `applies: false` when the folder is not a
      * Perforce client, so the daemon can ask another provider.

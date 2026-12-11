@@ -4,11 +4,11 @@ use std::io;
 
 pub const LAYOUT: &str = "data/touch.json";
 pub const WORDS: &str = "data/words.json";
-pub const SCRIPT: &str = "cadre-touch-controls.js";
+pub const SCRIPT: &str = "kax-touch-controls.js";
 pub const MAX_LAYOUT: u64 = 16 * 1024;
 pub const MAX_WORDS: u64 = 1024 * 1024;
 pub const MAX_HTML: u64 = 4 * 1024 * 1024;
-const MARKER: &str = "data-cadre-touch-controls";
+const MARKER: &str = "data-kax-touch-controls";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -445,7 +445,7 @@ fn insertion(
 /// Reuse the conservative scanner for an early export-only runtime.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub(crate) fn phone_insertion(html: &str, expected: &str) -> io::Result<(usize, bool)> {
-    insertion(html, expected, "data-cadre-phone-runtime", true)
+    insertion(html, expected, "data-kax-phone-runtime", true)
 }
 
 pub fn prepare(

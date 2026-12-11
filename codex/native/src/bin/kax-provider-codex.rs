@@ -1,16 +1,16 @@
-//! Native Rust agent-provider plugin worker executable for Codex (`cadre.codex`).
+//! Native Rust agent-provider plugin worker executable for Codex (`kax.codex`).
 
 use std::sync::Arc;
 
-use cadre_provider_codex::CodexAppServerAdapter;
-use cadre_provider_ipc::protocol::{Capability, Peer, WorkerCapabilities};
-use cadre_provider_worker::{run_worker, WorkerDriverConfig};
+use kax_provider_codex::CodexAppServerAdapter;
+use kax_provider_ipc::protocol::{Capability, Peer, WorkerCapabilities};
+use kax_provider_worker::{run_worker, WorkerDriverConfig};
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let config = WorkerDriverConfig {
         worker: Peer {
-            name: "cadre-provider-codex".into(),
+            name: "kax-provider-codex".into(),
             version: env!("CARGO_PKG_VERSION").into(),
         },
         capabilities: WorkerCapabilities {

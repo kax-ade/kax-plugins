@@ -18,7 +18,7 @@ def main():
         raise SystemExit('Usage: python3 test-blender-tools.py /absolute/path/to/Blender')
     engine = str(Path(sys.argv[1]).resolve(strict=True))
     helper = Path(__file__).with_name('blender-tools.py')
-    root = Path(tempfile.mkdtemp(prefix='cadre-blender-contract-'))
+    root = Path(tempfile.mkdtemp(prefix='kax-blender-contract-'))
 
     def run(folder, args, succeeds=True):
         env = {'HOME': str(folder), 'TMPDIR': str(folder), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin',

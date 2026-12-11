@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/git-panel-plugin",
+  "name": "@kax/git-panel-plugin",
   "version": "0.4.1",
   "private": true,
   "type": "module",
@@ -26,13 +26,13 @@
     "README.md",
     "service.mjs",
     "status.mjs",
-    "cadre-ipc.mjs"
+    "kax-ipc.mjs"
   ],
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*"
+    "@kax/plugin-frame-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@cadre/protocol": "workspace:*",
+    "@kax/protocol": "workspace:*",
     "jsdom": "^24.0.0"
   }
 }

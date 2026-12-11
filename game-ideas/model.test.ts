@@ -70,11 +70,11 @@ test("handover retains the exact engine, brief, conversation, current check and 
   idea.references.push({ id: "chosen", name: "../../look.png", mime: "image/png", size: 100, caption: "Pastels", inUse: true },
     { id: "aside", name: "unused.webp", mime: "image/webp", size: 100, caption: "Not this", inUse: false });
   checked(idea);
-  const files = handoverFiles(idea, "game-one"), archive = JSON.parse(files[".cadre-idea.json"]!);
-  const manifest = JSON.parse(files[".cadre-game.json"]!);
+  const files = handoverFiles(idea, "game-one"), archive = JSON.parse(files[".kax-idea.json"]!);
+  const manifest = JSON.parse(files[".kax-game.json"]!);
   assert.deepEqual(manifest, { version: 1, id: "game-one", title: idea.title, engine: "web", notes: "NOTES.md",
     references: [{ id: "chosen", path: "references/chosen.png", caption: "Pastels" }],
-    origin: { kind: "idea", ideaId: idea.id, archive: ".cadre-idea.json" } });
+    origin: { kind: "idea", ideaId: idea.id, archive: ".kax-idea.json" } });
   assert.ok(files["index.html"]); assert.equal(files["project.godot"], undefined);
   assert.equal(archive.idea.engine, "web"); assert.deepEqual(archive.idea.messages, idea.messages); assert.deepEqual(archive.idea.brief, idea.brief);
   assert.deepEqual(archive.selectedReferences, [{ id: "chosen", path: "references/chosen.png" }]);

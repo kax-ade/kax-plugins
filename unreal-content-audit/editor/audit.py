@@ -1,18 +1,18 @@
-# CADRE unreal-content-audit: run inside the editor's Python commandlet.
+# KAX unreal-content-audit: run inside the editor's Python commandlet.
 #
 # Reads the asset registry -- the editor's own index of every package, kept from the editor's own
 # reading of .uasset files -- and answers with JSON. Tags (a texture's dimensions, a mesh's LOD count)
 # come from the registry without loading anything; only sounds are loaded, because how a sound is
 # compressed is not a registry tag. Nothing is saved, moved or deleted.
 #
-# Parameters arrive in the file named by CADRE_UE_IN; the answer goes to CADRE_UE_OUT.
+# Parameters arrive in the file named by KAX_UE_IN; the answer goes to KAX_UE_OUT.
 import json
 import os
 import re
 
 import unreal
 
-with open(os.environ["CADRE_UE_IN"], encoding="utf-8") as f:
+with open(os.environ["KAX_UE_IN"], encoding="utf-8") as f:
     params = json.load(f)
 
 ROOT = params.get("root") or "/Game"
@@ -36,7 +36,7 @@ assets = registry.get_assets_by_path(ROOT, recursive=True)
 
 
 def progress(done, total, what):
-    print("CADRE_PROGRESS %d/%d %s" % (done, total, what), flush=True)
+    print("KAX_PROGRESS %d/%d %s" % (done, total, what), flush=True)
 
 
 def tag(asset, key):
@@ -192,9 +192,9 @@ if "unreferenced" in CHECKS:
     report["unreferencedNote"] = ("Nothing in the asset registry references these. A game can still load one by path "
                                   "at run time (a soft path built in code, a data table string), so check before deleting.")
 
-with open(os.environ["CADRE_UE_OUT"], "w", encoding="utf-8") as f:
+with open(os.environ["KAX_UE_OUT"], "w", encoding="utf-8") as f:
     json.dump(report, f)
 progress(total, total, "done")
 # Written last: the run's work is done, whatever the editor's exit code says after this.
-if os.environ.get("CADRE_UE_DONE"):
-    open(os.environ["CADRE_UE_DONE"], "w").close()
+if os.environ.get("KAX_UE_DONE"):
+    open(os.environ["KAX_UE_DONE"], "w").close()

@@ -40,7 +40,7 @@ export class ArcadeView {
     const allowRemix = action === "remix" ? !this.snapshot.allowRemix : undefined;
     const prepared = await this.call("arcade.prepare", { action, ...(allowRemix === undefined ? {} : { allowRemix }) }) as { token: string };
     if (this.disposed) return;
-    this.el("arcade-notice").textContent = "Review the confirmation in Gear Cadre to continue.";
+    this.el("arcade-notice").textContent = "Review the confirmation in Kax to continue.";
     await this.call("arcade.commit", { token: prepared.token });
     if (this.disposed) return;
     await this.refresh();

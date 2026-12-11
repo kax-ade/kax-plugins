@@ -1,11 +1,11 @@
 use super::*;
 use crate::plugins::ServicePlugin as _;
-use cadre_daemon::{
+use kax_daemon::{
     testing::{FakeAdapter, FakeAdapterOptions},
     AdapterRegistry, Deps,
 };
-use cadre_fs::{CallerIdentity, FsAuthorizer, FsRootSources, RootSource};
-use cadre_protocol::generated::{DaemonEvent, PluginContextRef, Vendor};
+use kax_fs::{CallerIdentity, FsAuthorizer, FsRootSources, RootSource};
+use kax_protocol::generated::{DaemonEvent, PluginContextRef, Vendor};
 struct Wire {
     connection: String,
     identity: CallerIdentity,
@@ -47,7 +47,7 @@ impl Harness {
         });
         let mut registry = AdapterRegistry::new();
         registry.register(adapter.clone());
-        let manager = cadre_daemon::SessionManager::new(Deps::new(Arc::new(registry)));
+        let manager = kax_daemon::SessionManager::new(Deps::new(Arc::new(registry)));
         let root = fixture.root.to_string_lossy().to_string();
         let session_manager = manager.clone();
         let sources = FsRootSources::new()
@@ -95,7 +95,7 @@ impl Harness {
             r#type: "plugin.call".into(),
             request_id: Some(Uuid::new_v4().to_string()),
             plugin_id: PLUGIN_ID.into(),
-            contribution_id: "cadre.project-coordinator.service".into(),
+            contribution_id: "kax.project-coordinator.service".into(),
             instance_id: Some("test".into()),
             context: PluginContextRef {
                 machine_id: "machine".into(),
@@ -118,7 +118,7 @@ impl Harness {
     }
     async fn answer_editor(&self, method: &str, params: Value) -> StudioResult<Value> {
         let mut call = self.call(method, params);
-        call.contribution_id = "cadre.project-coordinator.editor".into();
+        call.contribution_id = "kax.project-coordinator.editor".into();
         self.router
             .answer(
                 &call,
@@ -565,7 +565,7 @@ async fn nested_first_effect_rechecks_disconnect_disable_owner_role_and_native_w
             "thread.land",
             json!({"id":t.id,"revision":t.revision,"ticket":t.landing.as_ref().unwrap().id}),
         );
-        call.contribution_id = "cadre.project-coordinator.editor".into();
+        call.contribution_id = "kax.project-coordinator.editor".into();
         let pending = Pending::new(router.0.clone(), wire.connection_id());
         let generation = router.generation();
         let task =
@@ -612,7 +612,7 @@ async fn nested_first_effect_rechecks_disconnect_disable_owner_role_and_native_w
         );
         assert_eq!(git_cmd(&root, &["rev-parse", "HEAD"]), before, "{revoke}");
         assert!(child.join(".git").exists(), "{revoke}");
-        assert!(!child.join(".git.cadre-backup").exists(), "{revoke}");
+        assert!(!child.join(".git.kax-backup").exists(), "{revoke}");
         assert!(!root.join(".git/index.lock").exists(), "{revoke}");
     }
 }
@@ -675,7 +675,7 @@ async fn model_service_cannot_grant_nested_consent_reconcile_or_first_conversion
     assert_eq!(std::fs::read(root.join(".git/index")).unwrap(), index);
     assert_eq!(git_cmd(&root, &["rev-parse", "HEAD"]), original);
     assert!(child.join(".git").exists());
-    assert!(!child.join(".git.cadre-backup").exists());
+    assert!(!child.join(".git.kax-backup").exists());
     let t = h.mutate("thread.preview", &t).await.unwrap();
     h.answer_editor(
         "thread.land",
@@ -683,5 +683,5 @@ async fn model_service_cannot_grant_nested_consent_reconcile_or_first_conversion
     )
     .await
     .unwrap();
-    assert!(child.join(".git.cadre-backup").exists());
+    assert!(child.join(".git.kax-backup").exists());
 }

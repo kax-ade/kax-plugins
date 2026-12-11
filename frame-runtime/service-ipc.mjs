@@ -1,11 +1,11 @@
-// The JS half of `crates/cadre-plugin-ipc`: length-prefixed frames on stdin/stdout,
+// The JS half of `crates/kax-plugin-ipc`: length-prefixed frames on stdin/stdout,
 //
 //   u32 BE json_len | u32 BE blob_len | json | blob
 //
 // with the transport's two bounds, which must match `MAX_JSON_BYTES` / `MAX_BLOB_BYTES` in that
 // crate byte for byte. A service imports `serve` and hands it its handlers; nothing here knows
 // what an op means (the crate header says why). stdout is the protocol, so a service logs to
-// stderr. The build copies this file beside every Node service as `cadre-ipc.mjs`.
+// stderr. The build copies this file beside every Node service as `kax-ipc.mjs`.
 export const MAX_JSON = 8 * 1024 * 1024;
 export const MAX_BLOB = 24 * 1024 * 1024;
 

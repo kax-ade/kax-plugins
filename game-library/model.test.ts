@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { folderName, parseManifest, starterFiles, visibleGames, type GameManifestV1, type Starter } from "./model.js";
 const manifest: GameManifestV1 = { version: 1, id: "game-1", title: "Rain <garden>", engine: "godot", notes: "NOTES.md", references: [], origin: { kind: "adopted" } };
 test("shared G11 manifest retains its stable identity and archive provenance", () => {
-  const idea = { ...manifest, origin: { kind: "idea", ideaId: "idea-1", archive: ".cadre-idea.json" } }; assert.deepEqual(parseManifest(JSON.stringify(idea)), idea);
+  const idea = { ...manifest, origin: { kind: "idea", ideaId: "idea-1", archive: ".kax-idea.json" } }; assert.deepEqual(parseManifest(JSON.stringify(idea)), idea);
 });
 test("manifest rejects unsupported versions, invalid identities and escaping paths", () => {
   for (const changed of [{ version: 2 }, { id: "../../escape" }, { notes: "../NOTES.md" }, { notes: "/outside" }, { origin: { kind: "idea", ideaId: "i", archive: "../archive" } }, { references: [{ id: "r", path: "C:/secret", caption: "x" }] }]) assert.throws(() => parseManifest(JSON.stringify({ ...manifest, ...changed })));
 });
 test("all four starters are original dependency-free file sets with shared manifest", () => {
   for (const starter of ["godot-2d", "godot-3d", "web-2d", "web-3d"] as Starter[]) {
-    const files = starterFiles(starter, manifest); assert.ok(files["NOTES.md"]); assert.deepEqual(JSON.parse(files[".cadre-game.json"]!), manifest);
+    const files = starterFiles(starter, manifest); assert.ok(files["NOTES.md"]); assert.deepEqual(JSON.parse(files[".kax-game.json"]!), manifest);
     assert.equal(Object.keys(files).some(path => path.includes("..") || path.startsWith("/")), false);
     assert.equal(Object.values(files).some(value => /https?:\/\//.test(value)), false);
     if (starter.startsWith("godot")) { assert.ok(files["main.tscn"]!.includes(starter.endsWith("3d") ? "Node3D" : "Node2D")); assert.ok(files["main.gd"]); }

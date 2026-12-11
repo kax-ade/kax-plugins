@@ -1,11 +1,11 @@
 Log file: C:\Users\dev\AppData\Local\UnrealBuildTool\Log.txt
 Using 'git status' to determine working set for adaptive non-unity build (D:\Projects).
-Creating makefile for CadreProbeEditor (no existing makefile)
+Creating makefile for KaxProbeEditor (no existing makefile)
 UHT compiled-in object format Default
-Parsing headers for CadreProbeEditor
-  Running Internal UnrealHeaderTool D:\Projects\CadreProbe\CadreProbe.uproject D:\Projects\CadreProbe\Intermediate\Build\Win64\CadreProbeEditor\Development\CadreProbeEditor.uhtmanifest -WarningsAsErrors -installed
-UHT processed CadreProbeEditor in 0.7751728 seconds (6 files written)
-Building CadreProbeEditor...
+Parsing headers for KaxProbeEditor
+  Running Internal UnrealHeaderTool D:\Projects\KaxProbe\KaxProbe.uproject D:\Projects\KaxProbe\Intermediate\Build\Win64\KaxProbeEditor\Development\KaxProbeEditor.uhtmanifest -WarningsAsErrors -installed
+UHT processed KaxProbeEditor in 0.7751728 seconds (6 files written)
+Building KaxProbeEditor...
 Using Visual Studio 2022 14.44.35228 toolchain (C:\BuildTools2022\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
 Determining max actions to execute in parallel (16 physical cores, 32 logical cores)
   Executing up to 16 processes, one per physical core
@@ -15,14 +15,14 @@ Using Unreal Build Accelerator local executor to run 10 action(s)
 UbaSessionServer - Disable remote execution (remote sessions will finish current processes)
 [1/10] Resource Default.rc2
 [2/10] Compile [x64] SharedPCH.UnrealEd.Project.ValApi.ValExpApi.Cpp20.cpp
-[3/10] Compile [x64] CadreProbe.cpp
+[3/10] Compile [x64] KaxProbe.cpp
 [4/10] Compile [x64] PerModuleInline.gen.cpp
 [5/10] Compile [x64] ProbeActor.cpp
 [6/10] Compile [x64] ProbeTests.cpp
-[7/10] Compile [x64] Module.CadreProbe.gen.cpp
-[8/10] Link [x64] UnrealEditor-CadreProbe.lib
-[9/10] Link [x64] UnrealEditor-CadreProbe.dll
-[10/10] WriteMetadata CadreProbeEditor.target [NoUba]
+[7/10] Compile [x64] Module.KaxProbe.gen.cpp
+[8/10] Link [x64] UnrealEditor-KaxProbe.lib
+[9/10] Link [x64] UnrealEditor-KaxProbe.dll
+[10/10] WriteMetadata KaxProbeEditor.target [NoUba]
 
 Trace written to file C:/Users/dev/AppData/Local/UnrealBuildTool/Log.uba with size 6.4kb
 Total time in Unreal Build Accelerator local executor: 24.32 seconds

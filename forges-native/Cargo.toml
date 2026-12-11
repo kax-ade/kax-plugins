@@ -1,24 +1,24 @@
 [package]
-name = "cadre-plugin-forges"
+name = "kax-plugin-forges"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Native Rust forge plugins (`cadre.github` and `cadre.gitlab`) built on `cadre-plugin-sdk`."
+description = "Native Rust forge plugins (`kax.github` and `kax.gitlab`) built on `kax-plugin-sdk`."
 
 [[bin]]
-name = "cadre-plugin-github"
-path = "src/bin/cadre-plugin-github.rs"
+name = "kax-plugin-github"
+path = "src/bin/kax-plugin-github.rs"
 
 [[bin]]
-name = "cadre-plugin-gitlab"
-path = "src/bin/cadre-plugin-gitlab.rs"
+name = "kax-plugin-gitlab"
+path = "src/bin/kax-plugin-gitlab.rs"
 
 [dependencies]
 async-trait = { workspace = true }
-cadre-plugin-sdk = { workspace = true }
-cadre-process = { workspace = true }
-cadre-protocol = { workspace = true }
+kax-plugin-sdk = { workspace = true }
+kax-process = { workspace = true }
+kax-protocol = { workspace = true }
 regex = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

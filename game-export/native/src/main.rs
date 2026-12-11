@@ -1,4 +1,4 @@
-//! Native Rust plugin worker for `cadre.game-export`.
+//! Native Rust plugin worker for `kax.game-export`.
 //!
 //! Local-only, bounded static web output review and ZIP export. Native filesystem capture runs on
 //! macOS, Linux, and Windows; other platforms return the recoverable `PLATFORM_UNSUPPORTED` error
@@ -22,15 +22,15 @@ mod touch;
 mod touch_controls;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, DeliveredEvent, NativePlugin, PluginContext, PluginError,
     PluginManifestInfo,
 };
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-use cadre_plugin_studio_common::StudioError;
+use kax_plugin_studio_common::StudioError;
 
-const PLUGIN_ID: &str = "cadre.game-export";
-const SERVICE_ID: &str = "cadre.game-export.service";
+const PLUGIN_ID: &str = "kax.game-export";
+const SERVICE_ID: &str = "kax.game-export.service";
 
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod platform {
@@ -44,8 +44,8 @@ mod platform {
     use std::time::{Duration, Instant};
 
     use base64::Engine;
-    use cadre_plugin_sdk::CallRequest;
-    use cadre_plugin_studio_common::{require_local_owner, StudioError, StudioResult};
+    use kax_plugin_sdk::CallRequest;
+    use kax_plugin_studio_common::{require_local_owner, StudioError, StudioResult};
     use serde_json::{json, Value};
 
     use super::{capture, phone, slim, touch};
@@ -390,7 +390,7 @@ impl NativePlugin for GameExportPlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(GameExportPlugin::new()).await {
-        eprintln!("[cadre-plugin-game-export] fatal: {err}");
+        eprintln!("[kax-plugin-game-export] fatal: {err}");
         std::process::exit(1);
     }
 }
@@ -411,7 +411,7 @@ mod tests {
     #[tokio::test]
     async fn review_chunk_and_release_round_trip_on_desktop() {
         use base64::Engine as _;
-        use cadre_plugin_sdk::PluginCallerContext;
+        use kax_plugin_sdk::PluginCallerContext;
         use serde_json::json;
 
         let root = tempfile::tempdir().unwrap();
@@ -468,10 +468,7 @@ mod tests {
             .decode(chunk["base64"].as_str().unwrap())
             .unwrap();
         assert_eq!(decoded.len() as u64, zip_bytes);
-        assert_eq!(
-            cadre_plugin_studio_common::sha256_hex(&decoded),
-            expected_sha
-        );
+        assert_eq!(kax_plugin_studio_common::sha256_hex(&decoded), expected_sha);
 
         let released = state
             .handle(&make_req(3, "export.release", json!({ "id": review_id })))

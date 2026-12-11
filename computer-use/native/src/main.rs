@@ -1,19 +1,19 @@
-//! Native Rust plugin worker for `cadre.computer-use` (`provides: ["cadre.computer-use"]`).
+//! Native Rust plugin worker for `kax.computer-use` (`provides: ["kax.computer-use"]`).
 //!
 //! Resolves the local `cua-driver` installation, persists `enabled`/`setUp` flags through the
-//! kernel `cadre.settings` service, and answers `mcp.prepare` for `cadred`'s `BridgedAdapter`
+//! kernel `kax.settings` service, and answers `mcp.prepare` for `kaxd`'s `BridgedAdapter`
 //! session launch hook.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     serve, CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
 };
 use serde_json::{json, Value};
 
-const PLUGIN_ID: &str = "cadre.computer-use";
+const PLUGIN_ID: &str = "kax.computer-use";
 const MANAGED_VERSION: &str = "0.38.0";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -53,10 +53,10 @@ fn parse_version(printed: &str) -> Option<String> {
 }
 
 fn state_dir() -> PathBuf {
-    std::env::var_os("CADRE_DAEMON_STATE_DIR")
-        .or_else(|| std::env::var_os("CADRE_CONFIG_DIR"))
+    std::env::var_os("KAX_DAEMON_STATE_DIR")
+        .or_else(|| std::env::var_os("KAX_CONFIG_DIR"))
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("cadre-state"))
+        .unwrap_or_else(|| std::env::temp_dir().join("kax-state"))
 }
 
 fn managed_executable(state: &Path) -> Option<PathBuf> {
@@ -103,7 +103,7 @@ fn find_driver(state: &Path) -> Option<PathBuf> {
 }
 
 async fn probe_driver(path: &Path) -> Result<String, String> {
-    let mut command = cadre_process::tokio_command(path);
+    let mut command = kax_process::tokio_command(path);
     command
         .args(["--version"])
         .env("DO_NOT_TRACK", "1")
@@ -140,7 +140,7 @@ struct ComputerUsePlugin;
 impl ComputerUsePlugin {
     async fn read_settings(&self, ctx: &PluginContext) -> Result<(bool, bool), PluginError> {
         let resp = ctx
-            .call_service("cadre.settings", "read", json!({}))
+            .call_service("kax.settings", "read", json!({}))
             .await
             .map_err(|e| PluginError::new("SETTINGS_ERROR", e.to_string()))?;
         let raw = resp
@@ -199,7 +199,7 @@ impl ComputerUsePlugin {
             .and_then(Value::as_bool)
             .unwrap_or(cur_set_up);
         let next = json!({ "enabled": enabled, "setUp": set_up });
-        ctx.call_service("cadre.settings", "write", json!({ "settings": next }))
+        ctx.call_service("kax.settings", "write", json!({ "settings": next }))
             .await
             .map_err(|e| PluginError::new("SETTINGS_ERROR", e.to_string()))?;
         self.read_status(ctx).await
@@ -266,7 +266,7 @@ impl NativePlugin for ComputerUsePlugin {
             other => {
                 return Err(PluginError::new(
                     "UNKNOWN_METHOD",
-                    format!("cadre.computer-use has no method `{other}`"),
+                    format!("kax.computer-use has no method `{other}`"),
                 ));
             }
         };
@@ -277,7 +277,7 @@ impl NativePlugin for ComputerUsePlugin {
 #[tokio::main]
 async fn main() {
     if let Err(err) = serve(ComputerUsePlugin).await {
-        eprintln!("[cadre-plugin-computer-use] fatal: {err}");
+        eprintln!("[kax-plugin-computer-use] fatal: {err}");
         std::process::exit(1);
     }
 }

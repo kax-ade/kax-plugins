@@ -1,6 +1,6 @@
 /**
  * The Node half of the UI Studio plugin: one long-lived child the daemon drives over the
- * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
+ * `kax-plugin-ipc` frame on stdin/stdout (`serve` in `./kax-ipc.mjs` is the JS half of that
  * crate, shared with Asset Studio's service). It hosts the versioned upstream package (`ui-studio`)
  * the way DSH would -- by calling its `apply()` with a context -- and forwards each request to the
  * RPC handler that `apply()` registers.
@@ -15,7 +15,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { apply } from "ui-studio";
-import { serve, serviceActivity } from "./cadre-ipc.mjs";
+import { serve, serviceActivity } from "./kax-ipc.mjs";
 
 /** Every endpoint the upstream `apply()` dispatches. A copy of `contract.ts`'s list. */
 export const ENDPOINTS = new Set([
@@ -120,7 +120,7 @@ async function dispatch(request) {
   // The browser's own scope fields are dropped, not merged: a payload naming another session or
   // workspace must not pick the directory this call reads.
   const { sessionId: _session, workspaceId: _workspace, ...payload } = record(body.params);
-  const id = `cadre-${randomUUID()}`;
+  const id = `kax-${randomUUID()}`;
   workspaces.set(id, workspace);
   try {
     const result = await handler(op, { ...payload, workspaceId: id }, new AbortController().signal);

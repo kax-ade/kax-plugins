@@ -69,7 +69,7 @@ export async function decodeVideo(blob, spec, signal) {
 export function spriteDocument(frames, fps, loop) {
   const doc = newSprite(frames[0].width, frames[0].height, frames.length);
   frames.forEach((frame, i) => { doc.frames[i].duration = Math.round(1000 / fps); doc.cels.set(`${i}:0`, { x: 0, y: 0, w: frame.width, h: frame.height, data: new Uint8ClampedArray(frame.data) }); });
-  doc.tags = [{ name: '__cadre_animation_loop__', from: 0, to: frames.length - 1, loopDir: 0, repeat: loop ? 0 : 1 }];
+  doc.tags = [{ name: '__kax_animation_loop__', from: 0, to: frames.length - 1, loopDir: 0, repeat: loop ? 0 : 1 }];
   return serializeAseprite(doc);
 }
 export async function sheetPNG(sheet) {

@@ -9,11 +9,11 @@ import sharp from 'sharp';
 import { newSprite, drawBrush } from './pixel/editor.js';
 import { serializeAseprite } from './pixel/ase-codec.js';
 async function setup(t) {
- const workspace=await mkdtemp(join(tmpdir(),'cadre-2d-service-'));const child=spawn(process.execPath,['service.mjs'],{cwd:import.meta.dirname,stdio:['pipe','pipe','pipe']});let incoming=Buffer.alloc(0),id=0;const pending=new Map();
+ const workspace=await mkdtemp(join(tmpdir(),'kax-2d-service-'));const child=spawn(process.execPath,['service.mjs'],{cwd:import.meta.dirname,stdio:['pipe','pipe','pipe']});let incoming=Buffer.alloc(0),id=0;const pending=new Map();
  child.stdout.on('data',chunk=>{incoming=Buffer.concat([incoming,chunk]);while(incoming.length>=8){const json=incoming.readUInt32BE(0),blob=incoming.readUInt32BE(4),total=8+json+blob;if(incoming.length<total)return;const head=JSON.parse(incoming.subarray(8,8+json));const bytes=incoming.subarray(8+json,total);incoming=incoming.subarray(total);pending.get(head.id)?.({head,bytes});pending.delete(head.id);}});
  t.after(async()=>{child.kill();await rm(workspace,{recursive:true,force:true});});
  const call=(op,params={},can_write=true,config={provider:'deterministic'})=>new Promise((resolve,reject)=>{const n=++id,timer=setTimeout(()=>reject(new Error('service timed out')),10000);pending.set(n,result=>{clearTimeout(timer);resolve(result)});const body=Buffer.from(JSON.stringify({id:n,op,workspace,can_write,body:{params,config}}));const header=Buffer.alloc(8);header.writeUInt32BE(body.length);child.stdin.write(Buffer.concat([header,body]));});
- const stage=async(bytes,name)=>{const dir=join(workspace,'.cadre/asset-studio/.import-tmp');await mkdir(dir,{recursive:true});const path=join(dir,name);await writeFile(path,bytes);return path;};
+ const stage=async(bytes,name)=>{const dir=join(workspace,'.kax/asset-studio/.import-tmp');await mkdir(dir,{recursive:true});const path=join(dir,name);await writeFile(path,bytes);return path;};
  return {workspace,call,stage};
 }
 test('real service imports, revisions and saves PNG; readonly and mismatched-format calls preserve the file',async t=>{

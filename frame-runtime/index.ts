@@ -1,23 +1,23 @@
 /**
- * The frame half of CADRE's plugin bridge, shared by every bundled plugin frame.
+ * The frame half of KAX's plugin bridge, shared by every bundled plugin frame.
  *
  * A plugin frame is a `sandbox="allow-scripts"` iframe with an opaque origin: it can fetch nothing,
  * reach no Tauri global and read none of the host page. Its one way out is the `MessagePort` the
- * host transfers in its `cadre-plugin-bridge.init` message (`packages/client/src/workbench/
+ * host transfers in its `kax-plugin-bridge.init` message (`packages/client/src/workbench/
  * pluginBridge.ts` is the other end and the policy). This module is the frame's side of that
  * handshake, plus the one thing a frame cannot do for itself once sandboxed: ask a question with
  * `prompt`/`confirm`, which neither the sandbox nor wry's WebKit view will show.
  *
  * Kept out of the client package on purpose: a plugin's browser entry is bundled into its own
- * single-file document, and importing this from `@cadre/client` would pull the client's module
+ * single-file document, and importing this from `@kax/client` would pull the client's module
  * graph in with it.
  */
 
-import { pluginLevelOf, type PluginScopeLevel } from "@cadre/protocol/plugin-anchors";
-import type { PluginPanelDocumentMsg } from "@cadre/protocol/plugin-panel";
-export type { PluginPanelDocumentMsg, PluginPanelSection, PluginPanelRow } from "@cadre/protocol/plugin-panel";
+import { pluginLevelOf, type PluginScopeLevel } from "@kax/protocol/plugin-anchors";
+import type { PluginPanelDocumentMsg } from "@kax/protocol/plugin-panel";
+export type { PluginPanelDocumentMsg, PluginPanelSection, PluginPanelRow } from "@kax/protocol/plugin-panel";
 
-/** The largest chunk one `cadre-plugin-bridge.blob` frame carries -- `PLUGIN_BRIDGE_MAX_BLOB_CHUNK_BYTES`. */
+/** The largest chunk one `kax-plugin-bridge.blob` frame carries -- `PLUGIN_BRIDGE_MAX_BLOB_CHUNK_BYTES`. */
 export const BRIDGE_CHUNK_BYTES = 256 * 1024;
 
 /**
@@ -28,13 +28,13 @@ export type BridgeIdentity = {
   pluginId: string; contributionId: string; instanceId: string;
   machineId?: string; sessionId?: string; workspacePath?: string; contextId?: string;
 };
-type Init = BridgeIdentity & { type: "cadre-plugin-bridge.init"; locale?: string; tokens?: PluginFrameTokens };
+type Init = BridgeIdentity & { type: "kax-plugin-bridge.init"; locale?: string; tokens?: PluginFrameTokens };
 
 /**
  * The design tokens the host pushes, as data. `workbench/pluginTokens.ts` in the client reads them
  * off its own document and owns the table of names; this is the frame's view of the same shape.
  *
- * Every field but `mode` is optional and every map is open: a token this build of CADRE does not
+ * Every field but `mode` is optional and every map is open: a token this build of KAX does not
  * carry is **absent** rather than empty, so a frame can tell "the host did not send this" from
  * "the host deliberately sent a blank", and keep its own fallback for the difference. Declared
  * here rather than imported from the client, which a frame's single-file document cannot reach.
@@ -55,13 +55,13 @@ export interface PluginFrameTokens {
 }
 
 /** The two pushes the host makes on the port `init` already handed over. Neither is a second `init`. */
-type Push = { type: "cadre-plugin-bridge.tokens"; tokens: PluginFrameTokens }
-  | { type: "cadre-plugin-bridge.locale.changed"; locale: string };
+type Push = { type: "kax-plugin-bridge.tokens"; tokens: PluginFrameTokens }
+  | { type: "kax-plugin-bridge.locale.changed"; locale: string };
 
 export type TokensListener = (tokens: PluginFrameTokens) => void;
 export type LocaleListener = (locale: string) => void;
 type Reply = BridgeIdentity & {
-  type: "cadre-plugin-bridge.result" | "cadre-plugin-bridge.error" | "cadre-plugin-bridge.blob.ack";
+  type: "kax-plugin-bridge.result" | "kax-plugin-bridge.error" | "kax-plugin-bridge.blob.ack";
   nonce: string; result?: unknown; message?: string; blobId?: string; seq?: number;
 };
 type Pending = { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
@@ -84,12 +84,12 @@ export function randomId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** One contributor's answer to {@link CadreBridge.extensions}. */
+/** One contributor's answer to {@link KaxBridge.extensions}. */
 export type PluginExtensionOutcome =
   | { pluginId: string; pluginName: string; extensionId: string; status: "ready"; value: unknown }
   | { pluginId: string; pluginName: string; extensionId: string; status: "error" | "unavailable"; message: string };
 
-export class CadreBridge {
+export class KaxBridge {
   private port?: MessagePort;
   private identityValue?: BridgeIdentity;
   private localeValue?: string;
@@ -106,7 +106,7 @@ export class CadreBridge {
     if (!this.port || !this.identityValue) return;
     // This terminal marker follows all snapshots on the same port, even when the host's event
     // loop is busy reparenting our iframe. It needs no reply from the document being destroyed.
-    this.port.postMessage({ ...this.identityValue, type: "cadre-plugin-bridge.call", method: "cadre-plugin-bridge.end",
+    this.port.postMessage({ ...this.identityValue, type: "kax-plugin-bridge.call", method: "kax-plugin-bridge.end",
       nonce: randomId(), ts: Date.now() });
   };
 
@@ -130,7 +130,7 @@ export class CadreBridge {
       const receive = (event: MessageEvent<unknown>) => {
         if (event.source !== window.parent) return;
         const value = event.data as Partial<Init> | null;
-        if (!value || value.type !== "cadre-plugin-bridge.init" || event.ports.length !== 1) return;
+        if (!value || value.type !== "kax-plugin-bridge.init" || event.ports.length !== 1) return;
         const fields = [value.pluginId, value.contributionId, value.instanceId];
         if (!fields.every((field) => typeof field === "string" && field.length > 0)) return;
         // The one rule for the anchors, shared with the host: a well-formed chain at any level. The
@@ -156,14 +156,14 @@ export class CadreBridge {
 
   /**
    * The host UI language (BCP 47), as of the latest word from the host: `init`, then every
-   * `cadre-plugin-bridge.locale.changed` since. Kept current while the pane stays open, so read it
+   * `kax-plugin-bridge.locale.changed` since. Kept current while the pane stays open, so read it
    * at render time -- or subscribe with {@link onLocale} to re-render when it moves.
    */
   get locale(): string | undefined { return this.localeValue; }
 
   /**
    * The host's resolved design tokens, as of the latest word from the host: `init`, then every
-   * `cadre-plugin-bridge.tokens` since. `undefined` before `connect` resolves and from a host that
+   * `kax-plugin-bridge.tokens` since. `undefined` before `connect` resolves and from a host that
    * predates the theme contract, so a frame keeps its own fallback styling for that case.
    */
   get tokens(): PluginFrameTokens | undefined { return this.tokensValue; }
@@ -194,11 +194,11 @@ export class CadreBridge {
    * sniffing `sessionId`. `app` before `connect` resolves, as an unbound frame.
    */
   get level(): PluginScopeLevel { return pluginLevelOf(this.identityValue ?? {}) ?? "app"; }
-  get viewId(): string { return this.identityValue?.sessionId ?? this.identityValue?.instanceId ?? "cadre-view"; }
+  get viewId(): string { return this.identityValue?.sessionId ?? this.identityValue?.instanceId ?? "kax-view"; }
   get identity(): BridgeIdentity | undefined { return this.identityValue; }
 
   private post(message: Record<string, unknown>, transfer: Transferable[] = [], timeoutMs = this.callTimeoutMs): Promise<unknown> {
-    if (!this.port || !this.identityValue) return Promise.reject(new Error("CADRE plugin bridge is unavailable."));
+    if (!this.port || !this.identityValue) return Promise.reject(new Error("KAX plugin bridge is unavailable."));
     const nonce = randomId();
     const promise = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -212,12 +212,12 @@ export class CadreBridge {
   }
 
   call(method: string, params: unknown = {}, options?: { timeoutMs?: number }): Promise<unknown> {
-    return this.post({ type: "cadre-plugin-bridge.call", method, params }, [], options?.timeoutMs);
+    return this.post({ type: "kax-plugin-bridge.call", method, params }, [], options?.timeoutMs);
   }
 
-  /** Publish structured content for CADRE to draw with its own panel components. */
+  /** Publish structured content for KAX to draw with its own panel components. */
   async renderPanel(document: PluginPanelDocumentMsg | null): Promise<void> {
-    await this.call("cadre-plugin-bridge.panel.render", document);
+    await this.call("kax-plugin-bridge.panel.render", document);
   }
 
   /**
@@ -227,7 +227,7 @@ export class CadreBridge {
    * a frame cannot ask about a point another plugin owns.
    */
   async extensions(point: string, params?: unknown, options?: { timeoutMs?: number }): Promise<PluginExtensionOutcome[]> {
-    const answer = await this.call("cadre-plugin-bridge.extensions.query", { point, params: params ?? null }, { timeoutMs: options?.timeoutMs ?? 25_000 }) as { contributions?: unknown } | null;
+    const answer = await this.call("kax-plugin-bridge.extensions.query", { point, params: params ?? null }, { timeoutMs: options?.timeoutMs ?? 25_000 }) as { contributions?: unknown } | null;
     return Array.isArray(answer?.contributions) ? answer.contributions as PluginExtensionOutcome[] : [];
   }
 
@@ -243,7 +243,7 @@ export class CadreBridge {
     }
     // Own only this view's bytes: transferring a subarray's backing buffer would expose its neighbours.
     const owned = new Uint8Array(bytes).buffer;
-    return this.post({ type: "cadre-plugin-bridge.call", method, params, bytes: owned }, [owned]);
+    return this.post({ type: "kax-plugin-bridge.call", method, params, bytes: owned }, [owned]);
   }
 
   /**
@@ -255,7 +255,7 @@ export class CadreBridge {
     for (let offset = 0, seq = 0; offset < bytes.byteLength; offset += BRIDGE_CHUNK_BYTES, seq += 1) {
       const chunk = bytes.slice(offset, Math.min(offset + BRIDGE_CHUNK_BYTES, bytes.byteLength));
       await this.post({
-        type: "cadre-plugin-bridge.blob", blobId, seq,
+        type: "kax-plugin-bridge.blob", blobId, seq,
         final: offset + chunk.byteLength === bytes.byteLength, chunk: chunk.buffer,
       }, [chunk.buffer]);
     }
@@ -286,7 +286,7 @@ export class CadreBridge {
     if (!pending) return;
     this.waiting.delete(reply.nonce);
     clearTimeout(pending.timer);
-    if (reply.type === "cadre-plugin-bridge.error") pending.reject(new Error(reply.message ?? "Plugin call failed."));
+    if (reply.type === "kax-plugin-bridge.error") pending.reject(new Error(reply.message ?? "Plugin call failed."));
     else pending.resolve(reply.result ?? reply);
   }
 
@@ -296,20 +296,20 @@ export class CadreBridge {
    * before any listener runs, so a listener that reads the getter sees the value it was handed.
    */
   private receivePush(raw: unknown): boolean {
-    if ((raw as { type?: unknown } | null)?.type === "cadre-plugin-bridge.panel.action") {
+    if ((raw as { type?: unknown } | null)?.type === "kax-plugin-bridge.panel.action") {
       const id = (raw as { id?: unknown }).id;
       if (typeof id === "string") for (const listener of [...this.panelActionListeners]) notify(listener, id);
       return true;
     }
     const push = raw as Partial<Push> | null;
-    if (push?.type === "cadre-plugin-bridge.tokens") {
+    if (push?.type === "kax-plugin-bridge.tokens") {
       const tokens = (push as { tokens?: unknown }).tokens;
       if (!isFrameTokens(tokens)) return true;
       this.tokensValue = tokens;
       for (const listener of [...this.tokensListeners]) notify(listener, tokens);
       return true;
     }
-    if (push?.type === "cadre-plugin-bridge.locale.changed") {
+    if (push?.type === "kax-plugin-bridge.locale.changed") {
       const locale = (push as { locale?: unknown }).locale;
       if (typeof locale !== "string" || locale.length === 0) return true;
       this.localeValue = locale;
@@ -395,11 +395,11 @@ const appliedTokens = new WeakMap<HTMLElement, Set<string>>();
 
 /**
  * Keep `root` painted with the host's theme for the life of `bridge`: apply the tokens it has now,
- * then again on every `cadre-plugin-bridge.tokens`. Call after `connect` resolves. Returns the
+ * then again on every `kax-plugin-bridge.tokens`. Call after `connect` resolves. Returns the
  * unsubscribe. A host that sends no tokens leaves `root` untouched, so the frame's own stylesheet
  * fallbacks remain in charge.
  */
-export function followHostTheme(bridge: CadreBridge, root: HTMLElement = document.documentElement): () => void {
+export function followHostTheme(bridge: KaxBridge, root: HTMLElement = document.documentElement): () => void {
   if (bridge.tokens) applyFrameTokens(bridge.tokens, root);
   return bridge.onTokens((tokens) => applyFrameTokens(tokens, root));
 }
@@ -423,7 +423,7 @@ export function installDialogs(): Dialogs {
       const overlay = document.createElement("div");
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
-      overlay.setAttribute("data-testid", "cadre-frame-dialog");
+      overlay.setAttribute("data-testid", "kax-frame-dialog");
       overlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(15,15,20,.45);font:14px system-ui,sans-serif";
       // A plain block, not a `<form>`: a sandboxed frame without `allow-forms` swallows form
       // submission before any `submit` handler runs, so Enter and OK are wired by hand.

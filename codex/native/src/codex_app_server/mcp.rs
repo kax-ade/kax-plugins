@@ -15,7 +15,7 @@
 //! - **Additive, not isolating.** There is no way to *remove* an ambient server for one thread —
 //!   overrides deep-merge (`-c 'mcp_servers.x={command="…"}'` against a user's `url` server fails
 //!   startup with *"url is not supported for stdio"*, because the `url` key survived the merge). A
-//!   name collision between CADRE's server and the user's is therefore the user's keys plus ours,
+//!   name collision between KAX's server and the user's is therefore the user's keys plus ours,
 //!   and if the transports differ the thread does not start. Nothing here tries to detect that: the
 //!   error comes back on `thread/start` in the vendor's own words, which is the honest outcome.
 //! - **No SSE.** Codex's HTTP transport is streamable HTTP only. An `sse` server is refused at spawn
@@ -25,14 +25,14 @@
 //! # Reading status
 //!
 //! Codex reports one server at a time: `mcpServer/startupStatus/updated { name, status, error,
-//! failureReason }` as each server moves through `starting → ready | failed | cancelled`. CADRE's
+//! failureReason }` as each server moves through `starting → ready | failed | cancelled`. KAX's
 //! event is a *replacement roster*, so [`McpRoster`] folds those notifications into one map and the
 //! adapter emits the whole thing after each. `mcpServerStatus/list` then supplies what the
 //! notifications do not — tool counts and auth status — once a server is ready.
 
 use std::collections::BTreeMap;
 
-use cadre_protocol::generated::McpServerConfig;
+use kax_protocol::generated::McpServerConfig;
 use serde_json::{json, Value};
 
 /// Why a per-session server could not be expressed to codex.
@@ -55,16 +55,16 @@ impl std::fmt::Display for ConfigError {
     }
 }
 
-/// The name of the MCP server the CADRE daemon itself serves a session's plugin tools on
-/// (`cadred::agent_tools`). Named here, beside the one translation that treats it differently.
-pub const CADRE_TOOL_SERVER: &str = "cadre";
+/// The name of the MCP server the KAX daemon itself serves a session's plugin tools on
+/// (`kaxd::agent_tools`). Named here, beside the one translation that treats it differently.
+pub const KAX_TOOL_SERVER: &str = "kax";
 
-/// How long codex waits for one of CADRE's own tools, in seconds.
+/// How long codex waits for one of KAX's own tools, in seconds.
 ///
-/// Codex's default is 60. A CADRE tool that changes something waits for a person to approve it in
-/// CADRE before it runs, and a person reading a prompt is not a 60-second process; a timeout there
+/// Codex's default is 60. A KAX tool that changes something waits for a person to approve it in
+/// KAX before it runs, and a person reading a prompt is not a 60-second process; a timeout there
 /// would report a failure for a call the person then approves into nothing.
-pub const CADRE_TOOL_TIMEOUT_SEC: u64 = 900;
+pub const KAX_TOOL_TIMEOUT_SEC: u64 = 900;
 
 /// The `config.mcp_servers` object for a `thread/start`, in `config.toml`'s field names.
 ///
@@ -88,7 +88,7 @@ pub const CADRE_TOOL_TIMEOUT_SEC: u64 = 900;
 /// latter is a half-defined server and `thread/start` refuses it ("invalid transport", measured).
 pub fn thread_config(
     servers: &BTreeMap<String, McpServerConfig>,
-    auto_allowed: &BTreeMap<String, cadre_adapter::AutoAllow>,
+    auto_allowed: &BTreeMap<String, kax_adapter::AutoAllow>,
     replaces_vendor_computer_use: bool,
 ) -> Result<Option<Value>, ConfigError> {
     if servers.is_empty() {
@@ -108,15 +108,15 @@ pub fn thread_config(
                 entry
             }
             McpServerConfig::SseHttp(http) => {
-                if http.r#type == cadre_protocol::generated::McpServerConfigSseHttpType::Sse {
+                if http.r#type == kax_protocol::generated::McpServerConfigSseHttpType::Sse {
                     return Err(ConfigError::Sse { name: name.clone() });
                 }
                 let mut entry = json!({ "url": http.url });
                 if let Some(headers) = &http.headers {
                     entry["http_headers"] = json!(headers);
                 }
-                if name == CADRE_TOOL_SERVER {
-                    entry["tool_timeout_sec"] = json!(CADRE_TOOL_TIMEOUT_SEC);
+                if name == KAX_TOOL_SERVER {
+                    entry["tool_timeout_sec"] = json!(KAX_TOOL_TIMEOUT_SEC);
                 }
                 entry
             }
@@ -124,8 +124,8 @@ pub fn thread_config(
         let mut entry = entry;
         if auto_allowed.contains_key(name) {
             entry["default_tools_approval_mode"] = json!("prompt");
-            // A person reading a prompt is not a 60-second process: see `CADRE_TOOL_TIMEOUT_SEC`.
-            entry["tool_timeout_sec"] = json!(CADRE_TOOL_TIMEOUT_SEC);
+            // A person reading a prompt is not a 60-second process: see `KAX_TOOL_TIMEOUT_SEC`.
+            entry["tool_timeout_sec"] = json!(KAX_TOOL_TIMEOUT_SEC);
         }
         out.insert(name.clone(), entry);
     }
@@ -144,7 +144,7 @@ struct Row {
     tools: Option<usize>,
 }
 
-/// The fold from codex's per-server notifications to CADRE's whole-roster event.
+/// The fold from codex's per-server notifications to KAX's whole-roster event.
 #[derive(Debug, Default)]
 pub struct McpRoster {
     rows: BTreeMap<String, Row>,
@@ -155,12 +155,12 @@ impl McpRoster {
     /// malformed notification (no `name`, or a `status` this build has never heard of) changes
     /// nothing and is not worth an event.
     ///
-    /// The mapping onto [`cadre_protocol::generated::McpServerStatus`]: `starting → pending`,
+    /// The mapping onto [`kax_protocol::generated::McpServerStatus`]: `starting → pending`,
     /// `ready → connected`, `cancelled → disabled`, and `failed → failed` unless `failureReason`
     /// is `reauthenticationRequired`, which is what codex says when the fix is a login rather than
-    /// a config change — CADRE's `needs-auth`.
+    /// a config change — KAX's `needs-auth`.
     ///
-    /// `threadId` is deliberately not consulted. CADRE runs exactly one thread per app-server
+    /// `threadId` is deliberately not consulted. KAX runs exactly one thread per app-server
     /// process, and the notifications for that thread begin arriving *before* the `thread/start`
     /// answer that would tell us its id — filtering on it would drop the first half of every
     /// roster.
@@ -244,7 +244,7 @@ impl McpRoster {
             .is_some_and(|row| row.status == "connected")
     }
 
-    /// The `mcp_status` payload, with each row stamped `session` if CADRE declared it and `vendor`
+    /// The `mcp_status` payload, with each row stamped `session` if KAX declared it and `vendor`
     /// otherwise (the user's own `config.toml`). Sorted by name — `BTreeMap` order.
     pub fn snapshot(&self, session_names: &std::collections::BTreeSet<String>) -> Value {
         let servers: Vec<Value> = self
@@ -282,21 +282,21 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
-    /// CADRE's own tool server waits for a person to approve a write in CADRE, so codex is told to
+    /// KAX's own tool server waits for a person to approve a write in KAX, so codex is told to
     /// wait for it far longer than its 60-second default. Any other server keeps codex's default.
     #[test]
     fn the_daemons_tool_server_gets_a_timeout_a_person_can_answer_within() {
         let http = |url: &str| config(json!({ "type": "http", "url": url }));
         let servers = BTreeMap::from([
-            (CADRE_TOOL_SERVER.to_owned(), http("http://127.0.0.1:1/mcp")),
+            (KAX_TOOL_SERVER.to_owned(), http("http://127.0.0.1:1/mcp")),
             ("other".to_owned(), http("http://example.test/mcp")),
         ]);
         let out = thread_config(&servers, &BTreeMap::new(), false)
             .unwrap()
             .unwrap();
         assert_eq!(
-            out["mcp_servers"][CADRE_TOOL_SERVER]["tool_timeout_sec"],
-            json!(CADRE_TOOL_TIMEOUT_SEC)
+            out["mcp_servers"][KAX_TOOL_SERVER]["tool_timeout_sec"],
+            json!(KAX_TOOL_TIMEOUT_SEC)
         );
         assert!(out["mcp_servers"]["other"]
             .get("tool_timeout_sec")
@@ -317,7 +317,7 @@ mod tests {
         ]);
         let allowed = BTreeMap::from([(
             "cua".to_owned(),
-            cadre_adapter::AutoAllow {
+            kax_adapter::AutoAllow {
                 tools: vec!["list_apps".to_owned(), "zoom".to_owned()],
                 unless_args: vec![],
             },
@@ -328,7 +328,7 @@ mod tests {
             json!({
                 "command": "/a/cua-driver", "args": ["mcp"],
                 "default_tools_approval_mode": "prompt",
-                "tool_timeout_sec": CADRE_TOOL_TIMEOUT_SEC,
+                "tool_timeout_sec": KAX_TOOL_TIMEOUT_SEC,
             })
         );
         assert_eq!(
@@ -392,7 +392,7 @@ mod tests {
     }
 
     /// The recorded sequence from `codex-cli 0.149.1` for one thread with a user server, a
-    /// CADRE stdio server whose binary did not exist, and a CADRE http server nothing listened on.
+    /// KAX stdio server whose binary did not exist, and a KAX http server nothing listened on.
     #[test]
     fn startup_notifications_fold_into_one_roster() {
         let mut roster = McpRoster::default();

@@ -1,7 +1,7 @@
 //! Native free-first enforcement. Agent-supplied reason strings confer no spending authority.
 use super::*;
-pub(super) const QUOTE: &str = "cadre-plugin-bridge.tripo.coin.review";
-pub(super) const CONFIRM: &str = "cadre-plugin-bridge.tripo.coin.confirm";
+pub(super) const QUOTE: &str = "kax-plugin-bridge.tripo.coin.review";
+pub(super) const CONFIRM: &str = "kax-plugin-bridge.tripo.coin.confirm";
 pub(super) fn is_host(method: &str) -> bool {
     matches!(method, QUOTE | CONFIRM)
 }

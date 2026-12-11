@@ -4,8 +4,8 @@ use crate::{
     gear_zero_api::{digest, Client},
     plugins::ServicePlugin,
 };
-use cadre_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
-use cadre_protocol::generated::{PluginCall, Role};
+use kax_fs::{is_relay_connection, requester_of, FsAccess, ReplyContext};
+use kax_protocol::generated::{PluginCall, Role};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -26,7 +26,7 @@ mod input_routes;
 #[path = "gear_zero_purchases.rs"]
 mod purchases;
 
-pub const PLUGIN_ID: &str = "cadre.gear-zero-assets";
+pub const PLUGIN_ID: &str = "kax.gear-zero-assets";
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(300);
 type Result<T> = std::result::Result<T, StudioError>;
@@ -126,7 +126,7 @@ struct Inner {
     purchases: purchases::Purchases,
     generations: generations::Generations,
     inputs: Option<Arc<crate::gear_zero_input::Controller>>,
-    input_manager: Option<cadre_daemon::SessionManager>,
+    input_manager: Option<kax_daemon::SessionManager>,
     input_reviews: Mutex<HashMap<String, input_routes::Review>>,
     auto_reviews: Mutex<HashMap<String, auto_routes::Review>>,
     tripo_bus: Option<Arc<crate::BusClient>>,
@@ -165,7 +165,7 @@ impl Router {
     pub(crate) fn with_inputs(
         mut self,
         inputs: Arc<crate::gear_zero_input::Controller>,
-        manager: cadre_daemon::SessionManager,
+        manager: kax_daemon::SessionManager,
     ) -> Self {
         let inner = Arc::get_mut(&mut self.0).expect("attach input funding before sharing assets");
         inner.generations.journal = inputs.journal.clone();
@@ -296,7 +296,7 @@ impl Router {
         if call.plugin_id != PLUGIN_ID
             || !matches!(
                 call.contribution_id.as_str(),
-                "cadre.gear-zero-assets.editor" | "cadre.gear-zero-assets.service"
+                "kax.gear-zero-assets.editor" | "kax.gear-zero-assets.service"
             )
         {
             return Err(fail(
@@ -496,8 +496,8 @@ impl Router {
         }
         if matches!(
             call.method.as_str(),
-            "cadre-plugin-bridge.gearZero.purchase.quote"
-                | "cadre-plugin-bridge.gearZero.purchase.confirm"
+            "kax-plugin-bridge.gearZero.purchase.quote"
+                | "kax-plugin-bridge.gearZero.purchase.confirm"
         ) {
             let scope = purchases::PurchaseScope {
                 server: &server,
@@ -506,7 +506,7 @@ impl Router {
                 view,
                 generation,
             };
-            return if call.method == "cadre-plugin-bridge.gearZero.purchase.quote" {
+            return if call.method == "kax-plugin-bridge.gearZero.purchase.quote" {
                 self.purchase_quote(scope, &params).await
             } else {
                 self.purchase_confirm(scope, &params).await
@@ -612,7 +612,7 @@ impl Router {
                 self.same_credential(&server, &credential)?;
                 #[cfg(target_os = "macos")]
                 {
-                    let status = cadre_process::tokio_command("/usr/bin/open")
+                    let status = kax_process::tokio_command("/usr/bin/open")
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null())
@@ -630,10 +630,10 @@ impl Router {
                 }
                 #[cfg(windows)]
                 {
-                    let display = cadre_fs::paths::strip_verbatim(&path.to_string_lossy());
+                    let display = kax_fs::paths::strip_verbatim(&path.to_string_lossy());
                     // explorer.exe /select,<path> routinely exits with status 1 even on success,
                     // so spawning the process cleanly is the reliable signal on Windows.
-                    cadre_process::tokio_command("explorer.exe")
+                    kax_process::tokio_command("explorer.exe")
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null())
@@ -963,7 +963,7 @@ fn write_asset_checked<G>(
         drop(_guard);
         // The rename already committed. Report success even if directory durability is unavailable.
         if let Err(error) = rustix::fs::fsync(&parent) {
-            eprintln!("[cadre] asset imported; directory fsync unavailable: {error}");
+            eprintln!("[kax] asset imported; directory fsync unavailable: {error}");
         }
         Ok(true)
     })();
@@ -978,7 +978,7 @@ fn write_asset_checked<G>(
     before_commit: impl Fn() -> Result<G>,
 ) -> Result<bool> {
     validate_path(path)?;
-    cadre_daemon_support::win_fs::write_checked_no_replace(
+    kax_daemon_support::win_fs::write_checked_no_replace(
         root,
         Path::new(path),
         bytes,
@@ -1099,7 +1099,7 @@ impl ServicePlugin for Router {
                 CALL_TIMEOUT,
             )
             .await;
-            if call.method == "cadre-plugin-bridge.gearZero.purchase.confirm"
+            if call.method == "kax-plugin-bridge.gearZero.purchase.confirm"
                 && result.as_ref().is_err_and(|e| e.code == "DOWNLOAD_TIMEOUT")
             {
                 result = Err(crate::gear_zero_wallet::uncertain());

@@ -4,9 +4,9 @@ use super::*;
 use crate::build_execution::native::{Activity, Native};
 use crate::build_runs;
 use crate::plugins::ServicePlugin as _;
-use cadre_daemon::{AdapterRegistry, Deps};
-use cadre_fs::{CallerIdentity, FsAuthorizer, FsRootSources, RootSource};
-use cadre_protocol::generated::{DaemonEvent, PluginContextRef};
+use kax_daemon::{AdapterRegistry, Deps};
+use kax_fs::{CallerIdentity, FsAuthorizer, FsRootSources, RootSource};
+use kax_protocol::generated::{DaemonEvent, PluginContextRef};
 use std::sync::atomic::AtomicUsize;
 
 struct Wire {
@@ -50,7 +50,7 @@ impl Native for Scripted {
         let root = &task.thread.as_ref().unwrap().worktree;
         match task.role {
             TaskRole::Lead => std::fs::write(
-                root.join(".cadre-build-plan.json"),
+                root.join(".kax-build-plan.json"),
                 serde_json::to_vec(&Plan {
                     summary: "Two disjoint required features".into(),
                     outcomes: vec!["Left feature".into(), "Right feature".into()],
@@ -62,7 +62,7 @@ impl Native for Scripted {
             TaskRole::Review => {
                 let repairs=record.plan.as_ref().unwrap().parts.iter().filter(|part|!record.tasks.iter().any(|task|task.part.as_ref().is_some_and(|owned|owned.id==part.id)&&task.phase==TaskPhase::Integrated)).map(|part|RepairRequest{part_id:part.id.clone(),prompt:"Finish and commit the still-required part within its original ownership.".into()}).collect::<Vec<_>>();
                 std::fs::write(
-                    root.join(".cadre-build-review.json"),
+                    root.join(".kax-build-review.json"),
                     serde_json::to_vec(&Review {
                         complete: repairs.is_empty(),
                         summary: "Inspected required parts against retained integration".into(),
@@ -176,7 +176,7 @@ fn part(id: &str) -> Part {
     }
 }
 fn git(root: &std::path::Path, args: &[&str]) -> String {
-    let result = cadre_process::command("git")
+    let result = kax_process::command("git")
         .args(args)
         .current_dir(crate::coordinator::strip_verbatim_path(root))
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -339,8 +339,7 @@ impl Harness {
                 "base",
             ],
         );
-        let manager =
-            cadre_daemon::SessionManager::new(Deps::new(Arc::new(AdapterRegistry::new())));
+        let manager = kax_daemon::SessionManager::new(Deps::new(Arc::new(AdapterRegistry::new())));
         let project = root.to_string_lossy().to_string();
         let sources = FsRootSources::new()
             .projects(move || vec![RootSource::new("project", project.clone())])
@@ -380,7 +379,7 @@ impl Harness {
                     r#type: "plugin.call".into(),
                     request_id: Some(Uuid::new_v4().to_string()),
                     plugin_id: PLUGIN_ID.into(),
-                    contribution_id: "cadre.game-build.execution-editor".into(),
+                    contribution_id: "kax.game-build.execution-editor".into(),
                     instance_id: Some("test".into()),
                     context: PluginContextRef {
                         machine_id: "machine".into(),
@@ -1138,8 +1137,8 @@ async fn stop_settles_before_clean_pause_and_resume_uses_a_fresh_lead_receipt() 
 #[tokio::test]
 async fn real_session_manager_attributes_exact_input_and_never_replays_a_native_identity() {
     use crate::build_execution::native::ManagerNative;
-    use cadre_daemon::testing::{FakeAdapter, FakeAdapterOptions};
-    use cadre_protocol::generated::Vendor;
+    use kax_daemon::testing::{FakeAdapter, FakeAdapterOptions};
+    use kax_protocol::generated::Vendor;
     let h = Harness::new();
     let adapter = FakeAdapter::new(FakeAdapterOptions {
         id: "codex-app-server".into(),
@@ -1149,7 +1148,7 @@ async fn real_session_manager_attributes_exact_input_and_never_replays_a_native_
     });
     let mut registry = AdapterRegistry::new();
     registry.register(adapter.clone());
-    let manager = cadre_daemon::SessionManager::new(Deps::new(Arc::new(registry)));
+    let manager = kax_daemon::SessionManager::new(Deps::new(Arc::new(registry)));
     let events = Arc::new(Mutex::new(vec![]));
     let observed = events.clone();
     let _unsubscribe = manager.on_event(move |event| observed.lock().unwrap().push(event));
@@ -1223,8 +1222,8 @@ async fn real_session_manager_attributes_exact_input_and_never_replays_a_native_
 #[tokio::test]
 async fn native_rechecks_admission_after_spawn_and_settles_before_refusing_input() {
     use crate::build_execution::native::ManagerNative;
-    use cadre_daemon::testing::{FakeAdapter, FakeAdapterOptions};
-    use cadre_protocol::generated::Vendor;
+    use kax_daemon::testing::{FakeAdapter, FakeAdapterOptions};
+    use kax_protocol::generated::Vendor;
     for authorization_error in [false, true] {
         let h = Harness::new();
         let adapter = FakeAdapter::new(FakeAdapterOptions {
@@ -1235,7 +1234,7 @@ async fn native_rechecks_admission_after_spawn_and_settles_before_refusing_input
         });
         let mut registry = AdapterRegistry::new();
         registry.register(adapter.clone());
-        let native = ManagerNative::new(cadre_daemon::SessionManager::new(Deps::new(Arc::new(
+        let native = ManagerNative::new(kax_daemon::SessionManager::new(Deps::new(Arc::new(
             registry,
         ))));
         let services = h.router.services().unwrap();
@@ -1312,7 +1311,7 @@ async fn model_facing_service_cannot_accept_execution_or_change_owner_decisions(
                 r#type: "plugin.call".into(),
                 request_id: Some(Uuid::new_v4().to_string()),
                 plugin_id: PLUGIN_ID.into(),
-                contribution_id: "cadre.game-build.execution-service".into(),
+                contribution_id: "kax.game-build.execution-service".into(),
                 instance_id: None,
                 context: PluginContextRef {
                     machine_id: "machine".into(),

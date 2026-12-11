@@ -1,7 +1,7 @@
 # Tripo Membership
 
 Off by default. On the local macOS desktop, connect your own Tripo Studio account by
-email code. Cadre uses Tripo's unofficial Studio web API with your account's credits;
+email code. Kax uses Tripo's unofficial Studio web API with your account's credits;
 these are separate from Gear Zero coins. It asks for no password and stores the session
 in macOS Keychain. JWTs stay in daemon memory. Disable blocks work; Sign out forgets the
 local session and attempts remote revocation.
@@ -26,4 +26,4 @@ is preserved; no universal importer compatibility or grounding is claimed.
 Recovery candidates are not proof of the original task's inputs. Explicit adoption binds
 one exact original-account operator/project and recovers that output; the original
 uncertain charge stays recorded and continues blocking new generation. Inspect Tripo
-Studio to resolve ambiguity. Cadre does not infer refunds or cancel sent work locally.
+Studio to resolve ambiguity. Kax does not infer refunds or cancel sent work locally.

@@ -1,4 +1,4 @@
-//! CADRE's no-approval mode, carried out by Codex itself (#1417).
+//! KAX's no-approval mode, carried out by Codex itself (#1417).
 //!
 //! # What Codex offers, measured against `codex-cli 0.163.0`
 //!
@@ -34,19 +34,19 @@
 
 use serde_json::{json, Value};
 
-/// The `approvalPolicy` CADRE's "Ask me" sends: Codex asks before anything its sandbox stops.
+/// The `approvalPolicy` KAX's "Ask me" sends: Codex asks before anything its sandbox stops.
 pub const ASK: &str = "on-request";
-/// The `sandbox` mode CADRE's "Ask me" (and "Approve for me") sends on `thread/start` / `resume` /
+/// The `sandbox` mode KAX's "Ask me" (and "Approve for me") sends on `thread/start` / `resume` /
 /// `fork` (#1436): a sandbox for `on-request` to ask about. Never the person's own `sandbox_mode`,
 /// which may be `danger-full-access`, under which Codex asks nothing.
 pub const ASK_SANDBOX_MODE: &str = "workspace-write";
 /// The `approvalPolicy` of no-approval mode: Codex asks nobody.
 pub const NEVER: &str = "never";
 
-/// `approvalsReviewer` for CADRE's "Approve for me": Codex's own reviewer decides each approval
+/// `approvalsReviewer` for KAX's "Approve for me": Codex's own reviewer decides each approval
 /// first, and only what it will not approve reaches a person.
 pub const AUTO_REVIEW: &str = "auto_review";
-/// `approvalsReviewer` for every other mode: approvals go to the user, which is CADRE's gate.
+/// `approvalsReviewer` for every other mode: approvals go to the user, which is KAX's gate.
 pub const USER_REVIEW: &str = "user";
 
 /// `turn/start`'s spelling of the `danger-full-access` sandbox.
@@ -75,19 +75,19 @@ pub enum Next {
     NeedAskSandbox,
 }
 
-/// The approval policy of one Codex thread: what CADRE wants and what Codex was last given.
+/// The approval policy of one Codex thread: what KAX wants and what Codex was last given.
 #[derive(Debug, Default)]
 pub struct ThreadPolicy {
-    /// CADRE's no-approval mode is on.
+    /// KAX's no-approval mode is on.
     bypass: bool,
     /// `(approvalPolicy, sandbox)` the thread was last started, resumed or turned under, as Codex
-    /// reported it or as CADRE last sent it.
+    /// reported it or as KAX last sent it.
     applied: (Value, Value),
     /// The sandbox "Ask me" restores — the one the person's own Codex configuration gives. `None`
     /// until something said: an "Ask me" start's answer, or [`ask_sandbox_from_config`]. Never full
     /// access.
     ask_sandbox: Option<Value>,
-    /// CADRE's "Approve for me" is on: approvals go to Codex's reviewer.
+    /// KAX's "Approve for me" is on: approvals go to Codex's reviewer.
     auto_review: bool,
     /// The `approvalsReviewer` the thread was last started, resumed or turned under. `None` when it
     /// may be the reviewer: an override in flight, or an answer that did not say.

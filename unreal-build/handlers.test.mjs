@@ -71,7 +71,7 @@ test("cook and package go through BuildCookRun; the archive stays in the workspa
   const pkgArgs = plain(await runMeta(fx, pkg.run.id));
   for (const flag of ["-build", "-cook", "-stage", "-pak", "-archive", "-distribution"]) assert.ok(pkgArgs.includes(flag), flag);
   const archive = pkgArgs.find((a) => a.startsWith("-archivedirectory="));
-  assert.ok(archive.includes(fx.workspace.split(/[\\/]/).pop()) && /CadrePackages/.test(archive));
+  assert.ok(archive.includes(fx.workspace.split(/[\\/]/).pop()) && /KaxPackages/.test(archive));
   await settle(pkg.run.id);
   await assert.rejects(call("package.start", { archiveDirectory: "../escape" }), (e) => e.code === "PATH_OUTSIDE_WORKSPACE");
   await assert.rejects(call("cook.start", { maps: ["a;b"] }), (e) => e.code === "INVALID_PARAMS");

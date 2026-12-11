@@ -6,9 +6,9 @@ index 9afac17..6e04215 100644
  渲染 GLB/GLTF 游戏美术资源，带贴图纹理、环境光照、轨道控制、材质通道检查，直接在模型回答里交互预览。
  Render GLB/GLTF game-art assets inside chat with PBR textures, environment lighting, orbit controls, and material-channel inspection — fully interactive.
 
-+### Cadre animation preview / 动画预览
++### Kax animation preview / 动画预览
 +
-+The local `0.1.0-cadre.1` build plays the first non-empty embedded GLB/glTF/FBX animation
++The local `0.1.0-kax.1` build plays the first non-empty embedded GLB/glTF/FBX animation
 +on a loop at 1×. Its playback bar offers pause/resume, clip selection, and
 +0.25× / 0.5× / 1× / 1.5× / 2× speed. Switching clips restarts the selected clip
 +while preserving pause and speed; loading another model starts fresh. Static models
@@ -407,7 +407,7 @@ index 0f28674..56d928f 100644
    "name": "pbr-render",
    "description": "PBR model preview for DeepSeek Harness: render GLB/GLTF game art with physically-based materials, textures, environment lighting, and orbit controls — fence language `pbr3d` + `pbr_render` tool.",
 -  "version": "0.1.0",
-+  "version": "0.1.0-cadre.1",
++  "version": "0.1.0-kax.1",
    "type": "module",
    "main": "lib/index.js",
    "exports": {

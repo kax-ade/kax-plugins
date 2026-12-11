@@ -1,34 +1,34 @@
 # Changelog
 
-## 0.6.0-cadre.10 (local candidate)
+## 0.6.0-kax.10 (local candidate)
 
 - Keep the optional host activity lease until runtime capture and cancellation cleanup finish.
 
-## 0.6.0-cadre.8 (local candidate)
+## 0.6.0-kax.8 (local candidate)
 
 - Edit serialized scene text, including Chinese and multiline labels, through the scene inspector.
 - Edit Label/Button font size and font color, including alpha, with live Godot previews, shared layout persistence, undo and redo.
 - Read inherited/default font theme values and allow only the two supported font overrides on Label/Button and their native subclasses.
 
-## 0.6.0-cadre.5 (local candidate)
+## 0.6.0-kax.5 (local candidate)
 
 - Fit scene previews to the actual pane and preserve manual zoom until Fit.
 - Keep scene tree, inspector, and controls reachable in narrow panes.
 - Cancel an active node drag when the viewport scale changes.
 
-## 0.6.0-cadre.4 (local candidate)
+## 0.6.0-kax.4 (local candidate)
 
 - Keeps Add and canvas actions in separate rows at every editor width, so zoom and Fit controls remain clickable.
 - Preserves the selection when clicking canvas controls, allowing Fit selection to use the selected elements.
 - Places inspector labels above numeric fields so longer labels never overlap the values.
 
-## 0.6.0-cadre.3 (local candidate)
+## 0.6.0-kax.3 (local candidate)
 
 - Keeps scene-layout exports separate by layout ID, including saved copies of the same source scene.
 - Shares one temporary root across concurrent project previews and waits for its creation during disposal.
 - Saves edits made while leaving or exporting a screen, including edits made during subsequent saves. Failed saves retain the draft and undo history for retry; late replies cannot rebind a different layout.
 
-## 0.6.0-cadre.2 (local candidate)
+## 0.6.0-kax.2 (local candidate)
 
 - Keeps local edits and undo history through delayed shared refreshes, failed saves and save-as-copy recovery; returning from scene editing waits for all saves.
 - Protects locked content, scopes canvas shortcuts to the editor, and cancels drag/pan gestures on pointer cancellation or lost focus.

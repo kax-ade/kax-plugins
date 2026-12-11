@@ -1,4 +1,4 @@
-// Per-file git status for the daemon (`cadre.vcsStatusProvider@1`, owner 2026-10-21: VCS status is
+// Per-file git status for the daemon (`kax.vcsStatusProvider@1`, owner 2026-10-21: VCS status is
 // the VCS plugins' job). Dependency-free: it shells out to `git`, which is on the machine or is not.
 //
 // One call is one `git status --porcelain=v1 -z` (with `--ignored=matching` when asked), parsed into

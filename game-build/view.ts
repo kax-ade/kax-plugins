@@ -72,7 +72,7 @@ export class BuildView {
   }
   private download(): void {
     const blob = new Blob([JSON.stringify(this.library)], { type: "application/json" }), url = URL.createObjectURL(blob), link = this.el("a");
-    link.href = url; link.download = "cadre-build-library.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0);
+    link.href = url; link.download = "kax-build-library.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0);
   }
   private fileInput(label: string, accept: string, action: (files: File[]) => Promise<void>, folder = false): HTMLElement {
     const wrapper = this.el("label", label), input = this.el("input"); input.type = "file"; input.accept = accept; input.disabled = this.busy;

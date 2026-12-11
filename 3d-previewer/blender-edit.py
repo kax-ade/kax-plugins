@@ -1,4 +1,4 @@
-"""Cadre retained editing: fixed create/export operations, never a user supplied script."""
+"""Kax retained editing: fixed create/export operations, never a user supplied script."""
 import json
 import os
 import sys

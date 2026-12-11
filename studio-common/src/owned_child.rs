@@ -16,7 +16,7 @@ pub struct OwnedChild {
     #[cfg(unix)]
     pub group: Option<rustix::process::Pid>,
     #[cfg(windows)]
-    pub job: Option<cadre_daemon_support::win_job::JobObject>,
+    pub job: Option<kax_daemon_support::win_job::JobObject>,
 }
 
 impl OwnedChild {
@@ -42,8 +42,8 @@ impl OwnedChild {
     pub fn spawn(mut command: Command) -> io::Result<Self> {
         #[cfg(windows)]
         {
-            let job = cadre_daemon_support::win_job::JobObject::new()?;
-            command.creation_flags(cadre_daemon_support::win_job::SUSPENDED_NO_WINDOW_FLAGS);
+            let job = kax_daemon_support::win_job::JobObject::new()?;
+            command.creation_flags(kax_daemon_support::win_job::SUSPENDED_NO_WINDOW_FLAGS);
             let mut child = command.spawn()?;
             let raw = child
                 .raw_handle()

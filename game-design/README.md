@@ -22,7 +22,7 @@ or chat plugin picker. If the registered project contains several games, enter a
   are refused rather than silently rounded or discarded. Invalid values remain visible for repair.
 - **Runtime boards** edits `gear-zero-leaderboards.json` at the game root or under `public/`, separately from the leaderboard plans above. Validate 1–5 boards, localized names, safe whole-number bounds, point/time format and optional rate limits; preview how a score is checked without submitting it. Both files are shown and root takes precedence. Reads allow 64 KiB for repair; valid saves must fit 16 KiB. Save retains exact JSON and unknown fields and checks the original game identity and both file versions. Refresh retains drafts; compare both paths before explicitly adopting a new baseline. Godot uses the root file; built web games normally serve `public/`. Game code and build output still need to use the declaration. This page never publishes a game or ranks scores.
 - **Reference board** stores static PNG/JPEG/WebP covers and references as actual project files
-  under `references/cadre-design/`. Selecting an image stays local until **Save selected image**;
+  under `references/kax-design/`. Selecting an image stays local until **Save selected image**;
   Cancel writes nothing. Limits: 512 KiB per new image, 4096 pixels per side, 16 million pixels,
   24 references, 96 retained upload files and 32 MiB retained images. Legacy Ideas images can be
   read up to 4 MiB. Header dimensions are checked before browser decoding; no server decoder runs.
@@ -51,7 +51,7 @@ leaderboards }`. Game Library follows the project title/cover for new entries. E
 names remain overrides (**Use game name** resets them); legacy names remain overrides. A local
 cover wins until the project's cover ID changes; Reset cover returns to the project cover.
 
-The read-only `cadre_game_design__read_design` agent tool reads the same files and paths. The
+The read-only `kax_game_design__read_design` agent tool reads the same files and paths. The
 bundled skill explains them. Saves do not run models or change project instructions, README,
 engine/build configuration or Git settings.
 
@@ -67,7 +67,7 @@ the final check. That residual race applies to reads, opens and replacements; No
 path API provides no directory-handle custody. `O_NOFOLLOW` is used where the platform exposes it.
 Each file is read separately; `read_design` is not a multi-file transactional snapshot.
 
-An exclusive per-game `.cadre-design.lock` serializes cooperating writers. A crashed writer's
+An exclusive per-game `.kax-design.lock` serializes cooperating writers. A crashed writer's
 lock is retained. **Recover stopped owner lock** removes one only after verifying its stored local
 host/PID is no longer running and rechecking the lock's identity/content. Live, unknown or remote
 owners remain locked for manual inspection. A PID reused by another live process safely refuses
@@ -148,7 +148,7 @@ Import separate GLB. Phong/Lambert becomes an approximate GLB PBR material.
 model.fbx.source reads exact checked source/sibling snapshots; model.fbx.import
 rechecks game/source/resource versions and trusted write role, then independently
 validates browser-supplied GLB bytes. It writes an immutable hash-named separate model
-and content-hashed receipt in .cadre/fbx-imports/, preserving source/catalogue. Receipt
+and content-hashed receipt in .kax/fbx-imports/, preserving source/catalogue. Receipt
 association is unverified derivation, not conversion attestation. Read-only
 model.fbx.history verifies receipts/outputs, at most128directory entries/eight matching
 imports. New receipts refuse at capacity; identical existing imports remain reusable.
@@ -187,7 +187,7 @@ The worker serves only frozen files over loopback and invokes the declared start
 It captures 30 PNG frames after a 1.2-second settle, nominally 100 ms apart,
 retaining actual timestamps, with validated crops, 480-pixel image edges and a
 12 MiB film ceiling. External HTTP requests and WebSockets are blocked; owner
-consent still uses Cadre's current execution model, not a protected sandbox.
+consent still uses Kax's current execution model, not a protected sandbox.
 
 The frame UI supports pause/seek/step/speed, per-move notes, frame marks and
 local numeric preview values. Preview overlays only the frozen data file.
@@ -199,7 +199,7 @@ The confirmed host `host.film.prepare` bridge calls native `film.request` with
 structured identifiers and a note; the frame supplies neither attachment bytes
 nor destination paths. Native code rehashes the source and verifies cached frame
 pixels before creating a marked PNG/contact sheet plus JSON receipt under
-`.cadre/attachments/`. The host rechecks its bound chat before inserting checked
+`.kax/attachments/`. The host rechecks its bound chat before inserting checked
 paths and context into an unsent composer. Changes/refusals preserve correction
 notes. Navigation cancels capture, with a five-second owner-status lease as a
 disconnected-frame fallback. Refilming replaces old IDs; FIFO eviction agrees
@@ -211,7 +211,7 @@ filming, source build automation, protected workspaces and OAuth are separate.
 
 Open **Toolbox** from the project/chat picker or Game Assets. It discovers the bound machine's installed studio surfaces, saves validated reference/thing request drafts and linked retries, and hands reviewed text to the original chat without sending. Execution reuses the installed native/API/Gear Zero services and their current readiness, models, quotes and retained jobs; mandatory host confirmation and finite native coin allowances apply; Final things cannot be targeted by generation drafts. Read-only tools `read_toolbox` and `read_toolbox_request` expose saved metadata/full drafts to agents.
 
-Explicitly record selected local files into immutable SHA-256 snapshots under `.cadre/toolbox/`. Reference copies stay outside shipping assets. Result lineage and optional request IDs survive restart. Explicit imports create unique `assets/imported/` copies and optionally associate compatible things with whole-file CAS and Final acknowledgement; originals and old versions remain. Snapshot and source availability are reported separately. Bounds: 64 requests, 64 results, 4 MiB per result, 64 MiB aggregate; eight records per page. Supported formats: PNG/JPEG/WebP, self-contained GLB, MP4/WebM, MP3/WAV/OGG/M4A. GLTF/FBX/external-sidecar GLB are refused. Bytes/extension metadata do not prove media or engine validity. Failed late index/thing updates return retained recovery file paths.
+Explicitly record selected local files into immutable SHA-256 snapshots under `.kax/toolbox/`. Reference copies stay outside shipping assets. Result lineage and optional request IDs survive restart. Explicit imports create unique `assets/imported/` copies and optionally associate compatible things with whole-file CAS and Final acknowledgement; originals and old versions remain. Snapshot and source availability are reported separately. Bounds: 64 requests, 64 results, 4 MiB per result, 64 MiB aggregate; eight records per page. Supported formats: PNG/JPEG/WebP, self-contained GLB, MP4/WebM, MP3/WAV/OGG/M4A. GLTF/FBX/external-sidecar GLB are refused. Bytes/extension metadata do not prove media or engine validity. Failed late index/thing updates return retained recovery file paths.
 
 Choose a saved request and an explicit provider route to dispatch once. Native Codex images consume ChatGPT included limits; configured image API supports create/edit/action grids; Gear Zero supports its available image/model/video/audio operations. Read live parameter descriptors and supply bounded options/server IDs or fingerprinted local inputs, including multiview sides. Retained job status is polled from the actual provider. Copy completed verified bytes into references and an immutable shelf snapshot, then import separately. Ambiguous dispatch is retained and never replayed. Host receipts are limited to 64 per game/chat and 256 per profile. No shared/remote execution shelf or deletion UI; files over 4 MiB remain in provider history. Origin checks support macOS/Linux and are not an OS sandbox. Production inference was not invoked during validation.
 

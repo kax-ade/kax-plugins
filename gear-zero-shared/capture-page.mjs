@@ -4,7 +4,7 @@ import { writeFile, rm } from "node:fs/promises";
 // not evidence that the player can see a game. Keep this probe in the disposable
 // capture context only; the uploaded files remain byte-for-byte unchanged.
 export function observeGame() {
-  const state = window.__cadreFrame = { draws: 0, canvases: [], phase: null, error: null };
+  const state = window.__kaxFrame = { draws: 0, canvases: [], phase: null, error: null };
   const draw = context => {
     const canvas = context.canvas;
     if (!(canvas instanceof HTMLCanvasElement) || !canvas.isConnected) return;
@@ -36,7 +36,7 @@ export function observeGame() {
 }
 
 export function inspectGame(kind) {
-  const state = window.__cadreFrame;
+  const state = window.__kaxFrame;
   const visible = element => {
     const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
     for (let parent = element; parent; parent = parent.parentElement) {
@@ -58,7 +58,7 @@ export function inspectGame(kind) {
   if (loader) return { waiting: `Loading layer is still visible: ${(loader.textContent || loader.id).trim().slice(0, 120)}` };
   if (state?.phase && state.phase !== "ready" || document.querySelector('meta[name="gear-zero-loading"][content="1"]') && state?.phase !== "ready") return { waiting: `Game loading phase: ${state?.phase || "waiting for ready"}` };
   const start = elements.find(e => (e.tagName === "BUTTON" || e.getAttribute("role") === "button") && !e.disabled && (e.matches("#start, #play, #start-button, #play-button, [data-action=start]") || /^(?:start(?: game)?|play(?: now)?|begin|new game|开始(?:游戏)?|进入游戏|スタート|ゲーム開始)$/i.test((e.textContent || e.getAttribute("aria-label") || "").trim())));
-  if (start) { start.setAttribute("data-cadre-start", "true"); return { start: true }; }
+  if (start) { start.setAttribute("data-kax-start", "true"); return { start: true }; }
   const surfaces = state?.canvases.filter(large) || [];
   // DOM games have no draw call. Require an explicit game surface with content
   // and controls, or an opted-in ready signal, instead of accepting a random page.
@@ -129,7 +129,7 @@ export async function captureGamePage(page, url, target, PNG, { kind = "web", ti
           const frame = await page.evaluate(inspectGame, kind);
           if (frame.error) throw new Error(`Game failed: ${frame.error}`);
           if (frame.start && !started) {
-            await page.locator('[data-cadre-start="true"]').first().click({ timeout: 3000 });
+            await page.locator('[data-kax-start="true"]').first().click({ timeout: 3000 });
             started = true; stableSince = 0;
           } else if (frame.ready) {
             stableSince ||= Date.now();

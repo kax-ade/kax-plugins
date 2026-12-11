@@ -34,20 +34,20 @@
 //!
 //! - `message` is the blob above, verbatim;
 //! - `data` for anything the driver runs through `ConnectionTo::spawn` is the SDK's own task
-//!   wrapper, `{"spawned_at": "crates/cadre-acp/src/adapter.rs:NNN:NN", "data": …}` — so the
-//!   rendered error ends with a source location inside *CADRE*, which reads as though CADRE
+//!   wrapper, `{"spawned_at": "crates/kax-acp/src/adapter.rs:NNN:NN", "data": …}` — so the
+//!   rendered error ends with a source location inside *KAX*, which reads as though KAX
 //!   crashed there.
 //!
 //! # Authentication is a diagnosis, not a flow
 //!
-//! `initialize` advertises `authMethods`, and CADRE deliberately never calls `authenticate`:
+//! `initialize` advertises `authMethods`, and KAX deliberately never calls `authenticate`:
 //!
 //! - `oauth-personal` opens a browser **on the machine running the agent**, which is the daemon's.
 //!   A viewer attached over the relay would pop a browser on a box they are not sitting at.
-//! - Credentials are machine-scoped and CADRE is multi-human: a second person driving the session
-//!   spends the machine owner's quota, and an in-app sign-in implies a per-user identity CADRE
+//! - Credentials are machine-scoped and KAX is multi-human: a second person driving the session
+//!   spends the machine owner's quota, and an in-app sign-in implies a per-user identity KAX
 //!   does not have.
-//! - Claude and Codex are already delegated to — neither has a login flow CADRE drives. One vendor
+//! - Claude and Codex are already delegated to — neither has a login flow KAX drives. One vendor
 //!   with one would be the inconsistency.
 //!
 //! Measured, and it is the argument's evidence rather than its decoration: calling
@@ -56,7 +56,7 @@
 //! the user's global `~/.gemini/settings.json`. So an automatic `authenticate` would mutate the
 //! user's configuration and prove nothing about whether the next prompt can work.
 //!
-//! What CADRE owes instead is the *diagnosis*: which agent, on which machine, and what to run.
+//! What KAX owes instead is the *diagnosis*: which agent, on which machine, and what to run.
 //! [`authentication_help`] builds it from the agent's own advertised methods rather than from
 //! advice this crate invented.
 //!
@@ -67,7 +67,7 @@
 //! [`crate::executable::probe`], a synchronous pre-spawn check of whether `agy` exists.
 //! Antigravity CLI 1.5.22 returns `AuthRequired` from `session/new` when signed out.
 //! The historical Gemini CLI capture above returned its error from `session/prompt`.
-//! Both reach the session event log, where CADRE can include the agent's login guidance.
+//! Both reach the session event log, where KAX can include the agent's login guidance.
 
 use agent_client_protocol::schema::v1::AuthMethod;
 use agent_client_protocol::{Error, ErrorCode};
@@ -172,7 +172,7 @@ fn human_message(value: &serde_json::Value) -> Option<String> {
 /// remove, and the sentence beside it is not improved by a wall of JSON after the colon.
 fn detail(error: &Error) -> Option<String> {
     // `ConnectionTo::spawn` re-wraps a task's error as `{"spawned_at": …, "data": <original>}`.
-    // Descending first is what keeps a CADRE source location out of the user's transcript.
+    // Descending first is what keeps a KAX source location out of the user's transcript.
     let data = error.data.as_ref()?;
     let data = match data.get("spawned_at") {
         Some(_) => data.get("data")?,
@@ -282,7 +282,7 @@ pub fn needs_authentication(error: &Error) -> bool {
 /// The paragraph a person needs when a call failed for want of credentials.
 ///
 /// Built from the agent's **own** `authMethods` rather than from advice this crate invented, so a
-/// method Gemini adds tomorrow is named tomorrow without a CADRE release. `label` is the vendor's
+/// method Gemini adds tomorrow is named tomorrow without a KAX release. `label` is the vendor's
 /// display name and `command` the executable, because "which agent, on which machine, what to
 /// run" is the whole content: the machine is the one this daemon is on, and the fix is that
 /// agent's own login flow.
@@ -293,8 +293,8 @@ pub fn needs_authentication(error: &Error) -> bool {
 #[must_use]
 pub fn authentication_help(label: &str, command: &str, methods: &[AuthMethod]) -> String {
     let mut help = format!(
-        "{label} has no usable credentials on this machine — the machine running the CADRE \
-         daemon, not the one you are looking at. CADRE does not sign you in: run `{command}` \
+        "{label} has no usable credentials on this machine — the machine running the KAX \
+         daemon, not the one you are looking at. KAX does not sign you in: run `{command}` \
          there and complete its own login, then start the session again."
     );
     if methods.is_empty() {
@@ -328,7 +328,7 @@ pub fn authentication_help(label: &str, command: &str, methods: &[AuthMethod]) -
 /// replaces, and a site that appends help to an error that did not need it is noise.
 ///
 /// The help goes **after** the vendor's own sentence and separated by a blank line: the vendor
-/// said what failed, CADRE says what to do about it, and a reader who already knows can stop at
+/// said what failed, KAX says what to do about it, and a reader who already knows can stop at
 /// the first line.
 #[must_use]
 pub fn explain(error: &Error, label: &str, command: &str, methods: &[AuthMethod]) -> String {
@@ -339,7 +339,7 @@ pub fn explain(error: &Error, label: &str, command: &str, methods: &[AuthMethod]
     format!("{text}\n\n{}", authentication_help(label, command, methods))
 }
 
-/// Is this failure just CADRE's own `session/cancel` arriving back as a rejection?
+/// Is this failure just KAX's own `session/cancel` arriving back as a rejection?
 ///
 /// **Not an error the user should see.** v1 lets an agent end a cancelled prompt either as a
 /// `PromptResponse` with `stopReason: cancelled` or by rejecting the request with `-32800`, and
@@ -383,13 +383,13 @@ mod tests {
         assert_eq!(rendered, "API key not valid. Please pass a valid API key.");
     }
 
-    /// The SDK re-wraps a spawned task's error with the **CADRE** source location that spawned
-    /// it. Rendering that reads as though CADRE crashed there, so it is stripped — and whatever
+    /// The SDK re-wraps a spawned task's error with the **KAX** source location that spawned
+    /// it. Rendering that reads as though KAX crashed there, so it is stripped — and whatever
     /// the vendor actually put in `data` is still read from underneath it.
     #[test]
-    fn the_sdks_task_wrapper_does_not_put_a_cadre_source_location_in_the_transcript() {
+    fn the_sdks_task_wrapper_does_not_put_a_kax_source_location_in_the_transcript() {
         let error = live_unauthenticated_prompt_failure().data(json!({
-            "spawned_at": "crates/cadre-acp/src/adapter.rs:275:36",
+            "spawned_at": "crates/kax-acp/src/adapter.rs:275:36",
             "data": null,
         }));
         let rendered = readable(&error);
@@ -583,7 +583,7 @@ mod tests {
     }
 
     /// The help names the agent's **own** methods, so a method the vendor adds is named without a
-    /// CADRE release — and it points at the machine the daemon runs on, which is the one a relay
+    /// KAX release — and it points at the machine the daemon runs on, which is the one a relay
     /// viewer does not have in front of them.
     #[test]
     fn the_help_names_the_agents_own_methods_and_the_machine_that_needs_them() {
@@ -598,7 +598,7 @@ mod tests {
         assert!(help.contains("Gemini CLI"), "{help}");
         assert!(help.contains("`gemini`"), "{help}");
         assert!(
-            help.contains("the machine running the CADRE daemon"),
+            help.contains("the machine running the KAX daemon"),
             "{help}"
         );
         assert!(
@@ -650,7 +650,7 @@ mod tests {
         assert_eq!(explained, "the model is overloaded");
     }
 
-    /// **A turn CADRE itself cancelled is not a fault.** This only became reachable when the
+    /// **A turn KAX itself cancelled is not a fault.** This only became reachable when the
     /// prompt's failure stopped being propagated — before that it tore the connection down — and
     /// the new path would otherwise write "Request cancelled" into the transcript as an error
     /// every time somebody pressed interrupt. (Raised by an independent review.)

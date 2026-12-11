@@ -1,7 +1,7 @@
 /**
- * `cadre.unreal-insights`: Unreal Insights traces (`.utrace`) turned into something an agent can
+ * `kax.unreal-insights`: Unreal Insights traces (`.utrace`) turned into something an agent can
  * reason about for "why is this level slow" -- a frame-time series with its hitches, the hottest
- * functions, and a regression delta between two traces (gear-cadre-plugins#15, Tier 3).
+ * functions, and a regression delta between two traces (kax-plugins#15, Tier 3).
  *
  * The trace viewer is not reimplemented. An analysis is a logged run of **UnrealInsights itself**,
  * headless (`-NoUI -AutoQuit`), told by `-ExecOnAnalysisCompleteCmd` to export its own tables --
@@ -209,7 +209,7 @@ export const handlers = {
     if (p.map !== undefined && (typeof p.map !== "string" || !MAP.test(p.map))) fail("INVALID_PARAMS", "map is a content path like /Game/Maps/Main.");
     const commands = p.consoleCommands ?? [];
     if (!Array.isArray(commands) || commands.length > 20 || !commands.every((c) => typeof c === "string" && CONSOLE.test(c))) fail("INVALID_PARAMS", "consoleCommands are console commands like \"t.MaxFPS 60\" or \"probe.Work 2000\" -- letters, digits, dots and spaces.");
-    const name = p.name ?? `cadre-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
+    const name = p.name ?? `kax-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
     if (typeof name !== "string" || !NAME.test(name)) fail("INVALID_PARAMS", "name is letters, digits, _ and -.");
     const targets = await listTargets(project);
     const hasCode = Array.isArray(project.descriptor.Modules) && project.descriptor.Modules.length > 0;
@@ -217,7 +217,7 @@ export const handlers = {
       fail("EDITOR_NOT_BUILT", `${project.name}'s editor target is not built; build it first (unreal_build__build).`);
     }
     // Created a component at a time on its real path: a link planted in Saved/ cannot send the trace out.
-    const outDir = await fencedMkdir(request.workspace, toWorkspaceRelative(project.root, join(project.dir, "Saved", "Profiling", "Cadre")));
+    const outDir = await fencedMkdir(request.workspace, toWorkspaceRelative(project.root, join(project.dir, "Saved", "Profiling", "Kax")));
     const out = join(outDir, `${name}.utrace`);
     // One lstat, not existsSync: existsSync follows links, so a dangling one would read as absent
     // and the engine would follow it out of the workspace.

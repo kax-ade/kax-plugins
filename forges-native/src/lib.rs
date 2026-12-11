@@ -1,6 +1,6 @@
-//! Native Rust forge plugin implementation (`cadre.github` and `cadre.gitlab`).
+//! Native Rust forge plugin implementation (`kax.github` and `kax.gitlab`).
 //!
-//! Extracted out of `cadred/src/forges.rs` onto `cadre-plugin-sdk` + the kernel `cadre.history`
+//! Extracted out of `kaxd/src/forges.rs` onto `kax-plugin-sdk` + the kernel `kax.history`
 //! service so GitHub and GitLab run completely out-of-process with zero domain code in the kernel.
 
 mod github_preview;
@@ -10,14 +10,14 @@ use std::ffi::{OsStr, OsString};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cadre_plugin_sdk::{
+use kax_plugin_sdk::{
     CallRequest, CallResponse, NativePlugin, PluginContext, PluginError, PluginManifestInfo,
 };
-use cadre_protocol::generated::{EventKind, SessionHistoryEvent};
+use kax_protocol::generated::{EventKind, SessionHistoryEvent};
 use serde_json::{json, Value};
 
-pub const GITHUB_PLUGIN_ID: &str = "cadre.github";
-pub const GITLAB_PLUGIN_ID: &str = "cadre.gitlab";
+pub const GITHUB_PLUGIN_ID: &str = "kax.github";
+pub const GITLAB_PLUGIN_ID: &str = "kax.gitlab";
 
 const CLI_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -43,8 +43,8 @@ impl Forge {
     #[must_use]
     pub fn service_id(self) -> &'static str {
         match self {
-            Self::GitHub => "cadre.github.service",
-            Self::GitLab => "cadre.gitlab.service",
+            Self::GitHub => "kax.github.service",
+            Self::GitLab => "kax.gitlab.service",
         }
     }
 
@@ -552,7 +552,7 @@ pub(crate) async fn run(
     timeout: Duration,
 ) -> Result<Output, String> {
     use std::process::Stdio;
-    let mut command = cadre_process::tokio_command(program);
+    let mut command = kax_process::tokio_command(program);
     command.args(args);
     if let Some(dir) = dir {
         command.current_dir(dir);
@@ -811,7 +811,7 @@ async fn resolve_github_issues(program: &OsStr, root: &str, host: &str, project:
     })
 }
 
-/// Native plugin serving either `cadre.github` or `cadre.gitlab`.
+/// Native plugin serving either `kax.github` or `kax.gitlab`.
 pub struct ForgePlugin {
     forge: Forge,
     program: OsString,
@@ -886,7 +886,7 @@ impl ForgePlugin {
                 Value::Null
             };
 
-        let (created, session_complete) = if ctx.has_service("cadre.history") {
+        let (created, session_complete) = if ctx.has_service("kax.history") {
             match ctx.history_events(session_id).await {
                 Ok(reply) if reply.get("available").and_then(Value::as_bool) == Some(true) => {
                     let read_whole = reply

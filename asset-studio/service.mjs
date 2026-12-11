@@ -3,7 +3,7 @@ import { inspectImage, decodeDocument, previewImage, encodeDocument } from './im
 import { cleanupStaged, historyPage, assembleStaged, listResources, boundedRead, workspacePath, resourceState, resourceFacts, resourceDownload, documentFacts, documentDownload, saveDocument, saveResource, readStaged } from './workspace.mjs';
 /**
  * The Node half of the 2D Asset Studio plugin: one long-lived child the daemon drives over the
- * `cadre-plugin-ipc` frame on stdin/stdout (`serve` in `./cadre-ipc.mjs` is the JS half of that
+ * `kax-plugin-ipc` frame on stdin/stdout (`serve` in `./kax-ipc.mjs` is the JS half of that
  * crate). It calls the versioned upstream package's `core` directly; the daemon has already
  * authorised every request and hands over the workspace, a write bit and, for provider calls, the
  * credential. stdout is the protocol, so anything else goes to stderr.
@@ -18,7 +18,7 @@ import {
   validateAnimationSpec, validateCreateSpec, validateEditSpec,
 } from "dsh-game-asset-studio/core";
 import { STORAGE_DIR, migrateLegacyStore } from "./storage.mjs";
-import { serve, serviceActivity } from "./cadre-ipc.mjs";
+import { serve, serviceActivity } from "./kax-ipc.mjs";
 
 // Three helpers the upstream `core` entry point uses but does not export, transcribed from it.
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -54,7 +54,7 @@ function studioError(error) {
 }
 
 // One repository per workspace, opened once. Opening moves a store an earlier build left under
-// the upstream default (`.dsh/asset-studio`) into CADRE's own directory first; a failed move is
+// the upstream default (`.dsh/asset-studio`) into KAX's own directory first; a failed move is
 // reported on stderr and the new location is used regardless, so a permissions problem on the
 // old directory cannot take the plugin down.
 function repository(workspace) {
@@ -139,7 +139,7 @@ function describeModel(id, today = new Date().toISOString().slice(0, 10)) {
     id,
     name: row?.name ?? id,
     version: row ? (row.id === id ? row.version : `${row.version} (snapshot ${id.slice(row.id.length + 1)})`) : null,
-    positioning: row?.positioning ?? "Not in CADRE's price table; check your provider's price list.",
+    positioning: row?.positioning ?? "Not in KAX's price table; check your provider's price list.",
     usd: row?.usd ?? null,
     ...(row?.retires ? { retires: row.retires, retired: row.retires <= today } : {}),
     rank,
@@ -148,7 +148,7 @@ function describeModel(id, today = new Date().toISOString().slice(0, 10)) {
 
 const GUIDANCE = {
   setup: [
-    "2D Asset Studio sends image requests to OpenAI's Images API, or to another service that offers the same API. The service bills you per image; CADRE does not.",
+    "2D Asset Studio sends image requests to OpenAI's Images API, or to another service that offers the same API. The service bills you per image; KAX does not.",
     "For OpenAI: sign in at platform.openai.com, open API keys, create a secret key and add some billing credit. OpenAI can ask you to verify your organization before its GPT Image models appear.",
     `Paste the key into ${SETTINGS_PATH} → API key, and save. It is kept only on this machine and is never shown again.`,
     "Then press Check key here.",
@@ -178,9 +178,9 @@ const GUIDANCE = {
   ],
   down: ["The provider reported a fault of its own. Try again in a few minutes."],
   jimeng: [
-    "即梦 (Jimeng) cannot use the account you are logged in to on its website. A website login is not an API sign-in: CADRE uses only a provider's official API key or official sign-in, and never reads browser cookies or website sessions.",
+    "即梦 (Jimeng) cannot use the account you are logged in to on its website. A website login is not an API sign-in: KAX uses only a provider's official API key or official sign-in, and never reads browser cookies or website sessions.",
     "即梦's official API is Volcengine (火山引擎): sign up at volcengine.com and complete real-name verification (实名认证); then, in the console, open 火山方舟 (Ark) → API Key 管理 and create a key, and enable a Seedream image model under 开通管理. New accounts get a small free trial quota. Usage is billed to the Volcengine account, separately from 即梦 website points or membership.",
-    "2D Asset Studio cannot use that key yet: Volcengine's image API generates images much like OpenAI's but has no image-edit endpoint and takes different options, and CADRE has not added or tested support for it.",
+    "2D Asset Studio cannot use that key yet: Volcengine's image API generates images much like OpenAI's but has no image-edit endpoint and takes different options, and KAX has not added or tested support for it.",
     `For now, use an OpenAI key: clear the API base URL in ${SETTINGS_PATH} (empty means OpenAI) and paste an OpenAI key.`,
   ],
   noImageModels: [
@@ -622,7 +622,7 @@ async function dispatch(request, blob) {
     const path = await fencedWorkspacePath(workspace, params.path); const bytes = await readFile(path);
     if (bytes.length > config.maxBytes) throw new AssetStudioError("IMAGE_TOO_LARGE", "Import exceeds the configured image limit.");
     if(params.expectedFileSha256 && sha256(bytes)!==params.expectedFileSha256)throw new AssetStudioError("CONFLICT","The reviewed input changed before import.");
-    const staged = relative(resolve(workspace, ".cadre", "asset-studio", ".import-tmp"), path);
+    const staged = relative(resolve(workspace, ".kax", "asset-studio", ".import-tmp"), path);
     const disposable = staged !== "" && staged !== ".." && !staged.startsWith(`..${sep}`) && !isAbsolute(staged);
     try { return [await importBuffer(repo, params.projectId, bytes, params.label ?? path.split(/[\\/]/).pop(), config.maxBytes)]; }
     finally { if (disposable) await unlink(path).catch(() => {}); }

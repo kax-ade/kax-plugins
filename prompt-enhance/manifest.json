@@ -1,9 +1,9 @@
 {
-  "id": "cadre.prompt-enhance",
+  "id": "kax.prompt-enhance",
   "name": "Prompt Enhance",
   "version": "0.1.1",
   "engines": {
-    "cadre": ">=0.2.25"
+    "kax": ">=0.2.25"
   },
   "description": "Rewrite composer drafts, generate implementation plans, and explore game ideas via isolated tool-free inference turns.",
   "permissions": [
@@ -11,17 +11,17 @@
   ],
   "provides": [
     {
-      "service": "cadre.prompt-enhance",
+      "service": "kax.prompt-enhance",
       "version": "1.0.0"
     }
   ],
   "inject": [
     {
-      "service": "cadre.inference",
+      "service": "kax.inference",
       "version": "^1.0.0"
     },
     {
-      "service": "cadre.settings",
+      "service": "kax.settings",
       "version": "^1.0.0"
     }
   ],
@@ -32,10 +32,10 @@
   "contributions": [
     {
       "kind": "service",
-      "id": "cadre.prompt-enhance.service",
+      "id": "kax.prompt-enhance.service",
       "name": "Prompt Enhance Service",
       "runtime": "native",
-      "entry": "bin/cadre-plugin-prompt-enhance",
+      "entry": "bin/kax-plugin-prompt-enhance",
       "scope": {
         "min": "machine",
         "max": "session"

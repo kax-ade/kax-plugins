@@ -273,7 +273,7 @@ fn evict(
 
 #[must_use]
 pub fn iso_from_ms(ms: i64) -> String {
-    use cadre_daemon_support::timestamps::{format_utc_millis, from_epoch_millis};
+    use kax_daemon_support::timestamps::{format_utc_millis, from_epoch_millis};
 
     format_utc_millis(from_epoch_millis(ms).unwrap_or_else(time::UtcDateTime::now))
 }
@@ -287,8 +287,8 @@ mod tests {
             connection_id: connection.into(),
             session_id: Some("s1".into()),
             workspace: "/ws".into(),
-            plugin_id: "cadre.asset-studio".into(),
-            contribution_id: "cadre.asset-studio.editor".into(),
+            plugin_id: "kax.asset-studio".into(),
+            contribution_id: "kax.asset-studio.editor".into(),
             instance_id: Some("tab".into()),
             service_epoch: 1,
         }

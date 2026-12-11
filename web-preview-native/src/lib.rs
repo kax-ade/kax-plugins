@@ -1,4 +1,4 @@
-//! Shared native library for `cadre-plugin-game-preview` and `cadre-plugin-phone-check`.
+//! Shared native library for `kax-plugin-game-preview` and `kax-plugin-phone-check`.
 
 pub mod environment {
     pub mod json_edit;
@@ -11,9 +11,9 @@ pub mod touch_controls;
 pub mod web_preview;
 
 pub mod godot_play {
-    pub use cadre_plugin_studio_common::godot_projects as projects;
+    pub use kax_plugin_studio_common::godot_projects as projects;
     pub mod runtime {
-        pub use cadre_plugin_studio_common::owned_child::OwnedChild;
+        pub use kax_plugin_studio_common::owned_child::OwnedChild;
     }
 }
 
@@ -31,7 +31,7 @@ pub mod node_runtime {
         pub node: Option<Located>,
     }
 
-    /// Cached Node runtime path populated from the kernel `cadre.runtime.node.resolve` service.
+    /// Cached Node runtime path populated from the kernel `kax.runtime.node.resolve` service.
     #[derive(Default)]
     pub struct NodeRuntimeStore {
         cached: Mutex<Option<PathBuf>>,
@@ -49,7 +49,7 @@ pub mod node_runtime {
 
         #[must_use]
         pub fn resolve(&self) -> Resolution {
-            if let Some(over) = std::env::var_os("CADRE_PLUGIN_NODE").filter(|v| !v.is_empty()) {
+            if let Some(over) = std::env::var_os("KAX_PLUGIN_NODE").filter(|v| !v.is_empty()) {
                 return Resolution {
                     node: Some(Located {
                         path: PathBuf::from(over),
@@ -80,9 +80,9 @@ pub mod asset_studio {
     #[cfg(any(target_os = "macos", windows))]
     use std::fs::File;
 
-    use cadre_fs::{FsAccess, FsRequester};
-    pub use cadre_plugin_studio_common::{StudioError, StudioResult};
-    use cadre_protocol::generated::{PluginContextRef, Role};
+    use kax_fs::{FsAccess, FsRequester};
+    pub use kax_plugin_studio_common::{StudioError, StudioResult};
+    use kax_protocol::generated::{PluginContextRef, Role};
 
     pub mod supervisor {
         use std::sync::Arc;
@@ -217,7 +217,7 @@ pub fn same_connection(stored: &str, incoming: &str) -> bool {
     canonical_connection_id(stored) == canonical_connection_id(incoming)
 }
 
-/// Request sent over `cadre.phone-check.playtest@1` after a successful build in `cadre.game-preview`.
+/// Request sent over `kax.phone-check.playtest@1` after a successful build in `kax.game-preview`.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PostbuildRequest {
@@ -231,7 +231,7 @@ pub struct PostbuildRequest {
     pub exact_proof: Option<serde_json::Value>,
 }
 
-/// Abstract postbuild playtest hook backed by `cadre.phone-check.playtest@1` on the kernel `ServiceBus`.
+/// Abstract postbuild playtest hook backed by `kax.phone-check.playtest@1` on the kernel `ServiceBus`.
 #[async_trait::async_trait]
 pub trait PostbuildHook: Send + Sync {
     async fn trigger_after_build(&self, req: PostbuildRequest) -> Result<(), String>;
@@ -240,7 +240,7 @@ pub trait PostbuildHook: Send + Sync {
 /// Opaque exclusive-worktree guard held during preview builds and source-value saves.
 pub type WorktreeGuard = Box<dyn Send + Sync>;
 
-/// Abstract exclusive-worktree fence implemented via kernel `cadre.sessions.worktree.lock` / `unlock`.
+/// Abstract exclusive-worktree fence implemented via kernel `kax.sessions.worktree.lock` / `unlock`.
 #[async_trait::async_trait]
 pub trait WorktreeLocker: Send + Sync {
     async fn exclusive_worktree(&self, path: &std::path::Path) -> Result<WorktreeGuard, String>;
@@ -248,9 +248,9 @@ pub trait WorktreeLocker: Send + Sync {
 
 /// Shared helper to construct an IPC `ReplyContext` + `PluginCall` from a v2 `CallRequest`.
 pub mod ipc_shim {
-    use cadre_fs::{CallerIdentity, ReplyContext};
-    use cadre_plugin_sdk::CallRequest;
-    use cadre_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
+    use kax_fs::{CallerIdentity, ReplyContext};
+    use kax_plugin_sdk::CallRequest;
+    use kax_protocol::generated::{BinaryFrameHeader, DaemonEvent, PluginCall, PluginContextRef};
 
     pub struct IpcReplyContext {
         connection_id: String,
@@ -313,7 +313,7 @@ pub mod ipc_shim {
             r#type: PluginCall::TYPE.to_owned(),
             request_id: None,
             context: PluginContextRef {
-                machine_id: std::env::var("CADRE_MACHINE_ID").unwrap_or_else(|_| "local".into()),
+                machine_id: std::env::var("KAX_MACHINE_ID").unwrap_or_else(|_| "local".into()),
                 session_id: req.caller.session_id.clone(),
                 workspace_path: (!req.workspace.is_empty()).then(|| req.workspace.clone()),
             },

@@ -80,7 +80,7 @@ impl HttpTransport for ImportJournalCloud {
     async fn send(
         &self,
         request: HttpRequest,
-    ) -> std::result::Result<cadre_archive::HttpResponse, cadre_archive::ArchiveError> {
+    ) -> std::result::Result<kax_archive::HttpResponse, kax_archive::ArchiveError> {
         self.calls
             .lock()
             .unwrap()
@@ -102,7 +102,7 @@ impl HttpTransport for ImportJournalCloud {
                 ));
                 *self.status.lock().unwrap() = "cancelled".into();
                 if self.lose_cancel_reply.swap(false, Ordering::SeqCst) {
-                    return Ok(cadre_archive::HttpResponse {
+                    return Ok(kax_archive::HttpResponse {
                         status: 503,
                         body: vec![],
                     });
@@ -111,7 +111,7 @@ impl HttpTransport for ImportJournalCloud {
             }
             other => panic!("unexpected transfer during screenshot recovery: {other}"),
         };
-        Ok(cadre_archive::HttpResponse {
+        Ok(kax_archive::HttpResponse {
             status: 200,
             body: serde_json::to_vec(&value).unwrap(),
         })
@@ -226,11 +226,11 @@ async fn lost_registration_response_reconciles_a_submitting_import_without_recap
 }
 
 // Explicit opt-in acceptance runner. It only uses Staging, an existing user's
-// desktop token, and a separately copied project under CADRE_SYNC_QA_DIR.
+// desktop token, and a separately copied project under KAX_SYNC_QA_DIR.
 #[tokio::test]
 #[ignore = "Requires authenticated Staging, Chrome, and an isolated Crystal Vein source copy"]
 async fn staging_playable_acceptance() {
-    use cadre_archive::{ArchiveError, HttpResponse};
+    use kax_archive::{ArchiveError, HttpResponse};
     struct Audit {
         calls: Mutex<Vec<String>>,
         http: crate::http::DaemonHttpTransport,
@@ -251,9 +251,9 @@ async fn staging_playable_acceptance() {
     }
     const SERVER: &str = "https://zero-staging.alayalab.ai";
     let qa =
-        PathBuf::from(std::env::var("CADRE_SYNC_QA_DIR").expect("isolated QA directory required"));
-    let scenario = std::env::var("CADRE_SYNC_QA_SCENARIO")
-        .expect("normal, fail, recapture, or retry required");
+        PathBuf::from(std::env::var("KAX_SYNC_QA_DIR").expect("isolated QA directory required"));
+    let scenario =
+        std::env::var("KAX_SYNC_QA_SCENARIO").expect("normal, fail, recapture, or retry required");
     assert!(matches!(
         scenario.as_str(),
         "normal" | "fail" | "recapture" | "retry"
@@ -264,7 +264,7 @@ async fn staging_playable_acceptance() {
         "recovery"
     });
     assert!(root.join("index.html").is_file());
-    assert!(!root.join(".cadre").exists());
+    assert!(!root.join(".kax").exists());
     let temp = tempfile::tempdir().unwrap();
     let (mut router, _, _, _, _) = push_tests::fixture(temp.path());
     let inner = Arc::get_mut(&mut router.0).unwrap();
@@ -277,7 +277,7 @@ async fn staging_playable_acceptance() {
     });
     inner.http = audit.clone();
     let credentials: Value = load(&PathBuf::from(
-        std::env::var("CADRE_SYNC_QA_CREDENTIALS")
+        std::env::var("KAX_SYNC_QA_CREDENTIALS")
             .expect("existing desktop credential path required"),
     ))
     .unwrap();

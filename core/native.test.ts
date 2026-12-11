@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { PluginPanelDocument, type PluginPanelDocumentMsg, type PluginPanelSection } from "@cadre/protocol/plugin-panel";
+import { PluginPanelDocument, type PluginPanelDocumentMsg, type PluginPanelSection } from "@kax/protocol/plugin-panel";
 import { coreDocument, REFRESH_ACTION } from "./native.ts";
 import { CoreView } from "./view.ts";
 import type { CoreData } from "./model.ts";

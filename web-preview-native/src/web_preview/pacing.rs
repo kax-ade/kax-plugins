@@ -21,7 +21,7 @@ pub(super) const PROFILES: [&str; 3] = ["busy", "normal", "casual"];
 pub(super) const CAP: u64 = 600;
 pub(super) const SEED: u64 = 123;
 const MAX_OUTPUT: usize = 1024 * 1024;
-const MARKER: &str = "CADRE_PACE_RESULT ";
+const MARKER: &str = "KAX_PACE_RESULT ";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,7 +242,7 @@ async fn command(
     private: &Path,
     args: &[&str],
 ) -> StudioResult<Vec<u8>> {
-    let mut cmd = cadre_process::tokio_command(engine);
+    let mut cmd = kax_process::tokio_command(engine);
     cmd.args(["--headless", "--path"])
         .arg(project)
         .args(args)
@@ -284,9 +284,9 @@ async fn command(
     // The process-construction crate owns the audited pre-exec hook. These
     // limits bound the managed process; project code still has owner access.
     #[cfg(target_os = "macos")]
-    cadre_process::set_child_resource_limits(
+    kax_process::set_child_resource_limits(
         cmd.as_std_mut(),
-        cadre_process::ChildResourceLimits {
+        kax_process::ChildResourceLimits {
             cpu_seconds: 30,
             file_bytes: 16 * 1024 * 1024,
             open_files: 256,
@@ -348,16 +348,16 @@ async fn execute_with_engine(
         let copy_cancelled = cancelled.clone();
         let (temporary, runner) = tokio::task::spawn_blocking(move || -> io::Result<_> {
             let _permit = permit;
-            let temp = tempfile::Builder::new().prefix("cadre-pace-").tempdir()?;
+            let temp = tempfile::Builder::new().prefix("kax-pace-").tempdir()?;
             let project = temp.path().join("project");
             std::fs::create_dir(&project)?;
             captured.materialize(&project, &copy_cancelled)?;
             std::fs::create_dir(temp.path().join("private"))?;
-            let runner = format!("cadre_pacing_{}", uuid::Uuid::new_v4().simple());
+            let runner = format!("kax_pacing_{}", uuid::Uuid::new_v4().simple());
             let runner_path = project.join(&runner);
             std::fs::create_dir(&runner_path)?;
             std::fs::write(runner_path.join("runner.gd"), RUNNER)?;
-            std::fs::write(runner_path.join("runner.tscn"), format!("[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://{runner}/runner.gd\" id=\"1\"]\n[node name=\"CadrePacing\" type=\"Node\"]\nscript = ExtResource(\"1\")\n"))?;
+            std::fs::write(runner_path.join("runner.tscn"), format!("[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://{runner}/runner.gd\" id=\"1\"]\n[node name=\"KaxPacing\" type=\"Node\"]\nscript = ExtResource(\"1\")\n"))?;
             Ok((temp, runner))
         }).await.map_err(|_| fail("Pacing copy failed."))?.map_err(|_| fail("Pacing copy failed."))?;
         let project = temporary.path().join("project");
@@ -430,7 +430,7 @@ func _finish(capped: bool) -> void:
         return
     ended = true
     var marks = pace.get("marks")
-    print("CADRE_PACE_RESULT " + JSON.stringify({"profile": profile, "frames": frames, "capped": capped, "marks": marks}))
+    print("KAX_PACE_RESULT " + JSON.stringify({"profile": profile, "frames": frames, "capped": capped, "marks": marks}))
     get_tree().quit()
 "#;
 

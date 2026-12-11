@@ -324,7 +324,7 @@ mod tests {
         peer.await.unwrap();
     }
     struct NoProxy;
-    impl cadre_transport::tls::ProxyConfig for NoProxy {
+    impl kax_transport::tls::ProxyConfig for NoProxy {
         fn get(&self, _: &str) -> Option<String> {
             None
         }

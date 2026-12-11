@@ -21,7 +21,7 @@ self.onmessage = async event => {
     }
     // Public FBXLoader only uses window for this URL call. A private map replaces real URLs:
     // even an embedded image cannot become a network request or an unbudgeted decoder input.
-    globalThis.window = {URL:{createObjectURL(blob) { const token = `blob:cadre-fbx-${embedded.size}`; embedded.set(token,blob); return token; }}};
+    globalThis.window = {URL:{createObjectURL(blob) { const token = `blob:kax-fbx-${embedded.size}`; embedded.set(token,blob); return token; }}};
     globalThis.fetch = () => Promise.reject(new Error('FBX conversion cannot fetch network resources.'));
     console.warn = (...items) => { warnings.push(items.map(String).join(' ').slice(0,500)); if (warnings.length > 16) throw new Error('FBX conversion reported too many unsupported features.'); };
     console.error = (...items) => { throw new Error(items.map(String).join(' ').slice(0,500)); };

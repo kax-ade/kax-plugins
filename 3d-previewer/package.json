@@ -1,5 +1,5 @@
 {
-  "name": "@cadre/3d-previewer-plugin",
+  "name": "@kax/3d-previewer-plugin",
   "version": "0.10.1",
   "private": true,
   "type": "module",
@@ -15,8 +15,8 @@
     "third-party"
   ],
   "dependencies": {
-    "@cadre/plugin-frame-runtime": "workspace:*",
-    "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz",
+    "@kax/plugin-frame-runtime": "workspace:*",
+    "pbr-render": "file:vendor/pbr-render-0.1.0-kax.8.tgz",
     "three": "0.185.1"
   },
   "scripts": {

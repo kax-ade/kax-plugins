@@ -120,14 +120,14 @@ export class SyncView {
       state?.cloudMerge?.operationId, state?.cloudMerge?.revision, state?.cloudMerge?.phase]);
   }
   private async call(method: string, params: Record<string, unknown> = {}, bytes?: Uint8Array): Promise<Reply> {
-    if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help", "workspace.choose", "flow.ack"].includes(method)) throw new Error(this.t("请先切回可用环境，或更新 Gear Cadre 后重试。"));
+    if (!this.environmentReady && !["status", "task.poll", "help.lobby", "open.help", "workspace.choose", "flow.ack"].includes(method)) throw new Error(this.t("请先切回可用环境，或更新 Kax 后重试。"));
     const project = params.project ?? this.project;
     const sourceReview = method === "scope.confirm" && typeof params.sourcePlanRevision === "string"
       ? JSON.stringify([this.project, this.state?.operation, this.state?.sourcePlan?.revision]) : undefined;
     const environmentRequest = this.environmentRequest;
     const statusRequest = method === "status" ? ++this.statusRequest : 0;
     const scoped = { project, ...params, ...(this.environment ? { environment: this.environment } : {}) };
-    if (bytes && !this.bridge.callBinary) throw new Error(this.t("请更新 Gear Cadre 后重试上传封面。"));
+    if (bytes && !this.bridge.callBinary) throw new Error(this.t("请更新 Kax 后重试上传封面。"));
     const response = bytes ? await this.bridge.callBinary!(method, bytes, scoped)
       : await this.bridge.call(method, scoped, method === "workspace.choose" ? { timeoutMs: 610_000 } : undefined);
     if (sourceReview && sourceReview !== JSON.stringify([this.project, this.state?.operation, this.state?.sourcePlan?.revision])) throw new Error(this.t("源码上传计划已变化，请重新检查。"));
@@ -149,9 +149,9 @@ export class SyncView {
       this.environment = result.server ?? result.state!.server;
       this.account({ ...result, server: this.environment });
     }
-    if (this.environment && (result.server && result.server !== this.environment || result.state && result.state.server !== this.environment)) throw new Error(this.t("账号或环境已变化：服务返回了其他环境的数据，请更新 Gear Cadre 后重试。"));
+    if (this.environment && (result.server && result.server !== this.environment || result.state && result.state.server !== this.environment)) throw new Error(this.t("账号或环境已变化：服务返回了其他环境的数据，请更新 Kax 后重试。"));
     if (!this.environmentReady && method === "task.poll") {
-      if (result.environmentSelection !== true || !result.state) throw new Error(this.t("当前 Gear Cadre 尚不支持面板环境切换，请更新后重试。"));
+      if (result.environmentSelection !== true || !result.state) throw new Error(this.t("当前 Kax 尚不支持面板环境切换，请更新后重试。"));
       this.environmentReady = true;
     }
     if (statusRequest > this.appliedStatusRequest && !this.disposed) {
@@ -757,7 +757,7 @@ export class SyncView {
     this.el("cloud-name-wrap").hidden = current;
     const target = this.downloadTarget();
     this.el("cloud-target").textContent = this.t("目标路径（工作区内）：{0}", this.workspacePath ? target === "." ? this.workspacePath : `${this.workspacePath.replace(/\/$/, "")}/${target}` : target === "." ? this.workspaceLabel() : target || "—");
-    this.el("cloud-location-hint").textContent = this.downloadFolderError || (!this.emptyDirectoryDownload ? this.t("直接下载到空目录需要更新 Gear Cadre。") : "");
+    this.el("cloud-location-hint").textContent = this.downloadFolderError || (!this.emptyDirectoryDownload ? this.t("直接下载到空目录需要更新 Kax。") : "");
     this.el<HTMLButtonElement>("cloud-download").disabled = busy || !!this.downloadFolderError || !this.environmentReady || current && !this.emptyDirectoryDownload || !this.cloudIdentity || !this.games.some(game => game.gameId === this.el<HTMLSelectElement>("cloud-games").value && game.hasSource && !game.busy);
   }
   private async download() {
@@ -766,7 +766,7 @@ export class SyncView {
     if (!game || game.busy || !game.hasSource) return;
     const name = this.el<HTMLInputElement>("cloud-name").value.trim();
     const existing = this.el<HTMLInputElement>("cloud-current").checked;
-    if (existing && !this.emptyDirectoryDownload) throw new Error(this.t("直接下载到空目录需要更新 Gear Cadre。"));
+    if (existing && !this.emptyDirectoryDownload) throw new Error(this.t("直接下载到空目录需要更新 Kax。"));
     if (!existing && (!name || name === "." || name === ".." || /[/\\]/.test(name))) throw new Error(this.t("请输入单个新目录名称。"));
     const project = this.downloadTarget();
     this.selecting = true; clearTimeout(this.timer);
@@ -775,7 +775,7 @@ export class SyncView {
     try {
       if (existing) {
         const status = await this.call("status");
-        if (status.emptyDirectoryDownload !== true) throw new Error(this.t("直接下载到空目录需要更新 Gear Cadre。"));
+        if (status.emptyDirectoryDownload !== true) throw new Error(this.t("直接下载到空目录需要更新 Kax。"));
         if (!this.cloudIdentity) throw new Error(this.t("账号或环境已变化，请刷新游戏列表。"));
       }
       const result = await this.call("task.start", { action: "download", project, ...(existing ? { existing: true } : {}), gameId: game.gameId, ...this.cloudIdentity });
@@ -810,7 +810,7 @@ export class SyncView {
     try {
       const result = await this.call("project.directories", { path });
       if (this.disposed || request !== this.directoryRequest) return;
-      if (!result.directories) throw new Error(this.t("无法浏览目录，请更新 Gear Cadre 后重试。"));
+      if (!result.directories) throw new Error(this.t("无法浏览目录，请更新 Kax 后重试。"));
       this.directory = path;
       this.el("directory-root").textContent = this.workspaceLabel();
       this.el("directory-path").textContent = path === "." ? this.el("directory-root").textContent : path;
@@ -1101,7 +1101,7 @@ ${rules}`).join("\n\n") : this.t("项目尚未配置 .gitignore。可在项目�
     const checking = !this.manifest?.files;
     const missingTarget = this.mode() === "existing" && !binding;
     const reason = !this.environmentReady ? this.t("当前环境不可用，请重试连接。") : active ? this.t("任务进行中，完成后可再次同步。") : this.selecting ? this.t("正在检查项目，请稍候…") : this.t(this.uploadBlocker?.message ?? "")
-      || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Gear Cadre 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title && (this.delivery || this.mode() === "create") ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.delivery && (this.dirty || !state.configured || missingTarget) ? this.t("请确认清单并保存目标与项目信息。") : ["scope", "source-plan"].includes(state.phase) ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
+      || (!this.connected ? this.t("请先连接 Gear Zero 账号。") : !this.playableUpload && !this.delivery ? this.t("当前连接不支持上传前 Web 构建，请更新 Kax 与 Gear Zero 服务。") : checking ? this.t("请先检查项目，确认源码文件范围。") : !this.excludedStats ? this.t("请等待排除文件统计完成；失败时可重新统计。") : !title && (this.delivery || this.mode() === "create") ? this.t("请填写项目名称。") : missingTarget && !this.el<HTMLSelectElement>("existing-game").value ? this.t("请选择要关联的已有项目。") : this.delivery && (this.dirty || !state.configured || missingTarget) ? this.t("请确认清单并保存目标与项目信息。") : ["scope", "source-plan"].includes(state.phase) ? this.t("请先确认本轮源码同步范围。") : state.serverJob && !["failed", "cancelled"].includes(state.serverStatus || "") ? this.t("请先完成当前云端任务。") : "");
     this.el<HTMLButtonElement>("upload").disabled ||= !!reason;
     this.el("upload-hint").textContent = state.uploadConflict ? this.t("云端有新修改。请先取消本轮任务，再拉取更新并重新上传。") : frozenUpload ? this.t("本轮源码与配置已固定。重试继续当前版本；上传新修改请先取消本轮任务。") : reason || (state.conflicts.length ? this.t("这是旧版冲突任务；确认覆盖方向后会保留旧恢复数据并重新开始。") : (this.delivery ? this.t("清单已确认。先构建 Web 并截取实机画面，全部通过后才会上传源码与私有试玩。") : this.t("确认目标和文件范围后，自动构建、截取实机画面并上传。")));
     this.el<HTMLButtonElement>("configure").disabled ||= checking || !title || !!this.uploadBlocker || missingTarget && (!this.connected || !this.cloudIdentity || !this.el<HTMLSelectElement>("existing-game").value);
@@ -1234,12 +1234,12 @@ ${content}`).join("\n\n") || this.t("未设置排除规则");
       : downloadStep && ["interrupted", "cancelled"].includes(s.phase) ? this.t("下载尚未完成，请重试。")
       : s.connectionError || this.pollError ? this.t("连接暂时中断，正在重试查询；云端任务可能仍在处理。")
       : preparingWeb ? this.t("正在本机构建固定源码快照，尚未上传。可以离开此页面，构建失败会保留日志。")
-      : preparingSource ? this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 30 ? this.t("云端准备较慢，仍在等待源码返回。") : "")
+      : preparingSource ? this.t("{0}可以离开此页面，完成后会在 Kax 内提醒。", elapsed >= 30 ? this.t("云端准备较慢，仍在等待源码返回。") : "")
       : pendingLocal ? this.t("云端试玩已可用。完成本地同步后，可继续下一次上传。")
       : paused ? this.t("本机任务已暂停，请点击“继续 / 重试”恢复。")
-      : downloadStep && !stalled ? this.t("文件校验并写入本地后才会显示完成；完成后会在 Gear Cadre 内提醒。")
+      : downloadStep && !stalled ? this.t("文件校验并写入本地后才会显示完成；完成后会在 Kax 内提醒。")
       : stalled ? this.t("处理时间较长，尚未收到新的进度。将继续查询，可查看诊断信息。")
-      : this.t("{0}可以离开此页面，完成后会在 Gear Cadre 内提醒。", elapsed >= 60 ? this.t("文件较多或云端处理较慢，请耐心等待。") : "");
+      : this.t("{0}可以离开此页面，完成后会在 Kax 内提醒。", elapsed >= 60 ? this.t("文件较多或云端处理较慢，请耐心等待。") : "");
     this.el("diagnostics").hidden = !(preparingSource && elapsed >= 30) && !stalled && !s.error && !s.connectionError && !this.pollError;
     const current = pendingLocal || s.phase === "applying" ? 4 : s.phase === "uploading" ? 0 : stage === "saving_source" ? 2 : stage === "registering" ? 3 : 1;
     this.root.querySelectorAll<HTMLElement>(".sync-steps li").forEach((el, i) => {

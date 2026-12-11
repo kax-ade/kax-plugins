@@ -87,7 +87,7 @@ test("test_results reads the report: failures first, with file and line", async 
   const results = await call(built, "tests.results", { runId: run.id });
   assert.equal(results.source, "report");
   assert.deepEqual({ passed: results.summary.passed, failed: results.summary.failed }, { passed: 1, failed: 1 });
-  assert.equal(results.tests[0].name, "CadreProbe.Math.DeliberateFailure");
+  assert.equal(results.tests[0].name, "KaxProbe.Math.DeliberateFailure");
   assert.equal(results.tests[0].events[0].line, 25);
   const status = await call(built, "run.status", { runId: run.id });
   assert.equal(status.run.state, "succeeded", "the process succeeded...");
@@ -134,8 +134,8 @@ test("list_tests reads names from a successful list run", async () => {
   const run = await startRun(built.workspace, { kind: "test-list", label: "Recorded list", projectId: built.projectId, cwd: built.workspace,
     command: process.execPath, args: ["-e", "process.stdout.write(require('fs').readFileSync(process.argv[1]))", log] });
   await settle(built, run.id);
-  const listed = await call(built, "tests.list", { filter: "cadreprobe" });
-  assert.deepEqual(listed.tests, ["CadreProbe.Math.AddPasses", "CadreProbe.Math.DeliberateFailure"]);
+  const listed = await call(built, "tests.list", { filter: "kaxprobe" });
+  assert.deepEqual(listed.tests, ["KaxProbe.Math.AddPasses", "KaxProbe.Math.DeliberateFailure"]);
   assert.ok(listed.total >= 7);
   void writeFile;
 });

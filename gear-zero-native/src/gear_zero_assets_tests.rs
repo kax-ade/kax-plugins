@@ -1,6 +1,6 @@
 use super::*;
-use cadre_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
-use cadre_protocol::generated::{DaemonEvent, PluginContextRef};
+use kax_archive::{ArchiveError, HttpRequest, HttpResponse, HttpTransport};
+use kax_protocol::generated::{DaemonEvent, PluginContextRef};
 const SERVER: &str = "http://127.0.0.1:8082";
 const DATA: &[u8] = b"original asset bytes";
 impl Router {
@@ -150,9 +150,9 @@ async fn fixture(root: &Path) -> (Router, Arc<Cloud>) {
     let granted = root.to_string_lossy().into_owned();
     let authorizer = StudioAuthorizer::new(
         Arc::new(NoSessions),
-        Arc::new(cadre_fs::FsAuthorizer::new(
-            cadre_fs::FsRootSources::new()
-                .projects(move || vec![cadre_fs::RootSource::new("project", granted.clone())])
+        Arc::new(kax_fs::FsAuthorizer::new(
+            kax_fs::FsRootSources::new()
+                .projects(move || vec![kax_fs::RootSource::new("project", granted.clone())])
                 .build(),
             Arc::new(|_| Some(Role::Owner)),
         )),
@@ -184,7 +184,7 @@ fn call(root: Option<&Path>, method: &str, view: u64) -> PluginCall {
     PluginCall {
         r#type: PluginCall::TYPE.into(),
         plugin_id: PLUGIN_ID.into(),
-        contribution_id: "cadre.gear-zero-assets.editor".into(),
+        contribution_id: "kax.gear-zero-assets.editor".into(),
         instance_id: Some("test-assets".into()),
         request_id: Some("request".into()),
         method: method.into(),
@@ -199,7 +199,7 @@ fn call(root: Option<&Path>, method: &str, view: u64) -> PluginCall {
     }
 }
 fn canonical_workspace(path: &Path) -> std::path::PathBuf {
-    std::path::PathBuf::from(cadre_fs::paths::strip_verbatim(
+    std::path::PathBuf::from(kax_fs::paths::strip_verbatim(
         &path.canonicalize().unwrap().to_string_lossy(),
     ))
 }
@@ -283,7 +283,7 @@ fn writes_are_atomic_idempotent_and_never_follow_symlinks() {
     }
     #[cfg(windows)]
     {
-        let status = cadre_process::command("cmd")
+        let status = kax_process::command("cmd")
             .args([
                 "/C",
                 "mklink",
@@ -528,7 +528,7 @@ async fn credentials_are_shared_but_device_logins_are_independent_and_busy_auth_
     let root = canonical_workspace(temp.path());
     let (router, cloud) = fixture(&root).await;
     let mut sync = router.0.client.clone();
-    sync.plugin_id = "cadre.gear-zero-sync";
+    sync.plugin_id = "kax.gear-zero-sync";
     assert_eq!(
         sync.secret(SERVER, "token"),
         router.0.client.secret(SERVER, "token")

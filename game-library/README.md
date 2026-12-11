@@ -7,7 +7,7 @@ folder. Choose a default games directory, or choose its parent each time. Godot 
 starts an agent.
 
 **Bring an existing game** inspects its selected folder and recognizes game roots one child level
-below. The native read-only preview shows the game/build root, the actual repository root CADRE
+below. The native read-only preview shows the game/build root, the actual repository root KAX
 would register (including linked Git worktrees/Perforce), exact new files, nested repositories and
 project configuration paths. Large/deep/unreadable scans report that they are incomplete. The picker
 and inspection write nothing. Choosing a candidate runs a fresh inspection of that game root.
@@ -20,7 +20,7 @@ finish after the frame closes; stale draft writes remain fenced. Trusted project
 settings/hooks can execute when the agent starts. Review again if the displayed inspection changes.
 Trust is not remembered as a reusable grant or shared with another viewer.
 
-Adoption creates only an absent `.cadre-game.json` and, when absent, `NOTES.md` inside the selected
+Adoption creates only an absent `.kax-game.json` and, when absent, `NOTES.md` inside the selected
 game root. Valid G11 idea manifests retain their game ID, notes and archive provenance. Existing
 files, nested repositories and VCS state are never overwritten, moved, deleted, initialized or
 converted. Duplicate game IDs at different paths and changed/missing manifests at retained library

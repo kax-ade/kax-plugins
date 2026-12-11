@@ -1,6 +1,6 @@
 # Unreal Farm
 
-Cook, package and build an Unreal Engine project **on another machine** of the same CADRE account,
+Cook, package and build an Unreal Engine project **on another machine** of the same KAX account,
 and read that machine's run back from the session that asked for it.
 
 ## What it is for
@@ -12,7 +12,7 @@ spawning an agent there — the tools name a `machineId`, and the call is forwar
 relay the desktop already uses.
 
 The answering side is the **Unreal Build** service on that machine. Nothing here parses a log or
-keeps a run: the farm forwards to `cadre.unreal-build`'s `build.start`, `cook.start`,
+keeps a run: the farm forwards to `kax.unreal-build`'s `build.start`, `cook.start`,
 `package.start`, `run.list`, `run.status`, `run.errors`, `run.log` and `run.cancel`, and returns its
 answer. So the build box must have *Unreal Build* installed and enabled — a farm tool answers
 `PEER_REFUSED` with that machine's own sentence when it does not.
@@ -62,7 +62,7 @@ than guessed at.
 
 ## Not a session on the other machine
 
-`cadre spawn --machine <box>` starts an agent there, and that agent's own Unreal Build tools work.
+`kax spawn --machine <box>` starts an agent there, and that agent's own Unreal Build tools work.
 The farm exists for the other case: a session that stays where it is, with tools that reach a
 machine for one operation and bring the result back. No agent, no session, no shell on the build
 box.

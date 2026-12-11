@@ -22,7 +22,7 @@
  * "the subagent read was refused" are different sentences because they are different facts.
  */
 
-import type { CadreBridge } from "@cadre/plugin-frame-runtime";
+import type { KaxBridge } from "@kax/plugin-frame-runtime";
 import { LOOP_IS_UNREACHABLE, PLAN_READING_RETRY_MS, readCore, type CoreData } from "./model.js";
 import { subagentGroups, groupOf, type PlanEntry, type SubagentRow, type SubagentsView } from "./contract.js";
 import { coreDocument, formatElapsed, type NativeCoreState } from "./native.js";
@@ -34,7 +34,7 @@ type Locale = "en" | "zh-CN";
  * This frame's own strings.
  *
  * **Bundled, not fetched, and that is the contract** — a frame is an opaque origin that can fetch
- * nothing. The host pushes a locale *tag* (`init.locale`, then `cadre-plugin-bridge.locale.changed`)
+ * nothing. The host pushes a locale *tag* (`init.locale`, then `kax-plugin-bridge.locale.changed`)
  * and never strings, so the catalogs travel inside this document. The rule the host states for a
  * plugin's translated data (`PluginSettingField.labels`) is the same rule here: a frame translates
  * itself.
@@ -120,7 +120,7 @@ function format(template: string, vars: Record<string, string | number> = {}): s
  */
 export class CoreView {
   readonly root: HTMLElement;
-  private readonly bridge: Pick<CadreBridge, "call" | "onLocale">;
+  private readonly bridge: Pick<KaxBridge, "call" | "onLocale">;
   private readonly sessionId: string | undefined;
   private locale: Locale;
   private data: CoreData | undefined;
@@ -133,16 +133,16 @@ export class CoreView {
 
   /**
    * `publish` hands the host a native panel document (`bridge.renderPanel`), which it draws with the
-   * built-in sections' own components -- the way `cadre.git-panel` is drawn. When the host refuses
+   * built-in sections' own components -- the way `kax.git-panel` is drawn. When the host refuses
    * one (an app older than the fields this document uses), the section falls back to drawing itself
    * in this frame, for good: the fallback is what kept the older app showing anything at all.
    */
   constructor(
     host: HTMLElement,
-    bridge: Pick<CadreBridge, "call" | "onLocale">,
+    bridge: Pick<KaxBridge, "call" | "onLocale">,
     sessionId: string | undefined,
     locale: string | undefined,
-    private publish?: CadreBridge["renderPanel"],
+    private publish?: KaxBridge["renderPanel"],
   ) {
     this.bridge = bridge;
     this.sessionId = sessionId;

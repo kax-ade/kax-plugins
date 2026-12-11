@@ -1,6 +1,6 @@
 import type { GameManifestV1, Starter } from "./model.js";
 export function starterFiles(starter: Starter, manifest: GameManifestV1): Record<string, string> {
-  const shared = { ".cadre-game.json": JSON.stringify(manifest, null, 2), "NOTES.md": `# ${manifest.title}\n\nOriginal ${starter} starter.\n\n## Next ideas\n\n- Describe the first playable loop.\n- Keep the scope small and test a complete round.\n` };
+  const shared = { ".kax-game.json": JSON.stringify(manifest, null, 2), "NOTES.md": `# ${manifest.title}\n\nOriginal ${starter} starter.\n\n## Next ideas\n\n- Describe the first playable loop.\n- Keep the scope small and test a complete round.\n` };
   if (starter.startsWith("godot")) {
     const is3d = starter.endsWith("3d");
     return { ...shared,

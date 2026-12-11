@@ -114,14 +114,14 @@ impl PhoneLink {
         if capture
             .assets
             .keys()
-            .any(|name| name.starts_with("__cadre_phone"))
+            .any(|name| name.starts_with("__kax_phone"))
         {
             return Err(invalid("Reserved phone playtest asset name"));
         }
         let listener = TcpListener::bind((address, 0)).await?;
         let address = listener.local_addr()?;
         let prefix = format!("/{}/", uuid::Uuid::new_v4().simple());
-        let url = format!("http://{address}{prefix}__cadre_phone/");
+        let url = format!("http://{address}{prefix}__kax_phone/");
         let qr_svg = qrcode::QrCode::new(url.as_bytes())
             .map_err(|_| invalid("Could not encode phone link"))?
             .render::<qrcode::render::svg::Color>()
@@ -329,7 +329,7 @@ async fn respond(
         }
         bytes.extend_from_slice(&chunk[..n]);
     };
-    if path == format!("{prefix}__cadre_phone/metrics") && method == "POST" && length > 0 {
+    if path == format!("{prefix}__kax_phone/metrics") && method == "POST" && length > 0 {
         if header_size + length > MAX_REQUEST {
             return reply(&mut stream, "413 Content Too Large", "text/plain", b"").await;
         }
@@ -384,7 +384,7 @@ async fn respond(
         )
         .await;
     }
-    if path == format!("{prefix}__cadre_phone/")
+    if path == format!("{prefix}__kax_phone/")
         && method == "GET"
         && length == 0
         && bytes.len() == header_size

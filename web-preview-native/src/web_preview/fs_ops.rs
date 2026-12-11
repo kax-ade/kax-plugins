@@ -1,7 +1,7 @@
 //! Cross-platform pinned-directory and no-follow file primitives for `web_preview`.
 //!
 //! macOS uses `rustix` `openat(O_NOFOLLOW)` / `fstat` / `F_GETPATH`; Windows delegates to
-//! `cadre_daemon_support::win_fs` (`FILE_FLAG_OPEN_REPARSE_POINT`, `GetFinalPathNameByHandleW`,
+//! `kax_daemon_support::win_fs` (`FILE_FLAG_OPEN_REPARSE_POINT`, `GetFinalPathNameByHandleW`,
 //! `GetFileInformationByHandle`, handle-bound `SetFileInformationByHandle`).
 use std::fs::File;
 use std::io;
@@ -190,7 +190,7 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use cadre_daemon_support::win_fs;
+    use kax_daemon_support::win_fs;
 
     fn split_ticks(ticks: i64) -> (i128, i128) {
         let secs = i128::from(ticks.div_euclid(10_000_000));
@@ -318,7 +318,7 @@ mod imp {
 
     pub fn kernel_path(file: &File) -> io::Result<PathBuf> {
         let raw = win_fs::final_path(file)?;
-        Ok(PathBuf::from(cadre_fs::paths::strip_verbatim(
+        Ok(PathBuf::from(kax_fs::paths::strip_verbatim(
             &raw.to_string_lossy(),
         )))
     }

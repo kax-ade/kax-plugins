@@ -1,8 +1,8 @@
-//! Session commit attribution parsed from normalized `cadre.history` session events.
+//! Session commit attribution parsed from normalized `kax.history` session events.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use cadre_protocol::generated::{EventKind, SessionHistoryEvent};
+use kax_protocol::generated::{EventKind, SessionHistoryEvent};
 
 /// The most shas one read reports. A session that made more commits than this keeps the newest.
 pub const MAX_SHAS: usize = 200;

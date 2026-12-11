@@ -4,8 +4,8 @@ use sha2::{Digest, Sha256};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const SCRIPT: &str = "cadre-phone-runtime.js";
-pub const TAG: &str = "<script src=\"cadre-phone-runtime.js\" data-cadre-phone-runtime></script>";
+pub const SCRIPT: &str = "kax-phone-runtime.js";
+pub const TAG: &str = "<script src=\"kax-phone-runtime.js\" data-kax-phone-runtime></script>";
 pub const RUNTIME: &[u8] = include_bytes!("phone-runtime.js");
 
 fn warning(mut archive: Archive, reason: &str) -> Archive {

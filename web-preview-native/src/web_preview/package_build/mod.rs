@@ -14,8 +14,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use cadre_fs::FsRequester;
-use cadre_protocol::generated::PluginContextRef;
+use kax_fs::FsRequester;
+use kax_protocol::generated::PluginContextRef;
 use serde_json::{json, Value};
 
 use super::Capture;
