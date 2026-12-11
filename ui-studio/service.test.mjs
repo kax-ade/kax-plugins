@@ -62,9 +62,12 @@ after(async () => {
 });
 
 test("status answers the plugin version whether or not Godot is installed", async () => {
+  const { version: vendoredVersion } = JSON.parse(
+    await readFile(join(here, "node_modules", "ui-studio", "package.json"), "utf8"),
+  );
   const reply = await service.call("status", workspace, false);
   assert.equal(reply.ok.value.ok, true, JSON.stringify(reply));
-  assert.equal(reply.ok.value.value.pluginVersion, "0.6.0-kax.10");
+  assert.equal(reply.ok.value.value.pluginVersion, vendoredVersion);
   assert.equal(typeof reply.ok.value.value.available, "boolean");
 });
 
