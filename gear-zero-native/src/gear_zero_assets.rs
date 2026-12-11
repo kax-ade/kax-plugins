@@ -642,10 +642,14 @@ impl Router {
                         .map_err(|e| fail("REVEAL_FAILED", &e.to_string()))?;
                 }
                 #[cfg(not(any(target_os = "macos", windows)))]
-                return Err(fail(
-                    "REVEAL_FAILED",
-                    "Reveal in file manager is unsupported on this platform.",
-                ));
+                {
+                    let _ = &path;
+                    return Err(fail(
+                        "REVEAL_FAILED",
+                        "Reveal in file manager is unsupported on this platform.",
+                    ));
+                }
+                #[cfg(any(target_os = "macos", windows))]
                 json!({"done":true})
             }
             "assets.import" => {
