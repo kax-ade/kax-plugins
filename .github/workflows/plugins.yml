@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     name: build, test, pack, publish
-    runs-on: [self-hosted, Linux, X64, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       # Trusted publishing, for the last step: the registry verifies this workflow's GitHub OIDC
@@ -52,16 +52,6 @@ jobs:
             if [ -f "$dir/.git/config" ]; then git config --file "$dir/.git/config" --unset-all core.sparseCheckout || true; fi
           done
 
-      # kax is private, and this job's GITHUB_TOKEN reads only this repository.
-      - name: A credential that can read kax is configured
-        env:
-          HAS_TOKEN: ${{ secrets.KAX_READ_TOKEN != '' }}
-        run: |
-          if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::error::Set the secret KAX_READ_TOKEN: a token with contents:read on kax-ade/kax (see README, 'CI access to kax')."
-            exit 1
-          fi
-
       # `persist-credentials: false` on both checkouts: the steps below run this commit's own code
       # (tests, the build, the release script), and a token left in `.git/config` is readable by it.
       - name: Check out kax
@@ -69,7 +59,6 @@ jobs:
         with:
           repository: kax-ade/kax
           ref: ${{ vars.KAX_REF || 'main' }}
-          token: ${{ secrets.KAX_READ_TOKEN }}
           path: kax
           submodules: false
           persist-credentials: false
@@ -110,7 +99,6 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           workspaces: kax/crates
-          save-if: 'false'
 
       - name: Build the kax CLI
         working-directory: kax/crates
@@ -147,7 +135,9 @@ jobs:
       # test:chrome defaults to installed Google Chrome; no missing-browser skip is permitted.
       - name: Provision the Phone Check browser
         working-directory: kax
-        run: pnpm --filter @kax/phone-check-plugin exec playwright-core install chromium
+        run: |
+          pnpm --filter @kax/phone-check-plugin exec playwright-core install --with-deps chromium \
+            || pnpm --filter @kax/phone-check-plugin exec playwright-core install chromium
 
       - name: Phone Check browser measurement tests
         working-directory: kax
