@@ -1,0 +1,1085 @@
+diff --git a/3d-previewer/blender-edit.py b/3d-previewer/blender-edit.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..d93040868d416be2de26e4c0652dd7c73007accd
+--- /dev/null
++++ b/3d-previewer/blender-edit.py
+@@ -0,0 +1,70 @@
++"""Cadre retained editing: fixed create/export operations, never a user supplied script."""
++import json
++import os
++import sys
++import bpy
++
++
++def main():
++    operation = sys.argv[sys.argv.index('--') + 1]
++    bpy.context.preferences.filepaths.save_version = 0
++    if operation == 'create':
++        bpy.ops.wm.read_factory_settings(use_empty=True)
++        bpy.ops.import_scene.gltf(filepath=os.path.abspath('input.glb'))
++        bpy.ops.file.pack_all()
++    elif operation == 'export':
++        # Disabled both on the command line and on the explicit document load.
++        bpy.ops.wm.open_mainfile(filepath=os.path.abspath('input.blend'), load_ui=False, use_scripts=False)
++    else:
++        raise RuntimeError('Unknown retained editing operation.')
++    # Snapshots are relocated. Never silently resolve a relative dependency against scratch.
++    if bpy.data.libraries or any(image.source not in {'GENERATED', 'VIEWER'} and not image.packed_file and not image.packed_files for image in bpy.data.images):
++        raise RuntimeError('External resources are not retained. In Blender choose File > External Data > Pack Resources, make linked objects local, then save and review the new saved card.')
++    objects = list(bpy.context.scene.objects)
++    meshes = [o for o in objects if o.type == 'MESH']
++    if not meshes or len(meshes) > 128 or len(objects) > 1024:
++        raise RuntimeError('Use at most 128 static meshes and 1024 objects.')
++    if any(o.type not in {'MESH', 'EMPTY', 'CAMERA', 'LIGHT'} or o.instance_type != 'NONE' for o in objects):
++        raise RuntimeError('Convert text, curves and other geometry to meshes and make instances real before saving for export.')
++    if any(modifier.type == 'NODES' for o in meshes for modifier in o.modifiers):
++        raise RuntimeError('Apply geometry nodes and make their instances real before saving for export.')
++    if any(o.type == 'ARMATURE' or o.animation_data for o in objects):
++        raise RuntimeError('Rigged and animated editing exports are not supported yet.')
++    if any(o.data.shape_keys for o in meshes):
++        raise RuntimeError('Morph editing exports are not supported yet.')
++    # Count the same evaluated geometry that export_apply writes. Source mesh counts
++    # miss saved subdivision, array and other modifiers. Refuse obvious subdivision
++    # explosions before asking Blender to allocate the evaluated mesh.
++    for obj in meshes:
++        corners = sum(len(p.vertices) for p in obj.data.polygons)
++        for modifier in obj.modifiers:
++            if modifier.show_viewport and modifier.type == 'SUBSURF':
++                corners *= 4 ** modifier.levels
++                if corners > 1_000_000:
++                    raise RuntimeError('The edited subdivision exceeds the static mesh limit. Reduce its levels and save again.')
++    vertices = triangles = 0
++    graph = bpy.context.evaluated_depsgraph_get()
++    for obj in meshes:
++        evaluated = obj.evaluated_get(graph)
++        try:
++            mesh = evaluated.to_mesh()
++            vertices += len(mesh.vertices)
++            triangles += sum(len(p.vertices)-2 for p in mesh.polygons)
++            if vertices > 1_000_000 or triangles > 1_000_000:
++                raise RuntimeError('The edited model exceeds the static mesh limit.')
++        finally:
++            evaluated.to_mesh_clear()
++    bpy.context.preferences.filepaths.save_version = 0
++    if operation == 'create':
++        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('output.blend'), compress=False)
++    else:
++        bpy.ops.export_scene.gltf(filepath=os.path.abspath('output.glb'), export_format='GLB',
++                                  export_animations=False, export_cameras=False, export_lights=False,
++                                  export_apply=True, use_active_scene=True)
++    with open('report.json', 'w', encoding='utf8') as file:
++        json.dump({'operation': operation, 'vertices': vertices, 'triangles': triangles,
++                   'warning': 'Inspect the saved static model before explicitly putting it back.'}, file)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/3d-previewer/blender-editors.test.mjs b/3d-previewer/blender-editors.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8ca3596fbf1f5e96f612feb066c05fcc4313669
+--- /dev/null
++++ b/3d-previewer/blender-editors.test.mjs
+@@ -0,0 +1,47 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {JSDOM} from 'jsdom';
++import {setTimeout as delay} from 'node:timers/promises';
++import {ModelActions} from './model-actions.ts';
++const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;
++const info={gameId:'game',path:'assets/crate.glb',version:'a'.repeat(64),thingsVersion:'b'.repeat(64),bones:[],clips:[],things:[{id:'crate',name:'Crate',file:'assets/crate.glb',final:false}],history:[]};
++const editor={id:'11111111-1111-4111-8111-111111111111',gameId:'game',thing:'crate',sourcePath:info.path,sourceVersion:info.version,savedVersion:'c'.repeat(64),savedAt:1700000000,revision:2,watchUntil:1700043200,available:true};
++const result={id:'22222222-2222-4222-8222-222222222222',size:100,sha256:'d'.repeat(64),sourceVersion:info.version,report:{editor}};
++const ok=value=>({ok:true,value});
++function setup(t,reply){const calls=[],shown=[];const panel=new ModelActions({async call(method,params){if(method==='blender.program.discover')return {ok:true,value:{selected:null,revision:null,candidates:[]}};calls.push({method,params});if(method==='model.read')return ok({...info,path:params.path});return reply(method,params);}},async path=>shown.push(path));document.body.replaceChildren(panel.host);t.after(()=>panel.dispose());return {panel,calls,shown};}
++const button=(f,name)=>[...f.panel.host.querySelectorAll('button')].find(b=>b.textContent===name);
++async function click(f,name){assert.ok(button(f,name),name);button(f,name).click();await delay(15);}
++test('saved cards observe bytes without automatically opening, exporting or binding',async t=>{
++ const f=setup(t,async()=>ok({editors:[editor]}));await f.panel.select(info.path);await delay(0);assert.match(f.panel.host.textContent,/Blender saved revision 2/);assert.ok(button(f,'Export saved Blender edits for review'));assert.equal(f.calls.some(c=>['blender.editor.open','blender.editor.export','blender.putBack'].includes(c.method)),false);
++});
++test('open retains exact thing/model identity and exporting remains a separate action',async t=>{
++ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.export'?ok(result):ok(editor));await f.panel.select(info.path);await click(f,'Open retained model in Blender');const open=f.calls.find(c=>c.method==='blender.editor.open').params;assert.deepEqual(open,{path:info.path,expectedGameId:info.gameId,expectedVersion:info.version,thing:'crate',executable:'/Applications/Blender.app/Contents/MacOS/Blender'});assert.equal(f.calls.some(c=>c.method==='blender.editor.export'),false);await click(f,'Export saved Blender edits for review');const exported=f.calls.find(c=>c.method==='blender.editor.export').params;assert.equal(exported.expectedSavedVersion,editor.savedVersion);assert.equal(exported.thing,'crate');assert.ok(button(f,'Put saved Blender edits back into game'));assert.equal(f.calls.some(c=>c.method==='blender.putBack'),false);
++});
++test('put back confirms exact save/result/catalogue and preserves an imported binding conflict',async t=>{
++ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.export'?ok(result):ok({path:'assets/imported/kept.glb',bound:false,bindError:'things changed'}));await f.panel.select(info.path);await delay(0);await click(f,'Export saved Blender edits for review');await click(f,'Put saved Blender edits back into game');const put=f.calls.find(c=>c.method==='blender.putBack').params;assert.deepEqual(put.review,{thing:'crate',sourcePath:info.path,sourceVersion:info.version,savedVersion:editor.savedVersion,resultSha256:result.sha256});assert.equal(put.expectedThingsVersion,info.thingsVersion);assert.match(f.panel.host.textContent,/Imported asset kept; game binding needs inspection: things changed/);assert.deepEqual(f.shown,[]);assert.equal(button(f,'Put saved Blender edits back into game'),undefined);
++});
++test('source conflicts keep the saved card but remove export authority',async t=>{
++ const f=setup(t,async()=>ok({editors:[{...editor,sourceVersion:'e'.repeat(64)}]}));await f.panel.select(info.path);await delay(0);assert.match(f.panel.host.textContent,/Retained edits are kept/);assert.equal(button(f,'Export saved Blender edits for review'),undefined);assert.ok(button(f,'Forget private Blender editor'));
++});
++test('a late saved-card reply cannot populate a different model selection',async t=>{
++ let finish;const f=setup(t,method=>method==='blender.editor.history'?new Promise(resolve=>finish=resolve):Promise.resolve(ok({})));await f.panel.select(info.path);const first=finish;await f.panel.select('assets/other.glb');first(ok({editors:[editor]}));await delay(0);assert.equal(f.panel.host.querySelector('[aria-label="Blender saved editor crate"]'),null);
++});
++test('saved-card polling preserves focused model controls instead of rebuilding the panel',async t=>{
++ let revision=1;const f=setup(t,async()=>ok({editors:[{...editor,revision}]}));await f.panel.select(info.path);await delay(0);const input=f.panel.host.querySelector('[aria-label="Blender executable path"]');input.focus();input.value='/Applications/Custom Blender.app/Contents/MacOS/Blender';input.dispatchEvent(new dom.window.Event('input'));revision=2;await f.panel.refreshEditors();assert.equal(f.panel.host.querySelector('[aria-label="Blender executable path"]'),input);assert.equal(document.activeElement,input);assert.match(f.panel.host.textContent,/Blender saved revision 2/);
++});
++test('overlapping model inspections install just one saved-card polling interval',async t=>{
++ const originalSet=globalThis.setInterval,originalClear=globalThis.clearInterval;const timers=[];globalThis.setInterval=(...args)=>{const timer=originalSet(...args);timers.push(timer);return timer;};t.after(()=>{for(const timer of timers)originalClear(timer);globalThis.setInterval=originalSet;});let first;const panel=new ModelActions({call:async(method,params)=>method==='model.read'?(params.path==='assets/first.glb'?new Promise(done=>first=done):ok({...info,path:params.path})):ok({editors:[]})},async()=>{});t.after(()=>panel.dispose());const pending=panel.select('assets/first.glb');await delay(0);await panel.select('assets/second.glb');first(ok({...info,path:'assets/first.glb'}));await pending;assert.equal(timers.length,1);
++});
++test('automatic saved-card reads serialize while an earlier reply is pending',async t=>{
++ const pending=[];const f=setup(t,method=>method==='blender.editor.history'?new Promise(done=>pending.push(done)):Promise.resolve(ok({})));t.after(()=>{for(const done of pending)done(ok({editors:[]}));});await f.panel.select(info.path);const second=f.panel.refreshEditors();await delay(0);assert.equal(pending.length,1);pending[0](ok({editors:[editor]}));await second;
++});
++
++test('conflicted saved cards reopen custody without reading the missing original model',async t=>{
++ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[{...editor,sourcePath:'assets/deleted.glb'}]}):ok(editor));await f.panel.select(info.path);await delay(0);await click(f,'Reopen retained Blender editor');assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.reopen').params,{id:editor.id,expectedGameId:editor.gameId,executable:'/Applications/Blender.app/Contents/MacOS/Blender'});assert.equal(button(f,'Export saved Blender edits for review'),undefined);
++});
++test('retained editing recovery is reachable without a selected or readable game model',async t=>{
++ const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):ok(editor));assert.ok(f.panel.recoveryHost);document.body.append(f.panel.recoveryHost);await delay(0);const find=name=>[...f.panel.recoveryHost.querySelectorAll('button')].find(b=>b.textContent===name);find('Find retained Blender editors').click();await delay(10);find('Reopen retained Blender editor').click();await delay(10);assert.equal(f.calls.some(c=>c.method==='model.read'),false);assert.deepEqual(f.calls.find(c=>c.method==='blender.editor.history').params,{});assert.equal(f.calls.find(c=>c.method==='blender.editor.reopen').params.id,editor.id);
++});
++test('forgetting an editor defers polling until its deletion completes',async t=>{
++ let deleted;const f=setup(t,async method=>method==='blender.editor.history'?ok({editors:[editor]}):method==='blender.editor.forget'?new Promise(done=>deleted=done):ok({}));await f.panel.select(info.path);await delay(0);button(f,'Forget private Blender editor').click();const before=f.calls.filter(c=>c.method==='blender.editor.history').length;await f.panel.refreshEditors();assert.equal(f.calls.filter(c=>c.method==='blender.editor.history').length,before);deleted(ok({forgotten:true}));await delay(10);assert.equal(f.panel.host.querySelector('[aria-label="Blender saved editor crate"]'),null);
++});
+diff --git a/3d-previewer/blender-programs.test.mjs b/3d-previewer/blender-programs.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb48ebe262d62394619e719d8ff0a4696070fa31
+--- /dev/null
++++ b/3d-previewer/blender-programs.test.mjs
+@@ -0,0 +1,61 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {JSDOM} from 'jsdom';
++import {setTimeout as delay} from 'node:timers/promises';
++import {BlenderPrograms} from './blender-programs.ts';
++import {ModelActions} from './model-actions.ts';
++const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;
++const selected={executable:'/Applications/Chosen Blender.app/Contents/MacOS/Blender',version:'Blender 4.5.3',available:true,source:'remembered'};
++const revision='a'.repeat(64),next='b'.repeat(64),snapshot={selected,revision,candidates:[{executable:'/Applications/Another.app/Contents/MacOS/Blender',source:'system'}]};
++const ok=value=>({ok:true,value});
++const find=(host,label)=>[...host.querySelectorAll('button')].find(b=>b.textContent===label);
++function fixture(t,reply=async()=>ok(snapshot)){const calls=[];let notifications=0;const p=new BlenderPrograms({async call(method,params){calls.push({method,params});return reply(method,params);}},()=>notifications++);document.body.replaceChildren(p.host);t.after(()=>p.dispose());return {p,calls,notifications:()=>notifications};}
++test('initial discovery restores exact saved path without executing or mutating a program',async t=>{const f=fixture(t);await f.p.initialized;assert.equal(f.p.path,selected.executable);assert.deepEqual(f.calls,[{method:'blender.program.discover',params:{}}]);assert.match(f.p.host.textContent,/rechecked before every job/);assert.equal(find(f.p.host,'Check and remember Blender').disabled,false);});
++test('late initial metadata preserves manual typing and focused input identity',async t=>{let resolve;const f=fixture(t,()=>new Promise(r=>resolve=r));const input=f.p.host.querySelector('input');input.focus();input.value='/Applications/Typed.app/Contents/MacOS/Blender';input.dispatchEvent(new dom.window.Event('input'));resolve(ok(snapshot));await f.p.initialized;assert.equal(f.p.path,input.value);assert.equal(document.activeElement,input);assert.match(f.p.path,/Typed/);});
++test('using a discovered candidate only fills a path, keeping execution separate',async t=>{const f=fixture(t);await f.p.initialized;find(f.p.host,'Use this Blender path').click();assert.equal(f.p.path,snapshot.candidates[0].executable);assert.equal(f.calls.length,1);});
++test('remember and reset send exact executable and prior revision in separate requests',async t=>{const f=fixture(t,async method=>ok(method==='blender.program.select'?{...snapshot,revision:next}:method==='blender.program.reset'?{selected:null,revision:null,candidates:[]}:snapshot));await f.p.initialized;find(f.p.host,'Check and remember Blender').click();await delay(0);assert.deepEqual(f.calls[1],{method:'blender.program.select',params:{expectedChoice:revision,executable:selected.executable}});find(f.p.host,'Forget remembered Blender').click();await delay(0);assert.deepEqual(f.calls[2],{method:'blender.program.reset',params:{expectedChoice:next}});assert.match(f.p.path,/^\/Applications\/Blender.app/);assert.equal(find(f.p.host,'Forget remembered Blender').disabled,true);});
++test('failed probe preserves prior displayed choice and does not reset or retry automatically',async t=>{const f=fixture(t,async method=>{if(method==='blender.program.select')throw new Error('unsupported version; prior choice kept');return ok(snapshot);});await f.p.initialized;find(f.p.host,'Check and remember Blender').click();await delay(0);assert.match(f.p.host.textContent,/prior choice kept/);assert.equal(f.calls.length,2);assert.equal(f.p.path,selected.executable);});
++test('missing remembered executable is shown without silent substitution',async t=>{const f=fixture(t,async()=>ok({...snapshot,selected:{...selected,available:false}}));await f.p.initialized;assert.equal(f.p.path,selected.executable);assert.match(f.p.host.textContent,/missing; choose another path explicitly/);});
++test('old daemon permits manual paths and visibly disables unsupported persistence',async t=>{const f=fixture(t,async()=>ok({}));await f.p.initialized;assert.equal(f.p.ready,true);assert.match(f.p.host.textContent,/compatible daemon/);assert.equal(find(f.p.host,'Check and remember Blender').disabled,true);f.p.setPath('/Applications/Manual.app/Contents/MacOS/Blender');assert.match(f.p.path,/Manual/);});
++test('blocked controls cannot write while another model job is active',async t=>{const f=fixture(t);await f.p.initialized;f.p.setBlocked(true);find(f.p.host,'Check and remember Blender').click();find(f.p.host,'Forget remembered Blender').click();assert.equal(f.calls.length,1);});
++test('disposal ignores late initial reply without issuing a write',async t=>{let resolve;const f=fixture(t,()=>new Promise(r=>resolve=r));f.p.dispose();resolve(ok(snapshot));await f.p.initialized;assert.equal(f.notifications(),0);assert.equal(f.p.path,'/Applications/Blender.app/Contents/MacOS/Blender');assert.equal(f.calls.length,1);});
++test('inflight mutation blocks path changes and later writes until settled',async t=>{let resolve;const f=fixture(t,method=>method==='blender.program.select'?new Promise(r=>resolve=r):Promise.resolve(ok(snapshot)));await f.p.initialized;find(f.p.host,'Check and remember Blender').click();f.p.setPath('/tmp/changed/Blender');find(f.p.host,'Forget remembered Blender').click();assert.equal(f.p.path,selected.executable);assert.equal(f.calls.length,2);resolve(ok(snapshot));await delay(0);assert.equal(f.p.busy,false);});
++test('model operations wait for path hydration and request the exact displayed executable',async t=>{let resolve;const calls=[];const panel=new ModelActions({async call(method,params){calls.push({method,params});if(method==='blender.program.discover')return new Promise(r=>resolve=r);if(method==='model.read')return ok({gameId:'g',path:params.path,version:'c'.repeat(64),bones:[],clips:[],thingsVersion:null,things:[],history:[]});if(method==='blender.editor.history')return ok({editors:[]});return ok({version:'Blender 4.5.3'});}},async()=>{});t.after(()=>panel.dispose());document.body.replaceChildren(panel.recoveryHost,panel.host);const pending=panel.select('assets/a.glb');assert.equal(calls.some(x=>x.method==='model.read'),false);resolve(ok(snapshot));await pending;assert.equal(panel.host.querySelector('[aria-label="Blender executable path"]').value,selected.executable);find(panel.host,'Check Blender').click();await delay(0);assert.deepEqual(calls.find(x=>x.method==='blender.probe').params,{executable:selected.executable});});
++test('no-model retained discovery becomes enabled after metadata hydration',async t=>{const panel=new ModelActions({async call(method){return method==='blender.program.discover'?ok(snapshot):ok({editors:[]});}},async()=>{});t.after(()=>panel.dispose());document.body.replaceChildren(panel.recoveryHost);await delay(0);const button=find(panel.recoveryHost,'Find retained Blender editors');assert.equal(button.disabled,false);button.click();await delay(0);assert.match(panel.recoveryHost.textContent,/No retained editors/);});
++
++test('deactivation during initial discovery never resurrects a selected model',async t=>{let resolve;const calls=[];const panel=new ModelActions({async call(method){calls.push(method);if(method==='blender.program.discover')return new Promise(r=>resolve=r);return ok({});}},async()=>{});t.after(()=>panel.dispose());const pending=panel.select('assets/a.glb');panel.deactivate();resolve(ok(snapshot));await pending;assert.equal(panel.host.hidden,true);assert.equal(calls.includes('model.read'),false);});
++test('explicit Find preserves a previously typed executable without selecting a candidate',async t=>{const f=fixture(t);await f.p.initialized;f.p.setPath('/Applications/Manual.app/Contents/MacOS/Blender');find(f.p.host,'Find installed Blender').click();await delay(0);assert.match(f.p.path,/Manual/);assert.equal(f.calls.length,2);});
++test('closing a busy model restores always-present program and recovery controls',async t=>{let resolve;const panel=new ModelActions({async call(method,params){if(method==='blender.program.discover')return ok(snapshot);if(method==='model.read')return ok({gameId:'g',path:params.path,version:'c'.repeat(64),bones:[],clips:[],thingsVersion:null,things:[],history:[]});if(method==='blender.editor.history')return ok({editors:[]});if(method==='blender.probe')return new Promise(r=>resolve=r);return ok({});}},async()=>{});t.after(()=>panel.dispose());document.body.replaceChildren(panel.recoveryHost,panel.host);await panel.select('assets/a.glb');find(panel.host,'Check Blender').click();assert.equal(find(panel.recoveryHost,'Find installed Blender').disabled,true);panel.deactivate();assert.equal(find(panel.recoveryHost,'Find installed Blender').disabled,false);assert.equal(find(panel.recoveryHost,'Find retained Blender editors').disabled,false);resolve(ok({version:'Blender 4.5.3'}));await delay(0);});
++
++test('a reset tombstone keeps its revision while disabling repeat forgetting',async t=>{const f=fixture(t,async()=>ok({selected:null,revision:next,candidates:[]}));await f.p.initialized;assert.equal(find(f.p.host,'Forget remembered Blender').disabled,true);find(f.p.host,'Check and remember Blender').click();await delay(0);assert.equal(f.calls[1].params.expectedChoice,next);});
++test('changed executable metadata is visible without probing automatically',async t=>{const f=fixture(t,async()=>ok({...snapshot,selected:{...selected,changed:true}}));await f.p.initialized;assert.match(f.p.host.textContent,/executable changed since check/);assert.equal(f.calls.length,1);});
++
++test('initial discovery waits for the frame bridge handshake before reading choice metadata',async t=>{let connected=false,release;const connection=new Promise(resolve=>release=()=>{connected=true;resolve();});const calls=[];const p=new BlenderPrograms({connect:()=>connection,async call(method){calls.push(method);if(!connected)throw new Error('CADRE plugin bridge is unavailable.');return ok(snapshot);}},()=>{});t.after(()=>p.dispose());assert.deepEqual(calls,[]);assert.equal(p.ready,false);assert.equal(find(p.host,'Check and remember Blender').disabled,true);release();await p.initialized;assert.deepEqual(calls,['blender.program.discover']);assert.equal(p.path,selected.executable);assert.equal(find(p.host,'Check and remember Blender').disabled,false);});
++test('closing the frame during its handshake never reads or hydrates program metadata',async()=>{let release;const connection=new Promise(resolve=>release=resolve);const calls=[];let notifications=0;const p=new BlenderPrograms({connect:()=>connection,async call(method){calls.push(method);return ok(snapshot);}},()=>notifications++);p.dispose();release();await p.initialized;assert.deepEqual(calls,[]);assert.equal(notifications,0);});
++test('a failed handshake leaves explicit manual recovery and never dispatches discovery',async t=>{const calls=[];const p=new BlenderPrograms({async connect(){throw new Error('frame connection refused');},async call(method){calls.push(method);return ok(snapshot);}},()=>{});t.after(()=>p.dispose());await p.initialized;assert.deepEqual(calls,[]);assert.match(p.host.textContent,/frame connection refused/);assert.equal(p.ready,true);assert.equal(find(p.host,'Check and remember Blender').disabled,true);p.setPath('/Applications/Manual.app/Contents/MacOS/Blender');assert.match(p.path,/Manual/);});
++
++async function pickerFixture(t, pick) {
++ const calls=[];const p=new BlenderPrograms({async call(method,params){calls.push({method,params});if(method==='host.blenderProgramPicker')return ok({available:true});if(method==='host.chooseBlenderProgram')return pick();return ok(snapshot);}},()=>{});
++ document.body.replaceChildren(p.host);t.after(()=>p.dispose());await p.initialized;p.host.open=true;p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);return {p,calls,choose:find(p.host,'Choose Blender application')};
++}
++test('native choosing fills only the displayed path, leaving execution/persistence to explicit check',async t=>{const f=await pickerFixture(t,async()=>ok({executable:'/Applications/Picked.app/Contents/MacOS/Blender'}));f.choose.click();await delay(0);assert.equal(f.p.path,'/Applications/Picked.app/Contents/MacOS/Blender');assert.equal(f.calls.some(c=>c.method==='blender.program.select'||c.method==='blender.probe'),false);assert.match(f.p.host.textContent,/Chosen path only/);find(f.p.host,'Check and remember Blender').click();await delay(0);assert.deepEqual(f.calls.find(c=>c.method==='blender.program.select').params,{expectedChoice:snapshot.revision,executable:'/Applications/Picked.app/Contents/MacOS/Blender'});});
++test('native chooser dismissal or failure preserves the displayed path and remembered revision',async t=>{let reply=()=>ok({executable:null});const f=await pickerFixture(t,async()=>reply());f.p.setPath('/manual/Blender');f.choose.click();await delay(0);assert.equal(f.p.path,'/manual/Blender');reply=()=>({ok:false,error:{message:'dialog unavailable'}});f.choose.click();await delay(0);assert.equal(f.p.path,'/manual/Blender');assert.equal(f.p.busy,false);assert.match(f.p.host.textContent,/dialog unavailable/);});
++test('pending picker serializes actions and a reply after disposal never changes the path',async t=>{let release;const f=await pickerFixture(t,()=>new Promise(done=>release=done));f.choose.click();assert.equal(f.p.busy,true);assert.equal(find(f.p.host,'Find installed Blender').disabled,true);f.p.setPath('/ignored/Blender');f.choose.click();assert.equal(f.calls.filter(c=>c.method==='host.chooseBlenderProgram').length,1);const old=f.p.path;f.p.dispose();release(ok({executable:'/late/Blender'}));await delay(0);assert.equal(f.p.path,old);});
++test('unavailable picker leaves manual entry and explicit check usable',async t=>{const f=fixture(t);await f.p.initialized;f.p.host.open=true;f.p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);assert.equal(find(f.p.host,'Choose Blender application').disabled,true);f.p.setPath('/manual/Blender');assert.equal(f.p.path,'/manual/Blender');assert.equal(find(f.p.host,'Check and remember Blender').disabled,false);});
++
++test('opening program controls before handshake waits and enables the chooser after initialization',async t=>{let release,connected=false;const connection=new Promise(done=>release=()=>{connected=true;done();});const calls=[];const p=new BlenderPrograms({connect:()=>connection,async call(method){calls.push(method);if(!connected)throw new Error('bridge handshake pending');return method==='host.blenderProgramPicker'?ok({available:true}):ok(snapshot);}},()=>{});document.body.replaceChildren(p.host);t.after(()=>p.dispose());p.host.open=true;p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);release();await p.initialized;await delay(0);assert.equal(find(p.host,'Choose Blender application').disabled,false);assert.equal(calls[0],'blender.program.discover');});
++
++const installRevision='c'.repeat(64),newInstallRevision='d'.repeat(64);
++const installInfo={supported:true,revision:installRevision,busy:false,interrupted:false,retainedCount:0,progress:{phase:"downloading"}};
++const installed={executable:'/private/cadre/blender-toolchains/release/Blender.app/Contents/MacOS/Blender',version:'5.2.1',sha256:'6409e21de80994db5f4c4a34486b6fd43cea21085b912f7491c53e923acb65a3',remembered:false};
++async function installerFixture(t,reply){const calls=[];const p=new BlenderPrograms({async call(method,params,options){calls.push({method,params,options});if(method==='blender.program.discover')return ok(snapshot);if(method==='host.blenderProgramPicker')return ok({available:false});return reply(method,params);}},()=>{});document.body.replaceChildren(p.host);t.after(()=>p.dispose());await p.initialized;p.host.open=true;p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);return {p,calls,install:find(p.host,'Install official Blender 5.2.1 privately'),cancel:find(p.host,'Cancel Blender installation')};}
++test('private install requires exact displayed revision and fills path without launching or remembering',async t=>{let complete=false;const f=await installerFixture(t,async method=>method==='blender.program.install'?(complete=true,ok(installed)):ok({...installInfo,revision:complete?newInstallRevision:installRevision,installed:complete?installed:null}));assert.equal(f.install.disabled,false);f.install.click();await delay(0);assert.deepEqual(f.calls.find(x=>x.method==='blender.program.install'),{method:'blender.program.install',params:{expectedInstall:installRevision},options:{timeoutMs:2420000}});assert.equal(f.p.path,installed.executable);assert.equal(f.calls.some(x=>x.method==='blender.program.select'||x.method==='blender.probe'||x.method==='blender.editor.open'),false);assert.match(f.p.host.textContent,/Check and remember separately/);assert.equal(f.p.busy,false);f.install.click();await delay(0);assert.equal(f.calls.filter(x=>x.method==='blender.program.install')[1].params.expectedInstall,newInstallRevision);});
++test('cancel remains enabled while download blocks other tools and waits for cleanup settlement',async t=>{let release;const f=await installerFixture(t,method=>method==='blender.program.install'?new Promise(done=>release=done):Promise.resolve(ok(method==='host.cancelBlenderInstall'?{cancelled:true}:installInfo)));f.install.click();assert.equal(f.p.busy,true);assert.equal(find(f.p.host,'Check and remember Blender').disabled,true);assert.equal(f.cancel.hidden,true);f.p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);assert.equal(f.cancel.hidden,false);f.cancel.click();await delay(0);assert.equal(f.cancel.disabled,true);assert.equal(f.p.busy,true);assert.equal(f.calls.filter(x=>x.method==='host.cancelBlenderInstall').length,1);release({ok:false,error:{message:'Cancelled and detached; previous choice kept.'}});await delay(0);assert.equal(f.p.busy,false);assert.equal(f.p.path,selected.executable);assert.match(f.p.host.textContent,/Cancelled and detached/);});
++test('unsupported, interrupted, busy and retained-cap states refuse install and preserve manual paths',async t=>{for(const info of [{...installInfo,supported:false},{...installInfo,interrupted:true},{...installInfo,busy:true},{...installInfo,retainedCount:2}]){const f=await installerFixture(t,async()=>ok(info));assert.equal(f.install.disabled,true);f.install.click();assert.equal(f.calls.some(x=>x.method==='blender.program.install'),false);f.p.setPath('/manual/Blender');assert.equal(f.p.path,'/manual/Blender');f.p.dispose();}});
++test('unverified or wrong-version install replies never replace the visible path',async t=>{for(const result of [{...installed,sha256:'bad'},{...installed,version:'5.2.0'},{...installed,remembered:true},{...installed,executable:'relative/Blender'}]){const f=await installerFixture(t,async method=>ok(method==='blender.program.install'?result:installInfo));f.install.click();await delay(0);assert.equal(f.p.path,selected.executable);assert.match(f.p.host.textContent,/compatible daemon/);f.p.dispose();}});
++test('disposing during installation cancels once and ignores a late successful path',async t=>{let release;const f=await installerFixture(t,method=>method==='blender.program.install'?new Promise(done=>release=done):Promise.resolve(ok(installInfo)));f.install.click();f.p.dispose();release(ok(installed));await delay(0);assert.equal(f.p.path,selected.executable);assert.equal(f.calls.filter(x=>x.method==='host.cancelBlenderInstall').length,1);});
++test('an old progress poll after completion cannot restore a stale install confirmation',async t=>{let releaseInstall,releasePoll,infoCalls=0;const f=await installerFixture(t,method=>{if(method==='blender.program.install')return new Promise(done=>releaseInstall=done);if(method==='blender.program.installation'){++infoCalls;if(infoCalls===2)return new Promise(done=>releasePoll=done);return Promise.resolve(ok({...installInfo,revision:infoCalls>2?newInstallRevision:installRevision}));}return Promise.resolve(ok({}));});f.install.click();f.p.host.dispatchEvent(new dom.window.Event('toggle'));await delay(0);releaseInstall(ok(installed));await delay(0);assert.equal(f.install.disabled,true);releasePoll(ok({...installInfo,busy:true}));await delay(0);await delay(0);assert.equal(f.install.disabled,false);f.install.click();await delay(0);assert.equal(f.calls.filter(x=>x.method==='blender.program.install')[1].params.expectedInstall,newInstallRevision);releaseInstall(ok(installed));await delay(0);});
++
++test('Cancel is hidden during a deferred host confirmation and unacknowledged cancellation stays retryable',async t=>{let release;const f=await installerFixture(t,method=>method==='blender.program.install'?new Promise(done=>release=done):Promise.resolve(ok(method==='host.cancelBlenderInstall'?{cancelled:false}:{...installInfo,progress:null})));f.install.click();assert.equal(f.cancel.hidden,true);f.cancel.click();assert.equal(f.calls.some(x=>x.method==='host.cancelBlenderInstall'),false);release({ok:false,error:{message:'Host confirmation declined'}});await delay(0);assert.equal(f.p.busy,false);});
++
++test('private installer warning leaves manual check and remembered reset available',async t=>{const warning='Private official Blender metadata needs inspection. Other Blender paths can still be checked and remembered.';const f=fixture(t,async()=>ok({...snapshot,privateInstallWarning:warning}));await f.p.initialized;assert.equal(find(f.p.host,'Check and remember Blender').disabled,false);assert.equal(find(f.p.host,'Forget remembered Blender').disabled,false);f.p.setPath('/manual/Blender');assert.equal(f.p.path,'/manual/Blender');assert.match(f.p.host.textContent,/metadata needs inspection/);});
+diff --git a/3d-previewer/blender-programs.ts b/3d-previewer/blender-programs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1beb339f72d67a2639a0f78ee276429671ef838
+--- /dev/null
++++ b/3d-previewer/blender-programs.ts
+@@ -0,0 +1,256 @@
++type Bridge = { connect?(): Promise<void>; call(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown> };
++type Program = { executable: string; source: string; version?: string; available?: boolean; changed?: boolean };
++type Discovery = { selected: Program | null; revision: string | null; candidates: Program[]; privateInstallWarning?: string | null };
++const DEFAULT = "/Applications/Blender.app/Contents/MacOS/Blender";
++function unwrap(raw: unknown): Discovery {
++  const reply = raw as { ok?: boolean; value?: Discovery; error?: { message?: string } };
++  if (!reply?.ok) throw new Error(reply?.error?.message ?? "Blender discovery is unavailable.");
++  const value = reply.value;
++  if (!value || !Array.isArray(value.candidates) || value.candidates.length > 8
++    || !(value.revision === null || (typeof value.revision === "string" && /^[a-f0-9]{64}$/.test(value.revision)))
++    || !(value.selected === null || (typeof value.selected?.executable === "string" && value.selected.executable.length < 4096))
++    || value.candidates.some(row => typeof row?.executable !== "string" || row.executable.length >= 4096)) {
++    throw new Error("Remembered Blender choices need a newer compatible daemon. Manual path entry is available.");
++  }
++  return value;
++}
++/** Stable controls: discovery never executes a candidate; each mutation has its own host prompt. */
++export class BlenderPrograms {
++  readonly host = document.createElement("details");
++  readonly initialized: Promise<void>;
++  ready = false;
++  busy = false;
++  path = DEFAULT;
++  private hasSelection = false;
++  private revision: string | null | undefined;
++  private generation = 0;
++  private edited = false;
++  private disposed = false;
++  private blocked = false;
++  private candidates: Program[] = [];
++  private readonly input = document.createElement("input");
++  private readonly status = document.createElement("p");
++  private readonly choices = document.createElement("div");
++  private pickerAvailable = false;
++  private readonly picker = document.createElement("button");
++  private readonly pickerNotice = document.createElement("small");
++  private readonly find = document.createElement("button");
++  private readonly remember = document.createElement("button");
++  private readonly reset = document.createElement("button");
++  private readonly install = document.createElement("button");
++  private readonly cancelInstall = document.createElement("button");
++  private readonly installStatus = document.createElement("p");
++  private installRevision: string | null | undefined;
++  private installSupported = false;
++  private installAllowed = false;
++  private installing = false;
++  private installAdmitted = false;
++  private cancellingInstall = false;
++  private readingInstallation = false;
++  private installationEpoch = 0;
++  private installationRefreshQueued = false;
++  private installPoll: ReturnType<typeof setInterval> | undefined;
++  constructor(private readonly bridge: Bridge, private readonly changed: () => void) {
++    const title = document.createElement("summary"); title.textContent = "Blender program";
++    const notice = document.createElement("small"); notice.textContent = "Finding a path does not run it. Check and remember needs confirmation and runs with your OS access.";
++    this.input.value = this.path; this.input.setAttribute("aria-label", "Remembered Blender executable path");
++    this.input.addEventListener("input", () => this.setPath(this.input.value));
++    this.status.setAttribute("role", "status");
++    this.picker.type = "button"; this.picker.textContent = "Choose Blender application";
++    this.pickerNotice.textContent = "Enter an executable path manually, or use the local Mac desktop to choose an application.";
++    this.picker.addEventListener("click", () => { if (this.pickerAvailable && !this.blocked && !this.busy && this.ready) void this.choose(); });
++    this.host.addEventListener("toggle", () => { if (this.host.open && !this.disposed) { void this.findPicker(); void this.findInstallation(); } });
++    this.install.type = "button"; this.install.textContent = "Install official Blender 5.2.1 privately";
++    this.install.addEventListener("click", () => { if (!this.busy && !this.blocked && this.installAllowed) void this.installOfficial(); });
++    this.cancelInstall.type = "button"; this.cancelInstall.textContent = "Cancel Blender installation";
++    this.cancelInstall.addEventListener("click", () => { if (this.installing && this.installAdmitted && !this.cancellingInstall) void this.stopInstallation(); });
++    this.installStatus.setAttribute("aria-live", "polite");
++    this.installStatus.setAttribute("aria-label", "Blender installation");
++    const download = document.createElement("a"); download.href = "https://www.blender.org/download/"; download.target = "_blank"; download.rel = "noopener noreferrer"; download.textContent = "Official Blender downloads";
++    for (const [button, label, run] of [
++      [this.find, "Find installed Blender", () => this.discover()],
++      [this.remember, "Check and remember Blender", () => this.mutate("blender.program.select")],
++      [this.reset, "Forget remembered Blender", () => this.mutate("blender.program.reset")],
++    ] as const) {
++      button.type = "button"; button.textContent = label;
++      button.addEventListener("click", () => { if (!this.blocked && !this.busy && this.ready) void run(); });
++    }
++    this.host.append(title, notice, this.input, this.picker, this.pickerNotice, this.find, this.choices, this.remember, this.reset, this.status, this.install, this.cancelInstall, this.installStatus, download);
++    this.refreshDisabled();
++    this.initialized = this.initialize();
++  }
++  private async initialize() {
++    try {
++      if (this.bridge.connect) await this.bridge.connect();
++    } catch (error) {
++      if (!this.disposed) {
++        this.status.textContent = error instanceof Error ? error.message : "Blender choice connection is unavailable.";
++        this.ready = true; this.refreshDisabled(); this.changed();
++      }
++      return;
++    }
++    if (!this.disposed) await this.discover();
++  }
++  setPath(path: string) {
++    if (this.disposed || this.busy) return;
++    ++this.generation; this.edited = true; this.path = path; this.input.value = path; this.changed();
++  }
++  setBlocked(blocked: boolean) { this.blocked = blocked; this.refreshDisabled(); }
++  dispose() { this.disposed = true; ++this.generation; if (this.installPoll) clearInterval(this.installPoll); if (this.installing) void this.bridge.call("host.cancelBlenderInstall", {}).catch(() => undefined); this.host.remove(); }
++  private refreshDisabled() {
++    this.input.disabled = this.busy || this.blocked;
++    this.picker.disabled = !this.ready || this.busy || this.blocked || !this.pickerAvailable;
++    this.find.disabled = !this.ready || this.busy || this.blocked;
++    this.remember.disabled = !this.ready || this.busy || this.blocked || this.revision === undefined;
++    this.reset.disabled = this.remember.disabled || !this.hasSelection;
++    this.install.disabled = !this.ready || this.busy || this.blocked || !this.installAllowed || this.installRevision === undefined;
++    this.install.hidden = !this.installSupported;
++    this.cancelInstall.hidden = !this.installing || !this.installAdmitted;
++    this.cancelInstall.disabled = this.cancellingInstall;
++    for (const button of this.choices.querySelectorAll("button")) button.disabled = this.busy || this.blocked;
++  }
++  private async findInstallation() {
++    if (!this.ready) await this.initialized;
++    if (this.disposed || !this.host.open) return;
++    if (this.readingInstallation) { this.installationRefreshQueued = true; return; }
++    this.readingInstallation = true;
++    const epoch = this.installationEpoch;
++    try {
++      const reply = await this.bridge.call("blender.program.installation", {}) as { ok?: boolean; value?: { supported?: boolean; revision?: unknown; busy?: boolean; interrupted?: boolean; retainedCount?: number; installed?: { executable?: string }; progress?: { phase?: string; bytes?: number; total?: number } }; error?: { message?: string } };
++      if (!reply?.ok || !reply.value) throw new Error(reply?.error?.message ?? "Private installation information is unavailable.");
++      const info = reply.value;
++      if (!(info.revision === null || (typeof info.revision === "string" && /^[a-f0-9]{64}$/.test(info.revision)))) throw new Error("Refresh installation information with a compatible daemon.");
++      if (this.disposed || epoch !== this.installationEpoch) return;
++      this.installRevision = info.revision; this.installSupported = info.supported === true;
++      this.installAllowed = this.installSupported && !info.interrupted && !info.busy && (info.retainedCount ?? 0) < 2;
++      if (this.installing) {
++        if (info.progress?.phase) this.installAdmitted = true;
++        if (!this.cancellingInstall && info.progress?.phase) this.installStatus.textContent = info.progress.phase === "downloading" && Number.isFinite(info.progress.bytes) && info.progress.total === 346264899
++          ? `Downloading official Blender: ${Math.floor((info.progress.bytes ?? 0) / 1048576)} / 331 MiB` : `Blender installation: ${info.progress.phase}`;
++      } else if (info.interrupted) this.installStatus.textContent = "An earlier installation was interrupted. Inspect its private staging and mount before retrying.";
++      else if ((info.retainedCount ?? 0) >= 2) this.installStatus.textContent = "Two private installations are retained. Inspect storage before adding another; existing executable paths were kept.";
++      else if (info.installed?.executable) this.installStatus.textContent = `Private Blender available: ${info.installed.executable}. Choose its discovered path, then check and remember separately.`;
++      else this.installStatus.textContent = this.installSupported
++        ? "Installs the verified official release in Cadre's private storage. No editor launch or remembered-path change."
++        : "Private installation needs a local owner connection on an Apple Silicon Mac. Manual installation is available.";
++    } catch (error) {
++      if (!this.disposed && epoch === this.installationEpoch && !this.installing) { this.installAllowed = false; this.installStatus.textContent = error instanceof Error ? error.message : "Private installation is unavailable. Manual entry is available."; }
++    } finally {
++      this.readingInstallation = false;
++      if (!this.disposed) {
++        this.refreshDisabled();
++        if (this.installationRefreshQueued || epoch !== this.installationEpoch) { this.installationRefreshQueued = false; void this.findInstallation(); }
++      }
++    }
++  }
++  private async stopInstallation() {
++    this.cancellingInstall = true; this.installStatus.textContent = "Cancellation requested; waiting for owned-mount cleanup."; this.refreshDisabled();
++    try {
++      const reply = await this.bridge.call("host.cancelBlenderInstall", {}) as { ok?: boolean; value?: { cancelled?: boolean } };
++      if (reply?.ok !== true || reply.value?.cancelled !== true) throw new Error("Cancellation was not acknowledged.");
++    } catch {
++      if (!this.disposed) { this.cancellingInstall = false; this.installStatus.textContent = "Cancellation could not be acknowledged. Inspect installation information before retrying."; this.refreshDisabled(); }
++    }
++  }
++  private async installOfficial() {
++    if (this.installRevision === undefined || !this.installAllowed || this.disposed) return;
++    ++this.generation; ++this.installationEpoch; this.busy = true; this.installing = true; this.installAdmitted = false; this.cancellingInstall = false; this.refreshDisabled(); this.changed();
++    this.installStatus.textContent = "Review the fixed official release in Cadre's confirmation.";
++    this.installPoll = setInterval(() => { void this.findInstallation(); }, 750);
++    try {
++      const reply = await this.bridge.call("blender.program.install", { expectedInstall: this.installRevision }, { timeoutMs: 2_420_000 }) as { ok?: boolean; value?: { executable?: unknown; version?: unknown; sha256?: unknown; remembered?: unknown; durabilityWarning?: unknown }; error?: { message?: string } };
++      if (!reply?.ok) throw new Error(reply?.error?.message ?? "Installation did not complete. Inspect current installation information before retrying.");
++      if (this.disposed) return;
++      const result = reply.value;
++      if (typeof result?.executable !== "string" || !result.executable.startsWith("/") || !result.executable.endsWith("/Blender") || result.executable.length >= 4096 || result.executable.includes("\0")
++        || result.version !== "5.2.1" || result.sha256 !== "6409e21de80994db5f4c4a34486b6fd43cea21085b912f7491c53e923acb65a3" || result.remembered !== false) throw new Error("Inspect the private installation with a compatible daemon before using its path.");
++      this.edited = true; this.path = result.executable; this.input.value = this.path;
++      this.status.textContent = "Official Blender installed privately. Check and remember separately to select it.";
++      if (typeof result.durabilityWarning === "string") this.status.textContent += ` ${result.durabilityWarning}`;
++    } catch (error) {
++      if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Inspect current Blender installation information before retrying.";
++    } finally {
++      if (this.installPoll) clearInterval(this.installPoll); this.installPoll = undefined;
++      if (!this.disposed) { ++this.installationEpoch; this.installAllowed = false; this.installRevision = undefined; this.installing = false; this.installAdmitted = false; this.busy = false; this.cancellingInstall = false; this.refreshDisabled(); this.changed(); await this.findInstallation(); }
++    }
++  }
++  private apply(value: Discovery, acceptPath: boolean) {
++    this.hasSelection = value.selected !== null;
++    this.revision = value.revision; this.candidates = value.candidates;
++    if (acceptPath) { this.path = value.selected?.executable ?? DEFAULT; this.input.value = this.path; }
++    this.status.textContent = value.selected
++      ? `Remembered: ${value.selected.executable} · ${value.selected.version ?? "version unknown"}${value.selected.available === false ? " · missing; choose another path explicitly" : value.selected.changed ? " · executable changed since check; check again explicitly" : " · rechecked before every job"}`
++      : "No remembered Blender. Choose a discovered path or enter one, then check it explicitly.";
++    if (typeof value.privateInstallWarning === "string") this.status.textContent += ` ${value.privateInstallWarning.slice(0, 500)}`;
++    this.choices.replaceChildren();
++    for (const candidate of this.candidates) {
++      const row = document.createElement("p"), path = document.createElement("code"), use = document.createElement("button");
++      path.textContent = `${candidate.source}: ${candidate.executable}`;
++      use.type = "button"; use.textContent = "Use this Blender path";
++      use.addEventListener("click", () => { if (!this.blocked && !this.busy) this.setPath(candidate.executable); });
++      row.append(path, use); this.choices.append(row);
++    }
++  }
++  private async discover() {
++    const generation = this.generation;
++    // Initial metadata reading leaves manual typing usable. Later explicit refreshes serialize.
++    if (this.ready) { this.busy = true; this.changed(); }
++    this.refreshDisabled();
++    try {
++      const value = unwrap(await this.bridge.call("blender.program.discover", {}));
++      if (!this.disposed) this.apply(value, !this.edited && generation === this.generation);
++    } catch (error) {
++      if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Blender choice metadata is unavailable.";
++    } finally {
++      if (!this.disposed) { this.ready = true; this.busy = false; this.refreshDisabled(); this.changed(); }
++    }
++  }
++  private async findPicker() {
++    await this.initialized;
++    if (this.disposed || !this.host.open) return;
++    try {
++      const raw = await this.bridge.call("host.blenderProgramPicker", {}) as { ok?: boolean; value?: { available?: boolean } };
++      if (!this.disposed) {
++        this.pickerAvailable = raw?.ok === true && raw.value?.available === true;
++        this.pickerNotice.textContent = this.pickerAvailable
++          ? "Choosing fills the path only. Check and remember separately to run and save it."
++          : "Native chooser needs the local Mac desktop and write access. Enter an executable path manually.";
++        this.refreshDisabled();
++      }
++    } catch {
++      if (!this.disposed) { this.pickerAvailable = false; this.refreshDisabled(); }
++    }
++  }
++  private async choose() {
++    const generation = ++this.generation;
++    this.busy = true; this.refreshDisabled(); this.changed();
++    try {
++      const reply = await this.bridge.call("host.chooseBlenderProgram", {}) as { ok?: boolean; value?: { executable?: unknown }; error?: { message?: string } };
++      if (!reply?.ok) throw new Error(reply?.error?.message ?? "Could not choose Blender. Manual path entry is available.");
++      if (this.disposed || generation !== this.generation) return;
++      const path = reply.value?.executable;
++      if (path === null) return;
++      if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0") || !path.endsWith("/Blender") || path.length >= 4096) throw new Error("Choose a Blender application or its Blender executable.");
++      this.edited = true; this.path = path; this.input.value = path;
++      this.status.textContent = "Chosen path only. Check and remember Blender to run and save this choice.";
++    } catch (error) {
++      if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Could not choose Blender.";
++    } finally {
++      if (!this.disposed) { this.busy = false; this.refreshDisabled(); this.changed(); }
++    }
++  }
++  private async mutate(method: "blender.program.select" | "blender.program.reset") {
++    if (this.revision === undefined) return;
++    const generation = ++this.generation;
++    const params = { expectedChoice: this.revision, ...(method === "blender.program.select" ? { executable: this.path } : {}) };
++    this.busy = true; this.refreshDisabled(); this.changed();
++    try {
++      const value = unwrap(await this.bridge.call(method, params));
++      if (!this.disposed && generation === this.generation) { this.apply(value, true); this.edited = false; }
++    } catch (error) {
++      if (!this.disposed) this.status.textContent = error instanceof Error ? error.message : "Blender choice was not changed. Find Blender again.";
++    } finally {
++      if (!this.disposed) { this.busy = false; this.refreshDisabled(); this.changed(); }
++    }
++  }
++}
+diff --git a/3d-previewer/blender-tools.test.mjs b/3d-previewer/blender-tools.test.mjs
+index 2beda20b1e0c1462a929881e781a4128339ceb19..5c4f4338e9f418971c644846a3ce5206b8b8513e 100644
+--- a/3d-previewer/blender-tools.test.mjs
++++ b/3d-previewer/blender-tools.test.mjs
+@@ -7,7 +7,7 @@ const dom = new JSDOM('<body></body>'); globalThis.document = dom.window.documen
+ const info={gameId:'game-one',path:'assets/a.glb',version:'a'.repeat(64),bones:[],clips:[],thingsVersion:'t',things:[],history:[]};
+ const result={id:'11111111-1111-4111-8111-111111111111',size:100,report:{before:{triangles:2000},after:{triangles:1000}},sourceVersion:info.version};
+ const ok=value=>({ok:true,value});
+-function setup(call){const calls=[],shown=[];const panel=new ModelActions({async call(method,params){calls.push({method,params});if(method==='model.read')return ok({...info,path:params.path});return call(method,params);}},async path=>{shown.push(path);});document.body.replaceChildren(panel.host);return {panel,calls,shown};}
++function setup(call){const calls=[],shown=[];const panel=new ModelActions({async call(method,params){if(method==='blender.program.discover')return {ok:true,value:{selected:null,revision:null,candidates:[]}};calls.push({method,params});if(method==='model.read')return ok({...info,path:params.path});return call(method,params);}},async path=>{shown.push(path);});document.body.replaceChildren(panel.host);return {panel,calls,shown};}
+ function button(f,text){return [...f.panel.host.querySelectorAll('button')].find(el=>el.textContent===text);}
+ async function click(f,text){assert.ok(button(f,text),text);button(f,text).click();await delay(15);}
+ test('fixed Blender request freezes inspected identity and explicit numeric parameters',async()=>{const f=setup(async method=>method==='blender.run'?ok(result):ok({}));await f.panel.select(info.path);const triangles=f.panel.host.querySelector('[aria-label="Target triangles"]');triangles.value='1250';triangles.dispatchEvent(new dom.window.Event('input'));await click(f,'Run fixed Blender tool');const request=f.calls.find(c=>c.method==='blender.run').params;assert.equal(request.triangles,1250);assert.equal(request.expectedVersion,info.version);assert.equal(request.path,info.path);assert.match(f.panel.host.textContent,/not bound to a game thing/);assert.match(f.panel.host.textContent,/1000/);assert.equal(f.calls.some(c=>c.method==='blender.import'),false);});
+@@ -18,3 +18,41 @@ test('disposal cancels Blender and late errors do not resurrect controls',async(
+ test('discard retains source selection and makes no asset import',async()=>{const f=setup(async method=>method==='blender.run'?ok(result):ok({discarded:true}));await f.panel.select(info.path);await click(f,'Run fixed Blender tool');await click(f,'Discard private Blender result');assert.equal(f.calls.some(c=>c.method==='blender.import'),false);assert.equal(button(f,'Import Blender result as new asset'),undefined);assert.match(f.panel.host.textContent,/original model kept/);});
+ 
+ test('selection cannot repeat a pending import and its receipt survives stale navigation',async()=>{let resolve;const f=setup(method=>method==='blender.run'?Promise.resolve(ok(result)):method==='blender.import'?new Promise(r=>resolve=r):Promise.resolve(ok({})));await f.panel.select(info.path);await click(f,'Run fixed Blender tool');button(f,'Import Blender result as new asset').click();await delay(0);await f.panel.select('assets/other.glb');assert.equal(button(f,'Import Blender result as new asset').disabled,true);button(f,'Import Blender result as new asset').click();assert.equal(f.calls.filter(c=>c.method==='blender.import').length,1);resolve(ok({path:'assets/imported/kept.glb'}));await delay(5);assert.equal(button(f,'Import Blender result as new asset'),undefined);assert.match(f.panel.host.textContent,/Imported Blender asset: assets\/imported\/kept.glb/);assert.deepEqual(f.shown,[]);await click(f,'Open last imported Blender asset');assert.deepEqual(f.shown,['assets/imported/kept.glb']);});
++
++const retained={...result,status:'ready',sourcePath:info.path,gameId:info.gameId,createdAt:1700000000,expiresAt:1700604800,sha256:'b'.repeat(64),options:{operation:'repair'}};
++test('durable history stays inert until explicit refresh and confirmed restore, then separate import',async()=>{
++ const f=setup(async(method)=>method==='blender.history'?ok({receipts:[retained]}):method==='blender.restore'?ok(retained):ok({path:'assets/imported/recovered.glb'}));await f.panel.select(info.path);
++ assert.equal(f.calls.some(c=>c.method==='blender.history'),false);await click(f,'Refresh retained Blender history');assert.match(f.panel.host.textContent,/ready · repair/);assert.equal(f.calls.some(c=>['blender.run','blender.restore','blender.import'].includes(c.method)),false);
++ await click(f,'Restore retained Blender result for review');assert.deepEqual(f.calls.find(c=>c.method==='blender.restore').params,{id:retained.id,expectedGameId:info.gameId});assert.equal(f.calls.some(c=>c.method==='blender.import'),false);await click(f,'Import Blender result as new asset');assert.deepEqual(f.shown,['assets/imported/recovered.glb']);
++});
++test('nonready durable receipts never offer restore or automatic replay',async()=>{
++ const receipts=['interrupted','stale','missing','tampered','expired','failed','discarded'].map((status,i)=>({...retained,id:String(i),status}));const f=setup(async()=>ok({receipts}));await f.panel.select(info.path);await click(f,'Refresh retained Blender history');assert.equal(button(f,'Restore retained Blender result for review'),undefined);assert.equal(f.calls.some(c=>['blender.run','blender.restore','blender.import'].includes(c.method)),false);
++});
++test('uncertain imports require their distinct duplicate-risk reconciliation action',async()=>{
++ const uncertain={...retained,status:'import-uncertain'};const f=setup(async method=>method==='blender.history'?ok({receipts:[uncertain]}):ok(retained));await f.panel.select(info.path);await click(f,'Refresh retained Blender history');assert.match(f.panel.host.textContent,/may leave an asset already imported/);await click(f,'Reconcile uncertain import and restore (may duplicate)');assert.equal(f.calls.find(c=>c.method==='blender.restore').params.reconcileUncertain,true);assert.equal(f.calls.some(c=>c.method==='blender.import'),false);
++});
++test('late history and restore replies cannot resurrect a changed or disposed panel',async()=>{
++ let resolve;const f=setup(method=>method==='blender.history'?new Promise(r=>resolve=r):Promise.resolve(ok(retained)));await f.panel.select(info.path);button(f,'Refresh retained Blender history').click();await delay(0);await f.panel.select('assets/other.glb');resolve(ok({receipts:[retained]}));await delay(5);await f.panel.select('assets/third.glb');assert.equal(button(f,'Restore retained Blender result for review'),undefined);
++ const g=setup(method=>method==='blender.history'?Promise.resolve(ok({receipts:[retained]})):new Promise(r=>resolve=r));await g.panel.select(info.path);await click(g,'Refresh retained Blender history');button(g,'Restore retained Blender result for review').click();await delay(0);g.panel.dispose();resolve(ok(retained));await delay(5);assert.equal(document.body.children.length,0);assert.deepEqual(g.shown,[]);
++});
++test('forgetting private custody never calls import or navigates to a source asset',async()=>{
++ const f=setup(async method=>method==='blender.history'?ok({receipts:[retained]}):ok({forgotten:true}));await f.panel.select(info.path);await click(f,'Refresh retained Blender history');await click(f,'Forget private Blender receipt and output');assert.equal(f.calls.some(c=>c.method==='blender.import'),false);assert.deepEqual(f.shown,[]);assert.match(f.panel.host.textContent,/Source and imported assets are kept/);
++});
++test('a failed import clears local review so uncertainty can be reconciled from history',async()=>{
++ const f=setup(async method=>{if(method==='blender.run')return ok(result);if(method==='blender.import')throw new Error('Refresh retained history: import uncertain');return ok({receipts:[{...retained,status:'import-uncertain'}]});});await f.panel.select(info.path);await click(f,'Run fixed Blender tool');await click(f,'Import Blender result as new asset');assert.equal(button(f,'Import Blender result as new asset'),undefined);await click(f,'Refresh retained Blender history');assert.ok(button(f,'Reconcile uncertain import and restore (may duplicate)'));
++});
++test('discard completion clears its exact result even after model navigation',async()=>{
++ let resolve;const f=setup(method=>method==='blender.run'?Promise.resolve(ok(result)):method==='blender.discard'?new Promise(r=>resolve=r):Promise.resolve(ok({})));await f.panel.select(info.path);await click(f,'Run fixed Blender tool');button(f,'Discard private Blender result').click();await delay(0);await f.panel.select('assets/next.glb');resolve(ok({discarded:true}));await delay(5);assert.equal(button(f,'Import Blender result as new asset'),undefined);await click(f,'Run fixed Blender tool');assert.equal(f.calls.filter(c=>c.method==='blender.run').length,2);
++});
++test('last imported navigation is offered only for its originating game',async()=>{
++ const old=info.gameId;const f=setup(async method=>method==='blender.run'?ok(result):ok({path:'assets/imported/one.glb'}));try{await f.panel.select(info.path);await click(f,'Run fixed Blender tool');await click(f,'Import Blender result as new asset');assert.ok(button(f,'Open last imported Blender asset'));info.gameId='game-two';await f.panel.select('assets/other-game.glb');assert.equal(button(f,'Open last imported Blender asset'),undefined);}finally{info.gameId=old;}
++});
++test('other-workspace storage exposes only explicit private cleanup, never restore or import',async()=>{
++ const f=setup(async method=>method==='blender.storage'?ok({totalReceipts:64,receipts:[{id:'orphan-one',createdAt:1700000000,status:'retained-unverified'}]}):ok({forgotten:true}));await f.panel.select(info.path);await click(f,'Review private Blender storage capacity');assert.match(f.panel.host.textContent,/64 of 64/);assert.equal(button(f,'Forget other-workspace private Blender custody').closest('details').open,true);assert.equal(button(f,'Restore retained Blender result for review'),undefined);await click(f,'Forget other-workspace private Blender custody');assert.equal(f.calls.some(c=>['blender.run','blender.restore','blender.import'].includes(c.method)),false);assert.deepEqual(f.calls.find(c=>c.method==='blender.forgetStored').params,{id:'orphan-one'});assert.deepEqual(f.shown,[]);
++});
++test('same-workspace other-game receipts permit private cleanup while refusing restore and imported navigation',async()=>{
++ const f=setup(async method=>method==='blender.history'?ok({receipts:[{...retained,gameId:'replaced-game',importedPath:'assets/imported/old.glb',importedIntegrity:'verified'}]}):ok({forgotten:true}));await f.panel.select(info.path);await click(f,'Refresh retained Blender history');assert.match(f.panel.host.textContent,/another game in this workspace/);assert.equal(button(f,'Restore retained Blender result for review'),undefined);assert.equal(button(f,'Open recorded Blender asset'),undefined);await click(f,'Forget private Blender receipt and output');assert.equal(f.calls.some(c=>['blender.restore','blender.import'].includes(c.method)),false);
++});
++test('changing game hides a previously reviewed result and requires explicit recovery to import it',async()=>{
++ const old=info.gameId;const f=setup(async method=>method==='blender.run'?ok(result):ok({}));try{await f.panel.select(info.path);await click(f,'Run fixed Blender tool');assert.ok(button(f,'Import Blender result as new asset'));info.gameId='different-game';await f.panel.select('assets/new-game.glb');assert.equal(button(f,'Import Blender result as new asset'),undefined);assert.equal(f.calls.some(c=>c.method==='blender.import'),false);}finally{info.gameId=old;}
++});
+diff --git a/3d-previewer/browser.ts b/3d-previewer/browser.ts
+index 80a4ec1a27f0ca0035318f53702d70a7db4e7e49..545641b9ca05e7dc5a126b545b2d0df3aa56dea1 100644
+--- a/3d-previewer/browser.ts
++++ b/3d-previewer/browser.ts
+@@ -59,6 +59,8 @@ const STYLE = `
+ .model-actions button { display:block; margin:6px 0; padding:6px 8px; color:inherit; background:transparent; border:1px solid #8886; border-radius:5px; cursor:pointer; font:inherit; }
+ .model-actions button:disabled { opacity:.45; cursor:default; }
+ .model-actions textarea { min-height:80px; font-family:monospace; }
++.model-actions .blender-editor-card { overflow-wrap:anywhere; }
++.model-actions .blender-editor-card > code, .model-actions .blender-editor-card > small { display:block; }
+ .model-actions :focus-visible { outline:2px solid #4c94eb; outline-offset:1px; }
+ .pbr-side:has(.scene-assets:not([hidden])) { width:330px!important; }
+ .scene-actions { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
+@@ -217,7 +219,7 @@ export class Viewer {
+     this.note.className = "pbr-note";
+     this.note.hidden = true;
+     this.modelActions = new ModelActions(this.bridge, (path, current) => this.reload(path, current));
+-    side.append(head, this.list, this.note, this.modelActions.host);
++    side.append(head, this.list, this.note, this.modelActions.recoveryHost, this.modelActions.host);
+ 
+     this.stage = document.createElement("main");
+     this.stage.className = "pbr-stage";
+diff --git a/3d-previewer/manifest.json b/3d-previewer/manifest.json
+index 07221429be80efc255e7be2f4f2bd6ca2289c6ee..cd79892248345f8c8bcd26dd991bc6bd8bb573db 100644
+--- a/3d-previewer/manifest.json
++++ b/3d-previewer/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "id": "cadre.3d-previewer",
+   "name": "3D Asset Studio",
+-  "version": "0.1.7",
++  "version": "0.9.0",
+   "engines": {
+     "cadre": ">=0.2.0"
+   },
+diff --git a/3d-previewer/model-actions.test.mjs b/3d-previewer/model-actions.test.mjs
+index 6aad0a44344ea9bea58ae97e8b0a16ac594d9b38..e403450bc90e4da0c3fba7a68201e793a4f83cfe 100644
+--- a/3d-previewer/model-actions.test.mjs
++++ b/3d-previewer/model-actions.test.mjs
+@@ -12,9 +12,10 @@ test('late failure cannot unlock a newer selection operation or update a dispose
+ test('edited source, map, clips and thing survive validation and backend failures',async t=>{const f=fixture(t);f.handler=async method=>method==='model.apply'?{ok:false,error:{message:'refresh'}}:{ok:true,value:{...withSource(),things:[...base().things,{id:'second',name:'Second',file:'assets/hero.glb',final:false}]}};await f.view.select('assets/hero.glb');choose(f);const input=f.view.host.querySelector('input:not([type=checkbox])');input.value='assets/local-actions.glb';input.dispatchEvent(new f.dom.window.Event('input'));let map=f.view.host.querySelector('textarea');map.value='{bad';map.dispatchEvent(new f.dom.window.Event('input'));const thing=f.view.host.querySelector('select');thing.value='second';thing.dispatchEvent(new f.dom.window.Event('change'));f.button('Apply actions to game thing').click();await settle();assert.equal(f.calls.some(c=>c.method==='model.apply'),false);assert.equal(f.view.host.querySelector('textarea').value,'{bad');assert.equal(f.view.host.querySelector('[type=checkbox]').checked,true);assert.equal(f.view.host.querySelector('select').value,'second');assert.equal(f.view.host.querySelector('input:not([type=checkbox])').value,'assets/local-actions.glb');const source=f.view.host.querySelector('input:not([type=checkbox])');source.value='assets/actions.glb';source.dispatchEvent(new f.dom.window.Event('input'));map=f.view.host.querySelector('textarea');map.value='{"0":0}';map.dispatchEvent(new f.dom.window.Event('input'));f.button('Apply actions to game thing').click();await settle();assert.match(f.view.host.textContent,/refresh/);assert.equal(f.view.host.querySelector('textarea').value,'{"0":0}');assert.equal(f.view.host.querySelector('[type=checkbox]').checked,true);assert.equal(f.view.host.querySelector('select').value,'second');assert.equal(f.calls.find(c=>c.method==='model.apply').params.thing,'second');});
+ const base=()=>({gameId:'g',path:'assets/hero.glb',version:'target',bones:[{index:0,name:'Hips'}],clips:[],thingsVersion:'things-v1',things:[{id:'hero',name:'Hero',file:'assets/hero.glb',final:false}],history:[]});
+ const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+-function fixture(t){const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;const calls=[],shown=[];let handler=async()=>({ok:true,value:base()});const bridge={async call(method,params){calls.push({method,params});return handler(method,params);}};const view=new ModelActions(bridge,async path=>{shown.push(path);await view.select(path);});document.body.append(view.host);t.after(()=>{view.dispose();dom.window.close();});return {dom,view,calls,shown,set handler(value){handler=value;},button(text){const button=[...view.host.querySelectorAll('button')].find(button=>button.textContent===text);assert.ok(button,text);return button;}};}
+-test('constructing, inspecting and selecting unsupported formats never mutate a model',async t=>{const f=fixture(t);assert.equal(f.calls.length,0);await f.view.select('assets/hero.glb');assert.deepEqual(f.calls.map(c=>c.method),['model.read']);assert.match(f.view.host.textContent,/1 skin joints/);await f.view.select('assets/other.fbx');assert.equal(f.view.host.hidden,true);assert.equal(f.calls.length,1);});
++function fixture(t){const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;const calls=[],shown=[];let handler=async()=>({ok:true,value:base()});const bridge={async call(method,params){if(method==='blender.program.discover')return {ok:true,value:{selected:null,revision:null,candidates:[]}};calls.push({method,params});return handler(method,params);}};const view=new ModelActions(bridge,async path=>{shown.push(path);await view.select(path);});document.body.append(view.host);t.after(()=>{view.dispose();dom.window.close();});return {dom,view,calls,shown,set handler(value){handler=value;},button(text){const button=[...view.host.querySelectorAll('button')].find(button=>button.textContent===text);assert.ok(button,text);return button;}};}
++test('constructing, inspecting and selecting unsupported formats never mutate a model',async t=>{const f=fixture(t);assert.equal(f.calls.length,0);await f.view.select('assets/hero.glb');assert.deepEqual(f.calls.map(c=>c.method),['model.read','blender.editor.history']);assert.match(f.view.host.textContent,/1 skin joints/);await f.view.select('assets/other.fbx');assert.equal(f.view.host.hidden,true);assert.equal(f.calls.length,2);});
+ test('explicit clip/map/thing selection preserves inspected versions and shows the retained output',async t=>{const f=fixture(t);f.handler=async(method,params)=>method==='model.apply'?{ok:true,value:{path:'assets/imported/models/new.glb'}}:{ok:true,value:{...base(),path:params.path,source:{path:'assets/actions.glb',version:'source',bones:[{index:0,name:'Hips'}],clips:[{index:0,name:'Wave',channels:1}]},suggestedMapping:{0:0}}};await f.view.select('assets/hero.glb');const box=f.view.host.querySelector('[type=checkbox]');box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));f.button('Apply actions to game thing').click();await settle();assert.deepEqual(f.calls.find(c=>c.method==='model.apply').params,{expectedGameId:'g',path:'assets/hero.glb',expectedVersion:'target',source:'assets/actions.glb',expectedSourceVersion:'source',expectedThingsVersion:'things-v1',thing:'hero',clips:[0],mapping:{0:0}});assert.deepEqual(f.shown,['assets/imported/models/new.glb']);});
+-test('late inspection cannot replace a newly selected model or resurrect a deactivated panel',async t=>{const f=fixture(t);let resolve;f.handler=()=>new Promise(done=>{resolve=done;});const pending=f.view.select('assets/old.glb');f.view.deactivate();resolve({ok:true,value:base()});await pending;assert.equal(f.view.host.hidden,true);assert.equal(f.view.host.querySelector('textarea'),null);});
++test('late inspection cannot replace a newly selected model or resurrect a deactivated panel',async t=>{const f=fixture(t);await settle();let resolve;f.handler=()=>new Promise(done=>{resolve=done;});const pending=f.view.select('assets/old.glb');f.view.deactivate();resolve({ok:true,value:base()});await pending;assert.equal(f.view.host.hidden,true);assert.equal(f.view.host.querySelector('textarea'),null);});
+ test('late apply result cannot navigate after selecting another model',async t=>{const f=fixture(t);let resolve;f.handler=async method=>method==='model.apply'?new Promise(done=>{resolve=done;}):{ok:true,value:{...base(),source:{path:'assets/actions.glb',version:'source',bones:[],clips:[{index:0,name:'Wave',channels:1}]},suggestedMapping:{0:0}}};await f.view.select('assets/hero.glb');const box=f.view.host.querySelector('[type=checkbox]');box.checked=true;box.dispatchEvent(new f.dom.window.Event('change'));f.button('Apply actions to game thing').click();await f.view.select('assets/another.glb');resolve({ok:true,value:{path:'assets/old-output.glb'}});await settle();assert.deepEqual(f.shown,[]);});
+ test('rollback uses exact receipt and things version without deleting retained versions',async t=>{const f=fixture(t);f.handler=async method=>method==='model.rollback'?{ok:true,value:{path:'assets/before.glb'}}:{ok:true,value:{...base(),history:[{id:'receipt',status:'applied',thing:'hero',before:'assets/before.glb',after:'assets/hero.glb'}]}};await f.view.select('assets/hero.glb');f.button('Roll back game thing').click();await settle();assert.deepEqual(f.calls.find(c=>c.method==='model.rollback').params,{expectedGameId:'g',id:'receipt',expectedThingsVersion:'things-v1'});assert.deepEqual(f.shown,['assets/before.glb']);});
++test('inspecting the original public model still offers rollback of a retained Blender replacement',async t=>{const f=fixture(t);f.handler=async()=>({ok:true,value:{...base(),history:[{id:'r',status:'applied',thing:'hero',originalPath:'assets/hero.glb',before:'assets/imported/models/original.glb',after:'assets/imported/models/edited.glb'}]}});await f.view.select('assets/hero.glb');assert.ok(f.button('Roll back game thing'));});
+diff --git a/3d-previewer/model-actions.ts b/3d-previewer/model-actions.ts
+index c0b4a6a0d0ac50d904ace42af5b6cbe342aa749f..a8631208b16be4bc8291018af6eff5c005183283 100644
+--- a/3d-previewer/model-actions.ts
++++ b/3d-previewer/model-actions.ts
+@@ -1,11 +1,15 @@
++import { BlenderPrograms } from "./blender-programs.js";
++type BlenderEditor = { id: string; gameId: string; thing: string; sourcePath: string; sourceVersion: string; savedVersion: string; savedAt: number | null; revision: number; watchUntil: number; available: boolean };
+ type Bridge = { call(method: string, params?: unknown): Promise<unknown> };
++type BlenderReceipt = { id: string; status: string; createdAt: number; expiresAt: number; sourcePath: string; sourceVersion: string; gameId: string; options: { operation: string }; size: number; sha256: string; report: unknown; importedPath?: string; importedIntegrity?: string };
++type BlenderStoredReceipt = { id: string; createdAt: number; status: string };
+ type Bone = { index: number; name: string };
+ type Info = {
+   gameId: string; path: string; version: string; bones: Bone[];
+   clips: { index: number; name: string; channels: number }[];
+   thingsVersion: string | null;
+   things: { id: string; name: string; file: string | null; final: boolean }[];
+-  history: { id: string; status: string; thing: string; before: string; after: string }[];
++  history: { id: string; status: string; thing: string; before: string; after: string; originalPath?: string }[];
+   source?: { path: string; version: string; bones: Bone[]; clips: Info["clips"] };
+   suggestedMapping?: Record<string, number>;
+ };
+@@ -17,6 +21,10 @@ function unwrap<T>(raw: unknown): T {
+ /** Extends the existing renderer; it never replaces the playback/material controls. */
+ export class ModelActions {
+   readonly host = document.createElement("section");
++  readonly recoveryHost = document.createElement("section");
++  private recoveryRows: BlenderEditor[]=[];
++  private recoveryBusy=false;
++  private recoveryNotice="";
+   private ticket = 0;
+   private path = "";
+   private busy = false;
+@@ -28,24 +36,65 @@ export class ModelActions {
+   private mapping = "";
+   private selected = new Set<number>();
+   private thing = "";
+-  private blenderExecutable = "/Applications/Blender.app/Contents/MacOS/Blender";
++  private readonly programs: BlenderPrograms;
++  private get blenderExecutable() { return this.programs.path; }
+   private blenderVersion = "";
+   private blenderRunning = false;
+   private blenderImportId = "";
+   private blenderImportedPath = "";
++  private blenderImportedGameId = "";
++  private blenderStored: BlenderStoredReceipt[] = [];
+   private blenderOperation = "simplify";
+   private blenderTriangles = 2000;
+   private blenderHeight = 1;
+   private blenderTurn = 0;
+-  private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string };
++  private blenderHistory: BlenderReceipt[] = [];
++  private blenderEditors: BlenderEditor[] = [];
++  private editorStorage: {id:string;status:string}[]=[];
++  private editorTimer?: ReturnType<typeof setInterval>;
++  private editorCards?: HTMLElement;
++  private editorRead?: { ticket: number; pending: Promise<void> };
++  private blenderResult?: { id: string; size: number; report: unknown; sourceVersion: string; gameId: string; sha256?: string };
+   private blenderInspection?: { report: unknown; sourceVersion: string; version: string };
+   constructor(private readonly bridge: Bridge, private readonly show: (path: string, current: () => boolean) => Promise<unknown>) {
+     this.host.className = "model-actions";
+     this.host.setAttribute("aria-label", "Game model actions");
+     this.host.hidden = true;
++    this.programs = new BlenderPrograms(this.bridge, () => this.syncProgramControls());
++    this.renderRecovery();
++  }
++  private renderRecovery() {
++    if(this.disposed)return;
++    const host=this.recoveryHost;host.className="model-actions";host.setAttribute("aria-label","Retained Blender editing recovery");host.replaceChildren();
++    const details=this.el("details");details.open=this.recoveryBusy||this.recoveryRows.length>0||!!this.recoveryNotice;
++    details.append(this.el("summary","Retained Blender editors"),this.el("small","Find private editors in this workspace even when the original game model is missing. Reopening never changes game assets."));
++    host.append(this.programs.host);
++    const action=(label:string,run:()=>Promise<void>)=>{const button=this.el("button",label);button.type="button";button.disabled=this.recoveryBusy||this.busy;button.addEventListener("click",()=>{
++      if(this.recoveryBusy||this.busy||this.programs.busy||!this.programs.ready||this.disposed)return;this.recoveryBusy=true;this.recoveryNotice="";this.renderRecovery();
++      void run().catch(error=>{if(!this.disposed)this.recoveryNotice=error instanceof Error?error.message:"Retained editor recovery failed.";}).finally(()=>{this.recoveryBusy=false;this.renderRecovery();});
++    });return button;};
++    details.append(action("Find retained Blender editors",async()=>{const result=unwrap<{editors:BlenderEditor[]}>(await this.bridge.call("blender.editor.history",{}));if(!this.disposed){this.recoveryRows=result.editors;this.recoveryNotice=result.editors.length?"Choose an editor to reopen. Resolve original-source conflicts before exporting.":"No retained editors in this workspace.";}}));
++    for(const editor of this.recoveryRows){const card=this.el("article");card.append(this.el("p",`${editor.gameId} · ${editor.thing} · saved revision ${editor.revision}`),this.el("code",editor.sourcePath));if(editor.available)card.append(action("Reopen retained Blender editor",async()=>{unwrap(await this.bridge.call("blender.editor.reopen",{id:editor.id,expectedGameId:editor.gameId,executable:this.blenderExecutable}));if(!this.disposed)this.recoveryNotice="Retained Blender editor reopened. Game assets were kept.";}));details.append(card);}
++    if(this.recoveryNotice){const notice=this.el("p",this.recoveryNotice);notice.setAttribute("role","status");details.append(notice);}host.append(details);this.syncProgramControls();
++  }
++  private syncProgramControls() {
++    if (this.disposed || !this.programs) return;
++    this.programs.setBlocked(this.busy || this.recoveryBusy);
++    for (const input of this.host.querySelectorAll<HTMLInputElement>('[aria-label="Blender executable path"]')) input.value = this.blenderExecutable;
++    const blocked = this.busy || this.programs.busy || !this.programs.ready || this.recoveryBusy;
++    for (const button of [...this.host.querySelectorAll("button"), ...this.recoveryHost.querySelectorAll<HTMLButtonElement>('button:not([data-program-button])')]) {
++      if (this.programs.host.contains(button)) continue;
++      if (blocked) { if (!button.hasAttribute("data-program-blocked")) button.setAttribute("data-program-blocked", String(button.disabled)); button.disabled = true; }
++      else if (button.hasAttribute("data-program-blocked")) { button.disabled = button.getAttribute("data-program-blocked") === "true"; button.removeAttribute("data-program-blocked"); }
++    }
++    for (const input of this.host.querySelectorAll<HTMLInputElement>('[aria-label="Blender executable path"]')) input.disabled = this.busy || blocked;
+   }
+   async select(path: string) {
+-    ++this.ticket;
++    const ticket = ++this.ticket;
++    if (!this.programs.ready) await this.programs.initialized;
++    if (this.disposed || ticket !== this.ticket) return;
++    if (this.editorTimer) clearInterval(this.editorTimer);
++    this.editorTimer = undefined; this.blenderEditors = []; this.editorStorage=[];
+     this.path = path;
+     this.info = undefined;
+     if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; }
+@@ -56,10 +105,10 @@ export class ModelActions {
+     this.selected.clear();
+     this.host.hidden = !path.endsWith(".glb");
+     this.render();
+-    if (!this.host.hidden && !this.disposed) await this.load();
++    if (!this.host.hidden && !this.disposed) { await this.load(undefined, ticket); if (this.info && this.active(ticket)) { void this.refreshEditors(); this.editorTimer=setInterval(()=>{if (!this.busy) void this.refreshEditors();},2500); (this.editorTimer as unknown as {unref?:()=>void}).unref?.(); } }
+   }
+-  deactivate() { if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; }
+-  dispose() { this.disposed = true; this.deactivate(); this.host.remove(); }
++  deactivate() { if (this.editorTimer) clearInterval(this.editorTimer); this.editorTimer=undefined; this.blenderEditors=[]; if (this.blenderRunning) { void this.bridge.call("blender.cancel", {}).catch(() => undefined); this.blenderRunning = false; } ++this.ticket; this.path = ""; this.info = undefined; this.busy = false; this.host.hidden = true; this.syncProgramControls(); }
++  dispose() { this.disposed = true; this.programs.dispose(); this.deactivate(); this.host.remove(); this.recoveryHost.remove(); }
+   private active(ticket: number) { return !this.disposed && ticket === this.ticket; }
+   private async load(source?: string, ticket = ++this.ticket) {
+     const path = this.path;
+@@ -73,6 +122,7 @@ export class ModelActions {
+       const info = unwrap<Info>(await this.bridge.call("model.read", { path, ...(source ? { source } : {}) }));
+       if (!this.active(ticket)) return;
+       this.info = info;
++      if (this.blenderResult && this.blenderResult.gameId !== info.gameId && !this.blenderImportId) this.blenderResult = undefined;
+       const key = info.source ? `${info.source.path}\n${info.source.version}` : "";
+       if (key !== this.sourceKey) {
+         this.sourceKey = key;
+@@ -93,7 +143,7 @@ export class ModelActions {
+     const button = document.createElement("button");
+     button.type = "button"; button.textContent = text; button.disabled = this.busy;
+     button.addEventListener("click", () => {
+-      if (this.busy || this.disposed) return;
++      if (this.busy || this.programs.busy || !this.programs.ready || this.recoveryBusy || this.disposed) return;
+       const ticket = ++this.ticket;
+       void run(ticket).catch(error => {
+         if (!this.active(ticket)) return;
+@@ -109,12 +159,76 @@ export class ModelActions {
+     if (text !== undefined) element.textContent = text;
+     return element;
+   }
++  private async refreshEditors(ticket=this.ticket, explicit=false): Promise<void> {
++    const gameId=this.info?.gameId; if (!gameId || this.busy) return;
++    if (this.editorRead?.ticket===ticket) return this.editorRead.pending;
++    const read={ticket,pending:Promise.resolve()};
++    read.pending=(async()=>{
++      try {
++        const result=unwrap<{ editors: BlenderEditor[] }>(await this.bridge.call("blender.editor.history",{expectedGameId:gameId}));
++        if (Array.isArray(result.editors) && this.active(ticket) && !this.busy && this.info?.gameId===gameId && JSON.stringify(result.editors)!==JSON.stringify(this.blenderEditors)) {
++          this.blenderEditors=result.editors;
++          if (this.editorCards) { this.editorCards.replaceChildren(); this.renderEditorCards(this.editorCards,this.info); }
++        }
++      } catch(error) { if(explicit) throw error; }
++      finally { if(this.editorRead===read) this.editorRead=undefined; }
++    })();
++    this.editorRead=read;
++    return read.pending;
++  }
++  private renderEditors(section: HTMLElement, info: Info) {
++    section.append(this.el("h4","Edit in Blender’s own window"),this.el("small","Retained editing files stay outside the game. Saving records a card; exporting and putting back require separate confirmations. Close Blender before forgetting a private editor."));
++    const select=this.el("select"); select.setAttribute("aria-label","Game thing for Blender editing");
++    for (const row of info.things.filter(row=>row.file===info.path && !row.final)) { const option=this.el("option",row.name);option.value=row.id;select.append(option); }
++    select.value=this.thing;select.disabled=this.busy;select.addEventListener("change",()=>{this.thing=select.value;});section.append(select);
++    section.append(this.button("Open retained model in Blender",async ticket=>{
++      if (!this.thing) throw new Error("Choose a non-Final thing currently wearing this model.");
++      const params={path:info.path,expectedGameId:info.gameId,expectedVersion:info.version,thing:this.thing,executable:this.blenderExecutable};
++      this.busy=true;this.blenderRunning=true;this.render();
++      try { unwrap(await this.bridge.call("blender.editor.open",params));if (this.active(ticket)) {this.notice="Blender opened the retained editing file. Save there, then review its saved card here.";} }
++      finally {if(this.active(ticket)){this.busy=false;this.blenderRunning=false;await this.refreshEditors(ticket);this.render();}}
++    }),this.button("Refresh Blender saved cards",async ticket=>{
++      await this.refreshEditors(ticket,true);
++    }));
++    section.append(this.button("Review retained editor storage",async ticket=>{
++      const storage=unwrap<{editors:{id:string;status:string}[]}>(await this.bridge.call("blender.editor.storage",{}));if(this.active(ticket)){this.editorStorage=storage.editors;this.render();}
++    }));
++    for(const stored of this.editorStorage){
++      const card=this.el("article");card.append(this.el("p",`Private editor ${stored.id} · ${stored.status}`),this.button("Forget private stored editor",async ticket=>{
++        this.busy=true;this.render();try {unwrap(await this.bridge.call("blender.editor.forgetStored",{id:stored.id}));if(this.active(ticket)){this.editorStorage=this.editorStorage.filter(row=>row.id!==stored.id);this.blenderEditors=this.blenderEditors.filter(row=>row.id!==stored.id);this.notice="Private stored editor forgotten. Game models and imported assets were kept.";}}finally{if(this.active(ticket)){this.busy=false;this.render();}}
++      }));section.append(card);
++    }
++    this.editorCards=this.el("div");section.append(this.editorCards);this.renderEditorCards(this.editorCards,info);
++  }
++  private renderEditorCards(section:HTMLElement, info:Info) {
++    for (const editor of this.blenderEditors.filter(row=>row.gameId===info.gameId)) {
++      const card=this.el("article");card.className="blender-editor-card";card.setAttribute("aria-label",`Blender saved editor ${editor.thing}`);
++      card.append(this.el("p",`${editor.thing} · ${editor.revision ? `Blender saved revision ${editor.revision}` : "Retained editor created; no later save observed"}`),this.el("code",editor.sourcePath),this.el("small",`Saved digest ${editor.savedVersion} · watch until ${new Date(editor.watchUntil*1000).toLocaleString()}`));
++      const matches=editor.sourcePath===info.path && editor.sourceVersion===info.version && info.things.some(row=>row.id===editor.thing && row.file===info.path && !row.final);
++      if (!matches) card.append(this.el("p","The original model or thing changed. Retained edits are kept; resolve the game conflict before exporting or putting back."));
++      if (editor.available) card.append(this.button("Reopen retained Blender editor",async ticket=>{
++        this.busy=true;this.blenderRunning=true;this.render();
++        try {unwrap(await this.bridge.call("blender.editor.reopen",{id:editor.id,expectedGameId:editor.gameId,executable:this.blenderExecutable}));if(this.active(ticket))this.notice="Retained editor reopened. Game conflicts still require review before export.";}
++        finally {if(this.active(ticket)){this.busy=false;this.blenderRunning=false;this.render();}}
++      }));
++      if (matches && editor.available) card.append(this.button("Export saved Blender edits for review",async ticket=>{
++        if(this.blenderResult||this.blenderImportId)throw new Error("Import or discard the previous result first.");
++        const params={id:editor.id,path:editor.sourcePath,expectedGameId:editor.gameId,expectedVersion:editor.sourceVersion,expectedSavedVersion:editor.savedVersion,thing:editor.thing,executable:this.blenderExecutable};
++        this.busy=true;this.blenderRunning=true;this.render();
++        try {const result=unwrap<{id:string;size:number;report:unknown;sourceVersion:string;sha256:string}>(await this.bridge.call("blender.editor.export",params));if(this.active(ticket)){this.blenderResult={...result,gameId:editor.gameId};this.notice="Review this saved export, then explicitly put it back or keep it as a separate asset.";}}
++        finally {if(this.active(ticket)){this.busy=false;this.blenderRunning=false;this.render();}}
++      }));
++      card.append(this.button("Forget private Blender editor",async ticket=>{
++        this.busy=true;this.render();try {unwrap(await this.bridge.call("blender.editor.forget",{id:editor.id,expectedGameId:editor.gameId}));if(this.active(ticket)){this.blenderEditors=this.blenderEditors.filter(row=>row.id!==editor.id);this.notice="Private editing file forgotten. Game models and imported versions were kept.";}}finally{if(this.active(ticket)){this.busy=false;this.render();}}
++      }));section.append(card);
++    }
++  }
+   private renderBlender(info: Info) {
+     const section = this.el("details");
+     section.append(this.el("summary", "Local Blender mesh tools"), this.el("small", "Static self-contained GLBs only. Runs Blender 4.2–5.x with your OS access. Originals stay unchanged; inspect and import a result explicitly. No isolation, installer or arbitrary scripts."));
+     const executable = this.el("input"); executable.value = this.blenderExecutable; executable.disabled = this.busy;
+     executable.setAttribute("aria-label", "Blender executable path");
+-    executable.addEventListener("input", () => { this.blenderExecutable = executable.value; this.blenderVersion = ""; });
++    executable.addEventListener("input", () => { this.programs.setPath(executable.value); this.blenderVersion = ""; });
+     section.append(executable, this.button("Check Blender", async ticket => {
+       this.blenderRunning = true; this.busy = true; this.render();
+       try {
+@@ -123,6 +237,7 @@ export class ModelActions {
+       } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+     }));
+     if (this.blenderVersion) section.append(this.el("p", this.blenderVersion));
++    this.renderEditors(section,info);
+     section.append(this.button("Inspect model with Blender", async ticket => {
+       if (this.blenderResult || this.blenderImportId) throw new Error("Finish the pending import, or import/discard the previous result before inspecting again.");
+       this.blenderRunning = true; this.busy = true; this.render();
+@@ -147,19 +262,30 @@ export class ModelActions {
+     field("Turn in degrees", this.blenderTurn, value => { this.blenderTurn = value; }, 0, 270, 90);
+     section.append(this.button("Run fixed Blender tool", async ticket => {
+       if (this.blenderImportId || this.blenderResult) throw new Error("Finish the pending import, or import/discard the previous result before running another tool.");
+-      const params = { path: info.path, expectedVersion: info.version, executable: this.blenderExecutable, operation: this.blenderOperation, triangles: this.blenderTriangles, height: this.blenderHeight, turn: this.blenderTurn };
++      const params = { path: info.path, expectedGameId: info.gameId, expectedVersion: info.version, executable: this.blenderExecutable, operation: this.blenderOperation, triangles: this.blenderTriangles, height: this.blenderHeight, turn: this.blenderTurn };
+       this.blenderRunning = true; this.busy = true; this.render();
+       try {
+         const result = unwrap<{ id: string; size: number; report: unknown; sourceVersion: string }>(await this.bridge.call("blender.run", params));
+-        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. It expires after 15 minutes or a daemon restart."; }
++        if (this.active(ticket)) { this.blenderResult = { ...result, gameId: info.gameId }; this.notice = "Review the report, then explicitly import the result. The private result is retained for seven days, including daemon restarts."; }
+       } finally { if (this.active(ticket)) { this.blenderRunning = false; this.busy = false; this.render(); } }
+     }));
+     if (this.blenderRunning) {
+       const stop = this.el("button", "Cancel Blender job"); stop.type = "button";
+       stop.addEventListener("click", () => { void this.bridge.call("blender.cancel", {}).catch(() => undefined); }); section.append(stop);
+     }
+-    const result = this.blenderResult;
++    const result = this.blenderResult?.gameId === info.gameId ? this.blenderResult : undefined;
+     if (result) {
++      const editor=(result.report as {editor?:BlenderEditor})?.editor;
++      if(editor && result.sha256) section.append(this.button("Put saved Blender edits back into game",async ticket=>{
++        const review={thing:editor.thing,sourcePath:editor.sourcePath,sourceVersion:editor.sourceVersion,savedVersion:editor.savedVersion,resultSha256:result.sha256};
++        this.blenderImportId=result.id;this.busy=true;this.render();
++        try {
++          const imported=unwrap<{path:string;bound:boolean;bindError?:string}>(await this.bridge.call("blender.putBack",{id:result.id,expectedGameId:result.gameId,expectedThingsVersion:info.thingsVersion,review}));
++          if(this.blenderResult?.id===result.id)this.blenderResult=undefined;
++          this.blenderImportedPath=imported.path;this.blenderImportedGameId=result.gameId;
++          if(this.active(ticket)){this.notice=imported.bound?"Saved model put back. The previous version remains available for rollback.":`Imported asset kept; game binding needs inspection: ${imported.bindError}`;if(imported.bound)await this.show(imported.path,()=>this.active(ticket));}
++        }finally{if(this.blenderImportId===result.id)this.blenderImportId="";if(this.active(ticket)){this.busy=false;this.render();}}
++      }));
+       section.append(this.el("p", `${result.size} bytes · private result, not bound to a game thing`), this.el("pre", JSON.stringify(result.report, null, 2)), this.button("Import Blender result as new asset", async ticket => {
+         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait for its receipt before importing again.");
+         this.blenderImportId = result.id; this.busy = true; this.render();
+@@ -167,7 +293,11 @@ export class ModelActions {
+           const imported = unwrap<{ path: string }>(await this.bridge.call("blender.import", { id: result.id, expectedGameId: result.gameId }));
+           if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
+           this.blenderImportedPath = imported.path;
++          this.blenderImportedGameId = result.gameId;
+           if (this.active(ticket)) await this.show(imported.path, () => this.active(ticket));
++        } catch (error) {
++          if (this.blenderResult?.id === result.id) this.blenderResult = undefined;
++          throw error;
+         } finally {
+           if (this.blenderImportId === result.id) this.blenderImportId = "";
+           if (this.active(ticket)) this.busy = false;
+@@ -176,30 +306,77 @@ export class ModelActions {
+       }), this.button("Discard private Blender result", async ticket => {
+         if (this.blenderImportId) throw new Error("A Blender import is still running. Wait before discarding its result.");
+         this.busy = true; this.render();
+-        try { unwrap(await this.bridge.call("blender.discard", { id: result.id })); if (this.active(ticket)) { this.blenderResult = undefined; this.notice = "Private result discarded; original model kept."; } }
+-        finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
++        try { unwrap(await this.bridge.call("blender.discard", { id: result.id })); if (this.blenderResult?.id === result.id) this.blenderResult = undefined; this.blenderHistory = this.blenderHistory.map(row => row.id === result.id ? { ...row, status: "discarded" } : row); if (this.active(ticket)) this.notice = "Private result discarded; original model kept."; }
++        finally { if (this.active(ticket)) this.busy = false; if (!this.disposed) this.render(); }
+       }));
+     }
+-    if (this.blenderImportId) {
+-      section.append(this.el("p", "Import is still running for the reviewed Blender result."));
+-      for (const button of section.querySelectorAll("button")) button.disabled = true;
++    section.append(this.button("Refresh retained Blender history", async ticket => {
++      this.busy = true; this.render();
++      try {
++        const history = unwrap<{ receipts: BlenderReceipt[] }>(await this.bridge.call("blender.history", {}));
++        if (this.active(ticket)) { this.blenderHistory = history.receipts; this.notice = "History does not rerun jobs or import assets. A lost import acknowledgement may leave an asset already imported; inspect existing assets before importing again."; }
++      } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
++    }));
++    for (const receipt of this.blenderHistory) {
++      const row = this.el("article"); row.setAttribute("aria-label", `Retained Blender ${receipt.id}`);
++      row.append(this.el("p", `${receipt.status} · ${receipt.options.operation} · ${receipt.sourcePath}`), this.el("small", `Created ${new Date(receipt.createdAt * 1000).toLocaleString()} · output retained until ${new Date(receipt.expiresAt * 1000).toLocaleString()}`), this.el("p", `SHA-256: ${receipt.sha256 || "No published output"}`), this.el("pre", JSON.stringify(receipt.report, null, 2)));
++      if (receipt.gameId === info.gameId && (receipt.status === "ready" || receipt.status === "import-uncertain")) row.append(this.button(receipt.status === "import-uncertain" ? "Reconcile uncertain import and restore (may duplicate)" : "Restore retained Blender result for review", async ticket => {
++        if (this.blenderImportId || this.blenderResult) throw new Error("Finish or discard the current reviewed result before restoring another.");
++        this.busy = true; this.render();
++        try {
++          const restored = unwrap<BlenderReceipt>(await this.bridge.call("blender.restore", { id: receipt.id, expectedGameId: info.gameId, ...(receipt.status === "import-uncertain" ? { reconcileUncertain: true } : {}) }));
++          if (this.active(ticket)) { this.blenderResult = { ...restored, gameId: info.gameId }; this.notice = "Restored for review only. Inspect the report and existing assets, then explicitly import. No job was rerun."; }
++        } finally { if (this.active(ticket)) { this.busy = false; this.render(); } }
++      }));
++      else if (receipt.gameId !== info.gameId) row.append(this.el("p", "This receipt belongs to another game in this workspace; only private cleanup is offered."));
++      else if (receipt.status !== "imported") row.append(this.el("p", "This receipt cannot be restored or imported. Nothing will be replayed automatically."));
++      if (receipt.status === "importing") row.append(this.el("p", "Import acknowledgement is pending. Wait for completion; if the host was lost, restart the daemon to mark the attempt uncertain."));
++      if (receipt.importedPath) {
++        row.append(this.el("p", `Recorded imported asset: ${receipt.importedPath} · ${receipt.importedIntegrity ?? "unverified"}`));
++        if (receipt.gameId === info.gameId && receipt.importedIntegrity === "verified") row.append(this.button("Open recorded Blender asset", ticket => this.show(receipt.importedPath!, () => this.active(ticket))));
++      }
++      if (receipt.status !== "running" && receipt.status !== "importing") row.append(this.button("Forget private Blender receipt and output", async ticket => {
++        if (this.blenderImportId) throw new Error("Wait for the pending import receipt before cleanup.");
++        this.busy = true; this.render();
++        try { unwrap(await this.bridge.call("blender.forget", { id: receipt.id })); this.blenderHistory = this.blenderHistory.filter(r => r.id !== receipt.id); if (this.blenderResult?.id === receipt.id) this.blenderResult = undefined; if (this.active(ticket)) this.notice = "Private Blender custody forgotten. Source and imported assets are kept."; }
++        finally { if (this.active(ticket)) this.busy = false; if (!this.disposed) this.render(); }
++      }));
++      section.append(row);
+     }
+-    if (this.blenderImportedPath) {
++    if (this.blenderImportedPath && this.blenderImportedGameId === info.gameId) {
+       const path = this.blenderImportedPath;
+       section.append(this.el("p", `Imported Blender asset: ${path}`), this.button("Open last imported Blender asset", ticket => this.show(path, () => this.active(ticket))));
+     }
++    section.append(this.button("Review private Blender storage capacity", async ticket => {
++      this.busy = true; this.render();
++      try { const storage=unwrap<{ receipts: BlenderStoredReceipt[]; totalReceipts: number }>(await this.bridge.call("blender.storage", {})); if (this.active(ticket)) {this.blenderStored=storage.receipts;this.notice=`${storage.totalReceipts} of 64 private Blender receipts retained. Other-workspace custody can only be forgotten here; sources and imported assets stay on disk.`;} }
++      finally {if(this.active(ticket)){this.busy=false;this.render();}}
++    }));
++    for(const stored of this.blenderStored) {
++      const row=this.el("article");row.append(this.el("p",`Other-workspace or orphan private custody · ${stored.status} · ${stored.id}`));
++      if(stored.status!=="running" && stored.status!=="importing")row.append(this.button("Forget other-workspace private Blender custody",async ticket=>{
++        if(this.blenderImportId)throw new Error("Wait for the pending import before private cleanup.");this.busy=true;this.render();
++        try{unwrap(await this.bridge.call("blender.forgetStored",{id:stored.id}));this.blenderStored=this.blenderStored.filter(r=>r.id!==stored.id);if(this.active(ticket))this.notice="Other-workspace private custody forgotten. Sources and imported assets are kept.";}
++        finally{if(this.active(ticket))this.busy=false;if(!this.disposed)this.render();}
++      }));section.append(row);
++    }
++    if (this.blenderImportId) {
++      section.append(this.el("p", "Import is still running for the reviewed Blender result."));
++      for (const button of section.querySelectorAll("button")) button.disabled = true;
++    }
+     // Preserve the open review while a job is active and whenever it has a result.
+-    section.open = this.busy || !!result || !!this.blenderInspection || !!this.blenderImportId || !!this.blenderImportedPath;
++    section.open = this.busy || !!result || !!this.blenderInspection || !!this.blenderImportId || !!this.blenderImportedPath || this.blenderHistory.length > 0 || this.blenderStored.length > 0 || this.blenderEditors.length > 0 || this.editorStorage.length>0;
+     this.host.append(section);
+   }
+   private render() {
++    this.programs.setBlocked(this.busy || this.recoveryBusy);
+     this.host.replaceChildren();
+     if (this.host.hidden) return;
+     this.host.append(this.el("h3", "Model actions"));
+     if (this.notice) { const notice = this.el("p", this.notice); notice.setAttribute("role", "status"); this.host.append(notice); }
+     if (this.busy) this.host.append(this.el("p", "Working…"));
+     const info = this.info;
+-    if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); return; }
++    if (!info) { if (!this.busy) this.host.append(this.button("Inspect game model", ticket => this.load(undefined, ticket))); this.syncProgramControls(); return; }
+     this.host.append(this.el("p", `${info.bones.length} skin joints · ${info.clips.length} clips`), this.el("small", "Existing playback controls preview clips. Actions below create a new file and update one non-Final game thing; code references are kept."));
+     const bones = this.el("details");
+     bones.append(this.el("summary", "Inspect bones and clips"), this.el("pre", JSON.stringify({ target: { bones: info.bones, clips: info.clips }, ...(info.source ? { source: { path: info.source.path, bones: info.source.bones, clips: info.source.clips } } : {}) }, null, 2)));
+@@ -242,7 +419,7 @@ export class ModelActions {
+       const history = this.el("details"); history.append(this.el("summary", "Retained model versions"));
+       for (const item of info.history) {
+         history.append(this.el("p", `${item.status} · ${item.thing}: ${item.before} → ${item.after}`));
+-        if (item.status === "applied" && (item.after === info.path || item.before === info.path)) history.append(this.button(item.after === info.path ? "Roll back game thing" : "Reconcile rollback receipt", async ticket => {
++        if (item.status === "applied" && (item.after === info.path || item.before === info.path || item.originalPath === info.path)) history.append(this.button(item.after === info.path || item.originalPath === info.path ? "Roll back game thing" : "Reconcile rollback receipt", async ticket => {
+           this.busy = true; this.render();
+           try {
+             const result = unwrap<{ path: string }>(await this.bridge.call("model.rollback", { expectedGameId: info.gameId, id: item.id, expectedThingsVersion: info.thingsVersion }));
+@@ -253,5 +430,6 @@ export class ModelActions {
+       this.host.append(history);
+     }
+     this.renderBlender(info);
++    this.syncProgramControls();
+   }
+ }
+diff --git a/3d-previewer/package.json b/3d-previewer/package.json
+index 3162e24878fe1c54c56b6be6e163399dda93a4aa..337ade3bde56d4f853d803b17684afd90d455d84 100644
+--- a/3d-previewer/package.json
++++ b/3d-previewer/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@cadre/3d-previewer-plugin",
+-  "version": "0.1.7",
++  "version": "0.9.0",
+   "private": true,
+   "type": "module",
+   "exports": {
+@@ -18,7 +18,7 @@
+     "pbr-render": "file:vendor/pbr-render-0.1.0-cadre.8.tgz"
+   },
+   "scripts": {
+-    "test": "node --import tsx --test model-actions.test.mjs viewer-reload.test.mjs blender-tools.test.mjs"
++    "test": "node --import tsx --test model-actions.test.mjs viewer-reload.test.mjs blender-tools.test.mjs blender-editors.test.mjs blender-programs.test.mjs"
+   },
+   "devDependencies": {
+     "jsdom": "^24.0.0"
+diff --git a/README.md b/README.md
+index 282d2ae1ade471e56d45b84adf34b22fd5600ca0..41e66a5aab03b117d811d64667030376fb8d31c1 100644
+--- a/README.md
++++ b/README.md
+@@ -78,5 +78,13 @@ embeds the original `3d-previewer/blender-tools.py` helper at build time and run
+ Blender 4.2–5.x, local-owner macOS only. Updated plugin and daemon are both required. Separate
+ host confirmations cover version probing, fixed execution and import. Results stay private until
+ Game Design imports the verified bytes as a new asset; sources and thing bindings are preserved.
+-Inspection returns bounded geometry measurements without retaining or importing a result. No arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
++Private results survive restart for seven days, local receipts for thirty days, with eight outputs
++and 64 receipts maximum. History grants no access: a separate confirmed restore checks the current
++workspace, game, unchanged source and actual output hash before review and a separate import.
++Interrupted jobs never replay; uncertain imports need explicit reconciliation with a duplicate warning.
++Confirmed cleanup removes only private custody, including minimal recovery for other workspaces.
++Inspection returns bounded geometry measurements without retaining or importing a result. No
++arbitrary script, installer, agent Blender tool, OS sandbox, rigged processing or automatic
+ version swap is included. This is partial G27 in the Gear Zero parity tracker.
++
++Retained Blender editing in 3D Asset Studio0.5.0 requires its paired Cadre daemon/client and Game Design0.8.0. Documents remain in owner-private daemon state; saves offer review, and a separately confirmed put-back retains immutable checked model versions. Local-owner macOS/static GLBs only; arbitrary scripts, installer and rigged editing are separate.
+diff --git a/game-design/manifest.json b/game-design/manifest.json
+index 71a6430d4e33627cc9f7c323c29e4e0add1c1760..cee1c2cf2d8427e8d1471777fe0e4caf9850e513 100644
+--- a/game-design/manifest.json
++++ b/game-design/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "id": "cadre.game-design",
+   "name": "Game Design",
+-  "version": "0.5.0",
++  "version": "0.8.0",
+   "engines": {
+     "cadre": ">=0.2.0"
+   },
+diff --git a/game-design/model-actions.mjs b/game-design/model-actions.mjs
+index 00649609e1f76eff05f9c6d4b8810906a330536d..a64307e360e808c6790940c40f98c3ef3f52200b 100644
+--- a/game-design/model-actions.mjs
++++ b/game-design/model-actions.mjs
+@@ -14,7 +14,7 @@ export class ModelActionsStore extends CatalogueStore {
+  }
+  model(root,path){return this.file(root,modelPath(path),4*1024*1024);}
+  readModel(input){const root=this.root(input.game??''),manifest=this.manifest(root).manifest,target=this.model(root,input.path);if(!target.bytes)fail('The selected GLB model is missing.');const info=inspectModel(target.bytes),source=this.source(root,'things'),history=this.history(root);
+-  const value={gameId:manifest.id,path:target.path,version:target.version,...info,thingsVersion:source.file.version,things:source.rows.filter(row=>row.kind==='model'||row.file===target.path||row.look?.file===target.path).map(row=>({id:row.id,name:row.name??row.id,file:row.file??row.look?.file??null,final:row.final===true||row.state==='final'})),history:history.data.entries.filter(row=>row.before===target.path||row.after===target.path).slice(-8).map(({id,status,thing,before,after})=>({id,status,thing,before,after})),historyLimit:8};
++  const value={gameId:manifest.id,path:target.path,version:target.version,...info,thingsVersion:source.file.version,things:source.rows.filter(row=>row.kind==='model'||row.file===target.path||row.look?.file===target.path).map(row=>({id:row.id,name:row.name??row.id,file:row.file??row.look?.file??null,final:row.final===true||row.state==='final'})),history:history.data.entries.filter(row=>row.before===target.path||row.after===target.path||row.originalPath===target.path).slice(-8).map(({id,status,thing,before,after,originalPath})=>({id,status,thing,before,after,...(originalPath?{originalPath}:{})})),historyLimit:8};
+   if(input.source!==undefined){const action=this.model(root,input.source);if(!action.bytes)fail('The action GLB is missing.');value.source={path:action.path,version:action.version,...inspectModel(action.bytes)};const targetRig=parseModel(target.bytes),sourceRig=parseModel(action.bytes),names=new Map();for(const index of targetRig.joints){const name=targetRig.document.nodes[index].name;if(name){if(names.has(name))names.set(name,null);else names.set(name,index);}}
+    value.suggestedMapping={};for(const index of sourceRig.joints){const name=sourceRig.document.nodes[index].name;if(name&&names.get(name)!==undefined&&names.get(name)!==null)value.suggestedMapping[index]=names.get(name);}
+   }if(Buffer.byteLength(JSON.stringify(value))>48*1024)fail('Model inspection exceeds the 48 KiB reply limit. Reduce rig names or catalogue rows before inspecting.');return value;
+@@ -34,6 +34,18 @@ export class ModelActionsStore extends CatalogueStore {
+   this.check(root,target);this.check(root,source);if(row.look?.file!==undefined)row.look={...row.look,file:path};if(row.file!==undefined)row.file=path;this.replace(root,things.file,json(things.value));
+   entry.status='applied';this.replace(root,prepared,historyBytes(history.data));return {id:entry.id,path,version:hash,status:entry.status};
+  });}
++ replaceModel(input,canWrite){return this.write(input,canWrite,root=>{
++  this.identity(root,input.expectedGameId);const target=this.model(root,input.path),source=this.model(root,input.source);expected(target,input.expectedVersion);expected(source,input.expectedSourceVersion);inspectModel(source.bytes);
++  if(!source.path.startsWith('assets/imported/'))fail('Choose a separately imported immutable Blender result.');
++  const things=this.source(root,'things');if(things.file.version!==input.expectedThingsVersion)fail('The things catalogue changed. The imported model was kept; refresh before binding.');const row=things.rows.find(row=>row.id===input.thing);
++  if(!row||row.final===true||row.state==='final'||(row.file??row.look?.file)!==target.path)fail('Choose the exact non-Final thing currently wearing the original model.');
++  const history=this.history(root);if(history.data.entries.length>=64)fail('The retained model history is full. The imported asset was kept.');
++  const hash=source.version,path=`assets/imported/models/${hash}.glb`,output=this.file(root,path,4*1024*1024);
++  const entry={id:randomUUID(),status:'prepared',thing:row.id,before:`assets/imported/models/${target.version}.glb`,originalPath:target.path,beforeVersion:target.version,after:path,afterVersion:hash,source:source.path,sourceVersion:source.version,operation:'blender-edit',createdAt:new Date().toISOString()};history.data.entries.push(entry);const preparedBytes=historyBytes(history.data);
++  this.ensureDirectory(root,'assets/imported/models');const original=this.file(root,entry.before,4*1024*1024);if(original.bytes){if(original.version!==target.version)fail('Conflicting immutable original model bytes.');}else this.replace(root,original,target.bytes);if(output.path===original.path){/* The same verified digest needs only one retained file. */}else if(output.bytes){if(output.version!==hash)fail('Conflicting immutable model bytes.');}else this.replace(root,output,source.bytes);
++  this.ensureDirectory(root,'.cadre');this.replace(root,history.file,preparedBytes);const prepared=this.file(root,HISTORY,256*1024);if(prepared.version!==sha(preparedBytes))fail('The prepared model history changed. Imported asset kept.');
++  this.check(root,target);this.check(root,source);if(row.look?.file!==undefined)row.look={...row.look,file:path};if(row.file!==undefined)row.file=path;this.replace(root,things.file,json(things.value));entry.status='applied';this.replace(root,prepared,historyBytes(history.data));return {id:entry.id,path,version:hash,status:entry.status};
++ });}
+  rollbackModel(input,canWrite){return this.write(input,canWrite,root=>{
+   this.identity(root,input.expectedGameId);const history=this.history(root),entry=history.data.entries.find(row=>row.id===input.id);if(!entry||entry.status!=='applied')fail('Choose an applied model version receipt. Prepared receipts need manual inspection.');
+   const things=this.source(root,'things');if(things.file.version!==input.expectedThingsVersion)fail('The things catalogue changed. Refresh before rollback.');const row=things.rows.find(row=>row.id===entry.thing);if(!row||row.final===true||row.state==='final'||!([entry.after,entry.before].includes(row.file??row.look?.file)))fail('This thing no longer wears that exact model version, or is Final.');
+diff --git a/game-design/model-actions.test.mjs b/game-design/model-actions.test.mjs
+index 62c82e9f40072dd8af22b76a04a23a5231fc65e9..f8a2885956b8a248a59224552a4945eb59919f72 100644
+--- a/game-design/model-actions.test.mjs
++++ b/game-design/model-actions.test.mjs
+@@ -52,3 +52,20 @@ test('a prepared receipt survives failure publishing thing custody and is never
+ });
+ test('explicit rollback retry reconciles a receipt after its binding was already restored',t=>{const {root,store}=project(t),result=store.applyModel(proposal(store),true),replace=store.replace.bind(store);store.replace=(root,before,bytes)=>{if(before.path==='.cadre/model-action-versions.json')throw new Error('simulated receipt failure');return replace(root,before,bytes);};assert.throws(()=>store.rollbackModel({expectedGameId:'game',id:result.id,expectedThingsVersion:store.source(root,'things').file.version},true),/receipt failure/);assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].look.file,'assets/hero.glb');assert.equal(store.readModel({path:'assets/hero.glb'}).history[0].status,'applied');store.replace=replace;store.rollbackModel({expectedGameId:'game',id:result.id,expectedThingsVersion:store.source(root,'things').file.version},true);assert.equal(store.readModel({path:'assets/hero.glb'}).history[0].status,'rolled-back');assert.ok(readFileSync(join(root,result.path)).length);});
+ test('linked and outside paths are rejected before file reads',t=>{const {root,store}=project(t);symlinkSync(join(root,'assets/actions.glb'),join(root,'assets/link.glb'));for(const path of ['../hero.glb','references/hero.glb','assets/link.glb'])assert.throws(()=>store.readModel({path}),/Choose|Linked/);});
++function replacement(store,root){const request=proposal(store);mkdirSync(join(root,'assets/imported'),{recursive:true});writeFileSync(join(root,'assets/imported/edited.glb'),fixtureModel(true));const imported=store.model(root,'assets/imported/edited.glb');return {...request,source:imported.path,expectedSourceVersion:imported.version};}
++test('saved Blender replacement retains immutable before/after and supports checked rollback',t=>{
++ const {root,store}=project(t),request=replacement(store,root),before=readFileSync(join(root,request.path)),out=store.replaceModel(request,true);assert.equal(out.status,'applied');assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].look.file,out.path);assert.deepEqual(readFileSync(join(root,request.path)),before);assert.deepEqual(readFileSync(join(root,out.path)),readFileSync(join(root,request.source)));const history=store.history(root).data.entries[0];assert.equal(history.operation,'blender-edit');assert.equal(history.source,request.source);assert.equal(store.readModel({path:request.path}).history[0].originalPath,request.path);store.rollbackModel({expectedGameId:'game',id:out.id,expectedThingsVersion:store.source(root,'things').file.version},true);assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].look.file,history.before);assert.deepEqual(readFileSync(join(root,history.before)),before);
++});
++test('saved replacement rejects stale catalogue/source/target, another game, read-only and Final',t=>{
++ const {root,store}=project(t),request=replacement(store,root),path=join(root,'data/things.json'),before=readFileSync(path);for(const key of ['expectedGameId','expectedVersion','expectedSourceVersion','expectedThingsVersion'])assert.throws(()=>store.replaceModel({...request,[key]:'changed'},true),/changed|identity/);assert.throws(()=>store.replaceModel(request,false),/read-only/);assert.deepEqual(readFileSync(path),before);const data=JSON.parse(before);data.things[0].final=true;writeFileSync(path,JSON.stringify(data));assert.throws(()=>store.replaceModel({...request,expectedThingsVersion:store.source(root,'things').file.version},true),/non-Final/);assert.equal(JSON.parse(readFileSync(path)).things[0].look.file,request.path);assert.ok(existsSync(join(root,request.source)));
++});
++test('replacement failure after immutable output leaves prepared evidence and never retries binding',t=>{
++ const {root,store}=project(t),request=replacement(store,root),replace=store.replace.bind(store);store.replace=(root,before,bytes)=>{if(before.path==='data/things.json')throw new Error('concurrent catalogue edit');return replace(root,before,bytes);};assert.throws(()=>store.replaceModel(request,true),/concurrent/);const history=store.history(root).data.entries[0];assert.equal(history.status,'prepared');assert.equal(history.source,request.source);assert.ok(existsSync(join(root,history.after)));assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].look.file,request.path);
++});
++test('replacement rollback retains original bytes even if the original public file is later removed',t=>{
++ const {root,store}=project(t),request=replacement(store,root),original=readFileSync(join(root,request.path)),out=store.replaceModel(request,true);rmSync(join(root,request.path));const restored=store.rollbackModel({expectedGameId:'game',id:out.id,expectedThingsVersion:store.source(root,'things').file.version},true);assert.deepEqual(readFileSync(join(root,restored.path)),original);assert.ok(existsSync(join(root,out.path)));
++});
++
++test('an unchanged replacement retains one content-addressed version and remains reversible',t=>{
++ const {root,store}=project(t),request=replacement(store,root);writeFileSync(join(root,request.source),readFileSync(join(root,request.path)));request.expectedSourceVersion=store.model(root,request.source).version;const out=store.replaceModel(request,true);const history=store.history(root).data.entries[0];assert.equal(history.before,history.after);store.rollbackModel({expectedGameId:'game',id:out.id,expectedThingsVersion:store.source(root,'things').file.version},true);assert.equal(store.history(root).data.entries[0].status,'rolled-back');
++});
+diff --git a/game-design/package.json b/game-design/package.json
+index 0de0134ccec92d26b0ad6485e58e355488cfff8c..b61a7866b38252d5b571f3f20625f0a6b19b8d17 100644
+--- a/game-design/package.json
++++ b/game-design/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@cadre/game-design-plugin",
+-  "version": "0.5.0",
++  "version": "0.8.0",
+   "private": true,
+   "type": "module",
+   "exports": {
+diff --git a/game-design/service.mjs b/game-design/service.mjs
+index 93fdea8dd6c0fe267656eaeb68968ccb9268a826..c7613195fae4e25b4b5dcdb38350c98dd0c351ce 100644
+--- a/game-design/service.mjs
++++ b/game-design/service.mjs
+@@ -7,7 +7,7 @@ import { CatalogueStore } from './catalogue.mjs';
+ const METHODS={'boards.read':'boardsRead','boards.save':'boardsSave','design.read':'read','image.read':'imageRead','notes.save':'notes','metadata.save':'metadata','values.save':'values','image.attach':'image','references.edit':'references','lock.recover':'recoverLock'};
+ const CATALOGUE={'catalogue.read':'catalogue','catalogue.page':'page','catalogue.edit':'edit','catalogue.baseline':'baseline','catalogue.request':'request','catalogue.preview':'preview','catalogue.import.begin':'importBegin','catalogue.import.chunk':'importChunk','catalogue.import.finish':'importFinish','catalogue.import.discard':'importDiscard','catalogue.trash':'trash','catalogue.restore':'restore'};
+ const TOOLBOX={'toolbox.shelf':'shelf','toolbox.read':'read','toolbox.choices':'choices','toolbox.inspect':'inspect','toolbox.draft':'draft','toolbox.saveRequest':'saveRequest','toolbox.request':'request','toolbox.record':'record','toolbox.import':'import'};
+-const MODEL_ACTIONS={'model.read':'readModel','model.apply':'applyModel','model.rollback':'rollbackModel'};
++const MODEL_ACTIONS={'model.read':'readModel','model.apply':'applyModel','model.replace':'replaceModel','model.rollback':'rollbackModel'};
+ export function handlers(){return {...Object.fromEntries(Object.entries(MODEL_ACTIONS).map(([method,operation])=>[method,request=>[new ModelActionsStore(request.workspace)[operation](request.body?.params??{},request.can_write)]])),...Object.fromEntries(Object.entries(TOOLBOX).map(([method,operation])=>[method,request=>[new ToolboxStore(request.workspace)[operation](request.body?.params??{},request.can_write)]])),...Object.fromEntries(Object.entries(CATALOGUE).map(([method,operation])=>[method,request=>[new CatalogueStore(request.workspace)[operation](request.body?.params??{},request.can_write)]])),...Object.fromEntries(Object.entries(METHODS).map(([method,operation])=>[method,request=>{
+   // Only the daemon-authenticated workspace and write bit carry authority. Params never widen them.
+   const store=new DesignStore(request.workspace),params=request.body?.params??{};
+diff --git a/game-design/service.test.mjs b/game-design/service.test.mjs
+index afc82095217d45efd2bac01ef4768bb71f34e4e1..80b4e48ffda100564fd6831634c648a785dc98eb 100644
+--- a/game-design/service.test.mjs
++++ b/game-design/service.test.mjs
+@@ -21,6 +21,13 @@ test('actual model service IPC transfers a clip and binds the exact thing only w
+  const refused=await call({op:'model.apply',workspace:root,can_write:false,body:{params}});assert.match(refused.err.message,/read-only/);
+  const result=await call({op:'model.apply',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');const after=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:result.ok.value.path}}})).ok.value;assert.equal(after.clips[0].name,'Wave');assert.equal(after.things[0].file,result.ok.value.path);
+ });
++test('actual replacement IPC binds imported edits only with daemon authority and exact catalogue CAS',async t=>{
++ const root=fixture(t),call=child(t);mkdirSync(join(root,'assets/imported'),{recursive:true});mkdirSync(join(root,'data'));writeFileSync(join(root,'assets/hero.glb'),fixtureModel());writeFileSync(join(root,'assets/imported/edited.glb'),fixtureModel(true));writeFileSync(join(root,'data/things.json'),JSON.stringify({things:[{id:'hero',kind:'model',file:'assets/hero.glb'}]}));
++ const read=(await call({op:'model.read',workspace:root,can_write:false,body:{params:{path:'assets/hero.glb',source:'assets/imported/edited.glb'}}})).ok.value;
++ const params={expectedGameId:read.gameId,path:read.path,expectedVersion:read.version,source:read.source.path,expectedSourceVersion:read.source.version,expectedThingsVersion:read.thingsVersion,thing:'hero',can_write:true};
++ const denied=await call({op:'model.replace',workspace:root,can_write:false,body:{params}});assert.match(denied.err.message,/read-only/);const stale=await call({op:'model.replace',workspace:root,can_write:true,body:{params:{...params,expectedThingsVersion:'old'}}});assert.match(stale.err.message,/catalogue changed/);
++ const result=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.equal(result.ok.value.status,'applied');assert.equal(JSON.parse(readFileSync(join(root,'data/things.json'))).things[0].file,result.ok.value.path);const duplicate=await call({op:'model.replace',workspace:root,can_write:true,body:{params}});assert.ok(duplicate.err);assert.ok(readFileSync(join(root,'assets/imported/edited.glb')).length);
++});
+ test('actual Toolbox IPC uses daemon authority and persists drafts visible through read-only tools',async t=>{const root=fixture(t),call=child(t);const p=(await call({op:'toolbox.read',workspace:root,can_write:false,body:{params:{}}})).ok.value;assert.equal(p.canWrite,false);const params={expectedGameId:'test',expectedVersion:p.version,operation:'image-generate',prompt:'A gardener',input:'',inputVersion:null,placement:'reference',thingId:'',thingsVersion:null};const denied=await call({op:'toolbox.saveRequest',workspace:root,can_write:false,body:{params:{...params,can_write:true,workspace:'/other'}}});assert.match(denied.err.message,/read.only/);const saved=await call({op:'toolbox.saveRequest',workspace:root,can_write:true,body:{params}});assert.equal(saved.ok.value.saved,true);const after=(await call({op:'toolbox.read',workspace:root,can_write:false,body:{params:{}}})).ok.value;assert.equal(after.requests[0].prompt,'A gardener');const full=await call({op:'toolbox.draft',workspace:root,body:{params:{expectedGameId:'test',id:after.requests[0].id}}});assert.equal(full.ok.value.placement,'reference');});
+ test('actual shelf IPC reads only daemon-bound game metadata and validates expected identity',async t=>{const root=fixture(t),call=child(t),params={game:'',expectedGameId:'test',workspace:'/forged'};const answer=await call({op:'toolbox.shelf',workspace:root,can_write:false,body:{params}});assert.equal(answer.ok.value.gameId,'test');assert.deepEqual(answer.ok.value.results,[]);assert.equal(answer.ok.value.requests,undefined);const wrong=await call({op:'toolbox.shelf',workspace:root,body:{params:{game:'',expectedGameId:'other'}}});assert.match(wrong.err.message,/identity/);const forged=await call({op:'toolbox.shelf',body:{params:{...params,workspace:root}}});assert.match(forged.err.message,/workspace|daemon/);});
+ test('actual framed IPC runtime boards enforce read/write and retain local bytes with design data unchanged',async t=>{const root=fixture(t),call=child(t),read=(await call({op:'boards.read',workspace:root,can_write:false,body:{params:{}}})).ok.value;const original=readFileSync(join(root,'.cadre-game.json'),'utf8');const params={path:'gear-zero-leaderboards.json',text:'{"version":1,"boards":[{"id":"points","title":"Points","order":"desc","max":100}]}\n',expectedGameId:read.gameId,expectedFiles:read.files.map(({path,version})=>({path,version}))};assert.ok((await call({op:'boards.save',workspace:root,can_write:false,body:{params:{...params,can_write:true}}})).err);const saved=await call({op:'boards.save',workspace:root,can_write:true,body:{params}});assert.equal(saved.ok.value.activePath,params.path);assert.equal(readFileSync(join(root,params.path),'utf8'),params.text);assert.equal(readFileSync(join(root,'.cadre-game.json'),'utf8'),original);assert.ok((await call({op:'boards.save',workspace:root,can_write:true,body:{params}})).err);});
